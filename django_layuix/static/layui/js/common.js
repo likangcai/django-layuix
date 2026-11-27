@@ -468,6 +468,16 @@ function renderTpl(tplId, data) {
 // ==================== 通用列表 / 弹窗组件 ====================
 
 /**
+ * 全站列表页高度基准。以菜单管理页面的观感为基准，统一扣除顶部标题、查询区和分页区。
+ * 页面必须通过 LayuiUI.listHeight() 获取，不得再各自写 full-220/full-270 等魔法值。
+ */
+var STANDARD_LIST_HEIGHT = 'full-190';
+
+function getStandardListHeight() {
+    return STANDARD_LIST_HEIGHT;
+}
+
+/**
  * 全站唯一分页配置源。所有分页列表统一通过 LayuiUI.standardPage() 获取配置，
  * 页面只允许传入 curr/count/jump 等运行时参数，不得重复定义 limit/limits/layout。
  */
@@ -1239,6 +1249,7 @@ function enforcePagePermission() {
 
 window.LayuiUI = {
     standardPage: getStandardTablePage,
+    listHeight: getStandardListHeight,
     table: renderStandardTable,
     serverTable: renderServerTable,
     rowActions: renderRowActions,

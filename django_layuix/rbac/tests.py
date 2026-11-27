@@ -2678,3 +2678,16 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('list', payload)
         self.assertIsInstance(payload['list'], list)
         self.assertLessEqual(len(payload['list']), 40)
+
+    def test_list_page_heights_use_standard_helper(self):
+        root = Path(__file__).resolve().parents[2]
+        common = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("var STANDARD_LIST_HEIGHT = 'full-190'", common)
+        self.assertIn('listHeight: getStandardListHeight', common)
+
+        pages = root / 'django_layuix/static/layui/pages'
+        for page in pages.glob('*.html'):
+            source = page.read_text(encoding='utf-8-sig')
+            self.assertNotIn("'full-", source)

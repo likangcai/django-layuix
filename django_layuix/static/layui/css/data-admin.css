@@ -2,8 +2,8 @@
 .data-layout {
     display: flex;
     gap: 16px;
-    min-height: max(520px, calc(100vh - 120px));
-    height: calc(100vh - 120px);
+    min-height: 520px;
+    height: calc(100vh - 32px);
 }
 .data-panel {
     display: flex;
