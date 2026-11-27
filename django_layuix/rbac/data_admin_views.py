@@ -486,19 +486,16 @@ def region_list(request):
 @api_permission_required('region:view')
 def region_tree(request):
     """GET /api/rbac/regions/tree/ - 返回省、市及直辖市区县树。"""
-    visible, denied = _guard_queryset(request, Region.objects.all(), 'rbac.Region', 'view')
+    # 树只需要省/市/区县三层，先收窄范围再做可见性过滤，避免全表 6 万+ 行进入 pk__in。
+    tree_queryset = Region.objects.filter(level__lte=3).order_by('sort', 'id')
+    visible, denied = _guard_queryset(request, tree_queryset, 'rbac.Region', 'view')
     if denied:
         return denied
-    visible_ids = set(visible.values_list('pk', flat=True))
-    provinces = list(Region.objects.filter(level=1, pk__in=visible_ids).order_by('sort', 'id'))
+    provinces = list(visible.filter(level=1))
     province_ids = [row.pk for row in provinces]
-    cities = list(Region.objects.filter(
-        level=2, parent_id__in=province_ids, pk__in=visible_ids
-    ).order_by('sort', 'id'))
+    cities = list(visible.filter(level=2, parent_id__in=province_ids))
     city_ids = [row.pk for row in cities]
-    municipality_districts = list(Region.objects.filter(
-        level=3, parent_id__in=province_ids, pk__in=visible_ids
-    ).order_by('sort', 'id'))
+    municipality_districts = list(visible.filter(level=3, parent_id__in=province_ids))
     district_parent_ids = {row.parent_id for row in municipality_districts}
 
     children = {province.pk: [] for province in provinces}

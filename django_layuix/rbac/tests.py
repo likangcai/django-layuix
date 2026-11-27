@@ -2670,3 +2670,11 @@ class RuntimeGovernanceTests(TestCase):
             response['Location'],
             'http://localhost:8897/?hostname=example',
         )
+
+    def test_region_tree_endpoint_returns_limited_tree(self):
+        response = self.client.get('/admin/api/rbac/regions/tree/')
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()['data']
+        self.assertIn('list', payload)
+        self.assertIsInstance(payload['list'], list)
+        self.assertLessEqual(len(payload['list']), 40)
