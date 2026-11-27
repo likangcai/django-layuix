@@ -3195,18 +3195,21 @@ textarea:focus-visible,
 }
 
 /* 前置角色：左侧列表、右侧新增表单；配额与激活：左侧配额、右侧激活角色 */
-.pc-grid.prereq-grid,
-.pc-grid.quota-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
-.pc-grid.prereq-grid > .pc-panel,
-.pc-grid.quota-grid > .pc-panel { display: flex; flex-direction: column; min-height: 0; }
-.pc-grid.prereq-grid #prereqList,
+.pc-grid.prereq-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+.pc-grid.prereq-grid > .pc-panel { display: flex; flex-direction: column; min-height: 0; }
+.pc-grid.prereq-grid #prereqList { flex: 1 1 auto; min-height: 220px; max-height: none; }
+
+.pc-grid.quota-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.pc-grid.quota-grid > .pc-panel { height: 420px; display: flex; flex-direction: column; min-height: 0; }
 .pc-grid.quota-grid #quotaList,
 .pc-grid.quota-grid #activeRoles {
     flex: 1 1 auto;
-    min-height: 220px;
-    max-height: none;
+    min-height: 0;
+    max-height: 280px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
 }
-.pc-grid.quota-grid .pc-form { flex: 1 1 auto; min-height: 0; }
+.pc-grid.quota-grid .pc-form { min-height: 0; }
 @media (max-width: 900px) {
     .pc-grid.prereq-grid,
     .pc-grid.quota-grid { grid-template-columns: 1fr; }
@@ -3381,19 +3384,37 @@ input[type="radio"]:not([lay-skin]):not(.control-exempt):not([data-control-exemp
 .layui-form-radio:not(.control-exempt):not([data-control-exempt]) > i {
     border-radius: 50%;
 }
+/* 开关沿用 Layui 官方尺寸与文字布局，避免“启用/禁用”换行 */
 .layui-form-switch:not(.control-exempt):not([data-control-exempt]) {
-    width: 42px;
-    height: 22px;
-    line-height: 20px;
-    border-radius: 999px;
-    border-color: var(--control-border);
-    background: var(--bg-tertiary);
+    box-sizing: border-box;
+    width: 54px;
+    height: 24px;
+    line-height: 22px;
+    padding: 0 5px 0 22px;
+    border: 1px solid #dcdcdc;
+    border-radius: 24px;
+    background: #f4f4f4;
+    color: #666;
+    font-size: 12px;
+    white-space: nowrap;
 }
 .layui-form-switch:not(.control-exempt):not([data-control-exempt]) > i {
-    width: 18px;
-    height: 18px;
+    width: 20px;
+    height: 20px;
     top: 1px;
+    left: 1px;
+    right: auto;
     border-radius: 50%;
+}
+.layui-form-switch.layui-form-onswitch:not(.control-exempt):not([data-control-exempt]) {
+    padding: 0 22px 0 5px;
+    border-color: #5fb878;
+    background: #5fb878;
+    color: #fff;
+}
+.layui-form-switch.layui-form-onswitch:not(.control-exempt):not([data-control-exempt]) > i {
+    left: auto;
+    right: 1px;
 }
 
 .layui-input:not(.control-exempt):not([data-control-exempt]):focus,
@@ -3451,3 +3472,64 @@ textarea:not(.control-exempt):not([data-control-exempt]):focus-visible {
     border-color: var(--primary-color);
     color: var(--primary-color);
 }
+
+/* Layui 分页组件使用官方尺寸，排除全局表单控件规范 */
+.layui-table-page .layui-laypage input,
+.layui-table-page .layui-laypage select {
+    box-sizing: content-box;
+    height: 22px;
+    line-height: 20px;
+    min-width: 0;
+    padding: 0 4px;
+    border: 1px solid #ddd;
+    border-radius: 2px;
+    background: #fff;
+    color: #333;
+    font-size: 12px;
+    box-shadow: none;
+}
+.layui-table-page .layui-laypage input:focus,
+.layui-table-page .layui-laypage select:focus {
+    border-color: #1e9fff;
+    box-shadow: none;
+    outline: none;
+}
+.layui-table-page .layui-laypage button {
+    height: 24px;
+    line-height: 22px;
+    padding: 0 8px;
+}
+[data-theme-mode="dark"] .layui-table-page .layui-laypage input,
+[data-theme-mode="dark"] .layui-table-page .layui-laypage select {
+    background: var(--input-bg, var(--bg-secondary));
+    color: var(--text-primary);
+    border-color: var(--border-color);
+}
+
+/* 统一行操作：两个常用按钮 + 更多菜单 */
+.ui-row-actions { display: inline-flex; align-items: center; justify-content: flex-end; flex-wrap: nowrap; gap: 4px; white-space: nowrap; }
+.ui-row-actions .layui-btn { margin-left: 0; flex: 0 0 auto; }
+.ui-row-more { position: relative; display: inline-flex; }
+.ui-more-btn .layui-icon { margin-left: 2px; font-size: 12px; }
+.ui-more-events { display: none; }
+.ui-row-more-menu {
+    position: fixed;
+    z-index: 9999;
+    display: none;
+    min-width: 96px;
+    padding: 4px 0;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    background: var(--dropdown-bg, var(--bg-primary));
+    box-shadow: var(--shadow-md);
+}
+.ui-row-more-menu.is-open { display: block; }
+.ui-row-more-menu a {
+    display: block;
+    padding: 8px 14px;
+    color: var(--text-primary);
+    font-size: 12px;
+    line-height: 20px;
+    white-space: nowrap;
+}
+.ui-row-more-menu a:hover { background: var(--dropdown-hover, var(--bg-hover)); color: var(--primary-color); }

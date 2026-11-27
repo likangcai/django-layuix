@@ -7,7 +7,7 @@
     <title>AI 模型配置 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.16">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.17">
     <script>
         function syncParentTheme() {
             var themeMode = 'dark';
@@ -189,23 +189,16 @@
 <!-- 表格操作列模板 -->
 <script type="text/html" id="operateTpl">
     {{# var cu = (window.parent && window.parent.currentUser) || {}; var perms = cu.permissions || []; }}
-    <a class="layui-btn layui-btn-xs layui-btn-primary" lay-event="view">{{ t('common.view') }}</a>
-    {{# if(layui.$.inArray('ai_config:edit', perms) > -1){ }}
-    <a class="layui-btn layui-btn-xs" lay-event="edit">{{ t('common.edit') }}</a>
-    {{# } }}
-    {{# if(layui.$.inArray('ai_config:test', perms) > -1){ }}
-    <a class="layui-btn layui-btn-xs layui-btn-warm" lay-event="test">{{ t('ai.testConnection') }}</a>
-    {{# } }}
-    {{# if(layui.$.inArray('ai_config:set_default', perms) > -1){ }}
-    <a class="layui-btn layui-btn-xs layui-btn-normal" lay-event="setDefault">{{ t('ai.setDefaultShort') || '设默认' }}</a>
-    {{# } }}
-    {{# if(layui.$.inArray('ai_config:delete', perms) > -1){ }}
-    <a class="layui-btn layui-btn-xs layui-btn-danger" lay-event="del">{{ t('common.delete') }}</a>
-    {{# } }}
+    {{# var actions = [{event: 'view', label: t('common.view'), className: 'layui-btn-primary'}]; }}
+    {{# if(layui.$.inArray('ai_config:edit', perms) > -1){ actions.push({event: 'edit', label: t('common.edit')}); } }}
+    {{# if(layui.$.inArray('ai_config:test', perms) > -1){ actions.push({event: 'test', label: t('ai.testConnection'), className: 'layui-btn-warm'}); } }}
+    {{# if(layui.$.inArray('ai_config:set_default', perms) > -1){ actions.push({event: 'setDefault', label: t('ai.setDefaultShort') || '设默认', className: 'layui-btn-normal'}); } }}
+    {{# if(layui.$.inArray('ai_config:delete', perms) > -1){ actions.push({event: 'del', label: t('common.delete'), className: 'layui-btn-danger'}); } }}
+    {{= LayuiUI.rowActions(actions) }}
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=1.10.16"></script>
+<script src="/static/layui/js/common.js?v=1.10.17"></script>
 <script src="/static/layui/js/i18n.js"></script>
 <script>
 inheritTheme();
@@ -273,7 +266,7 @@ layui.use(['form', 'table', 'layer'], function(){
                         ? '<span style="color:#27c93f;">● ' + t('ai.configured') + '</span>'
                         : '<span style="color:#ff5555;">● ' + t('ai.notConfigured') + '</span>';
                 }},
-                { title: t('common.operation'), width: 400, align: 'center', fixed: 'right', toolbar: '#operateTpl' },
+                { title: t('common.operation'), width: 180, align: 'center', fixed: 'right', toolbar: '#operateTpl' },
             ]],
             done: function(res, curr, count) {
                 // 表格渲染完成后，调整操作按钮对齐

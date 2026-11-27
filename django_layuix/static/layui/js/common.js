@@ -522,6 +522,87 @@ function renderServerTable(options) {
 }
 
 /**
+ * 统一行操作列：最多展示两个常用按钮，其余操作收进“更多”菜单。
+ * actions: [{event, label, className, icon}]
+ */
+function renderRowActions(actions) {
+    var list = actions || [];
+    var primary = list.slice(0, 2);
+    var more = list.slice(2);
+    var html = '<div class="ui-row-actions">';
+
+    function actionLink(action, hidden) {
+        var cls = action.className || 'layui-btn-primary';
+        var icon = action.icon
+            ? '<i class="layui-icon ' + escapeHtml(action.icon) + '"></i>'
+            : '';
+        return '<a class="layui-btn layui-btn-xs ' + cls + '" lay-event="' + escapeHtml(action.event) + '"'
+            + (hidden ? ' tabindex="-1"' : '') + '>' + icon + escapeHtml(action.label) + '</a>';
+    }
+
+    primary.forEach(function(action) { html += actionLink(action, false); });
+    if (more.length) {
+        html += '<span class="ui-row-more">'
+            + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary ui-more-btn"'
+            + ' data-more="' + escapeHtml(JSON.stringify(more)) + '">'
+            + t('common.more') + '<i class="layui-icon layui-icon-down"></i></button>'
+            + '<span class="ui-more-events">';
+        more.forEach(function(action) { html += actionLink(action, true); });
+        html += '</span></span>';
+    }
+    return html + '</div>';
+}
+
+function _getRowMoreMenu() {
+    var menu = document.getElementById('uiRowMoreMenu');
+    if (!menu) {
+        menu = document.createElement('div');
+        menu.id = 'uiRowMoreMenu';
+        menu.className = 'ui-row-more-menu';
+        document.body.appendChild(menu);
+    }
+    return menu;
+}
+
+document.addEventListener('click', function(event) {
+    var button = event.target.closest && event.target.closest('.ui-more-btn');
+    var menu = _getRowMoreMenu();
+    if (button) {
+        event.preventDefault();
+        event.stopPropagation();
+        var actions = [];
+        try { actions = JSON.parse(button.getAttribute('data-more') || '[]'); } catch (e) {}
+        menu.innerHTML = actions.map(function(action) {
+            var icon = action.icon
+                ? '<i class="layui-icon ' + action.icon + '"></i>'
+                : '';
+            return '<a href="javascript:;" data-event="' + action.event + '">' + icon + action.label + '</a>';
+        }).join('');
+        menu._target = button;
+        var rect = button.getBoundingClientRect();
+        menu.style.left = Math.max(8, rect.left) + 'px';
+        menu.style.top = (rect.bottom + 4) + 'px';
+        menu.classList.add('is-open');
+        return;
+    }
+    var item = event.target.closest && event.target.closest('#uiRowMoreMenu a');
+    if (item) {
+        event.preventDefault();
+        event.stopPropagation();
+        var target = menu._target;
+        var actionEvent = item.getAttribute('data-event');
+        if (target && actionEvent) {
+            var hidden = target.closest('.ui-row-actions')
+                && target.closest('.ui-row-actions').querySelector('.ui-more-events [lay-event="' + actionEvent + '"]');
+            if (hidden) hidden.click();
+        }
+        menu.classList.remove('is-open');
+        return;
+    }
+    menu.classList.remove('is-open');
+});
+
+/**
  * 统一表单弹窗：模板、表单回填、render、保存/取消按钮与精确关闭。
  */
 function openStandardDialog(options) {
@@ -1160,6 +1241,7 @@ window.LayuiUI = {
     standardPage: getStandardTablePage,
     table: renderStandardTable,
     serverTable: renderServerTable,
+    rowActions: renderRowActions,
     virtualTable: renderVirtualTable,
     dialog: openStandardDialog,
     enforcePagePermission: enforcePagePermission,
