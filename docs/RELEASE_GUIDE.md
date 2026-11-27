@@ -1,6 +1,6 @@
 # 发布流程说明
 
-版本：v1.0　适用：GitHub Actions
+版本：v1.15　适用：GitHub Actions
 
 ## 1. 结论
 
@@ -13,12 +13,12 @@
 ## 2. 触发方式
 
 ```bash
-# 先确认 pyproject.toml 的 version，例如 1.9.0
-git tag v1.9.0
-git push origin v1.9.0
+# 先确认 pyproject.toml 的 version，例如 1.10.14
+git tag v1.10.14
+git push origin v1.10.14
 ```
 
-Tag 版本必须与 `pyproject.toml` 的 `[project].version` 完全一致，否则构建任务会失败。
+Tag 版本必须符合 `X.Y.Z` 格式（三段均为非负整数），且必须与 `pyproject.toml` 的 `[project].version`、包内 `__version__` 完全一致，否则构建任务会失败。每次代码、页面或文档功能修改后，先按 X.Y.Z 规则升版再提交：不兼容变更为 X，向后兼容功能新增为 Y，向后兼容修复为 Z。
 
 也可以在 GitHub Actions 页面手动触发 `Release`，此时只执行测试与构建，不发布（因为 `publish` job 要求 Tag ref）。
 

@@ -7,7 +7,7 @@
     <title>AI 模型配置 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=20261130i">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.14">
     <script>
         function syncParentTheme() {
             var themeMode = 'dark';
@@ -205,7 +205,7 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=20261130i"></script>
+<script src="/static/layui/js/common.js?v=1.10.14"></script>
 <script src="/static/layui/js/i18n.js"></script>
 <script>
 inheritTheme();
@@ -243,22 +243,12 @@ layui.use(['form', 'table', 'layer'], function(){
 
     // ---- 渲染表格 ----
     function loadTable() {
-        LayuiUI.table({
+        LayuiUI.serverTable({
             elem: '#aiConfigTable',
             url: '/admin/api/ops/ai/config/list/',
             method: 'get',
             where: searchParams,
-            response: { dataName: 'data', msgName: 'msg' },
-            parseData: function(res){ 
-                var data = res.data || [];
-                return { 
-                    code: res.code === 200 ? 0 : 1, 
-                    msg: res.msg, 
-                    count: data.length, 
-                    data: data
-                }; 
-            },
-            page: false,
+            page: LayuiUI.standardPage(),
             toolbar: '#toolbarTpl',
             defaultToolbar: [],           // 禁用工具栏，与其他页面保持一致
             cols: [[

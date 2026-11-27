@@ -2474,3 +2474,186 @@ class I18nCoverageTests(SimpleTestCase):
         )
         self.assertEqual(missing, [])
         self.assertEqual(dictionaries['zh'], dictionaries['en'])
+
+
+class RuntimeGovernanceTests(TestCase):
+    """验证 ABAC、数据范围与统一约束视图的完整链路。"""
+
+    def setUp(self):
+        User = get_user_model()
+        self.admin = User.objects.create_superuser(
+            username='gov_admin', email='gov_admin@example.com', password='pass12345'
+        )
+        force_login_with_token(self.client, self.admin)
+
+    def test_abac_row_policy_filters_builtin_queryset(self):
+        from .abac import filter_queryset
+        from .models import AbacPolicy
+
+        User = get_user_model()
+        blocked = User.objects.create_user(username='gov_blocked', password='pass12345')
+        allowed = User.objects.create_user(username='gov_allowed', password='pass12345')
+        AbacPolicy.objects.create(
+            name='blocked user', resource='rbac.User', action='view',
+            effect='deny', expression="user.username == 'gov_blocked'", priority=1,
+        )
+        rows = filter_queryset(User.objects.all(), blocked, 'view', 'rbac.User')
+        self.assertEqual(list(rows.values_list('pk', flat=True)), [])
+        rows = filter_queryset(User.objects.all(), allowed, 'view', 'rbac.User')
+        self.assertIn(allowed.pk, list(rows.values_list('pk', flat=True)))
+
+    def test_row_level_expression_is_not_treated_as_global_gate(self):
+        from .abac import apply_runtime_policies
+        from .models import AbacPolicy
+
+        User = get_user_model()
+        viewer = User.objects.create_user(username='gov_viewer', password='pass12345')
+        User.objects.create_user(username='gov_hidden', password='pass12345')
+        AbacPolicy.objects.create(
+            name='hide by username', resource='rbac.User', action='*',
+            effect='deny', expression="resource.username == 'gov_hidden'", priority=1,
+        )
+        request = RequestFactory().get('/admin/api/rbac/users/')
+        request.user = viewer
+        rows, decision = apply_runtime_policies(
+            User.objects.all(), request, 'rbac.User', 'view'
+        )
+        self.assertTrue(decision.allowed)
+        self.assertNotIn(
+            'gov_hidden', list(rows.values_list('username', flat=True))
+        )
+        _, create_decision = apply_runtime_policies(
+            None, request, 'rbac.User', 'add'
+        )
+        self.assertTrue(create_decision.allowed)
+
+    def test_scope_binding_filters_builtin_queryset(self):
+        from .scopes import apply_scope_filter
+        from .models import ScopeNode
+
+        User = get_user_model()
+        east = Department.objects.create(name='华东', code='gov-east')
+        west = Department.objects.create(name='华北', code='gov-west')
+        in_scope = User.objects.create_user(
+            username='gov_scope_in', password='pass12345', department=east,
+        )
+        User.objects.create_user(
+            username='gov_scope_out', password='pass12345', department=west,
+        )
+        ScopeNode.objects.create(code='gov-east', name='华东', is_active=True)
+        role = Role.objects.create(name='华东角色', code='gov_east_role', scope_node='gov-east')
+        in_scope.roles.add(role)
+
+        rows = apply_scope_filter(User.objects.all(), in_scope, 'rbac.User')
+        self.assertEqual(list(rows.values_list('pk', flat=True)), [in_scope.pk])
+
+    def test_scope_bindings_endpoint_persists_resource_field(self):
+        response = self.client.post('/admin/api/rbac/scope-bindings/', {
+            'bindings': {'rbac.Department': 'code'}
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(SystemConfig.objects.get(key='rbac_scope_fields').value, '{"rbac.Department": "code"}')
+        data = self.client.get('/admin/api/rbac/scope-bindings/').json()['data']
+        self.assertEqual(data['bindings']['rbac.Department'], 'code')
+
+    def test_unified_constraint_view_endpoints(self):
+        listing = self.client.get('/admin/api/rbac/constraints/').json()
+        self.assertEqual(listing['code'], 200)
+        self.assertIn('summary', listing['data'])
+        self.assertIn('role_quotas', listing['data'])
+
+        limits = self.client.post('/admin/api/rbac/constraints/limits/', {
+            'max_roles_per_user': 3,
+            'prerequisite_strategy': 'reject',
+            'dsd_strategy': 'explicit',
+        }, content_type='application/json')
+        self.assertEqual(limits.status_code, 200)
+        self.assertEqual(SystemConfig.objects.get(key='rbac_max_roles_per_user').value, '3')
+
+        created = self.client.post('/admin/api/rbac/constraints/mutex/', {
+            'name': 'gov-mutex', 'kind': 'ssd', 'role_ids': [],
+            'permission_ids': [], 'description': 'test',
+        }, content_type='application/json')
+        self.assertEqual(created.status_code, 400)
+
+        first = Role.objects.create(name='约束角色A', code='gov_mutex_a')
+        second = Role.objects.create(name='约束角色B', code='gov_mutex_b')
+        created = self.client.post('/admin/api/rbac/constraints/mutex/', {
+            'name': 'gov-mutex', 'kind': 'dsd',
+            'role_ids': [first.pk, second.pk],
+        }, content_type='application/json')
+        self.assertEqual(created.status_code, 200)
+        group_id = created.json()['data']['id']
+
+        updated = self.client.put(
+            '/admin/api/rbac/constraints/mutex/%s/' % group_id,
+            {'name': 'gov-mutex-2', 'kind': 'ssd'}, content_type='application/json',
+        )
+        self.assertEqual(updated.status_code, 200)
+        preview = self.client.post('/admin/api/rbac/constraints/preview/', {
+            'role_ids': [first.pk, second.pk],
+        }, content_type='application/json')
+        self.assertEqual(preview.status_code, 200)
+        self.assertFalse(preview.json()['data']['allowed'])
+
+        deleted = self.client.delete('/admin/api/rbac/constraints/mutex/%s/' % group_id)
+        self.assertEqual(deleted.status_code, 200)
+
+    def test_profile_avatar_upload_sends_bearer_token(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/static/layui/pages/profile.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn(
+            "xhr.setRequestHeader('Authorization', 'Bearer ' + token)",
+            source,
+        )
+
+    def test_pagination_config_is_centralized(self):
+        root = Path(__file__).resolve().parents[2]
+        common = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('var STANDARD_TABLE_PAGE', common)
+        self.assertIn('function getStandardTablePage', common)
+        self.assertIn('limit: 10,', common)
+        self.assertIn('limits: [10, 20, 30, 50, 100]', common)
+
+        pages = root / 'django_layuix/static/layui/pages'
+        special_pages = {'menu.html'}
+        for page in pages.glob('*.html'):
+            source = page.read_text(encoding='utf-8-sig')
+            self.assertNotIn('limits: [', source)
+            self.assertNotIn("layout: ['count'", source)
+            if 'page: false' in source:
+                self.assertIn(page.name, special_pages)
+
+    def test_all_list_endpoints_use_server_pagination(self):
+        endpoints = [
+            '/admin/api/rbac/departments/?page=1&page_size=1',
+            '/admin/api/rbac/positions/?page=1&page_size=1',
+            '/admin/api/rbac/member-levels/?page=1&page_size=1',
+            '/admin/api/rbac/configs/?page=1&page_size=1',
+            '/admin/api/ops/ai/config/list/?page=1&page_size=1',
+        ]
+        for url in endpoints:
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 200, url)
+            payload = response.json()['data']
+            self.assertIn('list', payload, url)
+            self.assertIn('total', payload, url)
+            self.assertIn('page', payload, url)
+            self.assertIn('page_size', payload, url)
+            self.assertEqual(payload['page'], 1, url)
+            self.assertEqual(payload['page_size'], 1, url)
+            self.assertLessEqual(len(payload['list']), 1, url)
+
+    def test_global_control_standard_exists(self):
+        root = Path(__file__).resolve().parents[2]
+        css = (root / 'django_layuix/static/layui/css/admin.css').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('--control-height: 36px', css)
+        self.assertIn('--control-radius: 8px', css)
+        self.assertIn('.control-exempt', css)
+        self.assertIn('data-control-exempt', css)

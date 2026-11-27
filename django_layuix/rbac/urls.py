@@ -84,6 +84,8 @@ urlpatterns = [
     # 1.4.2 ABAC 与数据范围节点
     path('scope-nodes/', views.scope_node_list, name='rbac_scope_node_list'),
     path('scope-nodes/<int:pk>/', views.scope_node_detail, name='rbac_scope_node_detail'),
+    path('scope-bindings/', views.scope_bindings, name='rbac_scope_bindings'),
+    path('abac-resources/', views.abac_resources, name='rbac_abac_resources'),
     path('abac-policies/', views.abac_policy_list, name='rbac_abac_policy_list'),
     path('abac-policies/<int:pk>/', views.abac_policy_detail, name='rbac_abac_policy_detail'),
     path('abac-check/', views.abac_check, name='rbac_abac_check'),
@@ -96,8 +98,10 @@ urlpatterns = [
 
     # RBAC3 / RBAC4 约束与激活角色
     path('constraints/', views.constraint_list, name='rbac_constraint_list'),
+    path('constraints/limits/', views.constraint_limits_update, name='rbac_constraint_limits'),
+    path('constraints/preview/', views.constraint_preview, name='rbac_constraint_preview'),
     path('constraints/mutex/', views.mutex_create, name='rbac_mutex_create'),
-    path('constraints/mutex/<int:pk>/', views.mutex_delete, name='rbac_mutex_delete'),
+    path('constraints/mutex/<int:pk>/', views.mutex_detail, name='rbac_mutex_detail'),
     path('constraints/prerequisite/', views.prerequisite_create, name='rbac_prerequisite_create'),
     path('constraints/prerequisite/<int:pk>/', views.prerequisite_delete, name='rbac_prerequisite_delete'),
     path('active-roles/', views.active_roles, name='rbac_active_roles'),

@@ -467,9 +467,13 @@ function renderTpl(tplId, data) {
 
 // ==================== 通用列表 / 弹窗组件 ====================
 
+/**
+ * 全站唯一分页配置源。所有分页列表统一通过 LayuiUI.standardPage() 获取配置，
+ * 页面只允许传入 curr/count/jump 等运行时参数，不得重复定义 limit/limits/layout。
+ */
 var STANDARD_TABLE_PAGE = {
     limit: 10,
-    limits: [10, 30, 50, 100],
+    limits: [10, 20, 30, 50, 100],
     groups: 5,
     layout: ['count', 'prev', 'page', 'next', 'skip', 'limit']
 };
@@ -495,6 +499,26 @@ function renderStandardTable(options) {
     settings.even = settings.even !== false;
     settings.page = getStandardTablePage(page === undefined ? true : page);
     return api.table.render(settings);
+}
+
+/**
+ * 服务端分页表格：统一 page/page_size 参数名与 {list,total} 响应解析。
+ * 页面只需提供 url、where 与列定义，不得自行实现分页参数或解析逻辑。
+ */
+function renderServerTable(options) {
+    var settings = Object.assign({}, options || {});
+    settings.request = settings.request || {pageName: 'page', limitName: 'page_size'};
+    settings.parseData = settings.parseData || function(res) {
+        var payload = (res && res.data) || {};
+        var code = res && res.code === 0 ? 0 : (res && res.code === 200 ? 0 : ((res && res.code) || 1));
+        return {
+            code: code,
+            msg: (res && res.msg) || '',
+            count: payload.total || 0,
+            data: payload.list || []
+        };
+    };
+    return renderStandardTable(settings);
 }
 
 /**
@@ -1135,6 +1159,7 @@ function enforcePagePermission() {
 window.LayuiUI = {
     standardPage: getStandardTablePage,
     table: renderStandardTable,
+    serverTable: renderServerTable,
     virtualTable: renderVirtualTable,
     dialog: openStandardDialog,
     enforcePagePermission: enforcePagePermission,

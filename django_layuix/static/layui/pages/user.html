@@ -6,7 +6,7 @@
     <title data-i18n="user.title">用户管理</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=20261130i">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.14">
     <script>
         function syncParentTheme() {
             var themeMode = 'dark';
@@ -372,8 +372,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=20261130i"></script>
-    <script src="/static/layui/js/i18n.js?v=20261130i"></script>
+    <script src="/static/layui/js/common.js?v=1.10.14"></script>
+    <script src="/static/layui/js/i18n.js?v=1.10.14"></script>
     <script>
 inheritTheme();
 
@@ -627,40 +627,18 @@ layui.use(['table', 'form', 'layer', 'laypage'], function(){
 
     // 加载用户列表
     function loadTable() {
-        var keyword = $('#searchKeyword').val().trim();
-        var isActive = $('#searchStatus').val();
-
-        var url = '/admin/api/rbac/users/?page=' + currentPage + '&page_size=' + pageSize;
-        if (keyword) url += '&keyword=' + encodeURIComponent(keyword);
-        if (isActive !== '') url += '&is_active=' + isActive;
-
-        getApi(url, function(res) {
-            if (res.code === 200) {
-                var rawData = res.data;
-                var list = Array.isArray(rawData) ? rawData : (rawData.list || []);
-                total = Array.isArray(rawData) ? list.length : (rawData.total || 0);
-
-                var tableIns = LayuiUI.table({
-                    elem: '#userTable',
-                    id: 'userTable',
-                    toolbar: '#toolbarTpl',
-                    defaultToolbar: [],
-                    data: list,
-                    height: 'full-230',
-                    page: {
-                        limit: pageSize,
-                        limits: [10, 30, 50, 100],
-                        curr: currentPage,
-                        count: total,
-                        layout: ['count', 'prev', 'page', 'next', 'skip', 'limit'],
-                        jump: function(obj, first) {
-                            if (!first) {
-                                currentPage = obj.curr;
-                                pageSize = obj.limit;
-                                loadTable();
-                            }
-                        }
-                    },
+        LayuiUI.serverTable({
+            elem: '#userTable',
+            id: 'userTable',
+            url: '/admin/api/rbac/users/',
+            where: {
+                keyword: $('#searchKeyword').val().trim(),
+                is_active: $('#searchStatus').val()
+            },
+            toolbar: '#toolbarTpl',
+            defaultToolbar: [],
+            height: 'full-230',
+            page: LayuiUI.standardPage(),
                     even: true,
                     cols: [[
                         {type: 'checkbox', fixed: 'left', width: 44},
@@ -707,13 +685,9 @@ layui.use(['table', 'form', 'layer', 'laypage'], function(){
                         {field: 'date_joined', title: t('user.createTime'), width: 170, align: 'center'},
                         {title: t('common.operation'), width: 380, align: 'center', fixed: 'right', toolbar: '#operateTpl'}
                     ]],
-                    done: function(res, curr, count) {
-                        window._userTableIns = this;
-                        form.render('checkbox');
-                    }
-                });
-            } else {
-                layer.msg(res.msg || t('common.loadFailed') || '加载失败', {icon: 2});
+            done: function(res, curr, count) {
+                window._userTableIns = this;
+                form.render('checkbox');
             }
         });
     }

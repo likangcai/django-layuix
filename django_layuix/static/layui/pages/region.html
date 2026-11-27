@@ -6,7 +6,7 @@
     <title data-i18n="data.region">地区管理</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=20261130i">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.14">
     <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=5">
     <script>
         function syncParentTheme() {
@@ -158,8 +158,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=20261130i"></script>
-<script src="/static/layui/js/i18n.js?v=20261130i"></script>
+<script src="/static/layui/js/common.js?v=1.10.14"></script>
+<script src="/static/layui/js/i18n.js?v=1.10.14"></script>
 <script src="/static/layui/js/data-admin.js?v=3"></script>
 <script>
 inheritTheme();
@@ -233,7 +233,7 @@ layui.use(['form', 'table', 'tree', 'layer'], function () {
                 };
             },
             where: currentWhere(),
-            page: {limit: 20, limits: [20, 50, 100], layout: ['count', 'prev', 'page', 'next', 'skip']},
+            page: LayuiUI.standardPage(),
             height: 'full-270',
             defaultToolbar: [],
             toolbar: DataAdmin.tableToolbar('regions'),

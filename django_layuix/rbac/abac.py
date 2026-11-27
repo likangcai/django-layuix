@@ -340,13 +340,64 @@ def evaluate_policies(user, action, resource, field=None, extra_context=None, po
 
 def filter_queryset(queryset, user, action, resource, extra_context=None, chunk_size=1000):
     """Python 层行过滤，返回按主键约束的 QuerySet。"""
+    from .models import AbacPolicy
+
+    policies = list(AbacPolicy.objects.filter(
+        is_active=True, resource__in=resource_codes(resource),
+        action__in=[action, '*'], field='',
+    ).order_by('priority', 'id'))
+    if not policies:
+        return queryset
     allowed_pks = []
     for obj in queryset.iterator(chunk_size=max(1, int(chunk_size or 1000))):
         context = dict(extra_context or {})
         context.setdefault('resource', resource_context(obj))
-        if evaluate_policies(user, action, resource or obj, extra_context=context).allowed:
+        if evaluate_policies(user, action, resource, extra_context=context, policies=policies).allowed:
             allowed_pks.append(obj.pk)
     return queryset.filter(pk__in=allowed_pks)
+
+
+def has_resource_reference(expression):
+    """判断表达式是否依赖逐行资源字段。"""
+    return bool(re.search(r'\bresource\s*\.', str(expression or '')))
+
+
+def apply_runtime_policies(queryset, request, resource, action='view'):
+    """统一执行行级 ABAC 与角色数据范围。
+
+    返回 ``(queryset, decision)``；``decision.allowed`` 为 False 表示整体拒绝，
+    调用方应返回 403。queryset 本身可能为空，表示行级过滤后无可见数据。
+
+    仅"不引用 resource 字段"的策略参与全局门禁；引用 resource 的策略交由
+    ``filter_queryset`` 逐行判定，避免在没有行上下文时因缺少字段被误判为拒绝。
+    """
+    from .scopes import apply_scope_filter
+
+    user = getattr(request, 'user', None)
+    row_policies = _policies_for(resource, action, None)
+    global_policies = [
+        policy for policy in row_policies
+        if not has_resource_reference(policy.expression)
+    ]
+    decision = AbacDecision(True, [], [])
+    if global_policies:
+        decision = evaluate_policies(
+            user, action, resource, policies=global_policies
+        )
+        if not decision.allowed:
+            return None, decision
+    if queryset is None:
+        return None, decision
+    scoped = apply_scope_filter(queryset, user, resource)
+    return filter_queryset(scoped, user, action, resource), decision
+
+
+def allowed_runtime_pks(queryset, request, resource, action):
+    """为单条/批量写操作返回允许操作的主键集合。"""
+    rows, decision = apply_runtime_policies(queryset, request, resource, action)
+    if rows is None:
+        return set(), decision
+    return set(rows.values_list('pk', flat=True)), decision
 
 
 def has_field_policies(resource, action, fields):

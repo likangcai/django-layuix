@@ -1070,7 +1070,7 @@ a:hover {
 }
 
 .abac-examples {
-    margin: 6px 0 14px 120px;
+    margin: 6px 0 14px;
     padding: 10px 12px;
     border: 1px dashed var(--border-color);
     border-radius: 6px;
@@ -2945,4 +2945,497 @@ textarea:focus-visible,
 [data-theme-mode="dark"] .layui-layer.layui-layer-admin .layui-layer-btn {
     background: var(--bg-secondary);
     border-top-color: var(--card-border);
+}
+
+/* ==========================================================================
+   权限治理工作台：约束 / ABAC / 数据范围共用设计语言
+   ========================================================================== */
+.policy-console { padding: 24px; }
+.pc-page-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+    margin-bottom: 24px;
+}
+.pc-eyebrow {
+    margin: 0 0 8px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .12em;
+    color: var(--primary-color);
+}
+.pc-page-head h1 {
+    margin: 0 0 8px;
+    font-size: 26px;
+    line-height: 1.25;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+.pc-subtitle { margin: 0; font-size: 14px; color: var(--text-secondary); }
+.pc-head-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    background: var(--card-bg);
+}
+.pc-status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success-color, #22c55e); }
+
+.pc-summary {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    margin-bottom: 24px;
+}
+.pc-stat {
+    padding: 20px;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--card-bg);
+    transition: transform .16s ease, box-shadow .16s ease;
+}
+.pc-stat:hover { transform: translateY(-2px); box-shadow: var(--shadow-md, 0 4px 12px rgba(0,0,0,.08)); }
+.pc-stat-label { display: block; margin-bottom: 8px; font-size: 13px; color: var(--text-secondary); }
+.pc-stat strong { font-size: 28px; line-height: 1.2; color: var(--text-primary); }
+.pc-stat-blue { border-left: 4px solid #3b82f6; }
+.pc-stat-violet { border-left: 4px solid #8b5cf6; }
+.pc-stat-amber { border-left: 4px solid #f59e0b; }
+.pc-stat-green { border-left: 4px solid #22c55e; }
+
+.pc-tab.layui-tab { margin: 0; }
+.pc-tab .layui-tab-title { border-bottom-color: var(--border-color); }
+.pc-tab .layui-tab-title li { font-size: 14px; color: var(--text-secondary); }
+.pc-tab .layui-tab-title li.layui-this { color: var(--primary-color); }
+.pc-tab .layui-tab-content { padding: 24px 0 0; }
+.pc-grid { display: grid; gap: 24px; align-items: start; }
+.pc-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pc-panel {
+    padding: 24px;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--card-bg);
+}
+.pc-panel-head { margin-bottom: 24px; }
+.pc-panel-head h2 { margin: 0 0 8px; font-size: 18px; font-weight: 600; color: var(--text-primary); }
+.pc-panel-head p { margin: 0; font-size: 13px; color: var(--text-secondary); }
+
+.pc-form { display: flex; flex-direction: column; gap: 20px; }
+.pc-form .layui-form-item { margin-bottom: 0; }
+.pc-field-row label,
+.pc-field-group > label { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+.pc-field-row label .field-help,
+.pc-field-group > label .field-help { flex: 0 0 18px; }
+.pc-field-row-inline { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.pc-field-hint { margin: 8px 0 0; font-size: 12px; color: var(--text-muted); }
+.pc-field-group { display: block; }
+.pc-template-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.pc-form-actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 8px; }
+.pc-role-checks {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 10px;
+    max-height: 220px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 4px;
+    min-width: 0;
+}
+.pc-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    min-height: 32px;
+    padding: 6px 10px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--text-primary);
+}
+.pc-check > span { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-check:hover { border-color: var(--primary-color); background: var(--bg-secondary); }
+.pc-check input { margin: 0; flex: 0 0 auto; }
+.pc-permission-search { margin-bottom: 10px; }
+.pc-permission-checks { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+.pc-perm-check { align-items: flex-start; overflow: hidden; }
+.pc-perm-check .pc-perm-label {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    white-space: normal;
+    line-height: 1.4;
+}
+.pc-perm-check strong,
+.pc-perm-check code { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-perm-check strong { font-weight: 600; }
+.pc-perm-check code { margin-top: 2px; font-size: 11px; color: var(--text-muted); }
+.pc-selection-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--border-color);
+    border-left: 3px solid var(--primary-color);
+    border-radius: 8px;
+    background: var(--bg-secondary, transparent);
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+.pc-selection-summary strong { font-size: 13px; color: var(--text-primary); }
+.pc-selection-summary span { overflow-wrap: anywhere; white-space: normal; }
+.pc-selection-summary.is-warning { border-left-color: var(--warning-color, #f59e0b); }
+.pc-list { display: flex; flex-direction: column; gap: 12px; max-height: 560px; overflow-y: auto; }
+.pc-list-item {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    background: var(--bg-secondary, transparent);
+}
+.pc-list-main { min-width: 0; }
+.pc-list-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+.pc-list-main p { margin: 8px 0 0; font-size: 12px; color: var(--text-secondary); word-break: break-all; }
+.pc-list-note { color: var(--text-muted) !important; }
+.pc-list-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.pc-badge {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    background: var(--bg-tertiary, rgba(127,127,127,.12));
+    color: var(--text-secondary);
+}
+.pc-badge-blue { background: rgba(59,130,246,.14); color: #2563eb; }
+.pc-badge-violet { background: rgba(139,92,246,.14); color: #7c3aed; }
+.pc-arrow { color: var(--primary-color); }
+.pc-progress {
+    display: inline-block;
+    width: 96px;
+    height: 6px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--border-color);
+}
+.pc-progress i { display: block; height: 100%; background: var(--primary-color); }
+.pc-empty { padding: 24px; text-align: center; font-size: 13px; color: var(--text-muted); }
+.pc-preview-result { margin-top: 16px; padding: 16px; border-radius: 10px; background: var(--bg-secondary, transparent); }
+.pc-preview-head { font-size: 14px; font-weight: 700; margin-bottom: 8px; }
+.pc-preview-head.is-ok { color: #16a34a; }
+.pc-preview-head.is-blocked { color: #dc2626; }
+.pc-note { margin: 8px 0 0; font-size: 12px; color: var(--text-secondary); }
+.pc-conflicts { margin: 8px 0 0; padding-left: 20px; font-size: 12px; color: var(--error-color, #ef4444); }
+
+.pc-page-head :focus-visible,
+.pc-panel :focus-visible,
+.pc-tab :focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+
+.pc-summary-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pc-tree { padding: 8px; border: 1px solid var(--border-color); border-radius: 10px; }
+.pc-binding-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.pc-binding-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px 16px;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    background: var(--bg-secondary, transparent);
+}
+.pc-binding-row strong { display: block; font-size: 13px; color: var(--text-primary); }
+.pc-binding-row span { display: block; margin-top: 4px; font-size: 12px; color: var(--text-muted); }
+.pc-binding-row select { width: 220px; }
+
+@media (max-width: 1200px) {
+    .pc-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pc-summary-three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pc-binding-grid { grid-template-columns: 1fr; }
+    .pc-grid-2 { grid-template-columns: 1fr; }
+}
+@media (max-width: 720px) {
+    .policy-console { padding: 16px; }
+    .pc-page-head { flex-direction: column; align-items: flex-start; }
+    .pc-summary { grid-template-columns: 1fr; }
+    .pc-list-item { flex-direction: column; }
+    .pc-field-row-inline { grid-template-columns: 1fr; }
+}
+
+/* 组织节点管理：节点树与节点配置保持左右分栏、等高，并支持滚动 */
+.pc-grid.scope-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+.pc-grid.scope-grid > .pc-panel { display: flex; flex-direction: column; min-height: 0; }
+.pc-grid.scope-grid > .pc-panel .pc-tree {
+    flex: 1 1 auto;
+    min-height: 320px;
+    max-height: 520px;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+@media (max-width: 900px) {
+    .pc-grid.scope-grid { grid-template-columns: 1fr; }
+}
+
+/* 前置角色：左侧列表、右侧新增表单 */
+.pc-grid.prereq-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 900px) {
+    .pc-grid.prereq-grid { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .pc-stat { transition: none; }
+}
+
+/* ==========================================================================
+   全局控件标准（最后加载，统一覆盖 Layui 默认样式）
+   例外：添加 .control-exempt 或 data-control-exempt 属性即可跳过本层规范
+   ========================================================================== */
+:root {
+    --control-height: 36px;
+    --control-height-sm: 30px;
+    --control-height-xs: 26px;
+    --control-radius: 8px;
+    --control-font-size: 13px;
+    --control-padding-x: 12px;
+    --control-border: var(--border-color);
+    --control-bg: var(--input-bg, var(--bg-primary));
+    --control-focus-ring: 0 0 0 3px rgba(30, 159, 255, 0.14);
+    --control-disabled-opacity: 0.55;
+    --button-height-md: var(--control-height);
+    --button-height-sm: var(--control-height-sm);
+    --button-height-xs: var(--control-height-xs);
+    --button-radius: var(--control-radius);
+}
+
+.layui-btn:not(.control-exempt):not([data-control-exempt]) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: var(--button-height-md);
+    line-height: 1;
+    padding: 0 var(--space-4);
+    border-radius: var(--button-radius);
+    font-size: var(--control-font-size);
+    font-weight: 500;
+    box-shadow: none;
+    white-space: nowrap;
+    transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);
+}
+.layui-btn.layui-btn-sm:not(.control-exempt):not([data-control-exempt]) {
+    height: var(--button-height-sm);
+    padding: 0 var(--space-3);
+    font-size: 12px;
+}
+.layui-btn.layui-btn-xs:not(.control-exempt):not([data-control-exempt]) {
+    height: var(--button-height-xs);
+    padding: 0 var(--space-2);
+    font-size: 12px;
+    border-radius: 6px;
+}
+.layui-btn.layui-btn-lg:not(.control-exempt):not([data-control-exempt]) {
+    height: 42px;
+    padding: 0 var(--space-5);
+    font-size: 14px;
+}
+.layui-btn-primary:not(.control-exempt):not([data-control-exempt]) {
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    border: 1px solid var(--control-border);
+}
+.layui-btn-primary:not(.control-exempt):not([data-control-exempt]):hover {
+    border-color: var(--primary-color);
+    color: var(--primary-color);
+    background: var(--primary-lighter);
+}
+.layui-btn-normal:not(.control-exempt):not([data-control-exempt]) {
+    background: var(--primary-color);
+    color: #fff;
+    border: 1px solid var(--primary-color);
+}
+.layui-btn-normal:not(.control-exempt):not([data-control-exempt]):hover {
+    background: var(--primary-hover);
+    border-color: var(--primary-hover);
+}
+.layui-btn-warm:not(.control-exempt):not([data-control-exempt]) {
+    background: var(--warning-color);
+    color: #fff;
+    border: 1px solid var(--warning-color);
+}
+.layui-btn-danger:not(.control-exempt):not([data-control-exempt]) {
+    background: var(--danger-color);
+    color: #fff;
+    border: 1px solid var(--danger-color);
+}
+
+.layui-input:not(.control-exempt):not([data-control-exempt]),
+.layui-select:not(.control-exempt):not([data-control-exempt]),
+input[type="text"]:not(.control-exempt):not([data-control-exempt]),
+input[type="number"]:not(.control-exempt):not([data-control-exempt]),
+input[type="password"]:not(.control-exempt):not([data-control-exempt]),
+input[type="search"]:not(.control-exempt):not([data-control-exempt]),
+select:not(.control-exempt):not([data-control-exempt]) {
+    box-sizing: border-box;
+    height: var(--control-height);
+    line-height: calc(var(--control-height) - 2px);
+    padding: 0 var(--control-padding-x);
+    border: 1px solid var(--control-border);
+    border-radius: var(--control-radius);
+    background: var(--control-bg);
+    color: var(--text-primary);
+    font-size: var(--control-font-size);
+    outline: none;
+    transition: border-color var(--transition-fast), box-shadow var(--transition-fast), background-color var(--transition-fast);
+}
+.layui-textarea:not(.control-exempt):not([data-control-exempt]),
+textarea:not(.control-exempt):not([data-control-exempt]) {
+    box-sizing: border-box;
+    min-height: 80px;
+    padding: var(--space-3);
+    border: 1px solid var(--control-border);
+    border-radius: var(--control-radius);
+    background: var(--control-bg);
+    color: var(--text-primary);
+    font-size: var(--control-font-size);
+    line-height: 1.6;
+    outline: none;
+    resize: vertical;
+}
+.layui-form-select .layui-select-title input:not(.control-exempt):not([data-control-exempt]) {
+    height: var(--control-height);
+    line-height: calc(var(--control-height) - 2px);
+    padding: 0 var(--control-padding-x);
+    border: 1px solid var(--control-border);
+    border-radius: var(--control-radius);
+    background: var(--control-bg);
+    color: var(--text-primary);
+    font-size: var(--control-font-size);
+}
+.layui-form-select dl:not(.control-exempt):not([data-control-exempt]) {
+    border: 1px solid var(--control-border);
+    border-radius: var(--control-radius);
+    background: var(--dropdown-bg, var(--bg-primary));
+    box-shadow: var(--shadow-md);
+    overflow: hidden;
+}
+.layui-form-select dl dd:not(.control-exempt):not([data-control-exempt]),
+.layui-form-select dl dt:not(.control-exempt):not([data-control-exempt]) {
+    font-size: var(--control-font-size);
+    line-height: 32px;
+}
+
+input[type="checkbox"]:not([lay-skin]):not(.control-exempt):not([data-control-exempt]),
+input[type="radio"]:not([lay-skin]):not(.control-exempt):not([data-control-exempt]) {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--primary-color);
+    cursor: pointer;
+}
+.layui-form-checkbox:not(.control-exempt):not([data-control-exempt]),
+.layui-form-radio:not(.control-exempt):not([data-control-exempt]) {
+    height: 28px;
+    line-height: 26px;
+    margin-right: var(--space-2);
+    color: var(--text-primary);
+    font-size: var(--control-font-size);
+}
+.layui-form-checkbox:not(.control-exempt):not([data-control-exempt]) > i,
+.layui-form-radio:not(.control-exempt):not([data-control-exempt]) > i {
+    width: 16px;
+    height: 16px;
+    line-height: 16px;
+    font-size: 12px;
+    border-color: var(--control-border);
+    border-radius: 4px;
+}
+.layui-form-radio:not(.control-exempt):not([data-control-exempt]) > i {
+    border-radius: 50%;
+}
+.layui-form-switch:not(.control-exempt):not([data-control-exempt]) {
+    width: 42px;
+    height: 22px;
+    line-height: 20px;
+    border-radius: 999px;
+    border-color: var(--control-border);
+    background: var(--bg-tertiary);
+}
+.layui-form-switch:not(.control-exempt):not([data-control-exempt]) > i {
+    width: 18px;
+    height: 18px;
+    top: 1px;
+    border-radius: 50%;
+}
+
+.layui-input:not(.control-exempt):not([data-control-exempt]):focus,
+.layui-select:not(.control-exempt):not([data-control-exempt]):focus,
+.layui-textarea:not(.control-exempt):not([data-control-exempt]):focus,
+input[type="text"]:not(.control-exempt):not([data-control-exempt]):focus,
+input[type="number"]:not(.control-exempt):not([data-control-exempt]):focus,
+input[type="password"]:not(.control-exempt):not([data-control-exempt]):focus,
+input[type="search"]:not(.control-exempt):not([data-control-exempt]):focus,
+select:not(.control-exempt):not([data-control-exempt]):focus,
+textarea:not(.control-exempt):not([data-control-exempt]):focus,
+.layui-form-select .layui-select-title input:not(.control-exempt):not([data-control-exempt]):focus {
+    border-color: var(--primary-color);
+    box-shadow: var(--control-focus-ring);
+}
+.layui-input::placeholder,
+.layui-textarea::placeholder,
+input::placeholder,
+textarea::placeholder { color: var(--text-muted); }
+
+.layui-btn:disabled:not(.control-exempt):not([data-control-exempt]),
+.layui-btn.layui-btn-disabled:not(.control-exempt):not([data-control-exempt]),
+.layui-input:disabled:not(.control-exempt):not([data-control-exempt]),
+.layui-select:disabled:not(.control-exempt):not([data-control-exempt]),
+.layui-textarea:disabled:not(.control-exempt):not([data-control-exempt]),
+input:disabled:not(.control-exempt):not([data-control-exempt]),
+select:disabled:not(.control-exempt):not([data-control-exempt]),
+textarea:disabled:not(.control-exempt):not([data-control-exempt]) {
+    opacity: var(--control-disabled-opacity);
+    cursor: not-allowed;
+    box-shadow: none;
+}
+
+.layui-btn:not(.control-exempt):not([data-control-exempt]):focus-visible,
+.layui-input:not(.control-exempt):not([data-control-exempt]):focus-visible,
+.layui-select:not(.control-exempt):not([data-control-exempt]):focus-visible,
+.layui-textarea:not(.control-exempt):not([data-control-exempt]):focus-visible,
+.layui-form-checkbox:not(.control-exempt):not([data-control-exempt]):focus-visible,
+.layui-form-radio:not(.control-exempt):not([data-control-exempt]):focus-visible,
+.layui-form-switch:not(.control-exempt):not([data-control-exempt]):focus-visible,
+input:not(.control-exempt):not([data-control-exempt]):focus-visible,
+select:not(.control-exempt):not([data-control-exempt]):focus-visible,
+textarea:not(.control-exempt):not([data-control-exempt]):focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+}
+
+[data-theme-mode="dark"] .layui-btn-primary:not(.control-exempt):not([data-control-exempt]) {
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    border-color: var(--control-border);
+}
+[data-theme-mode="dark"] .layui-btn-primary:not(.control-exempt):not([data-control-exempt]):hover {
+    background: var(--bg-hover);
+    border-color: var(--primary-color);
+    color: var(--primary-color);
 }

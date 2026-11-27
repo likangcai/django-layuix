@@ -14,9 +14,44 @@ from django.db.models import Q
 from django.views.decorators.csrf import csrf_exempt
 
 from .models import Department, MemberLevel, Position, Region
+from .pagination import paginate_queryset
 from .permissions import api_login_required, api_permission_required, has_permission
 from .serializers import field_whitelisted
 from .views import error_response, fmt_time, get_request_body, success_response
+
+
+def _guard_queryset(request, queryset, resource, action='view'):
+    """统一接入行级 ABAC 与角色数据范围。拒绝时返回 ``(None, 403 响应)``。"""
+    from .abac import apply_runtime_policies
+
+    rows, decision = apply_runtime_policies(queryset, request, resource, action)
+    if rows is None:
+        return None, error_response('无权限', 403)
+    return rows, None
+
+
+def _guard_action(request, resource, action):
+    """校验无具体记录上下文的动作（新建、导入等）是否被全局 ABAC 策略拒绝。"""
+    from .abac import apply_runtime_policies
+
+    _, decision = apply_runtime_policies(None, request, resource, action)
+    if not decision.allowed:
+        return error_response('无权限', 403)
+    return None
+
+
+def _guard_instance(request, obj, resource, action):
+    """校验单条记录是否通过运行时策略。"""
+    from .abac import apply_runtime_policies
+
+    if obj is None:
+        return error_response('记录不存在', 404)
+    rows, decision = apply_runtime_policies(
+        type(obj).objects.filter(pk=obj.pk), request, resource, action
+    )
+    if rows is None or not decision.allowed or not rows.exists():
+        return error_response('无权限', 403)
+    return None
 
 
 def _as_bool(value, default=False):
@@ -52,6 +87,26 @@ def _parent_for(model, instance, parent_id):
             raise ValueError('上级不能是自身或其子级')
         cursor = cursor.parent
     return parent
+
+
+def _descendant_ids(model, node_id, include_self=True):
+    """返回节点及其所有后代 ID，用于树筛选的服务端分页。"""
+    try:
+        root_id = int(node_id)
+    except (TypeError, ValueError):
+        return set()
+    if not model.objects.filter(pk=root_id).exists():
+        return set()
+    result = {root_id} if include_self else set()
+    frontier = [root_id]
+    while frontier:
+        children = list(model.objects.filter(
+            parent_id__in=frontier
+        ).values_list('pk', flat=True))
+        children = [pk for pk in children if pk not in result]
+        result.update(children)
+        frontier = children
+    return result
 
 
 def _department_payload(obj):
@@ -142,8 +197,19 @@ def department_list(request):
     status = request.GET.get('status')
     if status not in (None, ''):
         queryset = queryset.filter(status=_as_bool(status))
-    rows = [_department_payload(row) for row in queryset.order_by('sort', 'id')]
-    return success_response({'list': rows, 'total': len(rows)})
+    node_id = request.GET.get('node_id')
+    if node_id not in (None, ''):
+        queryset = queryset.filter(pk__in=_descendant_ids(Department, node_id))
+    queryset, denied = _guard_queryset(request, queryset, 'rbac.Department', 'view')
+    if denied:
+        return denied
+    queryset = queryset.order_by('sort', 'id')
+    if request.GET.get('all') == '1':
+        rows = [_department_payload(row) for row in queryset]
+        return success_response({
+            'list': rows, 'total': len(rows), 'page': 1, 'page_size': len(rows),
+        })
+    return success_response(paginate_queryset(queryset, request, _department_payload))
 
 
 @csrf_exempt
@@ -153,6 +219,9 @@ def department_create(request):
     """POST /api/rbac/departments/create/ - 创建部门。"""
     if request.method != 'POST':
         return error_response('Method not allowed', 405)
+    denied = _guard_action(request, Department, 'add')
+    if denied:
+        return denied
     body = get_request_body(request)
     name = str(body.get('name') or '').strip()
     code = str(body.get('code') or '').strip()
@@ -192,6 +261,12 @@ def department_detail(request, pk):
         obj = Department.objects.select_related('parent').get(pk=pk)
     except Department.DoesNotExist:
         return error_response('部门不存在', 404)
+    denied = _guard_instance(
+        request, obj, 'rbac.Department',
+        {'GET': 'view', 'PUT': 'edit', 'DELETE': 'delete'}.get(request.method, 'view'),
+    )
+    if denied:
+        return denied
 
     if request.method == 'GET':
         return success_response(_department_payload(obj))
@@ -267,8 +342,12 @@ def position_list(request):
     status = request.GET.get('status')
     if status not in (None, ''):
         queryset = queryset.filter(status=_as_bool(status))
-    rows = [_position_payload(row) for row in queryset.order_by('sort', 'id')]
-    return success_response({'list': rows, 'total': len(rows)})
+    queryset, denied = _guard_queryset(request, queryset, 'rbac.Position', 'view')
+    if denied:
+        return denied
+    return success_response(paginate_queryset(
+        queryset.order_by('sort', 'id'), request, _position_payload
+    ))
 
 
 @csrf_exempt
@@ -278,6 +357,9 @@ def position_create(request):
     """POST /api/rbac/positions/create/ - 创建岗位。"""
     if request.method != 'POST':
         return error_response('Method not allowed', 405)
+    denied = _guard_action(request, Position, 'add')
+    if denied:
+        return denied
     body = get_request_body(request)
     name = str(body.get('name') or '').strip()
     code = str(body.get('code') or '').strip()
@@ -308,6 +390,12 @@ def position_detail(request, pk):
         obj = Position.objects.get(pk=pk)
     except Position.DoesNotExist:
         return error_response('岗位不存在', 404)
+    denied = _guard_instance(
+        request, obj, 'rbac.Position',
+        {'GET': 'view', 'PUT': 'edit', 'DELETE': 'delete'}.get(request.method, 'view'),
+    )
+    if denied:
+        return denied
 
     if request.method == 'GET':
         return success_response(_position_payload(obj))
@@ -385,23 +473,12 @@ def region_list(request):
         prefix_len = {1: 2, 2: 4, 3: 6, 4: 9}.get(node.level, len(node.code))
         queryset = queryset.filter(code__startswith=node.code[:prefix_len])
 
-    queryset = queryset.order_by('sort', 'id')
-    page = request.GET.get('page')
-    if page in (None, ''):
-        rows = [_region_payload(row) for row in queryset]
-        return success_response({'list': rows, 'total': len(rows)})
-
-    try:
-        page = max(1, int(page))
-        page_size = min(200, max(10, int(request.GET.get('page_size') or 20)))
-    except (TypeError, ValueError):
-        return error_response('分页参数必须是整数', 400)
-    total = queryset.count()
-    start = (page - 1) * page_size
-    rows = [_region_payload(row) for row in queryset[start:start + page_size]]
-    return success_response({
-        'list': rows, 'total': total, 'page': page, 'page_size': page_size,
-    })
+    queryset, denied = _guard_queryset(request, queryset.order_by('sort', 'id'), 'rbac.Region', 'view')
+    if denied:
+        return denied
+    return success_response(paginate_queryset(
+        queryset, request, _region_payload
+    ))
 
 
 @csrf_exempt
@@ -409,14 +486,18 @@ def region_list(request):
 @api_permission_required('region:view')
 def region_tree(request):
     """GET /api/rbac/regions/tree/ - 返回省、市及直辖市区县树。"""
-    provinces = list(Region.objects.filter(level=1).order_by('sort', 'id'))
+    visible, denied = _guard_queryset(request, Region.objects.all(), 'rbac.Region', 'view')
+    if denied:
+        return denied
+    visible_ids = set(visible.values_list('pk', flat=True))
+    provinces = list(Region.objects.filter(level=1, pk__in=visible_ids).order_by('sort', 'id'))
     province_ids = [row.pk for row in provinces]
     cities = list(Region.objects.filter(
-        level=2, parent_id__in=province_ids
+        level=2, parent_id__in=province_ids, pk__in=visible_ids
     ).order_by('sort', 'id'))
     city_ids = [row.pk for row in cities]
     municipality_districts = list(Region.objects.filter(
-        level=3, parent_id__in=province_ids
+        level=3, parent_id__in=province_ids, pk__in=visible_ids
     ).order_by('sort', 'id'))
     district_parent_ids = {row.parent_id for row in municipality_districts}
 
@@ -451,6 +532,9 @@ def region_create(request):
     """POST /api/rbac/regions/create/ - 创建地区。"""
     if request.method != 'POST':
         return error_response('Method not allowed', 405)
+    denied = _guard_action(request, Region, 'add')
+    if denied:
+        return denied
     body = get_request_body(request)
     name = str(body.get('name') or '').strip()
     code = str(body.get('code') or '').strip()
@@ -485,6 +569,12 @@ def region_detail(request, pk):
         obj = Region.objects.select_related('parent').get(pk=pk)
     except Region.DoesNotExist:
         return error_response('地区不存在', 404)
+    denied = _guard_instance(
+        request, obj, 'rbac.Region',
+        {'GET': 'view', 'PUT': 'edit', 'DELETE': 'delete'}.get(request.method, 'view'),
+    )
+    if denied:
+        return denied
 
     if request.method == 'GET':
         return success_response(_region_payload(obj))
@@ -552,8 +642,12 @@ def member_level_list(request):
     status = request.GET.get('status')
     if status not in (None, ''):
         queryset = queryset.filter(status=_as_bool(status))
-    rows = [_member_level_payload(row) for row in queryset.order_by('sort', 'id')]
-    return success_response({'list': rows, 'total': len(rows)})
+    queryset, denied = _guard_queryset(request, queryset, 'rbac.MemberLevel', 'view')
+    if denied:
+        return denied
+    return success_response(paginate_queryset(
+        queryset.order_by('sort', 'id'), request, _member_level_payload
+    ))
 
 
 @csrf_exempt
@@ -563,6 +657,9 @@ def member_level_create(request):
     """POST /api/rbac/member-levels/create/ - 创建会员等级。"""
     if request.method != 'POST':
         return error_response('Method not allowed', 405)
+    denied = _guard_action(request, MemberLevel, 'add')
+    if denied:
+        return denied
     body = get_request_body(request)
     name = str(body.get('name') or '').strip()
     code = str(body.get('code') or '').strip()
@@ -598,6 +695,12 @@ def member_level_detail(request, pk):
         obj = MemberLevel.objects.get(pk=pk)
     except MemberLevel.DoesNotExist:
         return error_response('会员等级不存在', 404)
+    denied = _guard_instance(
+        request, obj, 'rbac.MemberLevel',
+        {'GET': 'view', 'PUT': 'edit', 'DELETE': 'delete'}.get(request.method, 'view'),
+    )
+    if denied:
+        return denied
 
     if request.method == 'GET':
         return success_response(_member_level_payload(obj))
@@ -762,7 +865,9 @@ def data_export(request):
     queryset = config['model'].objects.all()
     if resource in ('departments', 'regions'):
         queryset = queryset.select_related('parent')
-    queryset = queryset.order_by('sort', 'id')
+    queryset, denied = _guard_queryset(request, queryset.order_by('sort', 'id'), config['model'], 'view')
+    if denied:
+        return denied
     filename = '%s-%s.%s' % (config['label'], date.today().isoformat(), export_format)
     if export_format == 'xlsx':
         try:
@@ -997,10 +1102,16 @@ def data_import(request):
     if mode not in ('insert', 'upsert'):
         return error_response('导入模式无效', 400)
     required = [config['add_permission']]
+    required_actions = ['add']
     if mode == 'upsert':
         required.append(config['edit_permission'])
+        required_actions.append('edit')
     if any(not has_permission(request.user, code, request) for code in required):
         return error_response('无权限', 403)
+    for action in required_actions:
+        denied = _guard_action(request, config['model'], action)
+        if denied:
+            return denied
     uploaded = request.FILES.get('file')
     if not uploaded:
         return error_response('请选择 CSV 或 Excel 文件', 400)
@@ -1038,8 +1149,15 @@ def data_batch_delete(request):
     if len(ids) > 500:
         return error_response('单次最多操作 500 条', 400)
 
+    from .abac import allowed_runtime_pks
+
     model = config['model']
-    objects = list(model.objects.filter(pk__in=ids))
+    ids, decision = allowed_runtime_pks(
+        model.objects.filter(pk__in=ids), request, model, 'delete'
+    )
+    if not decision.allowed:
+        return error_response('无权限', 403)
+    objects = list(model.objects.filter(pk__in=ids)) if ids else []
     skipped = []
     deletable = []
     for obj in objects:
@@ -1083,6 +1201,13 @@ def data_batch_status(request):
         return error_response('ID 必须是整数', 400)
     if len(ids) > 500:
         return error_response('单次最多操作 500 条', 400)
+    from .abac import allowed_runtime_pks
+
     target = _as_bool(body.get('status'), True)
-    updated = config['model'].objects.filter(pk__in=ids).update(status=target)
+    ids, decision = allowed_runtime_pks(
+        config['model'].objects.filter(pk__in=ids), request, config['model'], 'edit'
+    )
+    if not decision.allowed:
+        return error_response('无权限', 403)
+    updated = config['model'].objects.filter(pk__in=ids).update(status=target) if ids else 0
     return success_response({'updated': updated, 'status': target}, msg='状态已更新')

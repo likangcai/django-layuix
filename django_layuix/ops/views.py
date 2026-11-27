@@ -13,6 +13,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from django.utils.timezone import localtime
 
+from django_layuix.rbac.pagination import paginate_list
 from django_layuix.rbac.permissions import (
     api_login_required, api_permission_required, has_permission, resolve_api_user,
 )
@@ -469,7 +470,7 @@ def _get_ai_settings():
 @api_login_required
 @api_permission_required('ai_config:view')
 def ai_config_list(request):
-    """列出全部 AI 模型配置（api_key 已脱敏），支持关键词搜索。"""
+    """分页列出 AI 模型配置（api_key 已脱敏），支持关键词搜索。"""
     # 支持搜索：keyword 参数
     keyword = request.GET.get('keyword', '').strip().lower()
     
@@ -524,7 +525,7 @@ def ai_config_list(request):
             'model': c.get('model', ''),
             'is_default': c.get('is_default', False),
         })
-    return success_response(result)
+    return success_response(paginate_list(result, request))
 
 
 @csrf_exempt
