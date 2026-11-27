@@ -78,68 +78,6 @@
         .log-viewer-body::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 3px; }
         .log-viewer-body .log-empty { color: var(--text-muted); text-align: center; padding: 40px 0; }
 
-        /* AI 分析结果样式 */
-        .ai-analysis-panel {
-            display: flex;
-            flex-direction: column;
-            flex: 0 0 220px;
-            max-height: 220px;
-            margin-top: 12px;
-            background: var(--bg-secondary);
-            border-radius: 8px;
-            overflow: hidden;
-            border: 1px solid var(--card-border);
-        }
-        .ai-analysis-header {
-            background: var(--bg-tertiary, var(--bg-secondary));
-            padding: 8px 14px;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            color: var(--text-secondary);
-            font-size: 13px;
-        }
-        .ai-analysis-body {
-            flex: 1 1 auto;
-            min-height: 0;
-            padding: 16px;
-            color: var(--text-primary);
-            font-size: 13px;
-            line-height: 1.8;
-            overflow: auto;
-            overscroll-behavior: contain;
-        }
-        .ai-analysis-body::-webkit-scrollbar { width: 6px; }
-        .ai-analysis-body::-webkit-scrollbar-track { background: var(--bg-secondary); }
-        .ai-analysis-body::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 3px; }
-        .ai-analysis-body h2 { color: var(--primary-color); margin: 12px 0 8px; font-size: 15px; }
-        .ai-analysis-body h3 { color: var(--primary-light, var(--primary-color)); margin: 10px 0 6px; font-size: 14px; }
-        .ai-analysis-body p { margin: 6px 0; }
-        .ai-analysis-body code {
-            background: var(--code-bg, rgba(0,0,0,0.2));
-            padding: 2px 6px;
-            border-radius: 3px;
-            font-family: 'Consolas', monospace;
-            font-size: 12px;
-            color: var(--success-color, #27c93f);
-        }
-        .ai-analysis-body pre {
-            background: var(--code-bg, rgba(0,0,0,0.3));
-            padding: 10px 14px;
-            border-radius: 6px;
-            overflow-x: auto;
-            margin: 8px 0;
-        }
-        .ai-analysis-body pre code {
-            background: none;
-            padding: 0;
-        }
-        .ai-analysis-body ul, .ai-analysis-body ol {
-            padding-left: 20px;
-            margin: 6px 0;
-        }
-        .ai-analysis-body li { margin: 4px 0; }
-        .ai-analysis-body strong { color: var(--warning-color, #ffd700); }
     </style>
 </head>
 <body>
@@ -302,14 +240,6 @@
             <div class="log-viewer-body" id="logContent">
                 <div class="log-empty">{{ t('server.log.queryHint') }}</div>
             </div>
-        </div>
-        <div class="ai-analysis-panel" id="aiAnalysisPanel" style="display:none;">
-            <div class="ai-analysis-header">
-                <i class="layui-icon layui-icon-engine" style="color:#1890ff;"></i>
-                <span>{{ t('server.aiAnalyzing') }}</span>
-                <span id="aiStatus" style="margin-left:auto;color:#ffd700;font-size:12px;"></span>
-            </div>
-            <div class="ai-analysis-body" id="aiAnalysisContent"></div>
         </div>
     </div>
 </script>
@@ -623,18 +553,17 @@ layui.use(['table', 'form', 'layer'], function(){
                 form.render(null, 'logForm');
                 var logContent = layero.find('#logContent');
                 var logTitle = layero.find('#logTitle');
-                var aiPanel = layero.find('#aiAnalysisPanel');
-                var aiContent = layero.find('#aiAnalysisContent');
-                var aiStatus = layero.find('#aiStatus');
                 logTitle.text(serverData.username + '@' + serverData.host + ' - ' + t('server.logViewer'));
 
-                // 缓存当前日志内容，用于 AI 分析
+                // 缓存当前日志内容，用于打开独立日志分析页面
                 var currentLogContent = '';
-                var currentLogPath = '';
+                var currentLogPath = '/var/log/syslog';
+                var currentLines = 200;
 
                 function queryLog() {
                     currentLogPath = layero.find('[name="log_path"]').val().trim() || '/var/log/syslog';
-                    var lines = parseInt(layero.find('[name="lines"]').val()) || 100;
+                    var lines = parseInt(layero.find('[name="lines"]').val()) || 200;
+                    currentLines = lines;
                     logContent.html('<div class="log-empty" style="color:#ffd700;">' + t('server.log.loading') + '</div>');
                     postApi('/admin/api/ops/servers/' + serverData.id + '/log/', {
                         log_path: currentLogPath,
@@ -657,98 +586,32 @@ layui.use(['table', 'form', 'layer'], function(){
                     });
                 }
 
-                // AI 分析功能
-                function analyzeWithAI() {
+                // 在独立页面查看日志与 AI 分析
+                function openLogAnalysisPage() {
                     if (!currentLogContent) {
                         layer.msg(t('server.log.queryFirst'), {icon: 0});
                         return;
                     }
-                    aiPanel.show();
-                    aiStatus.text(t('server.aiAnalyzing')).css('color', '#ffd700');
-                    aiContent.html('<div style="text-align:center;padding:30px;color:#a0a0a0;"><i class="layui-icon layui-icon-loading layui-anim layui-anim-rotate layui-anim-loop" style="font-size:24px;"></i><br><br>' + t('server.aiAnalyzing') + '</div>');
-
-                    postApi('/admin/api/ops/ai/analyze-log/', {
-                        content: currentLogContent,
-                        server_name: serverData.name + ' (' + serverData.host + ')',
-                        log_path: currentLogPath
-                    }, function(res) {
-                        // 检查是否需要配置
-                        if (res.code === 401 && res.data && res.data.need_config) {
-                            aiContent.html('');
-                            aiPanel.hide();
-                            layer.confirm(
-                                '<div style="padding:10px 0;">' +
-                                '<i class="layui-icon layui-icon-tips" style="font-size:40px;color:#ffd700;display:block;text-align:center;margin-bottom:12px;"></i>' +
-                                '<p style="text-align:center;font-size:15px;margin-bottom:8px;">' + t('server.ai.notConfigured') + '</p>' +
-                                '<p style="text-align:center;color:#a0a0a0;font-size:13px;">' + t('server.ai.goConfig') + '</p>' +
-                                '</div>',
-                                {
-                                    icon: 0,
-                                    title: t('server.ai.configTitle'),
-                                    btn: [t('server.ai.goConfigBtn'), t('common.cancel')],
-                                    area: ['400px']
-                                },
-                                function(idx) {
-                                    layer.close(idx);
-                                    // 在父窗口打开 AI 配置页面
-                                    if (window.openParentTab) {
-                                        openParentTab(t('ai.title'), '/static/layui/pages/ai-config.html');
-                                    } else {
-                                        window.open('/static/layui/pages/ai-config.html', '_blank');
-                                    }
-                                }
-                            );
-                            return;
-                        }
-                        if (res.code === 200) {
-                            var analysis = (res.data || {}).analysis || '';
-                            if (analysis) {
-                                var html = renderMarkdown(analysis);
-                                aiContent.html(html);
-                                aiStatus.text(t('server.ai.analysisDone')).css('color', '#27c93f');
-                            } else {
-                                aiContent.html('<div style="text-align:center;padding:30px;color:#a0a0a0;">' + t('server.ai.noResult') + '</div>');
-                                aiStatus.text(t('server.ai.noReturn')).css('color', '#a0a0a0');
-                            }
-                        } else {
-                            aiContent.html('<div style="text-align:center;padding:30px;color:#ff5555;">' + escapeHtml(res.msg || t('server.ai.fail')) + '</div>');
-                            aiStatus.text(t('server.ai.fail')).css('color', '#ff5555');
-                        }
-                    });
-                }
-
-                // 简单 Markdown 渲染（不依赖外部库）
-                function renderMarkdown(text) {
-                    var html = escapeHtml(text);
-                    // 代码块
-                    html = html.replace(/```(\w*)\n([\s\S]*?)```/g, '<pre><code>$2</code></pre>');
-                    // 行内代码
-                    html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
-                    // 标题
-                    html = html.replace(/^### (.+)$/gm, '<h3>$1</h3>');
-                    html = html.replace(/^## (.+)$/gm, '<h2>$1</h2>');
-                    html = html.replace(/^# (.+)$/gm, '<h2>$1</h2>');
-                    // 粗体
-                    html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-                    // 斜体
-                    html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
-                    // 无序列表
-                    html = html.replace(/^- (.+)$/gm, '<li>$1</li>');
-                    html = html.replace(/(<li>.*<\/li>\n?)+/g, '<ul>$&</ul>');
-                    // 有序列表
-                    html = html.replace(/^\d+\. (.+)$/gm, '<li>$1</li>');
-                    // 分隔线
-                    html = html.replace(/^---$/gm, '<hr style="border-color:#333;margin:12px 0;">');
-                    // 段落（双换行）
-                    html = html.replace(/\n\n/g, '</p><p>');
-                    html = '<p>' + html + '</p>';
-                    // 清理空段落
-                    html = html.replace(/<p>\s*<\/p>/g, '');
-                    return html;
+                    try {
+                        sessionStorage.setItem('layuix_log_analysis_context', JSON.stringify({
+                            server: serverData,
+                            log_path: currentLogPath,
+                            lines: currentLines,
+                            content: currentLogContent,
+                            autoAnalyze: true
+                        }));
+                    } catch (e) {}
+                    var url = '/static/layui/pages/log-analysis.html';
+                    if (window.openParentTab) {
+                        openParentTab(t('server.logAnalysis') + ' - ' + serverData.name, url);
+                    } else {
+                        window.open(url, '_blank');
+                    }
+                    layer.close(logLayerIndex);
                 }
 
                 layero.find('#queryLogBtn').on('click', function() { queryLog(); });
-                layero.find('#aiAnalyzeBtn').on('click', function() { analyzeWithAI(); });
+                layero.find('#aiAnalyzeBtn').on('click', function() { openLogAnalysisPage(); });
 
                 form.on('switch(autoRefresh)', function(data) {
                     if (data.elem.checked) {

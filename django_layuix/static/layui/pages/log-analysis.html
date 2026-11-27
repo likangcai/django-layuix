@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ t('server.logAnalysis') }}</title>
+    <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
+    <link rel="stylesheet" href="/static/layui/lib/layui.css">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.15">
+    <script>
+        (function() {
+            var mode = localStorage.getItem('theme') || 'light';
+            if (mode !== 'dark' && mode !== 'light') mode = 'light';
+            document.documentElement.setAttribute('data-theme-mode', mode);
+        })();
+    </script>
+    <style>
+        body { margin: 0; padding: 0; background: var(--bg-primary); }
+        .log-analysis-page {
+            display: flex;
+            flex-direction: column;
+            height: calc(100vh - 32px);
+            min-height: 520px;
+            padding: 16px 20px;
+            box-sizing: border-box;
+        }
+        .log-analysis-toolbar { flex: 0 0 auto; margin-bottom: 16px; }
+        .log-analysis-grid {
+            flex: 1 1 auto;
+            min-height: 0;
+            align-items: stretch;
+        }
+        .log-analysis-grid > .pc-panel { display: flex; flex-direction: column; min-height: 0; }
+        .log-analysis-body {
+            flex: 1 1 auto;
+            min-height: 0;
+            overflow: auto;
+            overscroll-behavior: contain;
+        }
+        .log-content {
+            padding: 14px;
+            color: var(--success-color, #27c93f);
+            background: var(--bg-secondary);
+            border-radius: 8px;
+            font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+            font-size: 13px;
+            line-height: 1.6;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+        .ai-content {
+            padding: 16px;
+            color: var(--text-primary);
+            background: var(--bg-secondary);
+            border-radius: 8px;
+            font-size: 13px;
+            line-height: 1.8;
+        }
+        .ai-content h2, .ai-content h3 { color: var(--primary-color); margin: 12px 0 8px; }
+        .ai-content pre { overflow-x: auto; padding: 10px 12px; background: var(--bg-tertiary); border-radius: 6px; }
+        .ai-content code { font-family: 'Consolas', monospace; }
+        .log-empty { padding: 40px 0; text-align: center; color: var(--text-muted); }
+        @media (max-width: 900px) {
+            .log-analysis-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+<div class="page-container policy-console log-analysis-page">
+    <header class="pc-page-head">
+        <div>
+            <p class="pc-eyebrow">SERVER LOG</p>
+            <h1>{{ t('server.logAnalysis') }}</h1>
+            <p class="pc-subtitle">{{ t('server.logAnalysisHint') }}</p>
+        </div>
+        <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="backBtn">
+            <i class="layui-icon layui-icon-return"></i> {{ t('common.back') }}
+        </button>
+    </header>
+
+    <div class="pc-panel log-analysis-toolbar">
+        <form class="layui-form" lay-filter="logAnalysisForm">
+            <div class="layui-inline">
+                <label class="layui-form-label w-80">{{ t('server.log.path') }}</label>
+                <div class="layui-input-inline" style="width:320px;">
+                    <input type="text" name="log_path" value="/var/log/syslog" class="layui-input">
+                </div>
+            </div>
+            <div class="layui-inline">
+                <label class="layui-form-label w-50">{{ t('server.log.lines') }}</label>
+                <div class="layui-input-inline" style="width:100px;">
+                    <input type="number" name="lines" value="200" class="layui-input">
+                </div>
+            </div>
+            <button type="button" class="layui-btn layui-btn-sm" id="queryLogBtn">
+                <i class="layui-icon layui-icon-search"></i> {{ t('server.log.query') }}
+            </button>
+            <button type="button" class="layui-btn layui-btn-sm layui-btn-warm" id="aiAnalyzeBtn">
+                <i class="layui-icon layui-icon-engine"></i> {{ t('server.aiAnalyzeBtn') }}
+            </button>
+            <input type="checkbox" name="auto_refresh" lay-skin="switch" lay-text="{{ t('common.enable') }}|{{ t('common.disable') }}" lay-filter="autoRefresh">
+        </form>
+    </div>
+
+    <div class="pc-grid pc-grid-2 log-analysis-grid">
+        <section class="pc-panel">
+            <div class="pc-panel-head">
+                <h2 id="logTitle">{{ t('server.logViewer') }}</h2>
+                <p id="serverTitle"></p>
+            </div>
+            <div class="log-analysis-body">
+                <div class="log-content" id="logContent">
+                    <div class="log-empty">{{ t('server.log.queryHint') }}</div>
+                </div>
+            </div>
+        </section>
+
+        <section class="pc-panel">
+            <div class="pc-panel-head">
+                <h2>{{ t('server.aiAnalyzeBtn') }}</h2>
+                <p id="aiStatus"></p>
+            </div>
+            <div class="log-analysis-body">
+                <div class="ai-content" id="aiContent">
+                    <div class="log-empty">{{ t('server.log.queryHint') }}</div>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+
+<script src="/static/layui/lib/layui.js"></script>
+<script src="/static/layui/js/common.js?v=1.10.15"></script>
+<script src="/static/layui/js/i18n.js?v=1.10.15"></script>
+<script>
+inheritTheme();
+I18N.getLang();
+renderI18n();
+document.title = t('server.logAnalysis');
+layui.use(['form', 'layer'], function() {
+    var form = layui.form;
+    var layer = layui.layer;
+    var $ = layui.$;
+    var context = null;
+    var currentLogContent = '';
+    var currentLogPath = '/var/log/syslog';
+    var refreshTimer = null;
+
+    try {
+        context = JSON.parse(sessionStorage.getItem('layuix_log_analysis_context') || 'null');
+    } catch (e) {
+        context = null;
+    }
+
+    if (!context || !context.server || !context.server.id) {
+        layer.msg(t('server.log.missingContext'), {icon: 2});
+    } else {
+        currentLogPath = context.log_path || currentLogPath;
+        form.val('logAnalysisForm', {
+            log_path: currentLogPath,
+            lines: context.lines || 200
+        });
+        $('#serverTitle').text(context.server.username + '@' + context.server.host);
+        if (context.content) {
+            currentLogContent = context.content;
+            $('#logContent').text(currentLogContent);
+        }
+    }
+
+    function queryLog() {
+        if (!context || !context.server || !context.server.id) return;
+        currentLogPath = $('[name="log_path"]').val().trim() || '/var/log/syslog';
+        var lines = parseInt($('[name="lines"]').val(), 10) || 200;
+        $('#logContent').html('<div class="log-empty">' + t('server.log.loading') + '</div>');
+        postApi('/admin/api/ops/servers/' + context.server.id + '/log/', {
+            log_path: currentLogPath,
+            lines: lines
+        }, function(res) {
+            if (res.code === 200) {
+                var data = res.data || {};
+                currentLogContent = data.content || data.output || '';
+                $('#logContent').text(currentLogContent || t('server.log.noContent'));
+            } else {
+                currentLogContent = '';
+                $('#logContent').html('<div class="log-empty" style="color:var(--danger-color);">' + escapeHtml(res.msg || t('common.fail')) + '</div>');
+            }
+        });
+    }
+
+    function renderMarkdown(text) {
+        var html = escapeHtml(text);
+        html = html.replace(/```(\w*)\n([\s\S]*?)```/g, '<pre><code>$2</code></pre>');
+        html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+        html = html.replace(/^### (.+)$/gm, '<h3>$1</h3>');
+        html = html.replace(/^## (.+)$/gm, '<h2>$1</h2>');
+        html = html.replace(/^# (.+)$/gm, '<h2>$1</h2>');
+        html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+        html = html.replace(/^- (.+)$/gm, '<li>$1</li>');
+        html = html.replace(/(<li>.*<\/li>\n?)+/g, '<ul>$&</ul>');
+        html = html.replace(/^\d+\. (.+)$/gm, '<li>$1</li>');
+        html = html.replace(/\n\n/g, '</p><p>');
+        return '<p>' + html + '</p>';
+    }
+
+    function analyzeWithAI() {
+        if (!currentLogContent) {
+            layer.msg(t('server.log.queryFirst'), {icon: 0});
+            return;
+        }
+        $('#aiStatus').text(t('server.aiAnalyzing'));
+        $('#aiContent').html('<div class="log-empty">' + t('server.aiAnalyzing') + '</div>');
+        postApi('/admin/api/ops/ai/analyze-log/', {
+            content: currentLogContent,
+            server_name: (context.server.name || '') + ' (' + context.server.host + ')',
+            log_path: currentLogPath
+        }, function(res) {
+            if (res.code === 401 && res.data && res.data.need_config) {
+                $('#aiStatus').text('');
+                layer.confirm(
+                    '<p style="text-align:center;font-size:15px;">' + t('server.ai.notConfigured') + '</p>' +
+                    '<p style="text-align:center;color:var(--text-muted);">' + t('server.ai.goConfig') + '</p>',
+                    {icon: 0, title: t('server.ai.configTitle'), btn: [t('server.ai.goConfigBtn'), t('common.cancel')]},
+                    function(index) {
+                        layer.close(index);
+                        if (window.openParentTab) {
+                            openParentTab(t('ai.title'), '/static/layui/pages/ai-config.html');
+                        } else {
+                            window.open('/static/layui/pages/ai-config.html', '_blank');
+                        }
+                    }
+                );
+                return;
+            }
+            if (res.code === 200) {
+                var analysis = (res.data || {}).analysis || '';
+                $('#aiContent').html(analysis ? renderMarkdown(analysis) : '<div class="log-empty">' + t('server.ai.noResult') + '</div>');
+                $('#aiStatus').text(analysis ? t('server.ai.analysisDone') : t('server.ai.noReturn'));
+            } else {
+                $('#aiContent').html('<div class="log-empty" style="color:var(--danger-color);">' + escapeHtml(res.msg || t('server.ai.fail')) + '</div>');
+                $('#aiStatus').text(t('server.ai.fail'));
+            }
+        });
+    }
+
+    $('#queryLogBtn').on('click', queryLog);
+    $('#aiAnalyzeBtn').on('click', analyzeWithAI);
+    $('#backBtn').on('click', function() {
+        try {
+            if (window.parent && window.parent.closeTab) {
+                window.parent.closeTab('/static/layui/pages/log-analysis.html');
+                return;
+            }
+        } catch (e) {}
+        if (window.history.length > 1) window.history.back();
+        else window.location.href = '/static/layui/pages/server.html';
+    });
+
+    form.on('switch(autoRefresh)', function(data) {
+        if (data.elem.checked) {
+            queryLog();
+            refreshTimer = setInterval(queryLog, 5000);
+        } else if (refreshTimer) {
+            clearInterval(refreshTimer);
+            refreshTimer = null;
+        }
+    });
+
+    if (context && context.content && context.autoAnalyze) analyzeWithAI();
+    else if (!context || !context.content) queryLog();
+});
+</script>
+</body>
+</html>
