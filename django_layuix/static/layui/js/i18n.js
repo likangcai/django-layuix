@@ -648,6 +648,7 @@ var I18N = {
             'server.ssh.hint': '即将在新窗口打开 Web SSH 终端',
             'server.ssh.ensure': '提示：需要确保服务器已安装并启动 WebSSH 服务',
             'server.ssh.openTerminal': '打开终端',
+            'server.ssh.unavailable': 'WebSSH 服务无法连接：{0}。请确认服务已启动，或在系统配置中检查 webssh_url。',
 
             // AI配置
             'ai.title': 'AI 模型配置',
@@ -1521,6 +1522,7 @@ var I18N = {
             'server.ssh.hint': 'Opening Web SSH terminal in a new window',
             'server.ssh.ensure': 'Note: Ensure WebSSH service is installed and running',
             'server.ssh.openTerminal': 'Open Terminal',
+            'server.ssh.unavailable': 'Cannot connect to WebSSH: {0}. Start the service or check webssh_url in System Config.',
 
             // AI Config
             'ai.title': 'AI Model Config',

@@ -3506,6 +3506,19 @@ textarea:not(.control-exempt):not([data-control-exempt]):focus-visible {
     border-color: var(--border-color);
 }
 
+/* AI 配置“设为默认”开关只显示 是/否，避免文字竖排 */
+.ai-default-switch .layui-form-switch {
+    width: 54px;
+    height: 24px;
+    line-height: 22px;
+    padding: 0 5px 0 22px;
+    white-space: nowrap;
+    overflow: hidden;
+}
+.ai-default-switch .layui-form-switch.layui-form-onswitch {
+    padding: 0 22px 0 5px;
+}
+
 /* 统一行操作：两个常用按钮 + 更多菜单 */
 .ui-row-actions { display: inline-flex; align-items: center; justify-content: flex-end; flex-wrap: nowrap; gap: 4px; white-space: nowrap; }
 .ui-row-actions .layui-btn { margin-left: 0; flex: 0 0 auto; }

@@ -6,7 +6,7 @@
     <title>服务器管理</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.17">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.18">
     <script>
         function syncParentTheme() {
             var themeMode = 'dark';
@@ -145,7 +145,7 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=1.10.17"></script>
+<script src="/static/layui/js/common.js?v=1.10.18"></script>
 <script src="/static/layui/js/i18n.js"></script>
 <script>
 inheritTheme();
@@ -458,6 +458,26 @@ layui.use(['table', 'form', 'layer'], function(){
     }
 
     // ==================== Web SSH 终端（跳转 webssh 服务） ====================
+    function checkWebsshReachable(url, callback) {
+        var probe = url.split('?')[0];
+        if (probe.indexOf('/') === 0) probe = window.location.origin + probe;
+        var finished = false;
+        var done = function(ok) {
+            if (finished) return;
+            finished = true;
+            callback(ok);
+        };
+        var timer = setTimeout(function() { done(false); }, 3000);
+        try {
+            fetch(probe, {method: 'HEAD', mode: 'no-cors', cache: 'no-store'})
+                .then(function() { clearTimeout(timer); done(true); })
+                .catch(function() { clearTimeout(timer); done(false); });
+        } catch (e) {
+            clearTimeout(timer);
+            done(false);
+        }
+    }
+
     function openTerminal(serverData) {
         // 先获取服务器详情（包含密码）
         getApi('/admin/api/ops/servers/' + serverData.id + '/detail/', function(res) {
@@ -506,8 +526,14 @@ layui.use(['table', 'form', 'layer'], function(){
                         area: ['480px']
                     },
                     function(index) {
-                        window.open(websshUrl, '_blank');
-                        layer.close(index);
+                        checkWebsshReachable(currentWebsshUrl, function(reachable) {
+                            if (!reachable) {
+                                layer.msg(t('server.ssh.unavailable', [currentWebsshUrl]), {icon: 2, time: 6000});
+                                return;
+                            }
+                            window.open(websshUrl, '_blank');
+                            layer.close(index);
+                        });
                     }
                 );
             } else {
