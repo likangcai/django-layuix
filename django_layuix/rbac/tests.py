@@ -2657,3 +2657,16 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('--control-radius: 8px', css)
         self.assertIn('.control-exempt', css)
         self.assertIn('data-control-exempt', css)
+
+    @override_settings(LAYUI_CONFIG={'webssh_url': 'http://localhost:8897/'})
+    def test_webssh_proxy_does_not_redirect_to_itself(self):
+        SystemConfig.objects.update_or_create(
+            key='webssh_url',
+            defaults={'value': '/webssh/', 'config_type': 'url'},
+        )
+        response = self.client.get('/webssh/?hostname=example')
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            response['Location'],
+            'http://localhost:8897/?hostname=example',
+        )
