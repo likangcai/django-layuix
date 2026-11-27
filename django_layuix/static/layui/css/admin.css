@@ -1842,22 +1842,6 @@ a:hover {
     padding: 10px 15px;
 }
 
-.layui-table-page .layui-laypage {
-    display: flex;
-    align-items: center;
-    float: none;
-}
-
-.layui-table-page .layui-laypage-count {
-    order: -1;
-    margin-right: auto;
-    margin-left: 0;
-}
-
-.layui-table-page .layui-laypage * {
-    display: inline-block;
-}
-
 /* 深色主题全局样式 - 覆盖所有组件 */
 [data-theme-mode="dark"] {
     color-scheme: dark;

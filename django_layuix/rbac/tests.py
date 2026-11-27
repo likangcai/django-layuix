@@ -2691,3 +2691,15 @@ class RuntimeGovernanceTests(TestCase):
         for page in pages.glob('*.html'):
             source = page.read_text(encoding='utf-8-sig')
             self.assertNotIn("'full-", source)
+
+    def test_table_uses_official_laypage_and_raw_action_html(self):
+        root = Path(__file__).resolve().parents[2]
+        common = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8-sig'
+        )
+        css = (root / 'django_layuix/static/layui/css/admin.css').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('settings.escape = settings.escape === true', common)
+        self.assertNotIn('.layui-table-page .layui-laypage {', css)
+        self.assertNotIn('.layui-table-page .layui-laypage *', css)
