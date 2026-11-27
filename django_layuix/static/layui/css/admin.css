@@ -3194,10 +3194,22 @@ textarea:focus-visible,
     .pc-grid.scope-grid { grid-template-columns: 1fr; }
 }
 
-/* 前置角色：左侧列表、右侧新增表单 */
-.pc-grid.prereq-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* 前置角色：左侧列表、右侧新增表单；配额与激活：左侧配额、右侧激活角色 */
+.pc-grid.prereq-grid,
+.pc-grid.quota-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+.pc-grid.prereq-grid > .pc-panel,
+.pc-grid.quota-grid > .pc-panel { display: flex; flex-direction: column; min-height: 0; }
+.pc-grid.prereq-grid #prereqList,
+.pc-grid.quota-grid #quotaList,
+.pc-grid.quota-grid #activeRoles {
+    flex: 1 1 auto;
+    min-height: 220px;
+    max-height: none;
+}
+.pc-grid.quota-grid .pc-form { flex: 1 1 auto; min-height: 0; }
 @media (max-width: 900px) {
-    .pc-grid.prereq-grid { grid-template-columns: 1fr; }
+    .pc-grid.prereq-grid,
+    .pc-grid.quota-grid { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
     .pc-stat { transition: none; }
