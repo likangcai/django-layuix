@@ -2701,7 +2701,10 @@ class RuntimeGovernanceTests(TestCase):
             encoding='utf-8-sig'
         )
         self.assertIn('settings.escape = settings.escape !== false', common)
+        self.assertIn('hasPerm: hasPagePermission', common)
         self.assertIn('text-align: right;', css)
+        self.assertIn('layui-laypage input[type="text"]', css)
+        self.assertIn('.layui-form-switch:not(.control-exempt):not([data-control-exempt]) > div', css)
         self.assertNotIn('.layui-table-page .layui-laypage {', css)
         self.assertNotIn('.layui-table-page .layui-laypage *', css)
 
@@ -2711,6 +2714,7 @@ class RuntimeGovernanceTests(TestCase):
             if 'LayuiUI.rowActions' in source:
                 self.assertIn('{{- LayuiUI.rowActions', source, page.name)
                 self.assertNotIn('{{= LayuiUI.rowActions', source, page.name)
+                self.assertNotIn('layui.$.inArray(', source, page.name)
 
         user = (root / 'django_layuix/static/layui/pages/user.html').read_text(
             encoding='utf-8-sig'

@@ -3398,6 +3398,12 @@ input[type="radio"]:not([lay-skin]):not(.control-exempt):not([data-control-exemp
     left: auto;
     right: 1px;
 }
+/* Layui 官方默认给文字 div 加了 21px 左边距，会与我们重设的 padding 叠加导致溢出 */
+.layui-form-switch:not(.control-exempt):not([data-control-exempt]) > div {
+    margin-left: 0 !important;
+    padding: 0 !important;
+    text-align: center !important;
+}
 
 .layui-input:not(.control-exempt):not([data-control-exempt]):focus,
 .layui-select:not(.control-exempt):not([data-control-exempt]):focus,
@@ -3466,6 +3472,39 @@ textarea:not(.control-exempt):not([data-control-exempt]):focus-visible {
 }
 .ai-default-switch .layui-form-switch.layui-form-onswitch {
     padding: 0 22px 0 5px;
+}
+.ai-default-switch .layui-form-switch > div { margin-left: 0 !important; }
+
+/* 分页输入框/下拉框恢复 Layui 官方尺寸，排除全局控件规范 */
+.layui-table-page .layui-laypage input[type="text"]:not(.control-exempt):not([data-control-exempt]),
+.layui-table-page .layui-laypage input[type="number"]:not(.control-exempt):not([data-control-exempt]) {
+    box-sizing: border-box;
+    width: 40px;
+    height: 30px;
+    line-height: 28px;
+    margin: 0 10px;
+    padding: 0 3px;
+    border: 1px solid #eee;
+    border-radius: 2px;
+    background: #fff;
+    color: #333;
+    font-size: 12px;
+    text-align: center;
+    box-shadow: none;
+    transition: none;
+}
+.layui-table-page .layui-laypage select:not(.control-exempt):not([data-control-exempt]) {
+    box-sizing: border-box;
+    height: 22px;
+    line-height: 20px;
+    padding: 0 3px;
+    border: 1px solid #eee;
+    border-radius: 2px;
+    background: #fff;
+    color: #333;
+    font-size: 12px;
+    cursor: pointer;
+    box-shadow: none;
 }
 
 /* 统一行操作：两个常用按钮 + 更多菜单 */

@@ -6,7 +6,7 @@
     <title>系统配置 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.23">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.24">
     <script>
         function syncParentTheme() {
             var themeMode = 'dark';
@@ -68,7 +68,7 @@
 <script type="text/html" id="toolbarTpl">
     <div class="layui-btn-container">
         {{# var cu = (window.parent && window.parent.currentUser) || {}; var perms = cu.permissions || []; }}
-        {{# if(layui.$.inArray('config:add', perms) > -1){ }}
+        {{# if(LayuiUI.hasPerm('config:add')){ }}
         <button class="layui-btn layui-btn-sm layui-btn-normal" lay-event="add">
             <i class="layui-icon layui-icon-add-1"></i> {{ t('config.add') }}
         </button>
@@ -83,8 +83,8 @@
 <script type="text/html" id="operateTpl">
     {{# var cu = (window.parent && window.parent.currentUser) || {}; var perms = cu.permissions || []; }}
     {{# var actions = [{event: 'view', label: t('common.view'), className: 'layui-btn-primary'}]; }}
-    {{# if(layui.$.inArray('config:edit', perms) > -1){ actions.push({event: 'edit', label: t('common.edit')}); } }}
-    {{# if(layui.$.inArray('config:delete', perms) > -1){ actions.push({event: 'del', label: t('common.delete'), className: 'layui-btn-danger'}); } }}
+    {{# if(LayuiUI.hasPerm('config:edit')){ actions.push({event: 'edit', label: t('common.edit')}); } }}
+    {{# if(LayuiUI.hasPerm('config:delete')){ actions.push({event: 'del', label: t('common.delete'), className: 'layui-btn-danger'}); } }}
     {{- LayuiUI.rowActions(actions) }}
 </script>
 
@@ -174,7 +174,7 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=1.10.23"></script>
+    <script src="/static/layui/js/common.js?v=1.10.24"></script>
     <script src="/static/layui/js/i18n.js"></script>
     <script>
 inheritTheme();
@@ -279,7 +279,7 @@ layui.use(['table', 'form', 'layer'], function(){
                         }},
                         {field: 'sort', title: t('config.sort'), width: 80, align: 'center'},
                         {field: 'update_time', title: t('user.createTime'), width: 170, align: 'center'},
-                        {title: t('common.operation'), width: 150, align: 'center', fixed: 'right', toolbar: '#operateTpl'}
+                        {title: t('common.operation'), width: 180, align: 'center', fixed: 'right', toolbar: '#operateTpl'}
             ]]
         });
     }

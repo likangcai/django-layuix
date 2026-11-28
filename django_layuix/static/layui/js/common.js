@@ -477,6 +477,12 @@ function getStandardListHeight() {
     return STANDARD_LIST_HEIGHT;
 }
 
+/** 统一权限判断：超级管理员拥有全部按钮权限。 */
+function hasPagePermission(code) {
+    var cu = (window.parent && window.parent.currentUser) || window.currentUser || {};
+    return !!cu.is_superuser || ((cu.permissions || []).indexOf(code) > -1);
+}
+
 /**
  * 全站唯一分页配置源。所有分页列表统一通过 LayuiUI.standardPage() 获取配置，
  * 页面只允许传入 curr/count/jump 等运行时参数，不得重复定义 limit/limits/layout。
@@ -1250,6 +1256,7 @@ function enforcePagePermission() {
 window.LayuiUI = {
     standardPage: getStandardTablePage,
     listHeight: getStandardListHeight,
+    hasPerm: hasPagePermission,
     table: renderStandardTable,
     serverTable: renderServerTable,
     rowActions: renderRowActions,
