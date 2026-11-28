@@ -6,7 +6,7 @@
     <title>{{ t('server.logAnalysis') }}</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.35">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.36">
     <script>
         (function() {
             var mode = localStorage.getItem('theme') || 'light';
@@ -29,8 +29,11 @@
             flex: 1 1 auto;
             min-height: 0;
             align-items: stretch;
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 16px;
         }
-        .log-analysis-grid > .pc-panel { display: flex; flex-direction: column; min-height: 0; }
+        .log-analysis-grid > .pc-panel { display: flex; flex-direction: column; min-height: 0; height: 100%; }
         .log-analysis-body {
             flex: 1 1 auto;
             min-height: 0;
@@ -60,7 +63,7 @@
         .ai-content pre { overflow-x: auto; padding: 10px 12px; background: var(--bg-tertiary); border-radius: 6px; }
         .ai-content code { font-family: 'Consolas', monospace; }
         .log-empty { padding: 40px 0; text-align: center; color: var(--text-muted); }
-        @media (max-width: 900px) {
+        @media (max-width: 720px) {
             .log-analysis-grid { grid-template-columns: 1fr; }
         }
     </style>
@@ -130,8 +133,8 @@
 </div>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=1.10.35"></script>
-<script src="/static/layui/js/i18n.js?v=1.10.35"></script>
+<script src="/static/layui/js/common.js?v=1.10.36"></script>
+<script src="/static/layui/js/i18n.js?v=1.10.36"></script>
 <script>
 inheritTheme();
 I18N.getLang();
@@ -176,9 +179,17 @@ layui.use(['form', 'layer'], function() {
             log_path: currentLogPath,
             lines: lines
         }, function(res) {
-            if (res.code === 200) {
-                var data = res.data || {};
-                currentLogContent = data.content || data.output || '';
+            if (res.code === 200 || res.code === 0) {
+                var data = res.data;
+                if (typeof data === 'string') {
+                    currentLogContent = data;
+                } else if (Array.isArray(data)) {
+                    currentLogContent = data.join('\n');
+                } else if (data && typeof data === 'object') {
+                    currentLogContent = data.content || data.output || data.log || data.result || '';
+                } else {
+                    currentLogContent = '';
+                }
                 $('#logContent').text(currentLogContent || t('server.log.noContent'));
             } else {
                 currentLogContent = '';

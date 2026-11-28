@@ -2828,6 +2828,17 @@ class RuntimeGovernanceTests(TestCase):
         for action in ('permissions', 'copy', 'del'):
             self.assertIn("'%s'" % action, role)
 
+    def test_log_analysis_layout_and_content_rendering(self):
+        root = Path(__file__).resolve().parents[2]
+        page = (root / 'django_layuix/static/layui/pages/log-analysis.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('grid-template-columns: repeat(2, minmax(0, 1fr))', page)
+        self.assertIn('@media (max-width: 720px)', page)
+        self.assertNotIn('@media (max-width: 900px)', page)
+        self.assertIn('res.code === 200 || res.code === 0', page)
+        self.assertIn('data.content || data.output', page)
+
     def test_list_row_actions_are_text_only(self):
         root = Path(__file__).resolve().parents[2]
         common = (root / 'django_layuix/static/layui/js/common.js').read_text(
