@@ -2722,6 +2722,14 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn("lay-text=\"' + t('common.enable') + '|' + t('common.disable') + '\"", user)
         self.assertNotIn("lay-text=\"' + t('user.enabled') + '|' + t('user.disabled') + '\"", user)
 
+        menu = (root / 'django_layuix/static/layui/pages/menu.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("label: t('common.add')", menu)
+        self.assertIn("title: t('menu.addChild')", menu)
+        self.assertNotIn("label: t('menu.addChild')", menu)
+        self.assertIn('escapeHtml(title)', common)
+
     def test_login_inputs_exempt_from_global_controls(self):
         root = Path(__file__).resolve().parents[2]
         login = (root / 'django_layuix/templates/admin/login.html').read_text(

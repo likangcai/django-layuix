@@ -552,8 +552,11 @@ function renderRowActions(actions) {
         var icon = action.icon
             ? '<i class="layui-icon ' + escapeHtml(action.icon) + '"></i>'
             : '';
+        var label = action.shortLabel || action.label || '';
+        var title = action.title || action.label || '';
         return '<a class="layui-btn layui-btn-xs ' + cls + '" lay-event="' + escapeHtml(action.event) + '"'
-            + (hidden ? ' tabindex="-1"' : '') + '>' + icon + escapeHtml(action.label) + '</a>';
+            + ' title="' + escapeHtml(title) + '"'
+            + (hidden ? ' tabindex="-1"' : '') + '>' + icon + escapeHtml(label) + '</a>';
     }
 
     primary.forEach(function(action) { html += actionLink(action, false); });
