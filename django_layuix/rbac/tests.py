@@ -2725,6 +2725,13 @@ class RuntimeGovernanceTests(TestCase):
         )
         self.assertIn("lay-text=\"' + t('common.enable') + '|' + t('common.disable') + '\"", user)
         self.assertNotIn("lay-text=\"' + t('user.enabled') + '|' + t('user.disabled') + '\"", user)
+        operate_tpl = re.search(
+            r'<script type="text/html" id="operateTpl">(.*?)</script>',
+            user,
+            re.S,
+        )
+        self.assertIsNotNone(operate_tpl)
+        self.assertNotIn('btn-disabled', operate_tpl.group(1))
 
         menu = (root / 'django_layuix/static/layui/pages/menu.html').read_text(
             encoding='utf-8-sig'
