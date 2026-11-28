@@ -2789,6 +2789,45 @@ class RuntimeGovernanceTests(TestCase):
         self.assertNotIn('dict.optionsHint', i18n)
         self.assertNotIn('/dictionaries/options/<code>/', i18n)
 
+    def test_row_action_events_are_preserved(self):
+        root = Path(__file__).resolve().parents[2]
+        pages = root / 'django_layuix/static/layui/pages'
+        expected = {
+            'user.html': {'edit', 'positionHistory', 'resetPwd', 'del'},
+            'role.html': {'view', 'grant', 'edit'},
+            'menu.html': {'addChild', 'edit', 'del'},
+            'server.html': {'view', 'edit', 'log', 'terminal', 'del'},
+            'config.html': {'view', 'edit', 'del'},
+            'ai-config.html': {'view', 'edit', 'test', 'setDefault', 'del'},
+            'dept.html': {'addChild', 'edit', 'delete'},
+            'region.html': {'addChild', 'edit', 'delete'},
+            'position.html': {'edit', 'delete'},
+            'member-level.html': {'edit', 'delete'},
+            'dict.html': {'edit', 'delete'},
+            'permission.html': {'toggle', 'deleteButton'},
+            'log.html': {'view'},
+        }
+        for page_name, events in expected.items():
+            source = (pages / page_name).read_text(encoding='utf-8-sig')
+            found = set()
+            for match in re.finditer(
+                r'<script type="text/html" id="([^"]+)">(.*?)</script>',
+                source,
+                re.S,
+            ):
+                if not any(key in match.group(1).lower() for key in ('operate', 'tool', 'action')):
+                    continue
+                body = match.group(2)
+                found.update(re.findall(r"lay-event=['\"]([^'\"]+)['\"]", body))
+                found.update(re.findall(r"event: '([^']+)'", body))
+            self.assertTrue(events.issubset(found), '%s missing %s' % (
+                page_name, sorted(events - found)
+            ))
+
+        role = (pages / 'role.html').read_text(encoding='utf-8-sig')
+        for action in ('permissions', 'copy', 'del'):
+            self.assertIn("'%s'" % action, role)
+
     def test_list_row_actions_are_text_only(self):
         root = Path(__file__).resolve().parents[2]
         common = (root / 'django_layuix/static/layui/js/common.js').read_text(
