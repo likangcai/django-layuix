@@ -2850,11 +2850,28 @@ class RuntimeGovernanceTests(TestCase):
         self.assertNotIn('var icon = action.icon', common)
         self.assertIn('.ui-row-actions .layui-icon { display: none; }', css)
         self.assertIn('.layui-table-cell:has(.ui-row-actions)', css)
-        for page_name in ('user.html', 'server.html', 'ai-config.html', 'menu.html', 'dept.html', 'region.html'):
+        expected_widths = {
+            'user.html': 190,
+            'server.html': 170,
+            'ai-config.html': 170,
+            'menu.html': 170,
+            'dept.html': 170,
+            'region.html': 170,
+            'config.html': 180,
+            'role.html': 220,
+            'dict.html': 120,
+            'position.html': 120,
+            'member-level.html': 120,
+            'permission.html': 140,
+            'log.html': 80,
+        }
+        for page_name, width in expected_widths.items():
             source = (root / 'django_layuix/static/layui/pages' / page_name).read_text(
                 encoding='utf-8-sig'
             )
-            self.assertIn('width: 240', source, page_name)
+            self.assertIn('width: %d' % width, source, page_name)
+        self.assertIn('justify-content: center', css)
+        self.assertIn('width: max-content', css)
 
         templates = {
             'user.html': 'operateTpl',

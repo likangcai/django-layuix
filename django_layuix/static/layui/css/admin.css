@@ -3512,8 +3512,8 @@ textarea:not(.control-exempt):not([data-control-exempt]):focus-visible {
 }
 
 /* 统一行操作：两个常用按钮 + 更多菜单 */
-.ui-row-actions { display: inline-flex; align-items: center; justify-content: flex-end; flex-wrap: nowrap; gap: 4px; width: 100%; max-width: 100%; white-space: nowrap; }
-.layui-table-cell:has(.ui-row-actions) { padding: 0 8px; text-overflow: clip; }
+.ui-row-actions { display: inline-flex; align-items: center; justify-content: center; flex-wrap: nowrap; gap: 4px; width: max-content; max-width: 100%; margin: 0 auto; white-space: nowrap; }
+.layui-table-cell:has(.ui-row-actions) { padding: 0 6px; text-overflow: clip; }
 .ui-row-actions .layui-btn { margin-left: 0; flex: 0 0 auto; white-space: nowrap; }
 .ui-row-actions .layui-icon { display: none; }
 .ui-row-more { position: relative; display: inline-flex; flex: 0 0 auto; }
