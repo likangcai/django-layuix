@@ -2759,6 +2759,17 @@ class RuntimeGovernanceTests(TestCase):
         self.assertNotIn("t('role.copy.from') + ' ' + roleData.name", role)
         self.assertIn("'role.copy.from': '复制自角色「{0}」'", i18n)
 
+    def test_log_analysis_page_permission_registered(self):
+        from .permission_registry import PAGE_PERMISSIONS
+
+        root = Path(__file__).resolve().parents[2]
+        common = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8-sig'
+        )
+        path = '/static/layui/pages/log-analysis.html'
+        self.assertEqual(PAGE_PERMISSIONS[path], 'server:view_log')
+        self.assertIn("'%s': 'server:view_log'" % path, common)
+
     def test_list_row_actions_are_text_only(self):
         root = Path(__file__).resolve().parents[2]
         common = (root / 'django_layuix/static/layui/js/common.js').read_text(

@@ -1141,6 +1141,7 @@ var PAGE_PERMISSION_MAP = {
     '/static/layui/pages/member-level.html': 'member_level:view',
     '/static/layui/pages/ai-config.html': 'ai_config:view',
     '/static/layui/pages/server.html': 'server:view',
+    '/static/layui/pages/log-analysis.html': 'server:view_log',
     '/static/layui/pages/abac.html': 'abac:view',
     '/static/layui/pages/scope.html': 'scope:view',
     '/static/layui/pages/constraints.html': 'constraint:view',
