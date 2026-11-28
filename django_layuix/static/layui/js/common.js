@@ -669,12 +669,9 @@ function openStandardDialog(options) {
                     if (vhMatch) limit = window.innerHeight * parseFloat(vhMatch[1]) / 100;
                     if (pxMatch) limit = parseFloat(pxMatch[1]);
                 }
-                $content.css('maxHeight', maxHeightText);
-                if (limit && $content[0].scrollHeight > limit) {
-                    $content.css({overflow: 'auto', overflowX: 'hidden'});
-                } else {
-                    $content.css('overflow', 'visible');
-                }
+                // 内容可能在 success 回调里才渲染完成（如图标选择器），
+                // 因此只要配置 maxHeight 就固定内部滚动，而不是按当时高度判断。
+                $content.css({maxHeight: maxHeightText, overflow: 'auto', overflowX: 'hidden'});
                 var layerEl = layero[0] || layero;
                 var actualHeight = layerEl.getBoundingClientRect().height;
                 if (actualHeight && actualHeight <= window.innerHeight) {

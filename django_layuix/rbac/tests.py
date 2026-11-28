@@ -2728,7 +2728,11 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn("label: t('common.add')", menu)
         self.assertIn("title: t('menu.addChild')", menu)
         self.assertNotIn("label: t('menu.addChild')", menu)
+        self.assertIn('class="icon-picker-grid"', menu)
+        self.assertIn('Math.min(520, window.innerHeight - 80)', menu)
+        self.assertNotIn('max-height:350px;overflow-y:auto', menu)
         self.assertIn('escapeHtml(title)', common)
+        self.assertIn("overflow: 'auto', overflowX: 'hidden'", common)
 
     def test_login_inputs_exempt_from_global_controls(self):
         root = Path(__file__).resolve().parents[2]
