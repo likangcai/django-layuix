@@ -1,0 +1,86 @@
+- generic [active] [ref=f1e1]:
+  - generic [ref=f1e3]:
+    - complementary [ref=f1e4]:
+      - generic [ref=f1e5]:
+        - generic [ref=f1e6]:
+          - generic [ref=f1e7]: 部门管理
+          - generic [ref=f1e8]: 选择左侧节点筛选数据
+        - button "全部数据" [ref=f1e9] [cursor=pointer]
+      - generic [ref=f1e133] [cursor=pointer]:
+        - generic [ref=f1e134]: 
+        - generic [ref=f1e136]: 接口验证部门 (api_check_dept)
+    - generic [ref=f1e11]:
+      - generic [ref=f1e12]:
+        - generic [ref=f1e13]:
+          - generic [ref=f1e14]: 全部数据
+          - generic [ref=f1e15]: 维护组织层级、负责人和联系方式
+        - button " 新增部门" [ref=f1e16] [cursor=pointer]:
+          - generic [ref=f1e17]: 
+          - text: 新增部门
+      - generic [ref=f1e18]:
+        - generic [ref=f1e19]:
+          - textbox "搜索名称或编码" [ref=f1e20]
+          - combobox [ref=f1e21]:
+            - option "全部状态" [selected]
+            - option "启用"
+            - option "停用"
+          - button "" [ref=f1e22] [cursor=pointer]
+          - button "" [ref=f1e24] [cursor=pointer]
+        - generic [ref=f1e26]:
+          - table
+          - generic [ref=f1e137]:
+            - generic [ref=f1e140]:
+              - button "导入" [ref=f1e141] [cursor=pointer]:
+                - generic [ref=f1e142]: 
+                - text: 导入
+              - button "导出" [ref=f1e143] [cursor=pointer]:
+                - generic [ref=f1e144]: 
+                - text: 导出
+              - button "批量启用" [ref=f1e145] [cursor=pointer]:
+                - generic [ref=f1e146]: 
+                - text: 批量启用
+              - button "批量停用" [ref=f1e147] [cursor=pointer]:
+                - generic [ref=f1e148]: 
+                - text: 批量停用
+              - button "批量删除" [ref=f1e149] [cursor=pointer]:
+                - generic [ref=f1e150]: 
+                - text: 批量删除
+            - generic [ref=f1e151]:
+              - text: 
+              - table [ref=f1e153]:
+                - rowgroup [ref=f1e154]:
+                  - row [ref=f1e155]:
+                    - columnheader "" [ref=f1e156]
+                    - columnheader "名称" [ref=f1e160]
+                    - columnheader "编码" [ref=f1e162]
+                    - columnheader "类型" [ref=f1e164]
+                    - columnheader "负责人" [ref=f1e166]
+                    - columnheader "联系电话" [ref=f1e168]
+                    - columnheader "排序" [ref=f1e170]
+                    - columnheader "状态" [ref=f1e172]
+                    - columnheader "操作" [ref=f1e174]
+              - table [ref=f1e177]:
+                - rowgroup [ref=f1e178]:
+                  - row [ref=f1e179]:
+                    - cell "" [ref=f1e180]
+                    - cell "接口验证部门" [ref=f1e184]
+                    - cell "api_check_dept" [ref=f1e186]
+                    - cell "部门" [ref=f1e188]
+                    - cell [ref=f1e191]
+                    - cell [ref=f1e193]
+                    - cell "0" [ref=f1e195]
+                    - cell "启用" [ref=f1e197]
+                    - cell " 编辑 删除" [ref=f1e200]:
+                      - generic [ref=f1e202]:
+                        - generic "添加下级" [ref=f1e203] [cursor=pointer]: 
+                        - generic [ref=f1e205] [cursor=pointer]:
+                          - generic [ref=f1e206]: 
+                          - text: 编辑
+                        - generic [ref=f1e207] [cursor=pointer]:
+                          - generic [ref=f1e208]: 
+                          - text: 删除
+              - text:   
+  - generic [ref=f1e210]:
+    - generic [ref=f1e211]: 
+    - text: 保存成功
+  - text:     

@@ -1,0 +1,214 @@
+- generic [active] [ref=f21e1]:
+  - generic [ref=f21e2]:
+    - banner [ref=f21e3]:
+      - generic [ref=f21e4]:
+        - generic [ref=f21e5]:
+          - generic [ref=f21e6]: 
+          - generic [ref=f21e8]: Django Layuix Admin
+        - generic "收起/展开" [ref=f21e9] [cursor=pointer]: 
+      - generic [ref=f21e11]:
+        - generic "中文" [ref=f21e12] [cursor=pointer]: 
+        - generic "浅色/深色" [ref=f21e14] [cursor=pointer]: 
+        - generic "访问前台" [ref=f21e16] [cursor=pointer]: 
+        - generic "全屏" [ref=f21e18] [cursor=pointer]: 
+        - generic [ref=f21e20] [cursor=pointer]:
+          - generic [ref=f21e21]: 超
+          - generic [ref=f21e22]: 超级管理员
+          - text:   
+    - generic [ref=f21e24]:
+      - complementary [ref=f21e25]:
+        - generic [ref=f21e26]:
+          - generic [ref=f21e27] [cursor=pointer]:
+            - generic [ref=f21e28]: 
+            - generic [ref=f21e29]: 仪表盘
+          - generic [ref=f21e30]:
+            - button " 权限管理" [expanded] [ref=f21e31] [cursor=pointer]:
+              - generic [ref=f21e32]: 
+              - generic [ref=f21e33]: 权限管理
+            - generic [ref=f21e35]:
+              - generic [ref=f21e36] [cursor=pointer]:
+                - generic [ref=f21e37]: 
+                - generic [ref=f21e38]: 用户管理
+              - generic [ref=f21e39] [cursor=pointer]:
+                - generic [ref=f21e40]: 
+                - generic [ref=f21e41]: 角色管理
+              - generic [ref=f21e42] [cursor=pointer]:
+                - generic [ref=f21e43]: 
+                - generic [ref=f21e44]: 菜单管理
+              - generic [ref=f21e45] [cursor=pointer]:
+                - generic [ref=f21e46]: 
+                - generic [ref=f21e47]: 部门管理
+              - generic [ref=f21e48] [cursor=pointer]:
+                - generic [ref=f21e49]: 
+                - generic [ref=f21e50]: 岗位管理
+              - generic [ref=f21e51] [cursor=pointer]:
+                - generic [ref=f21e52]: 
+                - generic [ref=f21e53]: 约束管理
+              - generic [ref=f21e54] [cursor=pointer]:
+                - generic [ref=f21e55]: 
+                - generic [ref=f21e56]: ABAC 策略
+              - generic [ref=f21e57] [cursor=pointer]:
+                - generic [ref=f21e58]: 
+                - generic [ref=f21e59]: 数据范围
+              - generic [ref=f21e60] [cursor=pointer]:
+                - generic [ref=f21e61]: 
+                - generic [ref=f21e62]: 权限总览
+          - generic [ref=f21e63]:
+            - button " 系统管理" [expanded] [ref=f21e64] [cursor=pointer]:
+              - generic [ref=f21e65]: 
+              - generic [ref=f21e66]: 系统管理
+            - generic [ref=f21e68]:
+              - generic [ref=f21e69] [cursor=pointer]:
+                - generic [ref=f21e70]: 
+                - generic [ref=f21e71]: 个人中心
+              - generic [ref=f21e72] [cursor=pointer]:
+                - generic [ref=f21e73]: 
+                - generic [ref=f21e74]: 操作日志
+              - generic [ref=f21e75] [cursor=pointer]:
+                - generic [ref=f21e76]: 
+                - generic [ref=f21e77]: 系统配置
+          - generic [ref=f21e78]:
+            - button " 运维管理" [expanded] [ref=f21e79] [cursor=pointer]:
+              - generic [ref=f21e80]: 
+              - generic [ref=f21e81]: 运维管理
+            - generic [ref=f21e83]:
+              - generic [ref=f21e84] [cursor=pointer]:
+                - generic [ref=f21e85]: 
+                - generic [ref=f21e86]: 服务器管理
+              - generic [ref=f21e87] [cursor=pointer]:
+                - generic [ref=f21e88]: 
+                - generic [ref=f21e89]: AI 配置
+          - generic [ref=f21e90]:
+            - button " 演示应用" [expanded] [ref=f21e91] [cursor=pointer]:
+              - generic [ref=f21e92]: 
+              - generic [ref=f21e93]: 演示应用
+            - generic [ref=f21e95]:
+              - generic [ref=f21e96] [cursor=pointer]:
+                - generic [ref=f21e97]: 
+                - generic [ref=f21e98]: 商品分类
+              - generic [ref=f21e99] [cursor=pointer]:
+                - generic [ref=f21e100]: 
+                - generic [ref=f21e101]: 商品管理
+              - generic [ref=f21e102] [cursor=pointer]:
+                - generic [ref=f21e103]: 
+                - generic [ref=f21e104]: 订单管理
+              - generic [ref=f21e105] [cursor=pointer]:
+                - generic [ref=f21e106]: 
+                - generic [ref=f21e107]: 示例订单
+          - generic [ref=f21e108]:
+            - button " 数据管理" [expanded] [ref=f21e109] [cursor=pointer]:
+              - generic [ref=f21e110]: 
+              - generic [ref=f21e111]: 数据管理
+            - generic [ref=f21e113]:
+              - generic [ref=f21e114] [cursor=pointer]:
+                - generic [ref=f21e115]: 
+                - generic [ref=f21e116]: 字典管理
+              - generic [ref=f21e117] [cursor=pointer]:
+                - generic [ref=f21e118]: 
+                - generic [ref=f21e119]: 地区管理
+              - generic [ref=f21e120] [cursor=pointer]:
+                - generic [ref=f21e121]: 
+                - generic [ref=f21e122]: 会员等级
+          - button " 权限目录" [expanded] [ref=f21e124] [cursor=pointer]:
+            - generic [ref=f21e125]: 
+            - generic [ref=f21e126]: 权限目录
+      - generic [ref=f21e129]:
+        - generic [ref=f21e130]: 首页
+        - iframe [ref=f21e134]:
+          - generic [ref=f22e2]:
+            - generic [ref=f22e3]:
+              - heading "上午好，超级管理员" [level=2] [ref=f22e4]
+              - paragraph [ref=f22e5]: Django Layuix Admin
+              - generic [ref=f22e6]: 2026年11月27日 星期五 11:48:55
+            - generic [ref=f22e7]:
+              - generic [ref=f22e8]:
+                - generic [ref=f22e9]: 
+                - generic [ref=f22e11]:
+                  - heading "4" [level=3] [ref=f22e12]
+                  - paragraph [ref=f22e13]: 系统用户
+              - generic [ref=f22e14]:
+                - generic [ref=f22e15]: 
+                - generic [ref=f22e17]:
+                  - heading "10" [level=3] [ref=f22e18]
+                  - paragraph [ref=f22e19]: 系统角色
+              - generic [ref=f22e20]:
+                - generic [ref=f22e21]: 
+                - generic [ref=f22e23]:
+                  - heading "29" [level=3] [ref=f22e24]
+                  - paragraph [ref=f22e25]: 菜单数量
+              - generic [ref=f22e26]:
+                - generic [ref=f22e27]: 
+                - generic [ref=f22e29]:
+                  - heading "116" [level=3] [ref=f22e30]
+                  - paragraph [ref=f22e31]: 操作日志
+            - generic [ref=f22e32]:
+              - generic [ref=f22e33] [cursor=pointer]:
+                - generic [ref=f22e34]: 
+                - text: Django官网
+              - generic [ref=f22e35] [cursor=pointer]:
+                - generic [ref=f22e36]: 
+                - text: Layui文档
+              - generic [ref=f22e37] [cursor=pointer]:
+                - generic [ref=f22e38]: 
+                - text: GitHub
+              - generic [ref=f22e39] [cursor=pointer]:
+                - generic [ref=f22e40]: 
+                - text: Gitee
+            - generic [ref=f22e41]:
+              - generic [ref=f22e43]:
+                - generic [ref=f22e44]: 
+                - generic [ref=f22e45]: CPU 使用率
+                - generic [ref=f22e46]: 0%
+              - generic [ref=f22e51]:
+                - generic [ref=f22e52]: 
+                - generic [ref=f22e53]: 内存使用率
+                - generic [ref=f22e54]: 0%
+              - generic [ref=f22e59]:
+                - generic [ref=f22e60]: 
+                - generic [ref=f22e61]: 磁盘使用率
+                - generic [ref=f22e62]: 0 GB / 0 GB
+              - generic [ref=f22e67]:
+                - generic [ref=f22e68]: 
+                - generic [ref=f22e69]: 网络流量
+            - generic [ref=f22e73]:
+              - generic [ref=f22e74]:
+                - generic [ref=f22e75]:
+                  - generic [ref=f22e76]: 
+                  - generic [ref=f22e77]: 系统信息
+                - generic [ref=f22e78]:
+                  - generic [ref=f22e79]:
+                    - generic [ref=f22e80]: Python版本
+                    - generic [ref=f22e81]: "--"
+                  - generic [ref=f22e82]:
+                    - generic [ref=f22e83]: Django版本
+                    - generic [ref=f22e84]: "--"
+                  - generic [ref=f22e85]:
+                    - generic [ref=f22e86]: 操作系统
+                    - generic [ref=f22e87]: "--"
+                  - generic [ref=f22e88]:
+                    - generic [ref=f22e89]: CPU
+                    - generic [ref=f22e90]: "--"
+                  - generic [ref=f22e91]:
+                    - generic [ref=f22e92]: 服务器时间
+                    - generic [ref=f22e93]: "--"
+              - generic [ref=f22e94]:
+                - generic [ref=f22e95]:
+                  - generic [ref=f22e96]: 
+                  - generic [ref=f22e97]: 当前用户信息
+                - generic [ref=f22e98]:
+                  - generic [ref=f22e99]:
+                    - generic [ref=f22e100]: 用户名
+                    - generic [ref=f22e101]: admin
+                  - generic [ref=f22e102]:
+                    - generic [ref=f22e103]: 昵称
+                    - generic [ref=f22e104]: 超级管理员
+                  - generic [ref=f22e105]:
+                    - generic [ref=f22e106]: 手机号
+                    - generic [ref=f22e107]: "18384591845"
+                  - generic [ref=f22e108]:
+                    - generic [ref=f22e109]: 角色
+                    - generic [ref=f22e110]: 管理员
+                  - generic [ref=f22e111]:
+                    - generic [ref=f22e112]: IP
+                    - generic [ref=f22e113]: 127.0.0.1
+  - contentinfo [ref=f21e135]

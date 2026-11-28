@@ -6,7 +6,7 @@
     <title>{{ t('server.logAnalysis') }}</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.37">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.38">
     <script>
         (function() {
             var mode = localStorage.getItem('theme') || 'light';
@@ -19,21 +19,23 @@
         .log-analysis-page {
             display: flex;
             flex-direction: column;
-            height: calc(100vh - 32px);
-            min-height: 520px;
+            height: auto;
+            min-height: calc(100vh - 32px);
             padding: 16px 20px;
             box-sizing: border-box;
         }
         .log-analysis-toolbar { flex: 0 0 auto; margin-bottom: 16px; }
         .log-analysis-grid {
-            flex: 1 1 auto;
-            min-height: 0;
+            flex: 0 0 auto;
+            height: calc(100vh - 220px);
+            min-height: 420px;
+            max-height: 560px;
             align-items: stretch;
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 16px;
         }
-        .log-analysis-grid > .pc-panel { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+        .log-analysis-grid > .pc-panel { display: flex; flex-direction: column; min-height: 0; }
         .log-analysis-body {
             flex: 1 1 auto;
             min-height: 0;
@@ -101,7 +103,7 @@
             <button type="button" class="layui-btn layui-btn-sm layui-btn-warm" id="aiAnalyzeBtn">
                 <i class="layui-icon layui-icon-engine"></i> {{ t('server.aiAnalyzeBtn') }}
             </button>
-            <input type="checkbox" name="auto_refresh" lay-skin="switch" lay-text="{{ t('common.enable') }}|{{ t('common.disable') }}" lay-filter="autoRefresh">
+            <input type="checkbox" name="auto_refresh" lay-skin="switch" title="{{ t('common.switchHint') }}" lay-text="{{ t('common.enable') }}|{{ t('common.disable') }}" lay-filter="autoRefresh">
         </form>
     </div>
 
@@ -133,8 +135,8 @@
 </div>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=1.10.37"></script>
-<script src="/static/layui/js/i18n.js?v=1.10.37"></script>
+<script src="/static/layui/js/common.js?v=1.10.38"></script>
+<script src="/static/layui/js/i18n.js?v=1.10.38"></script>
 <script>
 inheritTheme();
 I18N.getLang();
@@ -277,7 +279,6 @@ layui.use(['form', 'layer'], function() {
     });
 
     if (context && context.content && context.autoAnalyze) analyzeWithAI();
-    else if (!context || !context.content) queryLog();
 });
 </script>
 </body>

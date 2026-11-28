@@ -1,0 +1,32 @@
+- generic [ref=f30e3]:
+  - generic [ref=f30e5]:
+    - generic [ref=f30e6]: 权限目录
+    - generic [ref=f30e7]: 查看内置页面与按钮权限定义，并控制启用状态
+  - generic [ref=f30e8]:
+    - generic [ref=f30e9]:
+      - generic [ref=f30e10]:
+        - generic [ref=f30e11]: "0"
+        - text: 权限总数
+      - generic [ref=f30e12]:
+        - generic [ref=f30e13]: "0"
+        - text: 页面权限
+      - generic [ref=f30e14]:
+        - generic [ref=f30e15]: "0"
+        - text: 按钮权限
+    - generic [ref=f30e16]:
+      - textbox "搜索权限码、名称或路径" [ref=f30e17]
+      - combobox [ref=f30e18]:
+        - option "全部类型" [selected]
+        - option "页面"
+        - option "按钮"
+      - combobox [ref=f30e19]:
+        - option "全部状态" [selected]
+        - option "启用"
+        - option "停用"
+      - button "" [ref=f30e20] [cursor=pointer]
+      - button "" [ref=f30e22] [cursor=pointer]
+      - button " 新增按钮权限" [ref=f30e24] [cursor=pointer]:
+        - generic [ref=f30e25]: 
+        - text: 新增按钮权限
+    - generic:
+      - table

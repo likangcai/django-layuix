@@ -54,6 +54,54 @@ BUTTON_ACTIONS = {
     'terminal': ('终端连接', 'Terminal'),
 }
 
+PERMISSION_PREFIX_LABELS = {
+    'dashboard': ('仪表盘', 'Dashboard'),
+    'menu': ('菜单管理', 'Menu'),
+    'role': ('角色管理', 'Role'),
+    'user': ('用户管理', 'User'),
+    'log': ('操作日志', 'Operation Log'),
+    'config': ('系统配置', 'System Config'),
+    'dict': ('字典管理', 'Dictionary'),
+    'permission': ('权限总览', 'Permission'),
+    'dept': ('部门管理', 'Department'),
+    'position': ('岗位管理', 'Position'),
+    'region': ('地区管理', 'Region'),
+    'member_level': ('会员等级', 'Member Level'),
+    'ai_config': ('AI 配置', 'AI Config'),
+    'server': ('服务器管理', 'Server'),
+    'abac': ('ABAC 策略', 'ABAC Policy'),
+    'scope': ('数据范围', 'Data Scope'),
+    'constraint': ('角色约束', 'Role Constraint'),
+    'profile': ('个人中心', 'Profile'),
+    'frontend': ('前台预览', 'Frontend'),
+    'permission_demo': ('权限演示', 'Permission Demo'),
+    'product': ('商品管理', 'Product'),
+    'category': ('分类管理', 'Category'),
+    'store_order': ('订单管理', 'Order'),
+}
+
+PERMISSION_LABELS = {
+    'server:view_log': ('查看服务器日志', 'View Server Log'),
+    'server:terminal': ('服务器终端', 'Server Terminal'),
+}
+
+
+def permission_label(code, lang='zh-hans'):
+    """把权限码转换为用户可读的菜单名称，避免权限目录显示 ``ai_config:view``。"""
+    code = str(code or '').strip()
+    use_en = lang == 'en'
+    exact = PERMISSION_LABELS.get(code)
+    if exact:
+        return exact[1] if use_en else exact[0]
+    prefix, sep, action = code.partition(':')
+    if not sep:
+        return code
+    prefix_label = PERMISSION_PREFIX_LABELS.get(prefix, (prefix, prefix))
+    action_label = BUTTON_ACTIONS.get(action, (action, action))
+    left = prefix_label[1] if use_en else prefix_label[0]
+    right = action_label[1] if use_en else action_label[0]
+    return '%s-%s' % (left, right)
+
 
 _PERMISSION_REGISTRY_CACHE = {}
 
@@ -165,6 +213,11 @@ def _catalog_node(parent, code, defaults):
     rows = list(Menu.objects.filter(parent=parent, permission=code).order_by('id'))
     if rows:
         keeper = rows[0]
+        if keeper.name == code or ':' in keeper.name:
+            keeper.name = permission_label(code)
+            keeper.name_zh_hans = permission_label(code, 'zh-hans')
+            keeper.name_en = permission_label(code, 'en')
+            keeper.save(update_fields=['name', 'name_zh_hans', 'name_en', 'update_time'])
         for duplicate in rows[1:]:
             keeper.roles.add(*duplicate.roles.all())
             duplicate.delete()
@@ -215,7 +268,9 @@ def register_page_permissions():
     page_codes = set(PAGE_PERMISSIONS.values())
     for path, code in sorted(PAGE_PERMISSIONS.items()):
         menu, is_new = _catalog_node(parent, code, {
-            'name': code,
+            'name': permission_label(code, 'zh-hans'),
+            'name_zh_hans': permission_label(code, 'zh-hans'),
+            'name_en': permission_label(code, 'en'),
             'menu_type': 3,
             'plugin_key': 'permission_catalog',
             'sort': 1,
@@ -232,7 +287,9 @@ def register_page_permissions():
         if code in page_codes:
             continue
         menu, is_new = _catalog_node(button_parent, code, {
-            'name': code,
+            'name': permission_label(code, 'zh-hans'),
+            'name_zh_hans': permission_label(code, 'zh-hans'),
+            'name_en': permission_label(code, 'en'),
             'menu_type': 3,
             'plugin_key': 'permission_catalog',
             'sort': 2,

@@ -2839,6 +2839,44 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('res.code === 200 || res.code === 0', page)
         self.assertIn('data.content || data.output', page)
 
+    def test_permission_catalog_uses_readable_menu_names(self):
+        from .models import Menu
+        from .permission_registry import permission_label, register_page_permissions
+
+        self.assertEqual(permission_label('ai_config:view'), 'AI 配置-查看')
+        self.assertEqual(permission_label('ai_config:view', 'en'), 'AI Config-View')
+        register_page_permissions()
+        row = Menu.objects.filter(
+            plugin_key='permission_catalog', permission='ai_config:view'
+        ).first()
+        self.assertIsNotNone(row)
+        self.assertEqual(row.name, 'AI 配置-查看')
+        self.assertEqual(row.name_en, 'AI Config-View')
+        self.assertNotIn(':', row.name)
+
+    def test_log_analysis_manual_query_and_bounded_height(self):
+        root = Path(__file__).resolve().parents[2]
+        page = (root / 'django_layuix/static/layui/pages/log-analysis.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertNotIn('else if (!context || !context.content) queryLog();', page)
+        self.assertIn('height: calc(100vh - 220px)', page)
+        self.assertIn('max-height: 560px', page)
+        self.assertNotIn('.log-analysis-grid > .pc-panel { display: flex; flex-direction: column; min-height: 0; height: 100%; }', page)
+
+    def test_switches_have_hover_hints(self):
+        root = Path(__file__).resolve().parents[2]
+        pages = root / 'django_layuix/static/layui/pages'
+        i18n = (root / 'django_layuix/static/layui/js/i18n.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("'common.switchHint': '点击切换启用/禁用状态'", i18n)
+        for page_name in ('ai-config.html', 'user.html', 'role.html'):
+            source = (pages / page_name).read_text(encoding='utf-8-sig')
+            self.assertIn('title=', source, page_name)
+        ai = (pages / 'ai-config.html').read_text(encoding='utf-8-sig')
+        self.assertIn("title=\"{{ t('ai.setDefaultHint') }}\"", ai)
+
     def test_list_row_actions_are_text_only(self):
         root = Path(__file__).resolve().parents[2]
         common = (root / 'django_layuix/static/layui/js/common.js').read_text(

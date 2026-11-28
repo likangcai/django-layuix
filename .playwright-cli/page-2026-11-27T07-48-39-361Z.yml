@@ -1,0 +1,130 @@
+- generic [ref=f5e1]:
+  - generic [ref=f5e3]:
+    - complementary [ref=f5e4]:
+      - generic [ref=f5e5]:
+        - generic [ref=f5e6]:
+          - generic [ref=f5e7]: 部门管理
+          - generic [ref=f5e8]: 选择左侧节点筛选数据
+        - button "全部数据" [ref=f5e9] [cursor=pointer]
+      - generic [ref=f5e26]:
+        - generic [ref=f5e29] [cursor=pointer]:
+          - generic [ref=f5e30]: 
+          - generic [ref=f5e32]: 接口验证部门 (jkbm001)
+        - generic [ref=f5e35] [cursor=pointer]:
+          - generic [ref=f5e36]: 
+          - generic [ref=f5e38]: 正经部门 (bm002)
+    - generic [ref=f5e11]:
+      - generic [ref=f5e12]:
+        - generic [ref=f5e13]:
+          - generic [ref=f5e14]: 全部数据
+          - generic [ref=f5e15]: 维护组织层级、负责人和联系方式
+        - button " 新增部门" [ref=f5e16] [cursor=pointer]:
+          - generic [ref=f5e17]: 
+          - text: 新增部门
+      - generic [ref=f5e18]:
+        - generic [ref=f5e19]:
+          - textbox "搜索名称或编码" [ref=f5e20]: 部门
+          - combobox [ref=f5e21]:
+            - option "全部状态" [selected]
+            - option "启用"
+            - option "停用"
+          - button "" [active] [ref=f5e22] [cursor=pointer]
+          - button "" [ref=f5e24] [cursor=pointer]
+        - generic [ref=f5e39]:
+          - table
+          - generic [ref=f5e40]:
+            - generic [ref=f5e43]:
+              - button "导入" [ref=f5e44] [cursor=pointer]:
+                - generic [ref=f5e45]: 
+                - text: 导入
+              - button "导出" [ref=f5e46] [cursor=pointer]:
+                - generic [ref=f5e47]: 
+                - text: 导出
+              - button "批量启用" [ref=f5e48] [cursor=pointer]:
+                - generic [ref=f5e49]: 
+                - text: 批量启用
+              - button "批量停用" [ref=f5e50] [cursor=pointer]:
+                - generic [ref=f5e51]: 
+                - text: 批量停用
+              - button "批量删除" [ref=f5e52] [cursor=pointer]:
+                - generic [ref=f5e53]: 
+                - text: 批量删除
+            - generic [ref=f5e54]:
+              - text: 
+              - table [ref=f5e56]:
+                - rowgroup [ref=f5e57]:
+                  - row [ref=f5e58]:
+                    - columnheader "" [ref=f5e59]
+                    - columnheader "名称" [ref=f5e63]
+                    - columnheader "编码" [ref=f5e65]
+                    - columnheader "类型" [ref=f5e67]
+                    - columnheader "负责人" [ref=f5e69]
+                    - columnheader "联系电话" [ref=f5e71]
+                    - columnheader "排序" [ref=f5e73]
+                    - columnheader "状态" [ref=f5e75]
+                    - columnheader "操作" [ref=f5e77]
+              - table [ref=f5e80]:
+                - rowgroup [ref=f5e81]:
+                  - row [ref=f5e82]:
+                    - cell "" [ref=f5e83]
+                    - cell "接口验证部门" [ref=f5e87]
+                    - cell "jkbm001" [ref=f5e89]
+                    - cell "部门" [ref=f5e91]
+                    - cell "yingzi" [ref=f5e94]
+                    - cell "18384591845" [ref=f5e96]
+                    - cell "0" [ref=f5e98]
+                    - cell "停用" [ref=f5e100]
+                    - cell " 编辑 删除" [ref=f5e103]:
+                      - generic [ref=f5e105]:
+                        - generic "添加下级" [ref=f5e106] [cursor=pointer]: 
+                        - generic [ref=f5e108] [cursor=pointer]:
+                          - generic [ref=f5e109]: 
+                          - text: 编辑
+                        - generic [ref=f5e110] [cursor=pointer]:
+                          - generic [ref=f5e111]: 
+                          - text: 删除
+                  - row [ref=f5e112]:
+                    - cell "" [ref=f5e113]
+                    - cell "正经部门" [ref=f5e117]
+                    - cell "bm002" [ref=f5e119]
+                    - cell "部门" [ref=f5e121]
+                    - cell "影子" [ref=f5e124]
+                    - cell "18384591845" [ref=f5e126]
+                    - cell "2" [ref=f5e128]
+                    - cell "启用" [ref=f5e130]
+                    - cell " 编辑 删除" [ref=f5e133]:
+                      - generic [ref=f5e135]:
+                        - generic "添加下级" [ref=f5e136] [cursor=pointer]: 
+                        - generic [ref=f5e138] [cursor=pointer]:
+                          - generic [ref=f5e139]: 
+                          - text: 编辑
+                        - generic [ref=f5e140] [cursor=pointer]:
+                          - generic [ref=f5e141]: 
+                          - text: 删除
+              - generic [ref=f5e142]:
+                - table [ref=f5e144]:
+                  - rowgroup [ref=f5e145]:
+                    - row "操作" [ref=f5e146]
+                - table [ref=f5e151]:
+                  - rowgroup [ref=f5e152]:
+                    - row [ref=f5e153]:
+                      - cell " 编辑 删除" [ref=f5e154]:
+                        - generic [ref=f5e156]:
+                          - generic "添加下级" [ref=f5e157] [cursor=pointer]: 
+                          - generic [ref=f5e159] [cursor=pointer]:
+                            - generic [ref=f5e160]: 
+                            - text: 编辑
+                          - generic [ref=f5e161] [cursor=pointer]:
+                            - generic [ref=f5e162]: 
+                            - text: 删除
+                    - row [ref=f5e163]:
+                      - cell " 编辑 删除" [ref=f5e164]:
+                        - generic [ref=f5e166]:
+                          - generic "添加下级" [ref=f5e167] [cursor=pointer]: 
+                          - generic [ref=f5e169] [cursor=pointer]:
+                            - generic [ref=f5e170]: 
+                            - text: 编辑
+                          - generic [ref=f5e171] [cursor=pointer]:
+                            - generic [ref=f5e172]: 
+                            - text: 删除
+  - text:     

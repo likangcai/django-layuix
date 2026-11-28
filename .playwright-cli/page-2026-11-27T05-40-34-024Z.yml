@@ -1,0 +1,26 @@
+- generic [ref=f3e3]:
+  - complementary [ref=f3e4]:
+    - generic [ref=f3e5]:
+      - generic [ref=f3e6]:
+        - generic [ref=f3e7]: 部门管理
+        - generic [ref=f3e8]: 选择左侧节点筛选数据
+      - button "全部数据" [ref=f3e9] [cursor=pointer]
+  - generic [ref=f3e11]:
+    - generic [ref=f3e12]:
+      - generic [ref=f3e13]:
+        - generic [ref=f3e14]: 全部数据
+        - generic [ref=f3e15]: 维护组织层级、负责人和联系方式
+      - button " 新增部门" [ref=f3e16] [cursor=pointer]:
+        - generic [ref=f3e17]: 
+        - text: 新增部门
+    - generic [ref=f3e18]:
+      - generic [ref=f3e19]:
+        - textbox "搜索名称或编码" [ref=f3e20]
+        - combobox [ref=f3e21]:
+          - option "全部状态" [selected]
+          - option "启用"
+          - option "停用"
+        - button "" [ref=f3e22] [cursor=pointer]
+        - button "" [ref=f3e24] [cursor=pointer]
+      - generic [ref=f3e26]:
+        - table

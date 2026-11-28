@@ -485,6 +485,7 @@ var I18N = {
 
             // 通用补充
             'common.noPermission': '无权限执行此操作',
+            'common.switchHint': '点击切换启用/禁用状态',
             'common.networkError': '网络请求失败',
             'common.languageChanged': '语言已切换',
             'common.noFrontendUrl': '未配置前端页面地址，请在系统配置中设置',
@@ -1358,6 +1359,7 @@ var I18N = {
 
             // Common additions
             'common.noPermission': 'No permission',
+            'common.switchHint': 'Click to toggle enabled/disabled status',
             'common.networkError': 'Network request failed',
             'common.languageChanged': 'Language changed',
             'common.noFrontendUrl': 'Frontend URL not configured, please set it in System Config',

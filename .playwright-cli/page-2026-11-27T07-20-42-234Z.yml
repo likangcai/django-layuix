@@ -1,0 +1,19 @@
+- generic [ref=f2e3]:
+  - generic [ref=f2e5]:
+    - generic [ref=f2e6]: 
+    - generic [ref=f2e7]: 菜单管理
+  - generic [ref=f2e9]:
+    - generic [ref=f2e10]:
+      - generic [ref=f2e11]:
+        - generic [ref=f2e12]: 
+        - generic [ref=f2e13]: 菜单树
+      - generic [ref=f2e14]:
+        - textbox "搜索菜单名称或权限码" [ref=f2e15]
+        - button "" [ref=f2e16] [cursor=pointer]
+        - button "" [ref=f2e18] [cursor=pointer]
+    - generic [ref=f2e21]:
+      - generic [ref=f2e22]:
+        - textbox "搜索菜单名称或权限码" [ref=f2e23]
+        - button "" [ref=f2e24] [cursor=pointer]
+        - button "" [ref=f2e26] [cursor=pointer]
+      - table

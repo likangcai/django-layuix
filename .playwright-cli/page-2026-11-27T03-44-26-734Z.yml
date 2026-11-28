@@ -1,0 +1,48 @@
+- generic [ref=f12e3]:
+  - generic [ref=f12e5]:
+    - generic [ref=f12e6]: 权限目录
+    - generic [ref=f12e7]: 查看内置页面与按钮权限定义，并控制启用状态
+  - generic [ref=f12e8]:
+    - generic [ref=f12e9]:
+      - generic [ref=f12e10]:
+        - generic [ref=f12e11]: "0"
+        - text: 权限总数
+      - generic [ref=f12e12]:
+        - generic [ref=f12e13]: "0"
+        - text: 页面权限
+      - generic [ref=f12e14]:
+        - generic [ref=f12e15]: "0"
+        - text: 按钮权限
+    - generic [ref=f12e16]:
+      - textbox "搜索权限码、名称或路径" [ref=f12e17]
+      - combobox [ref=f12e18]:
+        - option "全部类型" [selected]
+        - option "页面"
+        - option "按钮"
+      - combobox [ref=f12e19]:
+        - option "全部状态" [selected]
+        - option "启用"
+        - option "停用"
+      - button "" [ref=f12e20] [cursor=pointer]
+      - button "" [ref=f12e22] [cursor=pointer]
+      - button " 新增按钮权限" [ref=f12e24] [cursor=pointer]:
+        - generic [ref=f12e25]: 
+        - text: 新增按钮权限
+    - generic [ref=f12e26]:
+      - table
+      - generic [ref=f12e28]:
+        - generic [ref=f12e29]: 
+        - table [ref=f12e33]:
+          - rowgroup [ref=f12e34]:
+            - row [ref=f12e35]:
+              - columnheader "权限码" [ref=f12e36]
+              - columnheader "名称" [ref=f12e38]
+              - columnheader "类型" [ref=f12e40]
+              - columnheader "来源" [ref=f12e42]
+              - columnheader "页面路径" [ref=f12e44]
+              - columnheader "授权角色" [ref=f12e46]
+              - columnheader "状态" [ref=f12e48]
+              - columnheader "操作" [ref=f12e50]
+        - generic [ref=f12e52]:
+          - table:
+            - rowgroup

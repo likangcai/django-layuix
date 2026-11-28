@@ -1,0 +1,23 @@
+- generic [ref=f6e3]:
+  - generic [ref=f6e5]:
+    - generic [ref=f6e6]: 
+    - generic [ref=f6e7]: 用户管理
+  - generic [ref=f6e8]:
+    - generic [ref=f6e11]:
+      - generic [ref=f6e12]:
+        - generic [ref=f6e13]: 关键词
+        - textbox "用户名/昵称/手机号" [ref=f6e15]
+      - generic [ref=f6e16]:
+        - generic [ref=f6e17]: 状态
+        - generic [ref=f6e20]:
+          - textbox "全部" [ref=f6e21] [cursor=pointer]
+          - generic [ref=f6e22] [cursor=pointer]
+      - generic [ref=f6e23]:
+        - button " 搜索" [ref=f6e24] [cursor=pointer]:
+          - generic [ref=f6e25]: 
+          - text: 搜索
+        - text:  
+        - button " 重置" [ref=f6e26] [cursor=pointer]:
+          - generic [ref=f6e27]: 
+          - text: 重置
+    - table

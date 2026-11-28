@@ -1,0 +1,315 @@
+- generic [ref=f9e1]:
+  - generic [ref=f9e3]:
+    - generic [ref=f9e5]:
+      - generic [ref=f9e6]: 
+      - generic [ref=f9e7]: 用户管理
+    - generic [ref=f9e8]:
+      - generic [ref=f9e11]:
+        - generic [ref=f9e12]:
+          - generic [ref=f9e13]: 关键词
+          - textbox "用户名/昵称/手机号" [ref=f9e15]
+        - generic [ref=f9e16]:
+          - generic [ref=f9e17]: 状态
+          - generic [ref=f9e20]:
+            - textbox "全部" [ref=f9e21] [cursor=pointer]
+            - generic [ref=f9e22] [cursor=pointer]
+        - generic [ref=f9e23]:
+          - button " 搜索" [ref=f9e24] [cursor=pointer]:
+            - generic [ref=f9e25]: 
+            - text: 搜索
+          - button " 新增用户" [ref=f9e26] [cursor=pointer]:
+            - generic [ref=f9e27]: 
+            - text: 新增用户
+          - button " 批量删除" [ref=f9e28] [cursor=pointer]:
+            - generic [ref=f9e29]: 
+            - text: 批量删除
+          - button " 重置" [ref=f9e30] [cursor=pointer]:
+            - generic [ref=f9e31]: 
+            - text: 重置
+      - table
+      - generic [ref=f9e32]:
+        - button " 刷新" [ref=f9e36] [cursor=pointer]:
+          - generic [ref=f9e37]: 
+          - text: 刷新
+        - generic [ref=f9e38]:
+          - text: 
+          - table [ref=f9e40]:
+            - rowgroup [ref=f9e41]:
+              - row [ref=f9e42]:
+                - columnheader "" [ref=f9e43]
+                - columnheader "ID 升序 降序" [ref=f9e47]:
+                  - generic [ref=f9e48]:
+                    - text: ID
+                    - generic [ref=f9e49] [cursor=pointer]:
+                      - generic "升序" [ref=f9e50]
+                      - generic "降序" [ref=f9e51]
+                - columnheader "头像" [ref=f9e52]
+                - columnheader "用户名" [ref=f9e54]
+                - columnheader "昵称" [ref=f9e56]
+                - columnheader "部门" [ref=f9e58]
+                - columnheader "岗位" [ref=f9e60]
+                - columnheader "角色" [ref=f9e62]
+                - columnheader "状态" [ref=f9e64]
+                - columnheader "手机号" [ref=f9e66]
+                - columnheader "邮箱" [ref=f9e68]
+                - columnheader "测试人员" [ref=f9e70]
+                - columnheader "创建时间" [ref=f9e72]
+                - columnheader "操作" [ref=f9e74]
+          - table [ref=f9e77]:
+            - rowgroup [ref=f9e78]:
+              - row [ref=f9e79]:
+                - cell "" [ref=f9e80]
+                - cell "5" [ref=f9e84]
+                - cell "" [ref=f9e86]
+                - cell "demo_scope_user" [ref=f9e90]
+                - cell [ref=f9e92]
+                - cell "未分配" [ref=f9e94]
+                - cell "未分配" [ref=f9e96]
+                - cell "示例销售" [ref=f9e98]
+                - cell "已启用" [ref=f9e101]
+                - cell [ref=f9e106]
+                - cell "demo_scope_user@example.com" [ref=f9e108]
+                - cell "否" [ref=f9e110]
+                - cell "2026-11-24 17:52:55" [ref=f9e113]
+                - cell " 编辑   重置密码  删除" [ref=f9e115]:
+                  - generic [ref=f9e116]:
+                    - generic [ref=f9e117] [cursor=pointer]:
+                      - generic [ref=f9e118]: 
+                      - text: 编辑
+                    - generic "任职记录" [ref=f9e119] [cursor=pointer]: 
+                    - generic [ref=f9e121] [cursor=pointer]:
+                      - generic [ref=f9e122]: 
+                      - text: 重置密码
+                    - generic [ref=f9e123] [cursor=pointer]:
+                      - generic [ref=f9e124]: 
+                      - text: 删除
+              - row [ref=f9e125]:
+                - cell "" [ref=f9e126]
+                - cell "4" [ref=f9e130]
+                - cell "" [ref=f9e132]
+                - cell "demo_finance_user" [ref=f9e136]
+                - cell [ref=f9e138]
+                - cell "未分配" [ref=f9e140]
+                - cell "未分配" [ref=f9e142]
+                - cell "示例财务" [ref=f9e144]
+                - cell "已启用" [ref=f9e147]
+                - cell [ref=f9e152]
+                - cell "demo_finance_user@example.com" [ref=f9e154]
+                - cell "否" [ref=f9e156]
+                - cell "2026-11-24 17:52:54" [ref=f9e159]
+                - cell " 编辑   重置密码  删除" [ref=f9e161]:
+                  - generic [ref=f9e162]:
+                    - generic [ref=f9e163] [cursor=pointer]:
+                      - generic [ref=f9e164]: 
+                      - text: 编辑
+                    - generic "任职记录" [ref=f9e165] [cursor=pointer]: 
+                    - generic [ref=f9e167] [cursor=pointer]:
+                      - generic [ref=f9e168]: 
+                      - text: 重置密码
+                    - generic [ref=f9e169] [cursor=pointer]:
+                      - generic [ref=f9e170]: 
+                      - text: 删除
+              - row [ref=f9e171]:
+                - cell "" [ref=f9e172]
+                - cell "3" [ref=f9e176]
+                - cell "" [ref=f9e178]
+                - cell "demo_manager_user" [ref=f9e182]
+                - cell [ref=f9e184]
+                - cell "未分配" [ref=f9e186]
+                - cell "未分配" [ref=f9e188]
+                - cell "示例区域经理" [ref=f9e190]
+                - cell "已启用" [ref=f9e193]
+                - cell [ref=f9e198]
+                - cell "demo_manager_user@example.com" [ref=f9e200]
+                - cell "否" [ref=f9e202]
+                - cell "2026-11-24 17:52:51" [ref=f9e205]
+                - cell " 编辑   重置密码  删除" [ref=f9e207]:
+                  - generic [ref=f9e208]:
+                    - generic [ref=f9e209] [cursor=pointer]:
+                      - generic [ref=f9e210]: 
+                      - text: 编辑
+                    - generic "任职记录" [ref=f9e211] [cursor=pointer]: 
+                    - generic [ref=f9e213] [cursor=pointer]:
+                      - generic [ref=f9e214]: 
+                      - text: 重置密码
+                    - generic [ref=f9e215] [cursor=pointer]:
+                      - generic [ref=f9e216]: 
+                      - text: 删除
+              - row [ref=f9e217]:
+                - cell "" [ref=f9e218]
+                - cell "1" [ref=f9e222]
+                - cell "" [ref=f9e224]
+                - cell "admin" [ref=f9e228]
+                - cell "超级管理员" [ref=f9e230]
+                - cell "未分配" [ref=f9e232]
+                - cell "未分配" [ref=f9e234]
+                - cell "管理员" [ref=f9e236]
+                - cell "已启用" [ref=f9e239]
+                - cell "18384591845" [ref=f9e244]
+                - cell "admin@example.com" [ref=f9e246]
+                - cell "否" [ref=f9e248]
+                - cell "2026-08-07 08:56:59" [ref=f9e251]
+                - cell " 编辑   重置密码  删除" [ref=f9e253]:
+                  - generic [ref=f9e254]:
+                    - generic [ref=f9e255] [cursor=pointer]:
+                      - generic [ref=f9e256]: 
+                      - text: 编辑
+                    - generic "任职记录" [ref=f9e257] [cursor=pointer]: 
+                    - generic [ref=f9e259] [cursor=pointer]:
+                      - generic [ref=f9e260]: 
+                      - text: 重置密码
+                    - generic "超级管理员不可删除":
+                      - generic: 
+                      - text: 删除
+          - generic [ref=f9e261]:
+            - table [ref=f9e263]:
+              - rowgroup [ref=f9e264]:
+                - row [ref=f9e265]:
+                  - columnheader "" [ref=f9e266]
+                  - columnheader "ID 升序 降序" [ref=f9e270]:
+                    - generic [ref=f9e271]:
+                      - text: ID
+                      - generic [ref=f9e272] [cursor=pointer]:
+                        - generic "升序" [ref=f9e273]
+                        - generic "降序" [ref=f9e274]
+            - table [ref=f9e276]:
+              - rowgroup [ref=f9e277]:
+                - row [ref=f9e278]:
+                  - cell "" [ref=f9e279]
+                  - cell "5" [ref=f9e283]
+                - row [ref=f9e285]:
+                  - cell "" [ref=f9e286]
+                  - cell "4" [ref=f9e290]
+                - row [ref=f9e292]:
+                  - cell "" [ref=f9e293]
+                  - cell "3" [ref=f9e297]
+                - row [ref=f9e299]:
+                  - cell "" [ref=f9e300]
+                  - cell "1" [ref=f9e304]
+          - generic [ref=f9e306]:
+            - table [ref=f9e308]:
+              - rowgroup [ref=f9e309]:
+                - row "操作" [ref=f9e310]
+            - table [ref=f9e315]:
+              - rowgroup [ref=f9e316]:
+                - row [ref=f9e317]:
+                  - cell " 编辑   重置密码  删除" [ref=f9e318]:
+                    - generic [ref=f9e319]:
+                      - generic [ref=f9e320] [cursor=pointer]:
+                        - generic [ref=f9e321]: 
+                        - text: 编辑
+                      - generic "任职记录" [ref=f9e322] [cursor=pointer]: 
+                      - generic [ref=f9e324] [cursor=pointer]:
+                        - generic [ref=f9e325]: 
+                        - text: 重置密码
+                      - generic [ref=f9e326] [cursor=pointer]:
+                        - generic [ref=f9e327]: 
+                        - text: 删除
+                - row [ref=f9e328]:
+                  - cell " 编辑   重置密码  删除" [ref=f9e329]:
+                    - generic [ref=f9e330]:
+                      - generic [ref=f9e331] [cursor=pointer]:
+                        - generic [ref=f9e332]: 
+                        - text: 编辑
+                      - generic "任职记录" [ref=f9e333] [cursor=pointer]: 
+                      - generic [ref=f9e335] [cursor=pointer]:
+                        - generic [ref=f9e336]: 
+                        - text: 重置密码
+                      - generic [ref=f9e337] [cursor=pointer]:
+                        - generic [ref=f9e338]: 
+                        - text: 删除
+                - row [ref=f9e339]:
+                  - cell " 编辑   重置密码  删除" [ref=f9e340]:
+                    - generic [ref=f9e341]:
+                      - generic [ref=f9e342] [cursor=pointer]:
+                        - generic [ref=f9e343]: 
+                        - text: 编辑
+                      - generic "任职记录" [ref=f9e344] [cursor=pointer]: 
+                      - generic [ref=f9e346] [cursor=pointer]:
+                        - generic [ref=f9e347]: 
+                        - text: 重置密码
+                      - generic [ref=f9e348] [cursor=pointer]:
+                        - generic [ref=f9e349]: 
+                        - text: 删除
+                - row [ref=f9e350]:
+                  - cell " 编辑   重置密码  删除" [ref=f9e351]:
+                    - generic [ref=f9e352]:
+                      - generic [ref=f9e353] [cursor=pointer]:
+                        - generic [ref=f9e354]: 
+                        - text: 编辑
+                      - generic "任职记录" [ref=f9e355] [cursor=pointer]: 
+                      - generic [ref=f9e357] [cursor=pointer]:
+                        - generic [ref=f9e358]: 
+                        - text: 重置密码
+                      - generic "超级管理员不可删除":
+                        - generic: 
+                        - text: 删除
+        - generic [ref=f9e361]:
+          - generic [ref=f9e362]: 共 4 条
+          - generic [ref=f9e363]: 
+          - generic [ref=f9e365]:
+            - emphasis [ref=f9e366]
+            - emphasis [ref=f9e367]: "1"
+          - generic [ref=f9e368]: 
+          - generic [ref=f9e370]:
+            - text: 到第
+            - textbox [ref=f9e371]: "1"
+            - text: 页
+            - button "确定" [ref=f9e372] [cursor=pointer]
+          - combobox [ref=f9e374] [cursor=pointer]:
+            - option "10 条/页" [selected]
+            - option "30 条/页"
+            - option "50 条/页"
+            - option "100 条/页"
+  - generic [ref=f9e376]:
+    - generic [ref=f9e377]: 编辑用户
+    - generic [ref=f9e379]:
+      - generic [ref=f9e380]:
+        - generic [ref=f9e381]: 用户名
+        - textbox [ref=f9e383]: demo_scope_user
+      - generic [ref=f9e384]:
+        - generic [ref=f9e385]: 昵称
+        - textbox "请输入昵称" [ref=f9e387]
+      - generic [ref=f9e388]:
+        - generic [ref=f9e389]: 头像
+        - generic [ref=f9e391]:
+          - text: 
+          - button "更换头像" [ref=f9e394] [cursor=pointer]
+      - generic [ref=f9e395]:
+        - generic [ref=f9e396]: 手机号
+        - textbox "请输入手机号" [ref=f9e398]
+      - generic [ref=f9e399]:
+        - generic [ref=f9e400]: 邮箱
+        - textbox "请输入邮箱" [ref=f9e402]: demo_scope_user@example.com
+      - generic [ref=f9e403]:
+        - generic [ref=f9e404]: 部门
+        - generic [ref=f9e407]:
+          - textbox "未分配" [ref=f9e408] [cursor=pointer]
+          - generic [ref=f9e409] [cursor=pointer]
+      - generic [ref=f9e410]:
+        - generic [ref=f9e411]: 主岗
+        - generic [ref=f9e414]:
+          - textbox "未分配" [ref=f9e415] [cursor=pointer]
+          - generic [ref=f9e416] [cursor=pointer]
+      - generic [ref=f9e417]:
+        - generic [ref=f9e418]: 兼任岗位
+        - generic [ref=f9e419]:
+          - generic [ref=f9e420]: 暂无启用岗位，请先在“岗位管理”中创建岗位
+          - generic [ref=f9e422]: 可多选；主岗会默认计入兼任岗位
+      - generic [ref=f9e423]:
+        - generic [ref=f9e424]: 任职生效日期
+        - textbox [ref=f9e426]
+      - generic [ref=f9e427]:
+        - generic [ref=f9e428]: 角色
+        - generic [ref=f9e431]:
+          - textbox [ref=f9e432]
+          - generic [ref=f9e435]:
+            - generic [ref=f9e436]: 示例销售
+            - generic [ref=f9e437] [cursor=pointer]: ဆ
+      - generic [ref=f9e439]:
+        - generic [ref=f9e440]: 测试人员
+        - generic [ref=f9e441]: 否
+      - generic [ref=f9e445]:
+        - button "保存" [active] [ref=f9e446] [cursor=pointer]
+        - button "取消" [ref=f9e447] [cursor=pointer]
+    - generic [ref=f9e448]: ဆ

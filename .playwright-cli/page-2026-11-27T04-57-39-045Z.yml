@@ -1,0 +1,69 @@
+- generic [active] [ref=f3e1]:
+  - generic [ref=f3e3]:
+    - complementary [ref=f3e4]:
+      - generic [ref=f3e5]:
+        - generic [ref=f3e6]:
+          - generic [ref=f3e7]: 地区管理
+          - generic [ref=f3e8]: 选择左侧节点筛选数据
+        - button "全部数据" [ref=f3e9] [cursor=pointer]
+    - generic [ref=f3e11]:
+      - generic [ref=f3e12]:
+        - generic [ref=f3e13]:
+          - generic [ref=f3e14]: 全部数据
+          - generic [ref=f3e15]: 维护省、市、县区、街道层级数据
+        - button " 新增地区" [ref=f3e16] [cursor=pointer]:
+          - generic [ref=f3e17]: 
+          - text: 新增地区
+      - generic [ref=f3e18]:
+        - generic [ref=f3e19]:
+          - textbox "搜索名称或编码" [ref=f3e20]
+          - combobox [ref=f3e21]:
+            - option "全部层级" [selected]
+            - option "省份"
+            - option "城市"
+            - option "县区"
+            - option "街道"
+            - option "村/社区"
+          - combobox [ref=f3e22]:
+            - option "全部状态" [selected]
+            - option "启用"
+            - option "停用"
+          - button "" [ref=f3e23] [cursor=pointer]
+          - button "" [ref=f3e25] [cursor=pointer]
+        - generic [ref=f3e27]:
+          - table
+          - generic [ref=f3e28]:
+            - generic [ref=f3e31]:
+              - button "导入" [ref=f3e32] [cursor=pointer]:
+                - generic [ref=f3e33]: 
+                - text: 导入
+              - button "导出" [ref=f3e34] [cursor=pointer]:
+                - generic [ref=f3e35]: 
+                - text: 导出
+              - button "批量启用" [ref=f3e36] [cursor=pointer]:
+                - generic [ref=f3e37]: 
+                - text: 批量启用
+              - button "批量停用" [ref=f3e38] [cursor=pointer]:
+                - generic [ref=f3e39]: 
+                - text: 批量停用
+              - button "批量删除" [ref=f3e40] [cursor=pointer]:
+                - generic [ref=f3e41]: 
+                - text: 批量删除
+            - generic [ref=f3e42]:
+              - generic [ref=f3e43]: 
+              - table [ref=f3e47]:
+                - rowgroup [ref=f3e48]:
+                  - row [ref=f3e49]:
+                    - columnheader [ref=f3e50]
+                    - columnheader "名称" [ref=f3e52]
+                    - columnheader "编码" [ref=f3e54]
+                    - columnheader "层级" [ref=f3e56]
+                    - columnheader "区号" [ref=f3e58]
+                    - columnheader "邮编" [ref=f3e60]
+                    - columnheader "拼音" [ref=f3e62]
+                    - columnheader "状态" [ref=f3e64]
+                    - columnheader "操作" [ref=f3e66]
+              - generic [ref=f3e68]:
+                - table:
+                  - rowgroup
+  - text:     

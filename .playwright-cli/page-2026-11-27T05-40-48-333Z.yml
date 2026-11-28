@@ -1,0 +1,146 @@
+- generic [active] [ref=f3e1]:
+  - generic [ref=f3e3]:
+    - complementary [ref=f3e4]:
+      - generic [ref=f3e5]:
+        - generic [ref=f3e6]:
+          - generic [ref=f3e7]: 部门管理
+          - generic [ref=f3e8]: 选择左侧节点筛选数据
+        - button "全部数据" [ref=f3e9] [cursor=pointer]
+      - generic [ref=f3e27]:
+        - generic [ref=f3e30] [cursor=pointer]:
+          - generic [ref=f3e31]: 
+          - generic [ref=f3e33]: 接口验证部门 (api_check_dept)
+        - generic [ref=f3e36] [cursor=pointer]:
+          - generic [ref=f3e37]: 
+          - generic [ref=f3e39]: 自动恢复部门 (auto_recover_dept)
+    - generic [ref=f3e11]:
+      - generic [ref=f3e12]:
+        - generic [ref=f3e13]:
+          - generic [ref=f3e14]: 全部数据
+          - generic [ref=f3e15]: 维护组织层级、负责人和联系方式
+        - button " 新增部门" [ref=f3e16] [cursor=pointer]:
+          - generic [ref=f3e17]: 
+          - text: 新增部门
+      - generic [ref=f3e18]:
+        - generic [ref=f3e19]:
+          - textbox "搜索名称或编码" [ref=f3e20]
+          - combobox [ref=f3e21]:
+            - option "全部状态" [selected]
+            - option "启用"
+            - option "停用"
+          - button "" [ref=f3e22] [cursor=pointer]
+          - button "" [ref=f3e24] [cursor=pointer]
+        - generic [ref=f3e26]:
+          - table
+          - generic [ref=f3e40]:
+            - generic [ref=f3e43]:
+              - button "导入" [ref=f3e44] [cursor=pointer]:
+                - generic [ref=f3e45]: 
+                - text: 导入
+              - button "导出" [ref=f3e46] [cursor=pointer]:
+                - generic [ref=f3e47]: 
+                - text: 导出
+              - button "批量启用" [ref=f3e48] [cursor=pointer]:
+                - generic [ref=f3e49]: 
+                - text: 批量启用
+              - button "批量停用" [ref=f3e50] [cursor=pointer]:
+                - generic [ref=f3e51]: 
+                - text: 批量停用
+              - button "批量删除" [ref=f3e52] [cursor=pointer]:
+                - generic [ref=f3e53]: 
+                - text: 批量删除
+            - generic [ref=f3e54]:
+              - text: 
+              - table [ref=f3e56]:
+                - rowgroup [ref=f3e57]:
+                  - row [ref=f3e58]:
+                    - columnheader "" [ref=f3e59]
+                    - columnheader "名称" [ref=f3e63]
+                    - columnheader "编码" [ref=f3e65]
+                    - columnheader "类型" [ref=f3e67]
+                    - columnheader "负责人" [ref=f3e69]
+                    - columnheader "联系电话" [ref=f3e71]
+                    - columnheader "排序" [ref=f3e73]
+                    - columnheader "状态" [ref=f3e75]
+                    - columnheader "操作" [ref=f3e77]
+              - table [ref=f3e80]:
+                - rowgroup [ref=f3e81]:
+                  - row [ref=f3e82]:
+                    - cell "" [ref=f3e83]
+                    - cell "接口验证部门" [ref=f3e87]
+                    - cell "api_check_dept" [ref=f3e89]
+                    - cell "部门" [ref=f3e91]
+                    - cell [ref=f3e94]
+                    - cell [ref=f3e96]
+                    - cell "0" [ref=f3e98]
+                    - cell "启用" [ref=f3e100]
+                    - cell " 编辑 删除" [ref=f3e103]:
+                      - generic [ref=f3e105]:
+                        - generic "添加下级" [ref=f3e106] [cursor=pointer]: 
+                        - generic [ref=f3e108] [cursor=pointer]:
+                          - generic [ref=f3e109]: 
+                          - text: 编辑
+                        - generic [ref=f3e110] [cursor=pointer]:
+                          - generic [ref=f3e111]: 
+                          - text: 删除
+                  - row [ref=f3e112]:
+                    - cell "" [ref=f3e113]
+                    - cell "自动恢复部门" [ref=f3e117]
+                    - cell "auto_recover_dept" [ref=f3e119]
+                    - cell "部门" [ref=f3e121]
+                    - cell [ref=f3e124]
+                    - cell [ref=f3e126]
+                    - cell "0" [ref=f3e128]
+                    - cell "启用" [ref=f3e130]
+                    - cell " 编辑 删除" [ref=f3e133]:
+                      - generic [ref=f3e135]:
+                        - generic "添加下级" [ref=f3e136] [cursor=pointer]: 
+                        - generic [ref=f3e138] [cursor=pointer]:
+                          - generic [ref=f3e139]: 
+                          - text: 编辑
+                        - generic [ref=f3e140] [cursor=pointer]:
+                          - generic [ref=f3e141]: 
+                          - text: 删除
+              - text:      
+  - text:     
+  - generic [ref=f3e143]:
+    - generic [ref=f3e144]: 新增部门
+    - generic [ref=f3e147]:
+      - generic [ref=f3e148]:
+        - generic [ref=f3e149]: 名称
+        - textbox [ref=f3e151]
+      - generic [ref=f3e152]:
+        - generic [ref=f3e153]: 编码
+        - textbox [ref=f3e155]
+      - generic [ref=f3e156]:
+        - generic [ref=f3e157]: 类型
+        - generic [ref=f3e160]:
+          - textbox "请选择" [ref=f3e161] [cursor=pointer]: 部门
+          - generic [ref=f3e162] [cursor=pointer]
+      - generic [ref=f3e163]:
+        - generic [ref=f3e164]: 上级
+        - generic [ref=f3e167]:
+          - textbox "顶级" [ref=f3e168] [cursor=pointer]
+          - generic [ref=f3e169] [cursor=pointer]
+      - generic [ref=f3e170]:
+        - generic [ref=f3e171]: 负责人
+        - textbox [ref=f3e173]
+      - generic [ref=f3e174]:
+        - generic [ref=f3e175]: 联系电话
+        - textbox [ref=f3e177]
+      - generic [ref=f3e178]:
+        - generic [ref=f3e179]: 邮箱
+        - textbox [ref=f3e181]
+      - generic [ref=f3e182]:
+        - generic [ref=f3e183]: 排序
+        - spinbutton [ref=f3e185]: "0"
+      - generic [ref=f3e186]:
+        - generic [ref=f3e187]: 状态
+        - generic [ref=f3e188]: 启用
+      - generic [ref=f3e192]:
+        - generic [ref=f3e193]: 备注
+        - textbox [ref=f3e195]
+    - generic [ref=f3e196]: ဆ
+    - generic [ref=f3e198]:
+      - generic [ref=f3e199] [cursor=pointer]: 保存
+      - generic [ref=f3e200] [cursor=pointer]: 取消

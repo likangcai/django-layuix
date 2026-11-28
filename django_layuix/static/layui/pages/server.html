@@ -6,7 +6,7 @@
     <title>服务器管理</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.37">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.38">
     <script>
         function syncParentTheme() {
             var themeMode = 'dark';
@@ -131,7 +131,7 @@
         <div class="layui-form-item">
             <label class="layui-form-label">{{ t('common.status') }}</label>
             <div class="layui-input-block">
-                <input type="checkbox" name="is_active" lay-skin="switch" lay-text="{{ t('common.enable') }}|{{ t('common.disable') }}" checked>
+                <input type="checkbox" name="is_active" lay-skin="switch" title="{{ t('common.switchHint') }}" lay-text="{{ t('common.enable') }}|{{ t('common.disable') }}" checked>
             </div>
         </div>
         <div class="layui-form-item" style="text-align:right;padding-top:10px;border-top:1px solid var(--layui-color-gray-2);margin-top:10px;">
@@ -145,7 +145,7 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=1.10.37"></script>
+<script src="/static/layui/js/common.js?v=1.10.38"></script>
 <script src="/static/layui/js/i18n.js"></script>
 <script>
 inheritTheme();
