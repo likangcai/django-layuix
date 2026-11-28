@@ -2871,11 +2871,26 @@ class RuntimeGovernanceTests(TestCase):
             encoding='utf-8-sig'
         )
         self.assertIn("'common.switchHint': '点击切换启用/禁用状态'", i18n)
-        for page_name in ('ai-config.html', 'user.html', 'role.html'):
+        self.assertIn("'server.log.autoRefreshHint': '启用后每 5 秒自动刷新一次日志'", i18n)
+        common_js = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('function syncSwitchHints(root)', common_js)
+        for page_name in ('ai-config.html', 'user.html', 'role.html', 'scope.html', 'log-analysis.html'):
             source = (pages / page_name).read_text(encoding='utf-8-sig')
-            self.assertIn('title=', source, page_name)
+            self.assertIn('data-hint=', source, page_name)
+            for line in source.splitlines():
+                if 'lay-skin="switch"' in line:
+                    self.assertNotIn('title=', line, page_name)
         ai = (pages / 'ai-config.html').read_text(encoding='utf-8-sig')
-        self.assertIn("title=\"{{ t('ai.setDefaultHint') }}\"", ai)
+        self.assertIn("data-hint=\"{{ t('ai.setDefaultHint') }}\"", ai)
+        log_page = (pages / 'log-analysis.html').read_text(encoding='utf-8-sig')
+        self.assertIn("data-hint=\"{{ t('server.log.autoRefreshHint') }}\"", log_page)
+
+        for page_name in ('dept.html', 'region.html'):
+            source = (pages / page_name).read_text(encoding='utf-8-sig')
+            self.assertIn("label: t('common.add')", source, page_name)
+            self.assertIn("title: t('data.addChild')", source, page_name)
 
     def test_list_row_actions_are_text_only(self):
         root = Path(__file__).resolve().parents[2]

@@ -483,6 +483,20 @@ function hasPagePermission(code) {
     return !!cu.is_superuser || ((cu.permissions || []).indexOf(code) > -1);
 }
 
+/** Layui 会把 input 的 title 当作开关文字，因此提示统一放 data-hint，再同步到渲染后的开关。 */
+function syncSwitchHints(root) {
+    var scope = root || document;
+    var inputs = scope.querySelectorAll
+        ? scope.querySelectorAll('input[lay-skin="switch"][data-hint]')
+        : [];
+    Array.prototype.forEach.call(inputs, function(input) {
+        var switchEl = input.nextElementSibling;
+        if (switchEl && switchEl.classList && switchEl.classList.contains('layui-form-switch')) {
+            switchEl.setAttribute('title', input.getAttribute('data-hint'));
+        }
+    });
+}
+
 /**
  * 全站唯一分页配置源。所有分页列表统一通过 LayuiUI.standardPage() 获取配置，
  * 页面只允许传入 curr/count/jump 等运行时参数，不得重复定义 limit/limits/layout。
@@ -514,6 +528,11 @@ function renderStandardTable(options) {
     settings.height = settings.height || 'full-220';
     settings.even = settings.even !== false;
     settings.page = getStandardTablePage(page === undefined ? true : page);
+    var originalDone = settings.done;
+    settings.done = function() {
+        if (typeof originalDone === 'function') originalDone.apply(this, arguments);
+        syncSwitchHints(document);
+    };
     return api.table.render(settings);
 }
 
@@ -651,6 +670,7 @@ function openStandardDialog(options) {
             if (form && settings.filter) {
                 form.render(null, settings.filter);
             }
+            syncSwitchHints(layero[0] || layero);
             if (config.maxHeight) {
                 var maxHeight = config.maxHeight;
                 var maxHeightText = typeof maxHeight === 'number' ? maxHeight + 'px' : maxHeight;
@@ -1253,6 +1273,7 @@ window.LayuiUI = {
     standardPage: getStandardTablePage,
     listHeight: getStandardListHeight,
     hasPerm: hasPagePermission,
+    syncSwitchHints: syncSwitchHints,
     table: renderStandardTable,
     serverTable: renderServerTable,
     rowActions: renderRowActions,
