@@ -2704,6 +2704,8 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('hasPerm: hasPagePermission', common)
         self.assertIn('text-align: right;', css)
         self.assertIn('layui-laypage input[type="text"]', css)
+        self.assertIn("layout: ['count', 'prev', 'page', 'next', 'limit', 'refresh', 'skip']", common)
+        self.assertIn("window.t('common.prevPage')", common)
         self.assertIn('.layui-form-switch:not(.control-exempt):not([data-control-exempt]) > div', css)
         self.assertNotIn('.layui-table-page .layui-laypage {', css)
         self.assertNotIn('.layui-table-page .layui-laypage *', css)
