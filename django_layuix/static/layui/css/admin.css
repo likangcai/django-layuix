@@ -1834,12 +1834,10 @@ a:hover {
     }
 }
 
-/* 分页组件样式 */
+/* 分页组件沿用 Layui 官方布局 */
 .layui-table-page {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
     padding: 10px 15px;
+    text-align: right;
 }
 
 /* 深色主题全局样式 - 覆盖所有组件 */
@@ -3455,39 +3453,6 @@ textarea:not(.control-exempt):not([data-control-exempt]):focus-visible {
     background: var(--bg-hover);
     border-color: var(--primary-color);
     color: var(--primary-color);
-}
-
-/* Layui 分页组件使用官方尺寸，排除全局表单控件规范 */
-.layui-table-page .layui-laypage input,
-.layui-table-page .layui-laypage select {
-    box-sizing: content-box;
-    height: 22px;
-    line-height: 20px;
-    min-width: 0;
-    padding: 0 4px;
-    border: 1px solid #ddd;
-    border-radius: 2px;
-    background: #fff;
-    color: #333;
-    font-size: 12px;
-    box-shadow: none;
-}
-.layui-table-page .layui-laypage input:focus,
-.layui-table-page .layui-laypage select:focus {
-    border-color: #1e9fff;
-    box-shadow: none;
-    outline: none;
-}
-.layui-table-page .layui-laypage button {
-    height: 24px;
-    line-height: 22px;
-    padding: 0 8px;
-}
-[data-theme-mode="dark"] .layui-table-page .layui-laypage input,
-[data-theme-mode="dark"] .layui-table-page .layui-laypage select {
-    background: var(--input-bg, var(--bg-secondary));
-    color: var(--text-primary);
-    border-color: var(--border-color);
 }
 
 /* AI 配置“设为默认”开关只显示 是/否，避免文字竖排 */

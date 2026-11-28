@@ -6,7 +6,7 @@
     <title data-i18n="data.region">地区管理</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.22">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.23">
     <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=5">
     <script>
         function syncParentTheme() {
@@ -86,7 +86,7 @@
     {{# if(DataAdmin.hasPerm('region:add')){ actions.push({event: 'addChild', label: t('data.addChild'), className: 'layui-btn-normal', icon: 'layui-icon-add-1'}); } }}
     {{# if(DataAdmin.hasPerm('region:edit')){ actions.push({event: 'edit', label: t('common.edit'), className: 'layui-btn-primary', icon: 'layui-icon-edit'}); } }}
     {{# if(DataAdmin.hasPerm('region:delete')){ actions.push({event: 'delete', label: t('common.delete'), className: 'layui-btn-danger', icon: 'layui-icon-delete'}); } }}
-    {{= LayuiUI.rowActions(actions) }}
+    {{- LayuiUI.rowActions(actions) }}
 </script>
 
 <script type="text/html" id="regionFormTpl">
@@ -152,8 +152,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=1.10.22"></script>
-<script src="/static/layui/js/i18n.js?v=1.10.22"></script>
+<script src="/static/layui/js/common.js?v=1.10.23"></script>
+<script src="/static/layui/js/i18n.js?v=1.10.23"></script>
 <script src="/static/layui/js/data-admin.js?v=3"></script>
 <script>
 inheritTheme();

@@ -504,7 +504,7 @@ function renderStandardTable(options) {
     var page = settings.page;
     delete settings.page;
     settings.defaultToolbar = settings.defaultToolbar || [];
-    settings.escape = settings.escape === true;
+    settings.escape = settings.escape !== false;
     settings.height = settings.height || 'full-220';
     settings.even = settings.even !== false;
     settings.page = getStandardTablePage(page === undefined ? true : page);

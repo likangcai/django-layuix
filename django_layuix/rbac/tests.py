@@ -2700,9 +2700,23 @@ class RuntimeGovernanceTests(TestCase):
         css = (root / 'django_layuix/static/layui/css/admin.css').read_text(
             encoding='utf-8-sig'
         )
-        self.assertIn('settings.escape = settings.escape === true', common)
+        self.assertIn('settings.escape = settings.escape !== false', common)
+        self.assertIn('text-align: right;', css)
         self.assertNotIn('.layui-table-page .layui-laypage {', css)
         self.assertNotIn('.layui-table-page .layui-laypage *', css)
+
+        pages = root / 'django_layuix/static/layui/pages'
+        for page in pages.glob('*.html'):
+            source = page.read_text(encoding='utf-8-sig')
+            if 'LayuiUI.rowActions' in source:
+                self.assertIn('{{- LayuiUI.rowActions', source, page.name)
+                self.assertNotIn('{{= LayuiUI.rowActions', source, page.name)
+
+        user = (root / 'django_layuix/static/layui/pages/user.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("lay-text=\"' + t('common.enable') + '|' + t('common.disable') + '\"", user)
+        self.assertNotIn("lay-text=\"' + t('user.enabled') + '|' + t('user.disabled') + '\"", user)
 
     def test_login_inputs_exempt_from_global_controls(self):
         root = Path(__file__).resolve().parents[2]
