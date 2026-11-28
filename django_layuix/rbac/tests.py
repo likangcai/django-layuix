@@ -2742,6 +2742,13 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('class="icon-picker-grid"', menu)
         self.assertIn('Math.min(520, window.innerHeight - 80)', menu)
         self.assertNotIn('max-height:350px;overflow-y:auto', menu)
+        self.assertIn('var isAddChild = !!(menuData && menuData._parentId);', menu)
+        self.assertIn("isAddChild ? t('menu.addChild')", menu)
+        self.assertIn(
+            'var excludeId = isEdit ? menuData.id : (isAddChild ? menuData._parentId : null);',
+            menu,
+        )
+        self.assertIn('openMenuForm({_parentId: data.id});', menu)
         self.assertIn('escapeHtml(title)', common)
         self.assertIn("overflow: 'auto', overflowX: 'hidden'", common)
 
