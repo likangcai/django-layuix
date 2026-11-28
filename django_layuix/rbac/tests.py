@@ -2879,20 +2879,32 @@ class RuntimeGovernanceTests(TestCase):
         )
         self.assertIn("'common.switchHint': '点击切换启用/禁用状态'", i18n)
         self.assertIn("'server.log.autoRefreshHint': '启用后每 5 秒自动刷新一次日志'", i18n)
+        self.assertIn("'server.log.keywordPlaceholder': '输入关键字定位日志'", i18n)
         common_js = (root / 'django_layuix/static/layui/js/common.js').read_text(
             encoding='utf-8-sig'
         )
         self.assertIn('function syncSwitchHints(root)', common_js)
-        for page_name in ('ai-config.html', 'user.html', 'role.html', 'scope.html', 'log-analysis.html'):
+        for page_name in ('ai-config.html', 'user.html', 'role.html', 'scope.html'):
             source = (pages / page_name).read_text(encoding='utf-8-sig')
             self.assertIn('data-hint=', source, page_name)
+        for page in pages.glob('*.html'):
+            source = page.read_text(encoding='utf-8-sig')
             for line in source.splitlines():
-                if 'lay-skin="switch"' in line:
-                    self.assertNotIn('title=', line, page_name)
+                if 'lay-skin="switch"' in line or 'lay-skin=\\"switch\\"' in line:
+                    self.assertNotIn('title=', line, page.name)
         ai = (pages / 'ai-config.html').read_text(encoding='utf-8-sig')
         self.assertIn("data-hint=\"{{ t('ai.setDefaultHint') }}\"", ai)
         log_page = (pages / 'log-analysis.html').read_text(encoding='utf-8-sig')
-        self.assertIn("data-hint=\"{{ t('server.log.autoRefreshHint') }}\"", log_page)
+        self.assertNotIn('auto_refresh', log_page)
+        self.assertNotIn('refreshTimer', log_page)
+        self.assertIn('id="logKeyword"', log_page)
+        self.assertIn('id="logKeywordPrev"', log_page)
+        self.assertIn('id="logKeywordNext"', log_page)
+        self.assertIn('id="logKeywordCount"', log_page)
+        self.assertIn('function gotoMatch(step)', log_page)
+        self.assertIn('function renderLogContent()', log_page)
+        self.assertIn("t('server.ai.emptyHint')", log_page)
+        self.assertIn("'server.ai.emptyHint': '请先查询日志，再点击「AI 日志分析」'", i18n)
 
         for page_name in ('dept.html', 'region.html'):
             source = (pages / page_name).read_text(encoding='utf-8-sig')
