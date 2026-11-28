@@ -2777,6 +2777,18 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(PAGE_PERMISSIONS[path], 'server:view_log')
         self.assertIn("'%s': 'server:view_log'" % path, common)
 
+    def test_dictionary_options_hint_removed(self):
+        root = Path(__file__).resolve().parents[2]
+        page = (root / 'django_layuix/static/layui/pages/dict.html').read_text(
+            encoding='utf-8-sig'
+        )
+        i18n = (root / 'django_layuix/static/layui/js/i18n.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertNotIn('dict.optionsHint', page)
+        self.assertNotIn('dict.optionsHint', i18n)
+        self.assertNotIn('/dictionaries/options/<code>/', i18n)
+
     def test_list_row_actions_are_text_only(self):
         root = Path(__file__).resolve().parents[2]
         common = (root / 'django_layuix/static/layui/js/common.js').read_text(

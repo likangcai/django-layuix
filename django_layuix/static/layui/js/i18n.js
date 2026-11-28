@@ -322,7 +322,6 @@ var I18N = {
             'dict.deleteDictionaryConfirm': '删除该字典及全部字典项？',
             'dict.deleteItemConfirm': '确认删除该字典项？',
             'dict.systemProtected': '系统内置字典不可删除',
-            'dict.optionsHint': '业务页面可通过 /dictionaries/options/<code>/ 读取启用项',
             'dict.defaultTag': '默认',
             'dict.manageHint': '字典用于统一维护下拉选项、状态值和业务枚举',
 
@@ -1196,7 +1195,6 @@ var I18N = {
             'dict.deleteDictionaryConfirm': 'Delete this dictionary and all its items?',
             'dict.deleteItemConfirm': 'Delete this dictionary item?',
             'dict.systemProtected': 'System dictionaries cannot be deleted',
-            'dict.optionsHint': 'Business pages can read enabled options from /dictionaries/options/<code>/',
             'dict.defaultTag': 'Default',
             'dict.manageHint': 'Use dictionaries to maintain shared select options, statuses and enums',
 
