@@ -86,6 +86,28 @@ PERMISSION_LABELS = {
 }
 
 
+def repair_permission_menu_names():
+    """把历史数据库中以权限码作为名称的菜单改为可读名称。"""
+    from django.db.models import Q
+    from .models import Menu
+
+    updated = 0
+    rows = Menu.objects.exclude(permission='').filter(
+        Q(name__contains=':') | Q(name='')
+    )
+    for row in rows.iterator():
+        name = permission_label(row.permission, 'zh-hans')
+        name_en = permission_label(row.permission, 'en')
+        if row.name == name and row.name_en == name_en:
+            continue
+        row.name = name
+        row.name_zh_hans = name
+        row.name_en = name_en
+        row.save(update_fields=['name', 'name_zh_hans', 'name_en', 'update_time'])
+        updated += 1
+    return updated
+
+
 def permission_label(code, lang='zh-hans'):
     """把权限码转换为用户可读的菜单名称，避免权限目录显示 ``ai_config:view``。"""
     code = str(code or '').strip()
@@ -324,4 +346,5 @@ def register_page_permissions():
         catalog_codes = permission_catalog()
         for menu in Menu.objects.filter(permission__in=catalog_codes):
             admin_role.menus.add(menu)
+    repair_permission_menu_names()
     return created

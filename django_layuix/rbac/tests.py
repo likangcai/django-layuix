@@ -2861,6 +2861,21 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(row.name_en, 'AI Config-View')
         self.assertNotIn(':', row.name)
 
+    def test_repair_permission_menu_names(self):
+        from .models import Menu
+        from .permission_registry import repair_permission_menu_names
+
+        menu = Menu.objects.create(
+            name='ai_config:view',
+            permission='ai_config:view',
+            plugin_key='permission_catalog',
+        )
+        updated = repair_permission_menu_names()
+        menu.refresh_from_db()
+        self.assertGreaterEqual(updated, 1)
+        self.assertEqual(menu.name, 'AI 配置-查看')
+        self.assertEqual(menu.name_en, 'AI Config-View')
+
     def test_log_analysis_manual_query_and_bounded_height(self):
         root = Path(__file__).resolve().parents[2]
         page = (root / 'django_layuix/static/layui/pages/log-analysis.html').read_text(

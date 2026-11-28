@@ -40,6 +40,9 @@ class RbacConfig(AppConfig):
 
     def _on_post_migrate(self, sender, **kwargs):
         self._ensure_default_configs()
+        from .permission_registry import repair_permission_menu_names
+
+        repair_permission_menu_names()
 
     def _ensure_base_app_registered(self):
         """确保 INSTALLED_APPS 中包含 django_layuix，以加载模板标签和静态文件。"""
