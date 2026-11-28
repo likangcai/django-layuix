@@ -551,14 +551,11 @@ function renderRowActions(actions) {
 
     function actionLink(action, hidden) {
         var cls = action.className || 'layui-btn-primary';
-        var icon = action.icon
-            ? '<i class="layui-icon ' + escapeHtml(action.icon) + '"></i>'
-            : '';
         var label = action.shortLabel || action.label || '';
         var title = action.title || action.label || '';
         return '<a class="layui-btn layui-btn-xs ' + cls + '" lay-event="' + escapeHtml(action.event) + '"'
             + ' title="' + escapeHtml(title) + '"'
-            + (hidden ? ' tabindex="-1"' : '') + '>' + icon + escapeHtml(label) + '</a>';
+            + (hidden ? ' tabindex="-1"' : '') + '>' + escapeHtml(label) + '</a>';
     }
 
     primary.forEach(function(action) { html += actionLink(action, false); });
@@ -566,7 +563,7 @@ function renderRowActions(actions) {
         html += '<span class="ui-row-more">'
             + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary ui-more-btn"'
             + ' data-more="' + escapeHtml(JSON.stringify(more)) + '">'
-            + t('common.more') + '<i class="layui-icon layui-icon-down"></i></button>'
+            + t('common.more') + '</button>'
             + '<span class="ui-more-events">';
         more.forEach(function(action) { html += actionLink(action, true); });
         html += '</span></span>';
@@ -594,10 +591,8 @@ document.addEventListener('click', function(event) {
         var actions = [];
         try { actions = JSON.parse(button.getAttribute('data-more') || '[]'); } catch (e) {}
         menu.innerHTML = actions.map(function(action) {
-            var icon = action.icon
-                ? '<i class="layui-icon ' + action.icon + '"></i>'
-                : '';
-            return '<a href="javascript:;" data-event="' + action.event + '">' + icon + action.label + '</a>';
+            return '<a href="javascript:;" data-event="' + action.event + '">'
+                + escapeHtml(action.label) + '</a>';
         }).join('');
         menu._target = button;
         var rect = button.getBoundingClientRect();

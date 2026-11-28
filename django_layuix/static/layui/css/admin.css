@@ -3509,6 +3509,7 @@ textarea:not(.control-exempt):not([data-control-exempt]):focus-visible {
 /* 统一行操作：两个常用按钮 + 更多菜单 */
 .ui-row-actions { display: inline-flex; align-items: center; justify-content: flex-end; flex-wrap: nowrap; gap: 4px; max-width: 100%; white-space: nowrap; }
 .ui-row-actions .layui-btn { margin-left: 0; flex: 0 0 auto; white-space: nowrap; }
+.ui-row-actions .layui-icon { display: none; }
 .ui-row-more { position: relative; display: inline-flex; flex: 0 0 auto; }
 .ui-more-btn .layui-icon { margin-left: 2px; font-size: 12px; }
 .ui-more-events { display: none; }

@@ -2744,3 +2744,39 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('id="id_username"', login)
         self.assertIn('id="id_password"', login)
         self.assertEqual(login.count('data-control-exempt'), 2)
+
+    def test_list_row_actions_are_text_only(self):
+        root = Path(__file__).resolve().parents[2]
+        common = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8-sig'
+        )
+        css = (root / 'django_layuix/static/layui/css/admin.css').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertNotIn('var icon = action.icon', common)
+        self.assertIn('.ui-row-actions .layui-icon { display: none; }', css)
+
+        templates = {
+            'user.html': 'operateTpl',
+            'role.html': 'operateTpl',
+            'menu.html': 'operateTpl',
+            'server.html': 'operateTpl',
+            'config.html': 'operateTpl',
+            'ai-config.html': 'operateTpl',
+            'dept.html': 'deptRowToolTpl',
+            'region.html': 'regionRowToolTpl',
+            'position.html': 'positionRowToolTpl',
+            'member-level.html': 'levelRowToolTpl',
+            'dict.html': 'dictToolTpl',
+            'permission.html': 'permissionRowToolTpl',
+        }
+        pages = root / 'django_layuix/static/layui/pages'
+        for page_name, template_id in templates.items():
+            source = (pages / page_name).read_text(encoding='utf-8-sig')
+            match = re.search(
+                r'<script type="text/html" id="' + re.escape(template_id) + r'">(.*?)</script>',
+                source,
+                re.S,
+            )
+            self.assertIsNotNone(match, page_name)
+            self.assertNotIn('layui-icon', match.group(1), page_name)
