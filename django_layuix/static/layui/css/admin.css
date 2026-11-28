@@ -3475,13 +3475,13 @@ textarea:not(.control-exempt):not([data-control-exempt]):focus-visible {
 }
 .ai-default-switch .layui-form-switch > div { margin-left: 0 !important; }
 
-/* 分页输入框/下拉框恢复 Layui 官方尺寸，排除全局控件规范 */
+/* 与 Layui 官方 .layui-table-page 规则一致，仅用于排除全局控件规范覆盖 */
 .layui-table-page .layui-laypage input[type="text"]:not(.control-exempt):not([data-control-exempt]),
 .layui-table-page .layui-laypage input[type="number"]:not(.control-exempt):not([data-control-exempt]) {
     box-sizing: border-box;
     width: 40px;
-    height: 30px;
-    line-height: 30px;
+    height: 26px;
+    line-height: 26px;
     margin: 0 10px;
     padding: 0 3px;
     border: 1px solid #eee;
@@ -3493,9 +3493,14 @@ textarea:not(.control-exempt):not([data-control-exempt]):focus-visible {
     box-shadow: none;
     transition: none;
 }
+.layui-table-page .layui-laypage button:not(.control-exempt):not([data-control-exempt]) {
+    height: 26px;
+    line-height: 26px;
+    padding: 0 10px;
+}
 .layui-table-page .layui-laypage select:not(.control-exempt):not([data-control-exempt]) {
     box-sizing: content-box;
-    height: 22px;
+    height: 18px;
     padding: 3px;
     border: 1px solid #eee;
     border-radius: 2px;

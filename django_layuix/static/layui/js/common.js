@@ -491,9 +491,7 @@ var STANDARD_TABLE_PAGE = {
     limit: 10,
     limits: [10, 20, 30, 50, 100],
     groups: 5,
-    layout: ['count', 'prev', 'page', 'next', 'limit', 'refresh', 'skip'],
-    prev: (window.t && window.t('common.prevPage')) || '上一页',
-    next: (window.t && window.t('common.nextPage')) || '下一页'
+    layout: ['count', 'prev', 'page', 'next', 'skip', 'limit']
 };
 
 function getStandardTablePage(overrides) {
