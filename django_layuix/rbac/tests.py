@@ -2703,3 +2703,12 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('settings.escape = settings.escape === true', common)
         self.assertNotIn('.layui-table-page .layui-laypage {', css)
         self.assertNotIn('.layui-table-page .layui-laypage *', css)
+
+    def test_login_inputs_exempt_from_global_controls(self):
+        root = Path(__file__).resolve().parents[2]
+        login = (root / 'django_layuix/templates/admin/login.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('id="id_username"', login)
+        self.assertIn('id="id_password"', login)
+        self.assertEqual(login.count('data-control-exempt'), 2)
