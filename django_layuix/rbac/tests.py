@@ -2747,6 +2747,18 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('id="id_password"', login)
         self.assertEqual(login.count('data-control-exempt'), 2)
 
+    def test_copy_role_description_replaces_placeholder(self):
+        root = Path(__file__).resolve().parents[2]
+        role = (root / 'django_layuix/static/layui/pages/role.html').read_text(
+            encoding='utf-8-sig'
+        )
+        i18n = (root / 'django_layuix/static/layui/js/i18n.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("description: t('role.copy.from', [roleData.name])", role)
+        self.assertNotIn("t('role.copy.from') + ' ' + roleData.name", role)
+        self.assertIn("'role.copy.from': '复制自角色「{0}」'", i18n)
+
     def test_list_row_actions_are_text_only(self):
         root = Path(__file__).resolve().parents[2]
         common = (root / 'django_layuix/static/layui/js/common.js').read_text(
