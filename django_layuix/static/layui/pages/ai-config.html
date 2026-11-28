@@ -7,7 +7,7 @@
     <title>AI 模型配置 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.29">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.30">
     <script>
         function syncParentTheme() {
             var themeMode = 'dark';
@@ -198,7 +198,7 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=1.10.29"></script>
+<script src="/static/layui/js/common.js?v=1.10.30"></script>
 <script src="/static/layui/js/i18n.js"></script>
 <script>
 inheritTheme();
@@ -267,7 +267,7 @@ layui.use(['form', 'table', 'layer'], function(){
                         ? '<span style="color:#27c93f;">● ' + t('ai.configured') + '</span>'
                         : '<span style="color:#ff5555;">● ' + t('ai.notConfigured') + '</span>';
                 }},
-                { title: t('common.operation'), width: 220, align: 'center', fixed: 'right', toolbar: '#operateTpl' },
+                { title: t('common.operation'), width: 240, align: 'center', fixed: 'right', toolbar: '#operateTpl' },
             ]],
             done: function(res, curr, count) {
                 // 表格渲染完成后，调整操作按钮对齐

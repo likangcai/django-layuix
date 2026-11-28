@@ -2757,6 +2757,12 @@ class RuntimeGovernanceTests(TestCase):
         )
         self.assertNotIn('var icon = action.icon', common)
         self.assertIn('.ui-row-actions .layui-icon { display: none; }', css)
+        self.assertIn('.layui-table-cell:has(.ui-row-actions)', css)
+        for page_name in ('user.html', 'server.html', 'ai-config.html', 'menu.html', 'dept.html', 'region.html'):
+            source = (root / 'django_layuix/static/layui/pages' / page_name).read_text(
+                encoding='utf-8-sig'
+            )
+            self.assertIn('width: 240', source, page_name)
 
         templates = {
             'user.html': 'operateTpl',
