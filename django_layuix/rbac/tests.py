@@ -1935,6 +1935,41 @@ class RbacFinalAuditTests(TestCase):
         self.assertEqual(payload['page'], 1)
         self.assertEqual(payload['page_size'], 10)
 
+    def test_permission_catalog_paths_for_buttons(self):
+        from .models import Menu
+        from .permission_registry import (
+            is_page_permission, page_path_for_permission, register_page_permissions,
+            repair_permission_paths,
+        )
+
+        self.assertTrue(is_page_permission('log:view'))
+        self.assertFalse(is_page_permission('log:test'))
+        self.assertEqual(
+            page_path_for_permission('log:test'), '/static/layui/pages/log.html'
+        )
+        self.assertEqual(
+            page_path_for_permission('server:view_log'),
+            '/static/layui/pages/log-analysis.html',
+        )
+        register_page_permissions()
+        repair_permission_paths()
+        button = Menu.objects.get(
+            plugin_key='permission_catalog', permission='log:test'
+        )
+        self.assertEqual(button.path, '/static/layui/pages/log.html')
+
+        response = self.client.get(
+            '/admin/api/rbac/permission-catalog/?kind=button&keyword=log:test'
+        ).json()['data']
+        self.assertTrue(any(row['code'] == 'log:test' for row in response['list']))
+        self.assertTrue(all(row['kind'] == 'button' for row in response['list']))
+
+        response = self.client.get(
+            '/admin/api/rbac/permission-catalog/?kind=page&keyword=log:view'
+        ).json()['data']
+        self.assertTrue(any(row['code'] == 'log:view' for row in response['list']))
+        self.assertTrue(all(row['kind'] == 'page' for row in response['list']))
+
     def test_permission_catalog_supports_server_pagination(self):
         response = self.client.get('/admin/api/rbac/permission-catalog/?page=1&page_size=20')
         self.assertEqual(response.status_code, 200)
