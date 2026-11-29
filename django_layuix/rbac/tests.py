@@ -3021,6 +3021,23 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(street.parent_id, district.pk)
         self.assertEqual(village.parent_id, street.pk)
 
+    def test_region_copy_and_menu_tree_icons(self):
+        root = Path(__file__).resolve().parents[2]
+        pages = root / 'django_layuix/static/layui/pages'
+        i18n = (root / 'django_layuix/static/layui/js/i18n.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("'data.regionDesc': '维护省、市、县区、街道、村/社区层级数据'", i18n)
+        self.assertIn('Maintain province, city, district, street and village/community levels', i18n)
+        menu = (pages / 'menu.html').read_text(encoding='utf-8-sig')
+        self.assertIn('function setTreeNodeSpread($set, spread)', menu)
+        self.assertIn('layui-icon-addition', menu)
+        self.assertIn('layui-icon-subtraction', menu)
+        for page_name in ('region.html', 'permission.html'):
+            source = (pages / page_name).read_text(encoding='utf-8-sig')
+            self.assertIn('LayuiUI.standardPage({curr: 1})', source, page_name)
+            self.assertNotIn('page: {curr: 1}', source, page_name)
+
     def test_standard_tables_stretch_to_container(self):
         root = Path(__file__).resolve().parents[2]
         common = (root / 'django_layuix/static/layui/js/common.js').read_text(
