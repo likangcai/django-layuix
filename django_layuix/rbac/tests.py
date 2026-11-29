@@ -2719,7 +2719,7 @@ class RuntimeGovernanceTests(TestCase):
         common = (root / 'django_layuix/static/layui/js/common.js').read_text(
             encoding='utf-8-sig'
         )
-        self.assertIn("var STANDARD_LIST_HEIGHT = 'full-190'", common)
+        self.assertIn("var STANDARD_LIST_HEIGHT = 'full-170'", common)
         self.assertIn('listHeight: getStandardListHeight', common)
 
         pages = root / 'django_layuix/static/layui/pages'
@@ -3124,6 +3124,17 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('function stretchStandardTableToContainer(view)', common)
         self.assertIn('setTimeout(stretchAllStandardTables, 0);', common)
         self.assertIn('stretchAllStandardTables: stretchAllStandardTables', common)
+        self.assertIn('var STRETCH_FIELD_WEIGHTS = {', common)
+        self.assertIn('level_display: 1', common)
+        self.assertIn('Math.max(160, col.base * 2)', common)
+
+    def test_standard_list_height_fills_viewport(self):
+        root = Path(__file__).resolve().parents[2]
+        common = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("var STANDARD_LIST_HEIGHT = 'full-170';", common)
+        self.assertIn('settings.height = settings.height || STANDARD_LIST_HEIGHT;', common)
 
     def test_scope_binding_list_has_bounded_height(self):
         root = Path(__file__).resolve().parents[2]

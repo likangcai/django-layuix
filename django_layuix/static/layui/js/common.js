@@ -471,7 +471,7 @@ function renderTpl(tplId, data) {
  * 全站列表页高度基准。以菜单管理页面的观感为基准，统一扣除顶部标题、查询区和分页区。
  * 页面必须通过 LayuiUI.listHeight() 获取，不得再各自写 full-220/full-270 等魔法值。
  */
-var STANDARD_LIST_HEIGHT = 'full-190';
+var STANDARD_LIST_HEIGHT = 'full-170';
 
 function getStandardListHeight() {
     return STANDARD_LIST_HEIGHT;
@@ -517,6 +517,12 @@ function getStandardTablePage(overrides) {
  * 统一表格渲染：默认高度、斑马纹、无内置工具栏、统一分页配置。
  * 特殊页面可传 page:false 或覆盖任意 table 配置。
  */
+var STRETCH_FIELD_WEIGHTS = {
+    name: 1, display_name: 1, dict_name: 1, title: 1, nickname: 1, resource: 1,
+    value: 1, dict_value: 1, code: 1, note: 1, remark: 1, description: 1,
+    level_display: 1
+};
+
 function stretchStandardTableToContainer(view) {
     if (!view || !view.querySelector) return;
     var main = view.querySelector('.layui-table-main');
@@ -525,37 +531,62 @@ function stretchStandardTableToContainer(view) {
 
     var state = view.__layuiStretch;
     if (!state) {
+        var columns = [];
         var ths = Array.prototype.slice.call(header.querySelectorAll('thead th'));
-        var preferred = ['name', 'dict_name', 'title', 'nickname', 'resource'];
-        var target = ths.find(function(th) {
-            return preferred.indexOf(th.getAttribute('data-field')) > -1;
-        }) || ths.find(function(th) {
+        ths.forEach(function(th) {
             var field = th.getAttribute('data-field') || '';
-            return field && !/operation|status|type|sort|code|phone/.test(field);
-        }) || ths[1];
-        if (!target) return;
-        var cell = target.querySelector('.layui-table-cell');
-        var keyClass = cell && Array.prototype.slice.call(cell.classList).find(function(cls) {
-            return /^laytable-cell-/.test(cls);
+            var cell = th.querySelector('.layui-table-cell');
+            if (!field || !cell || /^\d+$/.test(field)) return;
+            if (/operation|checkbox|status|sort|type|phone|email/.test(field)) return;
+            if (field === 'level') return;
+            var weight = STRETCH_FIELD_WEIGHTS[field] || 1;
+            var keyClass = Array.prototype.slice.call(cell.classList).find(function(cls) {
+                return /^laytable-cell-/.test(cls);
+            });
+            if (!keyClass) return;
+            columns.push({
+                weight: weight,
+                keyClass: keyClass,
+                base: cell.clientWidth,
+                extra: 0,
+                targets: Array.prototype.slice.call(view.querySelectorAll('.' + keyClass))
+            });
         });
-        if (!keyClass) return;
-        state = view.__layuiStretch = {
-            keyClass: keyClass,
-            base: cell.clientWidth,
-            targets: Array.prototype.slice.call(view.querySelectorAll('.' + keyClass))
-        };
-        state.targets.forEach(function(el) {
-            el.dataset.stretchBase = state.base;
-        });
+        if (!columns.length) return;
+        state = view.__layuiStretch = {columns: columns};
     }
 
-    state.targets.forEach(function(el) {
-        el.style.width = state.base + 'px';
+    state.columns.forEach(function(col) {
+        col.extra = 0;
+        col.targets.forEach(function(el) {
+            el.style.width = col.base + 'px';
+        });
     });
     var delta = main.clientWidth - header.scrollWidth;
     if (delta <= 1) return;
-    state.targets.forEach(function(el) {
-        el.style.width = (state.base + delta) + 'px';
+
+    for (var round = 0; round < 4 && delta > 1; round++) {
+        var active = state.columns.filter(function(col) {
+            return col.extra < Math.max(160, col.base * 2);
+        });
+        if (!active.length) break;
+        var weightSum = active.reduce(function(sum, col) { return sum + col.weight; }, 0);
+        var distributed = 0;
+        active.forEach(function(col) {
+            var cap = Math.max(160, col.base * 2) - col.extra;
+            var share = Math.min(cap, Math.floor(delta * col.weight / weightSum));
+            if (share > 0) {
+                col.extra += share;
+                distributed += share;
+            }
+        });
+        delta -= distributed;
+    }
+
+    state.columns.forEach(function(col) {
+        col.targets.forEach(function(el) {
+            el.style.width = (col.base + col.extra) + 'px';
+        });
     });
 }
 
@@ -580,7 +611,7 @@ function renderStandardTable(options) {
     delete settings.page;
     settings.defaultToolbar = settings.defaultToolbar || [];
     settings.escape = settings.escape !== false;
-    settings.height = settings.height || 'full-220';
+    settings.height = settings.height || STANDARD_LIST_HEIGHT;
     settings.even = settings.even !== false;
     settings.page = getStandardTablePage(page === undefined ? true : page);
     var originalDone = settings.done;
