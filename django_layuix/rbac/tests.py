@@ -3021,6 +3021,18 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(street.parent_id, district.pk)
         self.assertEqual(village.parent_id, street.pk)
 
+    def test_menu_tree_uses_official_tree_api(self):
+        root = Path(__file__).resolve().parents[2]
+        menu = (root / 'django_layuix/static/layui/pages/menu.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("id: 'menuTree'", menu)
+        self.assertIn('onlyIconControl: true', menu)
+        self.assertIn("tree.reload('menuTree', {data: treeOptions.data})", menu)
+        self.assertIn("text: {none: t('common.noData')}", menu)
+        self.assertIn('menu-tree-selected', menu)
+        self.assertIn("attr('aria-expanded', !!spread)", menu)
+
     def test_region_copy_and_menu_tree_icons(self):
         root = Path(__file__).resolve().parents[2]
         pages = root / 'django_layuix/static/layui/pages'

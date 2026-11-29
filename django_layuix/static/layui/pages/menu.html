@@ -6,7 +6,7 @@
     <title>菜单管理 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.52">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.53">
     <script>
         // 同步父页面主题
         function syncParentTheme() {
@@ -51,6 +51,10 @@
             box-shadow: var(--shadow-sm);
         }
         .menu-tree-panel #menuTree { flex: 1; overflow: auto; }
+        .menu-tree-panel .layui-tree-entry { border-radius: 6px; transition: background-color 0.15s ease; }
+        .menu-tree-panel .layui-tree-entry:hover { background: var(--bg-secondary); }
+        .menu-tree-panel .menu-tree-selected > .layui-tree-entry { background: rgba(30, 159, 255, 0.1); }
+        .menu-tree-panel .menu-tree-selected > .layui-tree-entry .layui-tree-txt { color: var(--primary-color); font-weight: 600; }
         .menu-tree-panel .panel-title {
             font-size: 14px; font-weight: 600; padding: 8px 4px 12px;
             border-bottom: 1px solid var(--card-border); margin-bottom: 10px;
@@ -262,7 +266,7 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=1.10.52"></script>
+    <script src="/static/layui/js/common.js?v=1.10.53"></script>
     <script src="/static/layui/js/i18n.js"></script>
     <script>
 inheritTheme();
@@ -281,6 +285,7 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
     var form = layui.form;
     var layer = layui.layer;
     var $ = layui.$;
+    var treeReady = false;
 
     // 初始化 data-i18n 和 {{ t() }} 占位符
     $('[data-i18n]').each(function(){ var key = $(this).attr('data-i18n'); $(this).text(t(key)); });
@@ -357,6 +362,7 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
         if (!$pack.length) return;
         $pack.toggle(!!spread);
         $set.toggleClass('layui-tree-spread', !!spread);
+        $set.children('.layui-tree-entry').attr('aria-expanded', !!spread);
         $set.children('.layui-tree-entry').find('.layui-tree-iconClick i')
             .removeClass('layui-icon-addition layui-icon-subtraction')
             .addClass(spread ? 'layui-icon-subtraction' : 'layui-icon-addition');
@@ -417,15 +423,29 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
                     }
                     return result;
                 }
-                tree.render({
+                var treeOptions = {
                     elem: '#menuTree',
+                    id: 'menuTree',
                     data: formatTreeData(treeData),
                     showLine: true,
                     accordion: false,
+                    onlyIconControl: true,
+                    text: {none: t('common.noData')},
                     click: function(obj) {
+                        if (obj.state === 'open' || obj.state === 'close') {
+                            setTreeNodeSpread($(obj.elem), obj.state === 'open');
+                        }
+                        $('#menuTree .layui-tree-set').removeClass('menu-tree-selected');
+                        $(obj.elem).addClass('menu-tree-selected');
                         openMenuForm(obj.data);
                     }
-                });
+                };
+                if (!treeReady) {
+                    tree.render(treeOptions);
+                    treeReady = true;
+                } else {
+                    tree.reload('menuTree', {data: treeOptions.data});
+                }
                 $('#menuTreeSearch').val('').off('input.menuTree').on('input.menuTree', function() {
                     filterMenuTree($(this).val());
                 });
