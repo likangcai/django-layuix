@@ -2744,10 +2744,7 @@ class RuntimeGovernanceTests(TestCase):
         self.assertNotIn('max-height:350px;overflow-y:auto', menu)
         self.assertIn('var isAddChild = !!(menuData && menuData._parentId);', menu)
         self.assertIn("isAddChild ? t('menu.addChild')", menu)
-        self.assertIn(
-            'var excludeId = isEdit ? menuData.id : (isAddChild ? menuData._parentId : null);',
-            menu,
-        )
+        self.assertIn('var excludeId = isEdit ? menuData.id : null;', menu)
         self.assertIn('openMenuForm({_parentId: data.id});', menu)
         self.assertIn(
             "var formFilter = 'menuForm_' + Date.now() + '_' + Math.floor(Math.random() * 1000);",
