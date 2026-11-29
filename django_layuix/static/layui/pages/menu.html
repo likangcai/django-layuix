@@ -6,7 +6,7 @@
     <title>菜单管理 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.43">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.44">
     <script>
         // 同步父页面主题
         function syncParentTheme() {
@@ -262,7 +262,7 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=1.10.43"></script>
+    <script src="/static/layui/js/common.js?v=1.10.44"></script>
     <script src="/static/layui/js/i18n.js"></script>
     <script>
 inheritTheme();
@@ -537,10 +537,11 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
                     var excludeId = isEdit ? menuData.id : (isAddChild ? menuData._parentId : null);
                     var optionsHtml = '<option value="">' + t('menu.topMenu') + '</option>' + buildParentOptions(treeData, '', excludeId);
                     layero.find('select[name="parent_id"]').html(optionsHtml);
-                    var formEl = layero.find('form[lay-filter="menuForm"]')[0];
+                    var formFilter = 'menuForm_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+                    layero.find('form').attr('lay-filter', formFilter);
 
                     if (isEdit) {
-                        form.val(formEl, {
+                        form.val(formFilter, {
                             id: menuData.id,
                             parent_id: menuData.parent_id || '',
                             menu_type: String(menuData.menu_type),
@@ -568,13 +569,13 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
                             layero.find('.visibility-fields').css('opacity', '0.5');
                         }
                     } else if (isAddChild) {
-                        form.val(formEl, {
+                        form.val(formFilter, {
                             parent_id: menuData._parentId
                         });
                         layero.find('select[name="parent_id"]').val(String(menuData._parentId));
                     }
 
-                    form.render(null, 'menuForm');
+                    form.render(null, formFilter);
 
                     // ===== 联动逻辑：visible 总开关控制 =====
                     layero.off('change.menuVisible', 'input[name="visible"]').on('change.menuVisible', 'input[name="visible"]', function() {

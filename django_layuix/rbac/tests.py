@@ -2749,8 +2749,12 @@ class RuntimeGovernanceTests(TestCase):
             menu,
         )
         self.assertIn('openMenuForm({_parentId: data.id});', menu)
-        self.assertIn('var formEl = layero.find(\'form[lay-filter="menuForm"]\')[0];', menu)
-        self.assertIn('form.val(formEl, {', menu)
+        self.assertIn(
+            "var formFilter = 'menuForm_' + Date.now() + '_' + Math.floor(Math.random() * 1000);",
+            menu,
+        )
+        self.assertIn("layero.find('form').attr('lay-filter', formFilter);", menu)
+        self.assertIn('form.val(formFilter, {', menu)
         self.assertIn(
             'layero.find(\'select[name="parent_id"]\').val(String(menuData._parentId));',
             menu,
