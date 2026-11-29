@@ -2955,6 +2955,37 @@ class RuntimeGovernanceTests(TestCase):
         )
         self.assertNotIn('is_tester', serializer)
 
+    def test_region_parent_repair(self):
+        from .models import Region
+        from .region_tree import derive_region_parent_code, repair_region_parents
+
+        self.assertEqual(derive_region_parent_code('110100', 2, {'110000'}), '110000')
+        self.assertEqual(derive_region_parent_code('110101', 3, {'110100'}), '110100')
+        self.assertEqual(derive_region_parent_code('110101', 3, {'110000'}), '110000')
+        self.assertEqual(derive_region_parent_code('110101001', 4, {'110101'}), '110101')
+        self.assertEqual(derive_region_parent_code('110101001001', 5, {'110101001'}), '110101001')
+
+        province = Region.objects.create(code='110000', name='北京市', level=1)
+        city = Region.objects.create(code='110100', name='市辖区', level=2)
+        district = Region.objects.create(code='110101', name='东城区', level=3)
+        street = Region.objects.create(code='110101001', name='东华门街道', level=4)
+        village = Region.objects.create(code='110101001001', name='多福巷社区', level=5)
+
+        stats = repair_region_parents()
+        self.assertEqual(stats['total'], 5)
+        self.assertEqual(stats['changed'], 4)
+
+        province.refresh_from_db()
+        city.refresh_from_db()
+        district.refresh_from_db()
+        street.refresh_from_db()
+        village.refresh_from_db()
+        self.assertIsNone(province.parent_id)
+        self.assertEqual(city.parent_id, province.pk)
+        self.assertEqual(district.parent_id, city.pk)
+        self.assertEqual(street.parent_id, district.pk)
+        self.assertEqual(village.parent_id, street.pk)
+
     def test_standard_tables_stretch_to_container(self):
         root = Path(__file__).resolve().parents[2]
         common = (root / 'django_layuix/static/layui/js/common.js').read_text(
