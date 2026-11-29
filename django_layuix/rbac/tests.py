@@ -2749,6 +2749,13 @@ class RuntimeGovernanceTests(TestCase):
             menu,
         )
         self.assertIn('openMenuForm({_parentId: data.id});', menu)
+        self.assertIn('var formEl = layero.find(\'form[lay-filter="menuForm"]\')[0];', menu)
+        self.assertIn('form.val(formEl, {', menu)
+        self.assertIn(
+            'layero.find(\'select[name="parent_id"]\').val(String(menuData._parentId));',
+            menu,
+        )
+        self.assertIn('String(item.id) === String(excludeId)', menu)
         self.assertIn('escapeHtml(title)', common)
         self.assertIn("overflow: 'auto', overflowX: 'hidden'", common)
 
