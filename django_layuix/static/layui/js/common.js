@@ -548,8 +548,7 @@ function stretchStandardTableToContainer(view) {
                 weight: weight,
                 keyClass: keyClass,
                 base: cell.clientWidth,
-                extra: 0,
-                targets: Array.prototype.slice.call(view.querySelectorAll('.' + keyClass))
+                extra: 0
             });
         });
         if (!columns.length) return;
@@ -558,7 +557,7 @@ function stretchStandardTableToContainer(view) {
 
     state.columns.forEach(function(col) {
         col.extra = 0;
-        col.targets.forEach(function(el) {
+        Array.prototype.forEach.call(view.querySelectorAll('.' + col.keyClass), function(el) {
             el.style.width = col.base + 'px';
         });
     });
@@ -584,7 +583,7 @@ function stretchStandardTableToContainer(view) {
     }
 
     state.columns.forEach(function(col) {
-        col.targets.forEach(function(el) {
+        Array.prototype.forEach.call(view.querySelectorAll('.' + col.keyClass), function(el) {
             el.style.width = (col.base + col.extra) + 'px';
         });
     });

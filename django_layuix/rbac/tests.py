@@ -3127,6 +3127,8 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('var STRETCH_FIELD_WEIGHTS = {', common)
         self.assertIn('level_display: 1', common)
         self.assertIn('Math.max(160, col.base * 2)', common)
+        self.assertNotIn('targets: Array.prototype.slice.call(view.querySelectorAll', common)
+        self.assertIn("view.querySelectorAll('.' + col.keyClass)", common)
 
     def test_dict_tables_use_container_height(self):
         root = Path(__file__).resolve().parents[2]
