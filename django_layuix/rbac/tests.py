@@ -3021,6 +3021,15 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(street.parent_id, district.pk)
         self.assertEqual(village.parent_id, street.pk)
 
+    def test_menu_tree_edit_uses_full_row(self):
+        root = Path(__file__).resolve().parents[2]
+        menu = (root / 'django_layuix/static/layui/pages/menu.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('var menuTreeRows = [];', menu)
+        self.assertIn('menuTreeRows = flattenTree(treeData, 0);', menu)
+        self.assertIn('openMenuForm(fullRow || obj.data);', menu)
+
     def test_search_reset_refresh_buttons_are_text_only(self):
         root = Path(__file__).resolve().parents[2]
         pages = root / 'django_layuix/static/layui/pages'

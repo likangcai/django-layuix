@@ -6,7 +6,7 @@
     <title>菜单管理 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.54">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.55">
     <script>
         // 同步父页面主题
         function syncParentTheme() {
@@ -266,7 +266,7 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=1.10.54"></script>
+    <script src="/static/layui/js/common.js?v=1.10.55"></script>
     <script src="/static/layui/js/i18n.js"></script>
     <script>
 inheritTheme();
@@ -286,6 +286,7 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
     var layer = layui.layer;
     var $ = layui.$;
     var treeReady = false;
+    var menuTreeRows = [];
 
     // 初始化 data-i18n 和 {{ t() }} 占位符
     $('[data-i18n]').each(function(){ var key = $(this).attr('data-i18n'); $(this).text(t(key)); });
@@ -400,6 +401,7 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
         getApi('/admin/api/rbac/menus/tree/', function(res) {
             if (res.code === 200) {
                 var treeData = enrichTree(res.data || [], 0);
+                menuTreeRows = flattenTree(treeData, 0);
                 // layui tree 需要 title 字段
                 function formatTreeData(nodes) {
                     var result = [];
@@ -437,7 +439,10 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
                         }
                         $('#menuTree .layui-tree-set').removeClass('menu-tree-selected');
                         $(obj.elem).addClass('menu-tree-selected');
-                        openMenuForm(obj.data);
+                        var fullRow = menuTreeRows.find(function(row) {
+                            return Number(row.id) === Number(obj.data.id);
+                        });
+                        openMenuForm(fullRow || obj.data);
                     }
                 };
                 if (!treeReady) {
