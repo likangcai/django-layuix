@@ -3134,6 +3134,7 @@ textarea:focus-visible,
 .pc-summary-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .pc-tree { padding: 8px; border: 1px solid var(--border-color); border-radius: 10px; }
 .pc-binding-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+#bindingList { height: 360px; align-content: start; overflow-y: auto; padding-right: 8px; overscroll-behavior: contain; }
 .pc-binding-row {
     display: flex;
     align-items: center;

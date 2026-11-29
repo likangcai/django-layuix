@@ -2955,6 +2955,14 @@ class RuntimeGovernanceTests(TestCase):
         )
         self.assertNotIn('is_tester', serializer)
 
+    def test_scope_binding_list_has_bounded_height(self):
+        root = Path(__file__).resolve().parents[2]
+        css = (root / 'django_layuix/static/layui/css/admin.css').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('#bindingList { height: 360px;', css)
+        self.assertIn('overflow-y: auto', css)
+
     def test_list_row_actions_are_text_only(self):
         root = Path(__file__).resolve().parents[2]
         common = (root / 'django_layuix/static/layui/js/common.js').read_text(
