@@ -77,7 +77,7 @@ API_FIELD_REGISTRY = {
         'create_time', 'update_time',
     ),
     'rbac.Region': (
-        'id', 'name', 'code', 'area_code', 'zip_code', 'pinyin', 'level',
+        'id', 'name', 'code', 'level',
         'level_display', 'parent_id', 'parent_name', 'sort', 'status',
         'note', 'create_time', 'update_time',
     ),

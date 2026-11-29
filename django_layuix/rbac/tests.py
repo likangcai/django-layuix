@@ -2990,6 +2990,24 @@ class RuntimeGovernanceTests(TestCase):
         )
         self.assertNotIn('is_tester', serializer)
 
+    def test_region_extra_fields_are_removed(self):
+        from .models import Region
+
+        root = Path(__file__).resolve().parents[2]
+        fields = [field.name for field in Region._meta.fields]
+        for name in ('area_code', 'zip_code', 'pinyin'):
+            self.assertNotIn(name, fields)
+        region_page = (root / 'django_layuix/static/layui/pages/region.html').read_text(
+            encoding='utf-8-sig'
+        )
+        for name in ('area_code', 'zip_code', 'pinyin', '区号', '邮编', '拼音'):
+            self.assertNotIn(name, region_page)
+        i18n = (root / 'django_layuix/static/layui/js/i18n.js').read_text(
+            encoding='utf-8-sig'
+        )
+        for key in ('data.areaCode', 'data.zipCode', 'data.pinyin'):
+            self.assertNotIn("'%s':" % key, i18n)
+
     def test_region_parent_repair(self):
         from .models import Region
         from .region_tree import derive_region_parent_code, repair_region_parents

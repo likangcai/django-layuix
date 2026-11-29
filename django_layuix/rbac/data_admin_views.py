@@ -147,9 +147,6 @@ def _region_payload(obj):
         'id': obj.pk,
         'name': obj.name,
         'code': obj.code,
-        'area_code': obj.area_code,
-        'zip_code': obj.zip_code,
-        'pinyin': obj.pinyin,
         'level': obj.level,
         'level_display': obj.get_level_display(),
         'parent_id': obj.parent_id,
@@ -446,7 +443,6 @@ def region_list(request):
     if keyword:
         queryset = queryset.filter(
             Q(name__icontains=keyword) | Q(code__icontains=keyword)
-            | Q(pinyin__icontains=keyword)
         )
     status = request.GET.get('status')
     if status not in (None, ''):
@@ -543,9 +539,7 @@ def region_create(request):
         parent = _parent_for(Region, None, body.get('parent_id'))
         with transaction.atomic():
             obj = Region.objects.create(
-                name=name[:150], code=code[:20], area_code=str(body.get('area_code') or '')[:20],
-                zip_code=str(body.get('zip_code') or '')[:20],
-                pinyin=str(body.get('pinyin') or '')[:150], level=level, parent=parent,
+                name=name[:150], code=code[:20], level=level, parent=parent,
                 sort=sort, status=_as_bool(body.get('status'), True),
                 note=str(body.get('note') or '')[:255],
             )
@@ -590,9 +584,6 @@ def region_detail(request, pk):
             )
             obj.name = name[:150]
             obj.code = code[:20]
-            obj.area_code = str(body.get('area_code') if 'area_code' in body else obj.area_code)[:20]
-            obj.zip_code = str(body.get('zip_code') if 'zip_code' in body else obj.zip_code)[:20]
-            obj.pinyin = str(body.get('pinyin') if 'pinyin' in body else obj.pinyin)[:150]
             obj.level = _int_value(
                 body.get('level') if 'level' in body else obj.level, obj.level, 1, 5
             )
@@ -781,8 +772,7 @@ DATA_RESOURCES = {
         'delete_permission': 'region:delete',
         'view_permission': 'region:view',
         'fields': (
-            'name', 'code', 'level', 'parent_code', 'area_code',
-            'zip_code', 'pinyin', 'sort', 'status', 'note',
+            'name', 'code', 'level', 'parent_code', 'sort', 'status', 'note',
         ),
     },
     'member_levels': {
@@ -827,8 +817,7 @@ def _export_row(resource, obj):
     if resource == 'regions':
         return {
             'name': obj.name, 'code': obj.code, 'level': obj.level,
-            'parent_code': parent_code, 'area_code': obj.area_code,
-            'zip_code': obj.zip_code, 'pinyin': obj.pinyin, 'sort': obj.sort,
+            'parent_code': parent_code, 'sort': obj.sort,
             'status': 1 if obj.status else 0, 'note': obj.note,
         }
     return {
@@ -1034,9 +1023,6 @@ def _upsert_rows(resource, config, rows, mode, dry_run=False):
                     obj = existing or Region(code=code)
                     obj.name = name[:150]
                     obj.level = _parse_int(row.get('level'), 'level', 1, 5, 1)
-                    obj.area_code = str(row.get('area_code') or '')[:20]
-                    obj.zip_code = str(row.get('zip_code') or '')[:20]
-                    obj.pinyin = str(row.get('pinyin') or '')[:150]
                     obj.sort = _parse_int(row.get('sort'), 'sort', 0, 999999, 0)
                     obj.status = _import_bool(row.get('status'), True)
                     obj.note = str(row.get('note') or '')[:255]

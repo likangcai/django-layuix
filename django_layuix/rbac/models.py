@@ -541,9 +541,6 @@ class Region(models.Model):
     ]
     name = models.CharField(max_length=150, verbose_name='地区名称')
     code = models.CharField(max_length=20, unique=True, verbose_name='行政编码')
-    area_code = models.CharField(max_length=20, blank=True, default='', verbose_name='区号')
-    zip_code = models.CharField(max_length=20, blank=True, default='', verbose_name='邮编')
-    pinyin = models.CharField(max_length=150, blank=True, default='', verbose_name='拼音')
     level = models.IntegerField(choices=LEVEL_CHOICES, default=1, verbose_name='层级')
     parent = models.ForeignKey(
         'self', null=True, blank=True, related_name='children',
