@@ -2745,7 +2745,9 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('var isAddChild = !!(menuData && menuData._parentId);', menu)
         self.assertIn("isAddChild ? t('menu.addChild')", menu)
         self.assertIn('var excludeId = isEdit ? menuData.id : null;', menu)
-        self.assertIn('openMenuForm({_parentId: data.id});', menu)
+        self.assertIn('openMenuForm({_parentId: data.id, _parentType: data.menu_type});', menu)
+        self.assertIn("parseInt(menuData._parentType, 10) || 1", menu)
+        self.assertIn('menu_type: defaultType', menu)
         self.assertIn(
             "var formFilter = 'menuForm_' + Date.now() + '_' + Math.floor(Math.random() * 1000);",
             menu,

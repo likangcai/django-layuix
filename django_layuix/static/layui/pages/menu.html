@@ -6,7 +6,7 @@
     <title>菜单管理 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.46">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.47">
     <script>
         // 同步父页面主题
         function syncParentTheme() {
@@ -262,7 +262,7 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=1.10.46"></script>
+    <script src="/static/layui/js/common.js?v=1.10.47"></script>
     <script src="/static/layui/js/i18n.js"></script>
     <script>
 inheritTheme();
@@ -522,6 +522,9 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
         var title = isEdit
             ? t('menu.editForm.title')
             : (isAddChild ? t('menu.addChild') : t('menu.addForm.title'));
+        var defaultType = isAddChild
+            ? String(Math.min(3, (parseInt(menuData._parentType, 10) || 1) + 1))
+            : '2';
 
         getApi('/admin/api/rbac/menus/tree/', function(res) {
             if (res.code !== 200) return;
@@ -570,7 +573,8 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
                         }
                     } else if (isAddChild) {
                         form.val(formFilter, {
-                            parent_id: menuData._parentId
+                            parent_id: menuData._parentId,
+                            menu_type: defaultType
                         });
                         layero.find('select[name="parent_id"]').val(String(menuData._parentId));
                     }
@@ -611,7 +615,7 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
                         toggleMenuFields(layero, this.value);
                     });
 
-                    var currentType = isEdit ? String(menuData.menu_type) : '2';
+                    var currentType = isEdit ? String(menuData.menu_type) : defaultType;
                     toggleMenuFields(layero, currentType);
                 }
             });
@@ -841,7 +845,7 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
     table.on('tool(menuTable)', function(obj) {
         var data = obj.data;
         if (obj.event === 'addChild') {
-            openMenuForm({_parentId: data.id});
+            openMenuForm({_parentId: data.id, _parentType: data.menu_type});
         } else if (obj.event === 'edit') {
             openMenuForm(data);
         } else if (obj.event === 'del') {
