@@ -6,7 +6,7 @@
     <title>菜单管理 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.53">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.54">
     <script>
         // 同步父页面主题
         function syncParentTheme() {
@@ -109,8 +109,8 @@
                 <div class="menu-table-panel">
                     <div class="menu-table-search">
                         <input type="text" id="menuTableSearch" class="layui-input" data-i18n-placeholder="menu.searchPlaceholder" placeholder="搜索菜单名称或权限码" autocomplete="off">
-                        <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="menuTableSearchBtn" data-i18n-title="common.search" title="搜索"><i class="layui-icon layui-icon-search"></i></button>
-                        <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="menuTableResetBtn" data-i18n-title="common.reset" title="重置"><i class="layui-icon layui-icon-refresh"></i></button>
+                        <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="menuTableSearchBtn" data-i18n-title="common.search" title="搜索">{{ t('common.search') }}</button>
+                        <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="menuTableResetBtn" data-i18n-title="common.reset" title="重置">{{ t('common.reset') }}</button>
                     </div>
                     <table id="menuTable" lay-filter="menuTable"></table>
                 </div>
@@ -129,7 +129,7 @@
         </button>
         {{# } }}
         <button class="layui-btn layui-btn-sm layui-btn-primary" lay-event="refresh">
-            <i class="layui-icon layui-icon-refresh"></i> {{ t('common.refresh') }}
+             {{ t('common.refresh') }}
         </button>
     </div>
 </script>
@@ -188,7 +188,7 @@
                 <div style="display:flex;gap:8px;">
                     <input type="text" name="icon" placeholder="{{ t('menu.iconPicker.placeholder') }}" autocomplete="off" class="layui-input" style="flex:1;">
                     <button type="button" class="layui-btn layui-btn-sm" id="iconPickerBtn">
-                        <i class="layui-icon layui-icon-search"></i> {{ t('common.search') }}
+                         {{ t('common.search') }}
                     </button>
                 </div>
                 <div id="iconPreview" style="margin-top:5px;font-size:20px;"></div>
@@ -266,7 +266,7 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=1.10.53"></script>
+    <script src="/static/layui/js/common.js?v=1.10.54"></script>
     <script src="/static/layui/js/i18n.js"></script>
     <script>
 inheritTheme();

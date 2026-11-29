@@ -3021,6 +3021,32 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(street.parent_id, district.pk)
         self.assertEqual(village.parent_id, street.pk)
 
+    def test_search_reset_refresh_buttons_are_text_only(self):
+        root = Path(__file__).resolve().parents[2]
+        pages = root / 'django_layuix/static/layui/pages'
+        text_only_ids = {
+            'dept.html': ('searchDeptBtn', 'resetDeptBtn'),
+            'dict.html': ('searchDictBtn', 'resetDictBtn', 'searchItemBtn', 'resetItemBtn'),
+            'region.html': ('searchRegionBtn', 'resetRegionBtn'),
+            'position.html': ('searchPositionBtn', 'resetPositionBtn'),
+            'permission.html': ('searchPermissionBtn', 'resetPermissionBtn'),
+            'member-level.html': ('searchLevelBtn', 'resetLevelBtn'),
+            'menu.html': ('menuTableSearchBtn', 'menuTableResetBtn'),
+        }
+        for page in pages.glob('*.html'):
+            source = page.read_text(encoding='utf-8-sig')
+            for line in source.splitlines():
+                if ('common.search' in line or 'common.reset' in line
+                        or 'common.refresh' in line):
+                    self.assertNotIn('layui-icon-search', line, page.name)
+                    self.assertNotIn('layui-icon-refresh', line, page.name)
+        for page_name, button_ids in text_only_ids.items():
+            source = (pages / page_name).read_text(encoding='utf-8-sig')
+            for button_id in button_ids:
+                self.assertIn('id="%s"' % button_id, source, page_name)
+            self.assertIn('{{ t(\'common.search\') }}', source, page_name)
+            self.assertIn('{{ t(\'common.reset\') }}', source, page_name)
+
     def test_menu_tree_uses_official_tree_api(self):
         root = Path(__file__).resolve().parents[2]
         menu = (root / 'django_layuix/static/layui/pages/menu.html').read_text(
