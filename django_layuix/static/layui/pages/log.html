@@ -8,7 +8,7 @@
     <title>操作日志 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.55">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.56">
     <script>
         function syncParentTheme() {
             var themeMode = 'dark';
@@ -40,8 +40,8 @@
         .search-card .layui-form-item { margin-bottom: 16px; }
         .search-card .layui-inline { margin-right: 16px; }
         .search-card .layui-form-label { width: 120px; padding: 9px 12px 9px 0; }
-        .search-card .search-btns { text-align: right; padding-bottom: 16px; }
-        .search-card .search-btns .layui-btn { margin-left: 8px; }
+        .search-card .search-btns { display: inline-flex; align-items: center; vertical-align: middle; text-align: right; }
+        .search-card .search-btns .layui-btn { height: 36px; line-height: 36px; margin-left: 8px; }
         .table-card {
             background: var(--card-bg);
             border: 1px solid var(--card-border);
@@ -104,10 +104,10 @@
                         </div>
                     </div>
                     <div class="layui-inline search-btns" style="margin-right:0;">
-                        <button type="button" class="layui-btn layui-btn-sm" id="btnSearch" lay-submit lay-filter="searchLog">
+                        <button type="button" class="layui-btn layui-btn-sm control-exempt" id="btnSearch" lay-submit lay-filter="searchLog">
                              {{ t('common.search') }}
                         </button>
-                        <button type="reset" class="layui-btn layui-btn-sm layui-btn-primary" id="btnReset">
+                        <button type="reset" class="layui-btn layui-btn-sm layui-btn-primary control-exempt" id="btnReset">
                              {{ t('common.reset') }}
                         </button>
                     </div>
@@ -127,7 +127,7 @@
     </script>
 
     <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=1.10.55"></script>
+    <script src="/static/layui/js/common.js?v=1.10.56"></script>
     <script src="/static/layui/js/i18n.js"></script>
     <script>
     inheritTheme();

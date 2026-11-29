@@ -3021,6 +3021,19 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(street.parent_id, district.pk)
         self.assertEqual(village.parent_id, street.pk)
 
+    def test_operation_log_search_controls_have_matching_height(self):
+        root = Path(__file__).resolve().parents[2]
+        log_page = (root / 'django_layuix/static/layui/pages/log.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('id="btnSearch" lay-submit', log_page)
+        self.assertIn('class="layui-btn layui-btn-sm control-exempt" id="btnSearch"', log_page)
+        self.assertIn(
+            'class="layui-btn layui-btn-sm layui-btn-primary control-exempt" id="btnReset"',
+            log_page,
+        )
+        self.assertIn('.search-card .search-btns .layui-btn { height: 36px;', log_page)
+
     def test_menu_tree_edit_uses_full_row(self):
         root = Path(__file__).resolve().parents[2]
         menu = (root / 'django_layuix/static/layui/pages/menu.html').read_text(
