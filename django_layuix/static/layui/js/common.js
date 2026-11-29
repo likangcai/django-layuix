@@ -517,6 +517,61 @@ function getStandardTablePage(overrides) {
  * 统一表格渲染：默认高度、斑马纹、无内置工具栏、统一分页配置。
  * 特殊页面可传 page:false 或覆盖任意 table 配置。
  */
+function stretchStandardTableToContainer(view) {
+    if (!view || !view.querySelector) return;
+    var main = view.querySelector('.layui-table-main');
+    var header = view.querySelector('.layui-table-header table');
+    if (!main || !header || !main.clientWidth) return;
+
+    var state = view.__layuiStretch;
+    if (!state) {
+        var ths = Array.prototype.slice.call(header.querySelectorAll('thead th'));
+        var preferred = ['name', 'dict_name', 'title', 'nickname', 'resource'];
+        var target = ths.find(function(th) {
+            return preferred.indexOf(th.getAttribute('data-field')) > -1;
+        }) || ths.find(function(th) {
+            var field = th.getAttribute('data-field') || '';
+            return field && !/operation|status|type|sort|code|phone/.test(field);
+        }) || ths[1];
+        if (!target) return;
+        var cell = target.querySelector('.layui-table-cell');
+        var keyClass = cell && Array.prototype.slice.call(cell.classList).find(function(cls) {
+            return /^laytable-cell-/.test(cls);
+        });
+        if (!keyClass) return;
+        state = view.__layuiStretch = {
+            keyClass: keyClass,
+            base: cell.clientWidth,
+            targets: Array.prototype.slice.call(view.querySelectorAll('.' + keyClass))
+        };
+        state.targets.forEach(function(el) {
+            el.dataset.stretchBase = state.base;
+        });
+    }
+
+    state.targets.forEach(function(el) {
+        el.style.width = state.base + 'px';
+    });
+    var delta = main.clientWidth - header.scrollWidth;
+    if (delta <= 1) return;
+    state.targets.forEach(function(el) {
+        el.style.width = (state.base + delta) + 'px';
+    });
+}
+
+function stretchAllStandardTables() {
+    var views = document.querySelectorAll('.layui-table-view');
+    Array.prototype.forEach.call(views, stretchStandardTableToContainer);
+}
+
+if (!window.__layuiStretchBound) {
+    window.__layuiStretchBound = true;
+    window.addEventListener('resize', function() {
+        if (window.__layuiStretchTimer) clearTimeout(window.__layuiStretchTimer);
+        window.__layuiStretchTimer = setTimeout(stretchAllStandardTables, 100);
+    });
+}
+
 function renderStandardTable(options) {
     var api = _getLayui();
     if (!api || !api.table) return null;
@@ -532,6 +587,7 @@ function renderStandardTable(options) {
     settings.done = function() {
         if (typeof originalDone === 'function') originalDone.apply(this, arguments);
         syncSwitchHints(document);
+        setTimeout(stretchAllStandardTables, 0);
     };
     return api.table.render(settings);
 }
@@ -1274,6 +1330,7 @@ window.LayuiUI = {
     listHeight: getStandardListHeight,
     hasPerm: hasPagePermission,
     syncSwitchHints: syncSwitchHints,
+    stretchAllStandardTables: stretchAllStandardTables,
     table: renderStandardTable,
     serverTable: renderServerTable,
     rowActions: renderRowActions,

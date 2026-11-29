@@ -2955,6 +2955,15 @@ class RuntimeGovernanceTests(TestCase):
         )
         self.assertNotIn('is_tester', serializer)
 
+    def test_standard_tables_stretch_to_container(self):
+        root = Path(__file__).resolve().parents[2]
+        common = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('function stretchStandardTableToContainer(view)', common)
+        self.assertIn('setTimeout(stretchAllStandardTables, 0);', common)
+        self.assertIn('stretchAllStandardTables: stretchAllStandardTables', common)
+
     def test_scope_binding_list_has_bounded_height(self):
         root = Path(__file__).resolve().parents[2]
         css = (root / 'django_layuix/static/layui/css/admin.css').read_text(
