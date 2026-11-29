@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
@@ -6,7 +6,7 @@
     <title data-i18n="user.title">用户管理</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=20261130i">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.62">
     <script>
         function syncParentTheme() {
             var themeMode = 'dark';
@@ -50,7 +50,6 @@
         .role-tags { display: inline-block; margin: 0 2px; }
         .action-chip { display: inline-flex; align-items: center; gap: 3px; height: 24px; line-height: 22px; padding: 0 8px; border-radius: 4px; }
         .status-switch .layui-form-switch { margin: 0 auto; min-width: 64px; }
-        .btn-disabled { opacity: 0.4; cursor: not-allowed !important; pointer-events: none; }
         .permission-hidden { display: none !important; }
         .position-checkboxes { max-height: 132px; overflow-y: auto; padding: 8px 10px; border: 1px solid var(--card-border); border-radius: var(--radius-sm); background: var(--bg-secondary); }
         .position-checkboxes .layui-form-checkbox { margin: 0 10px 4px 0; }
@@ -89,7 +88,7 @@
                         </div>
                         <div class="layui-inline search-btns">
                             <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="searchBtn">
-                                <i class="layui-icon layui-icon-search"></i> {{ t('common.search') }}
+                                 {{ t('common.search') }}
                             </button>
                             <button type="button" class="layui-btn layui-btn-sm layui-btn-normal permission-hidden" data-permission="user:add" id="toolbarAddBtn">
                                 <i class="layui-icon layui-icon-add-1"></i> {{ t('user.addForm.title') }}
@@ -98,7 +97,7 @@
                                 <i class="layui-icon layui-icon-delete"></i> {{ t('user.batchDelete') }}
                             </button>
                             <button type="reset" class="layui-btn layui-btn-sm layui-btn-primary" id="resetBtn">
-                                <i class="layui-icon layui-icon-refresh"></i> {{ t('common.reset') }}
+                                 {{ t('common.reset') }}
                             </button>
                         </div>
                     </div>
@@ -114,7 +113,7 @@
 <script type="text/html" id="toolbarTpl">
     <div class="layui-btn-container">
         <button class="layui-btn layui-btn-sm layui-btn-primary" lay-event="refresh">
-            <i class="layui-icon layui-icon-refresh"></i> {{ t('common.refresh') }}
+             {{ t('common.refresh') }}
         </button>
     </div>
 </script>
@@ -122,18 +121,14 @@
 <!-- 操作列模板 -->
 <script type="text/html" id="operateTpl">
     {{# var cu = (window.parent && window.parent.currentUser) || {}; var perms = cu.permissions || []; }}
-    {{# if(layui.$.inArray('user:edit', perms) > -1){ }}
-    <a class="layui-btn layui-btn-xs layui-btn-normal action-chip" lay-event="edit"><i class="layui-icon layui-icon-edit"></i>{{ t('common.edit') }}</a>
-    <a class="layui-btn layui-btn-xs layui-btn-primary action-chip" lay-event="positionHistory" title="{{ t('user.positionHistory') }}"><i class="layui-icon layui-icon-log"></i></a>
+    {{# var actions = []; }}
+    {{# if(LayuiUI.hasPerm('user:edit')){ }}
+    {{# actions.push({event: 'edit', label: t('common.edit'), className: 'layui-btn-normal'}); }}
+    {{# actions.push({event: 'positionHistory', label: t('user.positionHistory'), className: 'layui-btn-primary'}); }}
     {{# } }}
-    {{# if(layui.$.inArray('user:reset_password', perms) > -1){ }}
-    <a class="layui-btn layui-btn-xs layui-btn-warm action-chip" lay-event="resetPwd"><i class="layui-icon layui-icon-password"></i>{{ t('user.resetPassword') }}</a>
-    {{# } }}
-    {{# if(d.username === 'admin'){ }}
-    <a class="layui-btn layui-btn-xs layui-btn-danger action-chip btn-disabled" title="{{ t('user.adminCannotDelete') }}"><i class="layui-icon layui-icon-delete"></i>{{ t('common.delete') }}</a>
-    {{# } else if(layui.$.inArray('user:delete', perms) > -1){ }}
-    <a class="layui-btn layui-btn-xs layui-btn-danger action-chip" lay-event="del"><i class="layui-icon layui-icon-delete"></i>{{ t('common.delete') }}</a>
-    {{# } }}
+    {{# if(LayuiUI.hasPerm('user:reset_password')){ actions.push({event: 'resetPwd', label: t('user.resetPassword'), className: 'layui-btn-warm'}); } }}
+    {{# if(d.username !== 'admin' && LayuiUI.hasPerm('user:delete')){ actions.push({event: 'del', label: t('common.delete'), className: 'layui-btn-danger'}); } }}
+    {{- LayuiUI.rowActions(actions) }}
 </script>
 
 <!-- 新增用户弹窗模板 -->
@@ -227,12 +222,6 @@
             <label class="layui-form-label">{{ t('user.role') }}</label>
             <div class="layui-input-block">
                 <div id="addRoleSelect"></div>
-            </div>
-        </div>
-        <div class="layui-form-item">
-            <label class="layui-form-label">{{ t('user.tester') }}</label>
-            <div class="layui-input-block">
-                <input type="checkbox" name="is_tester" lay-skin="switch" lay-text="{{ t('common.yes') }}|{{ t('common.no') }}">
             </div>
         </div>
         <div class="layui-form-item" style="display:flex;justify-content:flex-end;gap:8px;">
@@ -330,12 +319,6 @@
                 <div id="editRoleSelect"></div>
             </div>
         </div>
-        <div class="layui-form-item">
-            <label class="layui-form-label">{{ t('user.tester') }}</label>
-            <div class="layui-input-block">
-                <input type="checkbox" name="is_tester" lay-skin="switch" lay-text="{{ t('common.yes') }}|{{ t('common.no') }}">
-            </div>
-        </div>
         <div class="layui-form-item" style="display:flex;justify-content:flex-end;gap:8px;">
             <button type="button" class="layui-btn layui-btn-sm" lay-submit lay-filter="editUserSubmit">{{ t('common.save') }}</button>
             <button type="button" data-dialog-cancel class="layui-btn layui-btn-sm layui-btn-primary">{{ t('common.cancel') }}</button>
@@ -372,8 +355,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=20261130i"></script>
-    <script src="/static/layui/js/i18n.js?v=20261130i"></script>
+    <script src="/static/layui/js/common.js?v=1.10.62"></script>
+    <script src="/static/layui/js/i18n.js?v=1.10.62"></script>
     <script>
 inheritTheme();
 
@@ -627,40 +610,18 @@ layui.use(['table', 'form', 'layer', 'laypage'], function(){
 
     // 加载用户列表
     function loadTable() {
-        var keyword = $('#searchKeyword').val().trim();
-        var isActive = $('#searchStatus').val();
-
-        var url = '/admin/api/rbac/users/?page=' + currentPage + '&page_size=' + pageSize;
-        if (keyword) url += '&keyword=' + encodeURIComponent(keyword);
-        if (isActive !== '') url += '&is_active=' + isActive;
-
-        getApi(url, function(res) {
-            if (res.code === 200) {
-                var rawData = res.data;
-                var list = Array.isArray(rawData) ? rawData : (rawData.list || []);
-                total = Array.isArray(rawData) ? list.length : (rawData.total || 0);
-
-                var tableIns = LayuiUI.table({
-                    elem: '#userTable',
-                    id: 'userTable',
-                    toolbar: '#toolbarTpl',
-                    defaultToolbar: [],
-                    data: list,
-                    height: 'full-230',
-                    page: {
-                        limit: pageSize,
-                        limits: [10, 30, 50, 100],
-                        curr: currentPage,
-                        count: total,
-                        layout: ['count', 'prev', 'page', 'next', 'skip', 'limit'],
-                        jump: function(obj, first) {
-                            if (!first) {
-                                currentPage = obj.curr;
-                                pageSize = obj.limit;
-                                loadTable();
-                            }
-                        }
-                    },
+        LayuiUI.serverTable({
+            elem: '#userTable',
+            id: 'userTable',
+            url: '/admin/api/rbac/users/',
+            where: {
+                keyword: $('#searchKeyword').val().trim(),
+                is_active: $('#searchStatus').val()
+            },
+            toolbar: '#toolbarTpl',
+            defaultToolbar: [],
+            height: LayuiUI.listHeight(),
+            page: LayuiUI.standardPage(),
                     even: true,
                     cols: [[
                         {type: 'checkbox', fixed: 'left', width: 44},
@@ -694,26 +655,18 @@ layui.use(['table', 'form', 'layer', 'laypage'], function(){
                         {field: 'is_active', title: t('user.status'), width: 100, align: 'center', templet: function(d) {
                             var disabled = d.username === 'admin' ? ' disabled' : '';
                             return '<input type="checkbox" name="user_status" value="' + escapeHtml(d.id) + '" lay-skin="switch" lay-filter="userStatus"' +
-                                ' lay-text="' + t('user.enabled') + '|' + t('user.disabled') + '"' +
+                                ' data-hint="' + t('common.switchHint') + '"' +
+                                ' lay-text="' + t('common.enable') + '|' + t('common.disable') + '"' +
                                 (d.is_active ? ' checked' : '') + disabled + '>';
                         }},
                         {field: 'phone', title: t('user.phone'), width: 130},
                         {field: 'email', title: t('user.email'), width: 180},
-                        {field: 'is_tester', title: t('user.tester'), width: 100, align: 'center', templet: function(d) {
-                            return d.is_tester
-                                ? '<span class="layui-badge layui-bg-orange">' + t('common.yes') + '</span>'
-                                : '<span class="layui-badge layui-bg-gray">' + t('common.no') + '</span>';
-                        }},
                         {field: 'date_joined', title: t('user.createTime'), width: 170, align: 'center'},
-                        {title: t('common.operation'), width: 380, align: 'center', fixed: 'right', toolbar: '#operateTpl'}
+                        {title: t('common.operation'), width: 190, align: 'center', fixed: 'right', toolbar: '#operateTpl'}
                     ]],
-                    done: function(res, curr, count) {
-                        window._userTableIns = this;
-                        form.render('checkbox');
-                    }
-                });
-            } else {
-                layer.msg(res.msg || t('common.loadFailed') || '加载失败', {icon: 2});
+            done: function(res, curr, count) {
+                window._userTableIns = this;
+                form.render('checkbox');
             }
         });
     }
@@ -857,7 +810,6 @@ layui.use(['table', 'form', 'layer', 'laypage'], function(){
             position_ids: positionIds,
             position_start_date: field.position_start_date || '',
             role_ids: roleIds,
-            is_tester: field.is_tester === 'on'
         };
 
         var $userLayer = $(data.elem).closest('.layui-layer');
@@ -903,7 +855,6 @@ layui.use(['table', 'form', 'layer', 'laypage'], function(){
                             email: userData.email || '',
                             department_id: userData.department_id || '',
                             position_id: userData.position_id || '',
-                            is_tester: userData.is_tester
                         });
                         var selectedPositionIds = (userData.position_ids || [])
                             .concat(userData.position_id ? [userData.position_id] : [])
@@ -954,7 +905,6 @@ layui.use(['table', 'form', 'layer', 'laypage'], function(){
             position_ids: positionIds,
             position_start_date: field.position_start_date || '',
             role_ids: roleIds,
-            is_tester: field.is_tester === 'on'
         };
 
         if (!currentEditUserData) {
@@ -1202,7 +1152,6 @@ layui.use(['table', 'form', 'layer', 'laypage'], function(){
                 '<div class="layui-form-item"><label class="layui-form-label">' + t('user.email') + '</label><div class="layui-input-block"><input type="text" value="' + escapeHtml(data.email || '') + '" class="layui-input" readonly></div></div>' +
                 '<div class="layui-form-item"><label class="layui-form-label">' + t('user.role') + '</label><div class="layui-input-block"><input type="text" value="' + escapeHtml(roleNames || t('user.noRole')) + '" class="layui-input" readonly></div></div>' +
                 '<div class="layui-form-item"><label class="layui-form-label">' + t('user.status') + '</label><div class="layui-input-block"><input type="text" value="' + (data.is_active ? t('user.enabled') : t('user.disabled')) + '" class="layui-input" readonly></div></div>' +
-                '<div class="layui-form-item"><label class="layui-form-label">' + t('user.tester') + '</label><div class="layui-input-block"><input type="text" value="' + (data.is_tester ? t('common.yes') : t('common.no')) + '" class="layui-input" readonly></div></div>' +
                 '<div class="layui-form-item"><label class="layui-form-label">' + t('user.createTime') + '</label><div class="layui-input-block"><input type="text" value="' + escapeHtml(data.date_joined || '') + '" class="layui-input" readonly></div></div>' +
                 '</div>';
             LayuiUI.dialog({

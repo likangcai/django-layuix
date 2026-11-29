@@ -9,7 +9,10 @@ from django.db.models import Count, Q
 from django.views.decorators.csrf import csrf_exempt
 
 from .button_generator import derive_permission_prefix, generate_menu_buttons
-from .permission_registry import BUTTON_ACTIONS, build_permission_code, permission_catalog
+from .permission_registry import (
+    BUTTON_ACTIONS, PAGE_PERMISSION_CODES, build_permission_code,
+    is_page_permission, permission_catalog,
+)
 from .models import Menu
 from .views import (
     api_login_required, api_permission_required, error_response,
@@ -20,7 +23,7 @@ PROTECTED_CODES = {'permission:view', 'permission:edit'}
 
 
 def _catalog_row(menu):
-    kind = 'page' if menu.path else 'button'
+    kind = 'page' if is_page_permission(menu.permission) else 'button'
     builtin = menu.permission_source == 'builtin'
     return {
         'id': menu.pk,
@@ -61,15 +64,23 @@ def permission_catalog_list(request):
         )
     kind = str(request.GET.get('kind') or '').strip()
     if kind == 'page':
-        queryset = queryset.exclude(path='')
+        queryset = queryset.filter(permission__in=PAGE_PERMISSION_CODES)
     elif kind == 'button':
-        queryset = queryset.filter(path='')
+        queryset = queryset.exclude(permission__in=PAGE_PERMISSION_CODES)
     status = request.GET.get('status')
     if status not in (None, ''):
         queryset = queryset.filter(status=str(status).lower() in ('1', 'true', 'on'))
     total = queryset.count()
-    page_count = queryset.exclude(path='').count()
-    button_count = queryset.filter(path='').count()
+    page_count = Menu.objects.filter(
+        menu_type=3, permission__in=PAGE_PERMISSION_CODES
+    ).filter(
+        Q(plugin_key='permission_catalog') | Q(plugin_key='')
+    ).count()
+    button_count = Menu.objects.filter(menu_type=3).exclude(
+        permission__in=PAGE_PERMISSION_CODES
+    ).filter(
+        Q(plugin_key='permission_catalog') | Q(plugin_key='')
+    ).count()
     page_raw = request.GET.get('page')
     if page_raw is None:
         rows = [_catalog_row(row) for row in queryset]

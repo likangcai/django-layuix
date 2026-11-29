@@ -9,9 +9,41 @@ import json
 
 import django_layuix
 
+WEBSSH_PROXY_PATH = '/webssh/'
+DEFAULT_WEBSSH_URL = 'http://localhost:8897/'
+
 
 def _json(value):
     return json.dumps(value, ensure_ascii=False, separators=(',', ':'))
+
+
+def _is_proxy_url(value):
+    return str(value or '').strip().rstrip('/') == WEBSSH_PROXY_PATH.rstrip('/')
+
+
+def resolve_webssh_url():
+    """返回真实的 WebSSH 服务地址。
+
+    ``/webssh/`` 是 Django 侧的代理入口，不是目标服务。历史默认配置把它写进了
+    SystemConfig，导致代理重定向到自身。这里统一过滤该值并按 DB → settings 顺序回退。
+    """
+    from django.conf import settings
+
+    candidates = []
+    try:
+        from .models import SystemConfig
+
+        row = SystemConfig.objects.filter(key='webssh_url').first()
+        if row and row.value:
+            candidates.append(row.value)
+    except Exception:
+        pass
+    candidates.append(getattr(settings, 'LAYUI_CONFIG', {}).get('webssh_url', DEFAULT_WEBSSH_URL))
+
+    for candidate in candidates:
+        if candidate and not _is_proxy_url(candidate):
+            return str(candidate).rstrip('/') + '/'
+    return WEBSSH_PROXY_PATH
 
 
 HOME_STATS_CARDS = [
@@ -40,7 +72,7 @@ def get_default_configs():
         {'key': 'favicon_url', 'value': '', 'description': '浏览器标签页图标URL（支持ICO/PNG/SVG，支持本地上传）', 'config_type': 'image', 'sort': 6},
         {'key': 'copyright', 'value': '', 'description': '版权信息（显示在登录页和管理后台底部）', 'config_type': 'string', 'sort': 7},
         {'key': 'frontend_url', 'value': '', 'description': '前端页面地址（顶部"查看站点"按钮跳转地址）', 'config_type': 'url', 'sort': 8},
-        {'key': 'webssh_url', 'value': '/webssh/', 'description': 'WebSSH 服务地址（用于服务器终端功能）', 'config_type': 'url', 'sort': 9},
+        {'key': 'webssh_url', 'value': DEFAULT_WEBSSH_URL, 'description': 'WebSSH 服务地址（用于服务器终端功能）', 'config_type': 'url', 'sort': 9},
         {'key': 'login_bg_type', 'value': 'gradient', 'description': '登录页背景类型：gradient(渐变)/color(纯色)/image(图片)', 'config_type': 'string', 'sort': 10},
         {'key': 'login_bg_value', 'value': 'linear-gradient(135deg, #2d3a4b 0%, #1a1a2e 100%)', 'description': '登录页背景渐变/颜色值（当type为gradient或color时生效）', 'config_type': 'color', 'sort': 11},
         {'key': 'login_bg_image', 'value': '', 'description': '登录页背景图片URL（当type为image时生效，支持本地上传）', 'config_type': 'image', 'sort': 12},

@@ -291,7 +291,6 @@ class UserProfile(AbstractUser):
     ]
     theme = models.CharField(max_length=20, default='默认浅色', choices=THEME_CHOICES, verbose_name='主题')
     language = models.CharField(max_length=10, default='zh-hans', choices=(('zh-hans', '简体中文'), ('en', 'English')), verbose_name='语言')
-    is_tester = models.BooleanField(default=False, verbose_name='是否测试人员')
     create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
     update_time = models.DateTimeField(auto_now=True, verbose_name='更新时间')
 
@@ -542,9 +541,6 @@ class Region(models.Model):
     ]
     name = models.CharField(max_length=150, verbose_name='地区名称')
     code = models.CharField(max_length=20, unique=True, verbose_name='行政编码')
-    area_code = models.CharField(max_length=20, blank=True, default='', verbose_name='区号')
-    zip_code = models.CharField(max_length=20, blank=True, default='', verbose_name='邮编')
-    pinyin = models.CharField(max_length=150, blank=True, default='', verbose_name='拼音')
     level = models.IntegerField(choices=LEVEL_CHOICES, default=1, verbose_name='层级')
     parent = models.ForeignKey(
         'self', null=True, blank=True, related_name='children',

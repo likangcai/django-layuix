@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
@@ -6,7 +6,7 @@
     <title>服务器管理</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=20261130i">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.62">
     <script>
         function syncParentTheme() {
             var themeMode = 'dark';
@@ -33,94 +33,6 @@
         .auth-tag.password { background: rgba(30, 159, 255, 0.1); color: var(--primary-color); }
         .auth-tag.key { background: rgba(24, 144, 255, 0.1); color: var(--primary-color); }
 
-        /* 日志查看器样式 */
-        .log-viewer {
-            background: var(--bg-secondary);
-            border-radius: 8px;
-            overflow: hidden;
-            font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
-        }
-        .log-viewer-header {
-            background: var(--bg-tertiary, var(--bg-secondary));
-            padding: 8px 14px;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            color: var(--text-secondary);
-            font-size: 13px;
-        }
-        .log-viewer-body {
-            padding: 14px;
-            color: var(--success-color, #27c93f);
-            font-size: 13px;
-            line-height: 1.6;
-            max-height: 480px;
-            overflow-y: auto;
-            min-height: 200px;
-            white-space: pre-wrap;
-            word-break: break-all;
-        }
-        .log-viewer-body::-webkit-scrollbar { width: 6px; }
-        .log-viewer-body::-webkit-scrollbar-track { background: var(--bg-secondary); }
-        .log-viewer-body::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 3px; }
-        .log-viewer-body .log-empty { color: var(--text-muted); text-align: center; padding: 40px 0; }
-
-        /* AI 分析结果样式 */
-        .ai-analysis-panel {
-            background: var(--bg-secondary);
-            border-radius: 8px;
-            overflow: hidden;
-            margin-top: 12px;
-            border: 1px solid var(--card-border);
-        }
-        .ai-analysis-header {
-            background: var(--bg-tertiary, var(--bg-secondary));
-            padding: 8px 14px;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            color: var(--text-secondary);
-            font-size: 13px;
-        }
-        .ai-analysis-body {
-            padding: 16px;
-            color: var(--text-primary);
-            font-size: 13px;
-            line-height: 1.8;
-            max-height: 400px;
-            overflow-y: auto;
-        }
-        .ai-analysis-body::-webkit-scrollbar { width: 6px; }
-        .ai-analysis-body::-webkit-scrollbar-track { background: var(--bg-secondary); }
-        .ai-analysis-body::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 3px; }
-        .ai-analysis-body h2 { color: var(--primary-color); margin: 12px 0 8px; font-size: 15px; }
-        .ai-analysis-body h3 { color: var(--primary-light, var(--primary-color)); margin: 10px 0 6px; font-size: 14px; }
-        .ai-analysis-body p { margin: 6px 0; }
-        .ai-analysis-body code {
-            background: var(--code-bg, rgba(0,0,0,0.2));
-            padding: 2px 6px;
-            border-radius: 3px;
-            font-family: 'Consolas', monospace;
-            font-size: 12px;
-            color: var(--success-color, #27c93f);
-        }
-        .ai-analysis-body pre {
-            background: var(--code-bg, rgba(0,0,0,0.3));
-            padding: 10px 14px;
-            border-radius: 6px;
-            overflow-x: auto;
-            margin: 8px 0;
-        }
-        .ai-analysis-body pre code {
-            background: none;
-            padding: 0;
-        }
-        .ai-analysis-body ul, .ai-analysis-body ol {
-            padding-left: 20px;
-            margin: 6px 0;
-        }
-        .ai-analysis-body li { margin: 4px 0; }
-        .ai-analysis-body strong { color: var(--warning-color, #ffd700); }
     </style>
 </head>
 <body>
@@ -141,13 +53,13 @@
 <script type="text/html" id="toolbarTpl">
     <div class="layui-btn-container">
         {{# var cu = (window.parent && window.parent.currentUser) || {}; var perms = cu.permissions || []; }}
-        {{# if(layui.$.inArray('server:add', perms) > -1){ }}
+        {{# if(LayuiUI.hasPerm('server:add')){ }}
         <button class="layui-btn layui-btn-sm layui-btn-normal" lay-event="add">
             <i class="layui-icon layui-icon-add-1"></i> {{ t('server.addForm.title') }}
         </button>
         {{# } }}
         <button class="layui-btn layui-btn-sm layui-btn-primary" lay-event="refresh">
-            <i class="layui-icon layui-icon-refresh"></i> {{ t('common.refresh') }}
+             {{ t('common.refresh') }}
         </button>
     </div>
 </script>
@@ -155,19 +67,12 @@
 <!-- 操作列模板 -->
 <script type="text/html" id="operateTpl">
     {{# var cu = (window.parent && window.parent.currentUser) || {}; var perms = cu.permissions || []; }}
-    <a class="layui-btn layui-btn-xs layui-btn-primary" lay-event="view">{{ t('common.view') }}</a>
-    {{# if(layui.$.inArray('server:edit', perms) > -1){ }}
-    <a class="layui-btn layui-btn-xs" lay-event="edit">{{ t('common.edit') }}</a>
-    {{# } }}
-    {{# if(layui.$.inArray('server:view_log', perms) > -1){ }}
-    <a class="layui-btn layui-btn-xs layui-btn-primary" lay-event="log">{{ t('server.viewLog') }}</a>
-    {{# } }}
-    {{# if(layui.$.inArray('server:terminal', perms) > -1){ }}
-    <a class="layui-btn layui-btn-xs layui-btn-normal" lay-event="terminal">{{ t('server.terminal') }}</a>
-    {{# } }}
-    {{# if(layui.$.inArray('server:delete', perms) > -1){ }}
-    <a class="layui-btn layui-btn-xs layui-btn-danger" lay-event="del">{{ t('common.delete') }}</a>
-    {{# } }}
+    {{# var actions = [{event: 'view', label: t('common.view'), className: 'layui-btn-primary'}]; }}
+    {{# if(LayuiUI.hasPerm('server:edit')){ actions.push({event: 'edit', label: t('common.edit')}); } }}
+    {{# if(LayuiUI.hasPerm('server:view_log')){ actions.push({event: 'log', label: t('server.viewLog'), className: 'layui-btn-primary'}); } }}
+    {{# if(LayuiUI.hasPerm('server:terminal')){ actions.push({event: 'terminal', label: t('server.terminal'), className: 'layui-btn-normal'}); } }}
+    {{# if(LayuiUI.hasPerm('server:delete')){ actions.push({event: 'del', label: t('common.delete'), className: 'layui-btn-danger'}); } }}
+    {{- LayuiUI.rowActions(actions) }}
 </script>
 
 <!-- 新增/编辑服务器弹窗模板 -->
@@ -226,7 +131,7 @@
         <div class="layui-form-item">
             <label class="layui-form-label">{{ t('common.status') }}</label>
             <div class="layui-input-block">
-                <input type="checkbox" name="is_active" lay-skin="switch" lay-text="{{ t('common.enable') }}|{{ t('common.disable') }}" checked>
+                <input type="checkbox" name="is_active" lay-skin="switch" data-hint="{{ t('common.switchHint') }}" lay-text="{{ t('common.enable') }}|{{ t('common.disable') }}" checked>
             </div>
         </div>
         <div class="layui-form-item" style="text-align:right;padding-top:10px;border-top:1px solid var(--layui-color-gray-2);margin-top:10px;">
@@ -239,64 +144,8 @@
     </form>
 </script>
 
-<!-- 查看日志弹窗模板 -->
-<script type="text/html" id="logViewerTpl">
-    <div style="padding: 16px 20px;">
-        <form class="layui-form" lay-filter="logForm" style="margin-bottom: 12px;">
-            <div class="layui-row layui-col-space10">
-                <div class="layui-col-md5">
-                    <div class="layui-form-item" style="margin-bottom:0;">
-                        <label class="layui-form-label w-80" style="padding:9px 12px 9px 0">{{ t('server.log.path') }}</label>
-                        <div class="layui-input-block" style="margin-left:90px;">
-                            <input type="text" name="log_path" value="/var/log/syslog" placeholder="{{ t('server.log.path') }}" autocomplete="off" class="layui-input">
-                        </div>
-                    </div>
-                </div>
-                <div class="layui-col-md2">
-                    <div class="layui-form-item" style="margin-bottom:0;">
-                        <label class="layui-form-label w-50" style="padding:9px 12px 9px 0">{{ t('server.log.lines') }}</label>
-                        <div class="layui-input-block" style="margin-left:60px;">
-                            <input type="number" name="lines" value="100" placeholder="{{ t('server.log.lines') }}" autocomplete="off" class="layui-input">
-                        </div>
-                    </div>
-                </div>
-                <div class="layui-col-md5">
-                    <div class="layui-form-item" style="margin-bottom:0;">
-                        <div class="layui-input-block" style="margin-left:0;display:flex;align-items:center;gap:8px;">
-                            <button type="button" class="layui-btn layui-btn-sm" id="queryLogBtn">
-                                <i class="layui-icon layui-icon-search"></i> {{ t('server.log.query') }}
-                            </button>
-                            <button type="button" class="layui-btn layui-btn-sm layui-btn-warm" id="aiAnalyzeBtn">
-                                <i class="layui-icon layui-icon-engine"></i> {{ t('server.aiAnalyzeBtn') }}
-                            </button>
-                            <input type="checkbox" name="auto_refresh" lay-skin="switch" lay-text="{{ t('common.enable') }}|{{ t('common.disable') }}" lay-filter="autoRefresh" class="w-50">
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </form>
-        <div class="log-viewer">
-            <div class="log-viewer-header">
-                <i class="layui-icon layui-icon-file" style="color:#00ff88;"></i>
-                <span id="logTitle">{{ t('server.logViewer') }}</span>
-            </div>
-            <div class="log-viewer-body" id="logContent">
-                <div class="log-empty">{{ t('server.log.queryHint') }}</div>
-            </div>
-        </div>
-        <div class="ai-analysis-panel" id="aiAnalysisPanel" style="display:none;">
-            <div class="ai-analysis-header">
-                <i class="layui-icon layui-icon-engine" style="color:#1890ff;"></i>
-                <span>{{ t('server.aiAnalyzing') }}</span>
-                <span id="aiStatus" style="margin-left:auto;color:#ffd700;font-size:12px;"></span>
-            </div>
-            <div class="ai-analysis-body" id="aiAnalysisContent"></div>
-        </div>
-    </div>
-</script>
-
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=20261130i"></script>
+<script src="/static/layui/js/common.js?v=1.10.62"></script>
 <script src="/static/layui/js/i18n.js"></script>
 <script>
 inheritTheme();
@@ -322,7 +171,6 @@ layui.use(['table', 'form', 'layer'], function(){
     $('[data-i18n]').each(function(){ var key = $(this).attr('data-i18n'); $(this).text(t(key)); });
     renderI18n();
 
-    var logRefreshTimer = null;
 
     // ==================== 服务器列表 ====================
     function loadTable() {
@@ -332,13 +180,8 @@ layui.use(['table', 'form', 'layer'], function(){
             method: 'get',
             toolbar: '#toolbarTpl',
             defaultToolbar: [],
-            height: 'full-220',
-            page: {
-                limit: 10,
-                limits: [10, 30, 50, 100],
-                groups: 5,
-                layout: ['count', 'prev', 'page', 'next', 'skip', 'limit']
-            },
+            height: LayuiUI.listHeight(),
+            page: LayuiUI.standardPage(),
             even: true,
             cols: [[
                 {field: 'id', title: 'ID', width: 70, align: 'center'},
@@ -363,7 +206,7 @@ layui.use(['table', 'form', 'layer'], function(){
                 {field: 'description', title: t('server.description'), minWidth: 150, templet: function(d) {
                     return d.description ? '<span style="color:var(--text-secondary);">' + escapeHtml(d.description) + '</span>' : '<span style="color:var(--text-muted);">-</span>';
                 }},
-                {title: t('common.operation'), minWidth: 420, align: 'center', fixed: 'right', toolbar: '#operateTpl'}
+                {title: t('common.operation'), width: 170, align: 'center', fixed: 'right', toolbar: '#operateTpl'}
             ]],
             parseData: function(res) {
                 if (res.code === 200) {
@@ -595,161 +438,46 @@ layui.use(['table', 'form', 'layer'], function(){
         });
     }
 
-    // ==================== 查看日志 + AI 分析 ====================
-    function openLogViewer(serverData) {
-        var logLayerIndex = LayuiUI.dialog({
-            type: 1,
-            title: t('server.viewLog') + ' - ' + serverData.name,
-            area: ['900px', 'auto'],
-            content: renderTpl('logViewerTpl'),
-            success: function(layero, index) {
-                form.render(null, 'logForm');
-                var logContent = layero.find('#logContent');
-                var logTitle = layero.find('#logTitle');
-                var aiPanel = layero.find('#aiAnalysisPanel');
-                var aiContent = layero.find('#aiAnalysisContent');
-                var aiStatus = layero.find('#aiStatus');
-                logTitle.text(serverData.username + '@' + serverData.host + ' - ' + t('server.logViewer'));
-
-                // 缓存当前日志内容，用于 AI 分析
-                var currentLogContent = '';
-                var currentLogPath = '';
-
-                function queryLog() {
-                    currentLogPath = layero.find('[name="log_path"]').val().trim() || '/var/log/syslog';
-                    var lines = parseInt(layero.find('[name="lines"]').val()) || 100;
-                    logContent.html('<div class="log-empty" style="color:#ffd700;">' + t('server.log.loading') + '</div>');
-                    postApi('/admin/api/ops/servers/' + serverData.id + '/log/', {
-                        log_path: currentLogPath,
-                        lines: lines
-                    }, function(res) {
-                        if (res.code === 200) {
-                            var data = res.data || {};
-                            var content = data.content || data.output || '';
-                            if (content) {
-                                currentLogContent = content;
-                                logContent.text(content);
-                            } else {
-                                currentLogContent = '';
-                                logContent.html('<div class="log-empty">' + t('server.log.noContent') + '</div>');
-                            }
-                        } else {
-                            currentLogContent = '';
-                            logContent.html('<div class="log-empty" style="color:#ff5555;">' + escapeHtml(res.msg || t('common.fail')) + '</div>');
-                        }
-                    });
-                }
-
-                // AI 分析功能
-                function analyzeWithAI() {
-                    if (!currentLogContent) {
-                        layer.msg(t('server.log.queryFirst'), {icon: 0});
-                        return;
-                    }
-                    aiPanel.show();
-                    aiStatus.text(t('server.aiAnalyzing')).css('color', '#ffd700');
-                    aiContent.html('<div style="text-align:center;padding:30px;color:#a0a0a0;"><i class="layui-icon layui-icon-loading layui-anim layui-anim-rotate layui-anim-loop" style="font-size:24px;"></i><br><br>' + t('server.aiAnalyzing') + '</div>');
-
-                    postApi('/admin/api/ops/ai/analyze-log/', {
-                        content: currentLogContent,
-                        server_name: serverData.name + ' (' + serverData.host + ')',
-                        log_path: currentLogPath
-                    }, function(res) {
-                        // 检查是否需要配置
-                        if (res.code === 401 && res.data && res.data.need_config) {
-                            aiContent.html('');
-                            aiPanel.hide();
-                            layer.confirm(
-                                '<div style="padding:10px 0;">' +
-                                '<i class="layui-icon layui-icon-tips" style="font-size:40px;color:#ffd700;display:block;text-align:center;margin-bottom:12px;"></i>' +
-                                '<p style="text-align:center;font-size:15px;margin-bottom:8px;">' + t('server.ai.notConfigured') + '</p>' +
-                                '<p style="text-align:center;color:#a0a0a0;font-size:13px;">' + t('server.ai.goConfig') + '</p>' +
-                                '</div>',
-                                {
-                                    icon: 0,
-                                    title: t('server.ai.configTitle'),
-                                    btn: [t('server.ai.goConfigBtn'), t('common.cancel')],
-                                    area: ['400px']
-                                },
-                                function(idx) {
-                                    layer.close(idx);
-                                    // 在父窗口打开 AI 配置页面
-                                    if (window.openParentTab) {
-                                        openParentTab(t('ai.title'), '/static/layui/pages/ai-config.html');
-                                    } else {
-                                        window.open('/static/layui/pages/ai-config.html', '_blank');
-                                    }
-                                }
-                            );
-                            return;
-                        }
-                        if (res.code === 200) {
-                            var analysis = (res.data || {}).analysis || '';
-                            if (analysis) {
-                                var html = renderMarkdown(analysis);
-                                aiContent.html(html);
-                                aiStatus.text(t('server.ai.analysisDone')).css('color', '#27c93f');
-                            } else {
-                                aiContent.html('<div style="text-align:center;padding:30px;color:#a0a0a0;">' + t('server.ai.noResult') + '</div>');
-                                aiStatus.text(t('server.ai.noReturn')).css('color', '#a0a0a0');
-                            }
-                        } else {
-                            aiContent.html('<div style="text-align:center;padding:30px;color:#ff5555;">' + escapeHtml(res.msg || t('server.ai.fail')) + '</div>');
-                            aiStatus.text(t('server.ai.fail')).css('color', '#ff5555');
-                        }
-                    });
-                }
-
-                // 简单 Markdown 渲染（不依赖外部库）
-                function renderMarkdown(text) {
-                    var html = escapeHtml(text);
-                    // 代码块
-                    html = html.replace(/```(\w*)\n([\s\S]*?)```/g, '<pre><code>$2</code></pre>');
-                    // 行内代码
-                    html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
-                    // 标题
-                    html = html.replace(/^### (.+)$/gm, '<h3>$1</h3>');
-                    html = html.replace(/^## (.+)$/gm, '<h2>$1</h2>');
-                    html = html.replace(/^# (.+)$/gm, '<h2>$1</h2>');
-                    // 粗体
-                    html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-                    // 斜体
-                    html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
-                    // 无序列表
-                    html = html.replace(/^- (.+)$/gm, '<li>$1</li>');
-                    html = html.replace(/(<li>.*<\/li>\n?)+/g, '<ul>$&</ul>');
-                    // 有序列表
-                    html = html.replace(/^\d+\. (.+)$/gm, '<li>$1</li>');
-                    // 分隔线
-                    html = html.replace(/^---$/gm, '<hr style="border-color:#333;margin:12px 0;">');
-                    // 段落（双换行）
-                    html = html.replace(/\n\n/g, '</p><p>');
-                    html = '<p>' + html + '</p>';
-                    // 清理空段落
-                    html = html.replace(/<p>\s*<\/p>/g, '');
-                    return html;
-                }
-
-                layero.find('#queryLogBtn').on('click', function() { queryLog(); });
-                layero.find('#aiAnalyzeBtn').on('click', function() { analyzeWithAI(); });
-
-                form.on('switch(autoRefresh)', function(data) {
-                    if (data.elem.checked) {
-                        queryLog();
-                        logRefreshTimer = setInterval(queryLog, 5000);
-                        layer.msg(t('server.autoRefreshOn'), {icon: 1, time: 1000});
-                    } else {
-                        if (logRefreshTimer) { clearInterval(logRefreshTimer); logRefreshTimer = null; }
-                        layer.msg(t('server.autoRefreshOff'), {icon: 0, time: 1000});
-                    }
-                });
-            },
-            cancel: function() { if (logRefreshTimer) { clearInterval(logRefreshTimer); logRefreshTimer = null; } },
-            end: function() { if (logRefreshTimer) { clearInterval(logRefreshTimer); logRefreshTimer = null; } }
-        });
+    // ==================== 查看日志详情页面 ====================
+    function openLogPage(serverData) {
+        try {
+            sessionStorage.setItem('layuix_log_analysis_context', JSON.stringify({
+                server: serverData,
+                log_path: '/var/log/syslog',
+                lines: 200,
+                content: '',
+                autoAnalyze: false
+            }));
+        } catch (e) {}
+        var url = '/static/layui/pages/log-analysis.html';
+        if (window.openParentTab) {
+            openParentTab(t('server.logAnalysis') + ' - ' + serverData.name, url);
+        } else {
+            window.open(url, '_blank');
+        }
     }
 
     // ==================== Web SSH 终端（跳转 webssh 服务） ====================
+    function checkWebsshReachable(url, callback) {
+        var probe = url.split('?')[0];
+        if (probe.indexOf('/') === 0) probe = window.location.origin + probe;
+        var finished = false;
+        var done = function(ok) {
+            if (finished) return;
+            finished = true;
+            callback(ok);
+        };
+        var timer = setTimeout(function() { done(false); }, 3000);
+        try {
+            fetch(probe, {method: 'HEAD', mode: 'no-cors', cache: 'no-store'})
+                .then(function() { clearTimeout(timer); done(true); })
+                .catch(function() { clearTimeout(timer); done(false); });
+        } catch (e) {
+            clearTimeout(timer);
+            done(false);
+        }
+    }
+
     function openTerminal(serverData) {
         // 先获取服务器详情（包含密码）
         getApi('/admin/api/ops/servers/' + serverData.id + '/detail/', function(res) {
@@ -798,8 +526,14 @@ layui.use(['table', 'form', 'layer'], function(){
                         area: ['480px']
                     },
                     function(index) {
-                        window.open(websshUrl, '_blank');
-                        layer.close(index);
+                        checkWebsshReachable(currentWebsshUrl, function(reachable) {
+                            if (!reachable) {
+                                layer.msg(t('server.ssh.unavailable', [currentWebsshUrl]), {icon: 2, time: 6000});
+                                return;
+                            }
+                            window.open(websshUrl, '_blank');
+                            layer.close(index);
+                        });
                     }
                 );
             } else {
@@ -840,7 +574,7 @@ layui.use(['table', 'form', 'layer'], function(){
         } else if (obj.event === 'edit') {
             openServerForm(data);
         } else if (obj.event === 'log') {
-            openLogViewer(data);
+            openLogPage(data);
         } else if (obj.event === 'terminal') {
             openTerminal(data);
         } else if (obj.event === 'del') {

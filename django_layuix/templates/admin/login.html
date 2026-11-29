@@ -139,7 +139,7 @@
                         <input type="text" name="username" id="id_username"
                                value="{{ username }}"
                                placeholder="{% trans 'Username' %}" autocomplete="username"
-                               class="layui-input" lay-affix="clear">
+                               class="layui-input" lay-affix="clear" data-control-exempt>
                     </div>
                 </div>
                 <!-- 密码：前缀锁图标 + lay-affix=eye（Layui 官方眼睛，不再手写 SVG） -->
@@ -150,7 +150,7 @@
                         </div>
                         <input type="password" name="password" id="id_password"
                                placeholder="{% trans 'Password' %}" autocomplete="current-password"
-                               class="layui-input" lay-affix="eye">
+                               class="layui-input" lay-affix="eye" data-control-exempt>
                     </div>
                 </div>
                 <input type="hidden" name="next" value="{{ next }}">

@@ -1935,6 +1935,41 @@ class RbacFinalAuditTests(TestCase):
         self.assertEqual(payload['page'], 1)
         self.assertEqual(payload['page_size'], 10)
 
+    def test_permission_catalog_paths_for_buttons(self):
+        from .models import Menu
+        from .permission_registry import (
+            is_page_permission, page_path_for_permission, register_page_permissions,
+            repair_permission_paths,
+        )
+
+        self.assertTrue(is_page_permission('log:view'))
+        self.assertFalse(is_page_permission('log:test'))
+        self.assertEqual(
+            page_path_for_permission('log:test'), '/static/layui/pages/log.html'
+        )
+        self.assertEqual(
+            page_path_for_permission('server:view_log'),
+            '/static/layui/pages/log-analysis.html',
+        )
+        register_page_permissions()
+        repair_permission_paths()
+        button = Menu.objects.get(
+            plugin_key='permission_catalog', permission='log:test'
+        )
+        self.assertEqual(button.path, '/static/layui/pages/log.html')
+
+        response = self.client.get(
+            '/admin/api/rbac/permission-catalog/?kind=button&keyword=log:test'
+        ).json()['data']
+        self.assertTrue(any(row['code'] == 'log:test' for row in response['list']))
+        self.assertTrue(all(row['kind'] == 'button' for row in response['list']))
+
+        response = self.client.get(
+            '/admin/api/rbac/permission-catalog/?kind=page&keyword=log:view'
+        ).json()['data']
+        self.assertTrue(any(row['code'] == 'log:view' for row in response['list']))
+        self.assertTrue(all(row['kind'] == 'page' for row in response['list']))
+
     def test_permission_catalog_supports_server_pagination(self):
         response = self.client.get('/admin/api/rbac/permission-catalog/?page=1&page_size=20')
         self.assertEqual(response.status_code, 200)
@@ -2474,3 +2509,710 @@ class I18nCoverageTests(SimpleTestCase):
         )
         self.assertEqual(missing, [])
         self.assertEqual(dictionaries['zh'], dictionaries['en'])
+
+
+class RuntimeGovernanceTests(TestCase):
+    """验证 ABAC、数据范围与统一约束视图的完整链路。"""
+
+    def setUp(self):
+        User = get_user_model()
+        self.admin = User.objects.create_superuser(
+            username='gov_admin', email='gov_admin@example.com', password='pass12345'
+        )
+        force_login_with_token(self.client, self.admin)
+
+    def test_abac_row_policy_filters_builtin_queryset(self):
+        from .abac import filter_queryset
+        from .models import AbacPolicy
+
+        User = get_user_model()
+        blocked = User.objects.create_user(username='gov_blocked', password='pass12345')
+        allowed = User.objects.create_user(username='gov_allowed', password='pass12345')
+        AbacPolicy.objects.create(
+            name='blocked user', resource='rbac.User', action='view',
+            effect='deny', expression="user.username == 'gov_blocked'", priority=1,
+        )
+        rows = filter_queryset(User.objects.all(), blocked, 'view', 'rbac.User')
+        self.assertEqual(list(rows.values_list('pk', flat=True)), [])
+        rows = filter_queryset(User.objects.all(), allowed, 'view', 'rbac.User')
+        self.assertIn(allowed.pk, list(rows.values_list('pk', flat=True)))
+
+    def test_row_level_expression_is_not_treated_as_global_gate(self):
+        from .abac import apply_runtime_policies
+        from .models import AbacPolicy
+
+        User = get_user_model()
+        viewer = User.objects.create_user(username='gov_viewer', password='pass12345')
+        User.objects.create_user(username='gov_hidden', password='pass12345')
+        AbacPolicy.objects.create(
+            name='hide by username', resource='rbac.User', action='*',
+            effect='deny', expression="resource.username == 'gov_hidden'", priority=1,
+        )
+        request = RequestFactory().get('/admin/api/rbac/users/')
+        request.user = viewer
+        rows, decision = apply_runtime_policies(
+            User.objects.all(), request, 'rbac.User', 'view'
+        )
+        self.assertTrue(decision.allowed)
+        self.assertNotIn(
+            'gov_hidden', list(rows.values_list('username', flat=True))
+        )
+        _, create_decision = apply_runtime_policies(
+            None, request, 'rbac.User', 'add'
+        )
+        self.assertTrue(create_decision.allowed)
+
+    def test_scope_binding_filters_builtin_queryset(self):
+        from .scopes import apply_scope_filter
+        from .models import ScopeNode
+
+        User = get_user_model()
+        east = Department.objects.create(name='华东', code='gov-east')
+        west = Department.objects.create(name='华北', code='gov-west')
+        in_scope = User.objects.create_user(
+            username='gov_scope_in', password='pass12345', department=east,
+        )
+        User.objects.create_user(
+            username='gov_scope_out', password='pass12345', department=west,
+        )
+        ScopeNode.objects.create(code='gov-east', name='华东', is_active=True)
+        role = Role.objects.create(name='华东角色', code='gov_east_role', scope_node='gov-east')
+        in_scope.roles.add(role)
+
+        rows = apply_scope_filter(User.objects.all(), in_scope, 'rbac.User')
+        self.assertEqual(list(rows.values_list('pk', flat=True)), [in_scope.pk])
+
+    def test_scope_bindings_endpoint_persists_resource_field(self):
+        response = self.client.post('/admin/api/rbac/scope-bindings/', {
+            'bindings': {'rbac.Department': 'code'}
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(SystemConfig.objects.get(key='rbac_scope_fields').value, '{"rbac.Department": "code"}')
+        data = self.client.get('/admin/api/rbac/scope-bindings/').json()['data']
+        self.assertEqual(data['bindings']['rbac.Department'], 'code')
+
+    def test_unified_constraint_view_endpoints(self):
+        listing = self.client.get('/admin/api/rbac/constraints/').json()
+        self.assertEqual(listing['code'], 200)
+        self.assertIn('summary', listing['data'])
+        self.assertIn('role_quotas', listing['data'])
+
+        limits = self.client.post('/admin/api/rbac/constraints/limits/', {
+            'max_roles_per_user': 3,
+            'prerequisite_strategy': 'reject',
+            'dsd_strategy': 'explicit',
+        }, content_type='application/json')
+        self.assertEqual(limits.status_code, 200)
+        self.assertEqual(SystemConfig.objects.get(key='rbac_max_roles_per_user').value, '3')
+
+        created = self.client.post('/admin/api/rbac/constraints/mutex/', {
+            'name': 'gov-mutex', 'kind': 'ssd', 'role_ids': [],
+            'permission_ids': [], 'description': 'test',
+        }, content_type='application/json')
+        self.assertEqual(created.status_code, 400)
+
+        first = Role.objects.create(name='约束角色A', code='gov_mutex_a')
+        second = Role.objects.create(name='约束角色B', code='gov_mutex_b')
+        created = self.client.post('/admin/api/rbac/constraints/mutex/', {
+            'name': 'gov-mutex', 'kind': 'dsd',
+            'role_ids': [first.pk, second.pk],
+        }, content_type='application/json')
+        self.assertEqual(created.status_code, 200)
+        group_id = created.json()['data']['id']
+
+        updated = self.client.put(
+            '/admin/api/rbac/constraints/mutex/%s/' % group_id,
+            {'name': 'gov-mutex-2', 'kind': 'ssd'}, content_type='application/json',
+        )
+        self.assertEqual(updated.status_code, 200)
+        preview = self.client.post('/admin/api/rbac/constraints/preview/', {
+            'role_ids': [first.pk, second.pk],
+        }, content_type='application/json')
+        self.assertEqual(preview.status_code, 200)
+        self.assertFalse(preview.json()['data']['allowed'])
+
+        deleted = self.client.delete('/admin/api/rbac/constraints/mutex/%s/' % group_id)
+        self.assertEqual(deleted.status_code, 200)
+
+    def test_profile_avatar_upload_sends_bearer_token(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/static/layui/pages/profile.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn(
+            "xhr.setRequestHeader('Authorization', 'Bearer ' + token)",
+            source,
+        )
+
+    def test_pagination_config_is_centralized(self):
+        root = Path(__file__).resolve().parents[2]
+        common = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('var STANDARD_TABLE_PAGE', common)
+        self.assertIn('function getStandardTablePage', common)
+        self.assertIn('limit: 10,', common)
+        self.assertIn('limits: [10, 20, 30, 50, 100]', common)
+
+        pages = root / 'django_layuix/static/layui/pages'
+        special_pages = {'menu.html'}
+        for page in pages.glob('*.html'):
+            source = page.read_text(encoding='utf-8-sig')
+            self.assertNotIn('limits: [', source)
+            self.assertNotIn("layout: ['count'", source)
+            if 'page: false' in source:
+                self.assertIn(page.name, special_pages)
+
+    def test_all_list_endpoints_use_server_pagination(self):
+        endpoints = [
+            '/admin/api/rbac/departments/?page=1&page_size=1',
+            '/admin/api/rbac/positions/?page=1&page_size=1',
+            '/admin/api/rbac/member-levels/?page=1&page_size=1',
+            '/admin/api/rbac/configs/?page=1&page_size=1',
+            '/admin/api/ops/ai/config/list/?page=1&page_size=1',
+        ]
+        for url in endpoints:
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 200, url)
+            payload = response.json()['data']
+            self.assertIn('list', payload, url)
+            self.assertIn('total', payload, url)
+            self.assertIn('page', payload, url)
+            self.assertIn('page_size', payload, url)
+            self.assertEqual(payload['page'], 1, url)
+            self.assertEqual(payload['page_size'], 1, url)
+            self.assertLessEqual(len(payload['list']), 1, url)
+
+    def test_global_control_standard_exists(self):
+        root = Path(__file__).resolve().parents[2]
+        css = (root / 'django_layuix/static/layui/css/admin.css').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('--control-height: 36px', css)
+        self.assertIn('--control-radius: 8px', css)
+        self.assertIn('.control-exempt', css)
+        self.assertIn('data-control-exempt', css)
+
+    @override_settings(LAYUI_CONFIG={'webssh_url': 'http://localhost:8897/'})
+    def test_webssh_proxy_does_not_redirect_to_itself(self):
+        SystemConfig.objects.update_or_create(
+            key='webssh_url',
+            defaults={'value': '/webssh/', 'config_type': 'url'},
+        )
+        response = self.client.get('/webssh/?hostname=example')
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            response['Location'],
+            'http://localhost:8897/?hostname=example',
+        )
+
+    def test_region_tree_endpoint_returns_limited_tree(self):
+        response = self.client.get('/admin/api/rbac/regions/tree/')
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()['data']
+        self.assertIn('list', payload)
+        self.assertIsInstance(payload['list'], list)
+        self.assertLessEqual(len(payload['list']), 40)
+
+    def test_list_page_heights_use_standard_helper(self):
+        root = Path(__file__).resolve().parents[2]
+        common = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("var STANDARD_LIST_HEIGHT = 'full-170'", common)
+        self.assertIn('listHeight: getStandardListHeight', common)
+
+        pages = root / 'django_layuix/static/layui/pages'
+        for page in pages.glob('*.html'):
+            source = page.read_text(encoding='utf-8-sig')
+            self.assertNotIn("'full-", source)
+
+    def test_table_uses_official_laypage_and_raw_action_html(self):
+        root = Path(__file__).resolve().parents[2]
+        common = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8-sig'
+        )
+        css = (root / 'django_layuix/static/layui/css/admin.css').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('settings.escape = settings.escape !== false', common)
+        self.assertIn('hasPerm: hasPagePermission', common)
+        self.assertIn('text-align: right;', css)
+        self.assertIn('layui-laypage input[type="text"]', css)
+        self.assertIn("layout: ['count', 'prev', 'page', 'next', 'skip', 'limit']", common)
+        self.assertNotIn("window.t('common.prevPage')", common)
+        self.assertIn('height: 26px;', css)
+        self.assertIn('height: 18px;', css)
+        self.assertIn('.layui-form-switch:not(.control-exempt):not([data-control-exempt]) > div', css)
+        self.assertNotIn('.layui-table-page .layui-laypage {', css)
+        self.assertNotIn('.layui-table-page .layui-laypage *', css)
+
+        pages = root / 'django_layuix/static/layui/pages'
+        for page in pages.glob('*.html'):
+            source = page.read_text(encoding='utf-8-sig')
+            if 'LayuiUI.rowActions' in source:
+                self.assertIn('{{- LayuiUI.rowActions', source, page.name)
+                self.assertNotIn('{{= LayuiUI.rowActions', source, page.name)
+                self.assertNotIn('layui.$.inArray(', source, page.name)
+
+        user = (root / 'django_layuix/static/layui/pages/user.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("lay-text=\"' + t('common.enable') + '|' + t('common.disable') + '\"", user)
+        self.assertNotIn("lay-text=\"' + t('user.enabled') + '|' + t('user.disabled') + '\"", user)
+        operate_tpl = re.search(
+            r'<script type="text/html" id="operateTpl">(.*?)</script>',
+            user,
+            re.S,
+        )
+        self.assertIsNotNone(operate_tpl)
+        self.assertNotIn('btn-disabled', operate_tpl.group(1))
+
+        menu = (root / 'django_layuix/static/layui/pages/menu.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("label: t('common.add')", menu)
+        self.assertIn("title: t('menu.addChild')", menu)
+        self.assertNotIn("label: t('menu.addChild')", menu)
+        self.assertIn('class="icon-picker-grid"', menu)
+        self.assertIn('Math.min(520, window.innerHeight - 80)', menu)
+        self.assertNotIn('max-height:350px;overflow-y:auto', menu)
+        self.assertIn('var isAddChild = !!(menuData && menuData._parentId);', menu)
+        self.assertIn("isAddChild ? t('menu.addChild')", menu)
+        self.assertIn('var excludeId = isEdit ? menuData.id : null;', menu)
+        self.assertIn('openMenuForm({_parentId: data.id, _parentType: data.menu_type});', menu)
+        self.assertIn("parseInt(menuData._parentType, 10) || 1", menu)
+        self.assertIn('menu_type: defaultType', menu)
+        self.assertIn(
+            "var formFilter = 'menuForm_' + Date.now() + '_' + Math.floor(Math.random() * 1000);",
+            menu,
+        )
+        self.assertIn("layero.find('form').attr('lay-filter', formFilter);", menu)
+        self.assertIn('form.val(formFilter, {', menu)
+        self.assertIn(
+            'layero.find(\'select[name="parent_id"]\').val(String(menuData._parentId));',
+            menu,
+        )
+        self.assertIn('String(item.id) === String(excludeId)', menu)
+        self.assertIn('escapeHtml(title)', common)
+        self.assertIn("overflow: 'auto', overflowX: 'hidden'", common)
+
+    def test_login_inputs_exempt_from_global_controls(self):
+        root = Path(__file__).resolve().parents[2]
+        login = (root / 'django_layuix/templates/admin/login.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('id="id_username"', login)
+        self.assertIn('id="id_password"', login)
+        self.assertEqual(login.count('data-control-exempt'), 2)
+
+    def test_copy_role_description_replaces_placeholder(self):
+        root = Path(__file__).resolve().parents[2]
+        role = (root / 'django_layuix/static/layui/pages/role.html').read_text(
+            encoding='utf-8-sig'
+        )
+        i18n = (root / 'django_layuix/static/layui/js/i18n.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("description: t('role.copy.from', [roleData.name])", role)
+        self.assertNotIn("t('role.copy.from') + ' ' + roleData.name", role)
+        self.assertIn("'role.copy.from': '复制自角色「{0}」'", i18n)
+
+    def test_log_analysis_page_permission_registered(self):
+        from .permission_registry import PAGE_PERMISSIONS
+
+        root = Path(__file__).resolve().parents[2]
+        common = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8-sig'
+        )
+        path = '/static/layui/pages/log-analysis.html'
+        self.assertEqual(PAGE_PERMISSIONS[path], 'server:view_log')
+        self.assertIn("'%s': 'server:view_log'" % path, common)
+
+    def test_dictionary_options_hint_removed(self):
+        root = Path(__file__).resolve().parents[2]
+        page = (root / 'django_layuix/static/layui/pages/dict.html').read_text(
+            encoding='utf-8-sig'
+        )
+        i18n = (root / 'django_layuix/static/layui/js/i18n.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertNotIn('dict.optionsHint', page)
+        self.assertNotIn('dict.optionsHint', i18n)
+        self.assertNotIn('/dictionaries/options/<code>/', i18n)
+
+    def test_row_action_events_are_preserved(self):
+        root = Path(__file__).resolve().parents[2]
+        pages = root / 'django_layuix/static/layui/pages'
+        expected = {
+            'user.html': {'edit', 'positionHistory', 'resetPwd', 'del'},
+            'role.html': {'view', 'grant', 'edit'},
+            'menu.html': {'addChild', 'edit', 'del'},
+            'server.html': {'view', 'edit', 'log', 'terminal', 'del'},
+            'config.html': {'view', 'edit', 'del'},
+            'ai-config.html': {'view', 'edit', 'test', 'setDefault', 'del'},
+            'dept.html': {'addChild', 'edit', 'delete'},
+            'region.html': {'addChild', 'edit', 'delete'},
+            'position.html': {'edit', 'delete'},
+            'member-level.html': {'edit', 'delete'},
+            'dict.html': {'edit', 'delete'},
+            'permission.html': {'toggle', 'deleteButton'},
+            'log.html': {'view'},
+        }
+        for page_name, events in expected.items():
+            source = (pages / page_name).read_text(encoding='utf-8-sig')
+            found = set()
+            for match in re.finditer(
+                r'<script type="text/html" id="([^"]+)">(.*?)</script>',
+                source,
+                re.S,
+            ):
+                if not any(key in match.group(1).lower() for key in ('operate', 'tool', 'action')):
+                    continue
+                body = match.group(2)
+                found.update(re.findall(r"lay-event=['\"]([^'\"]+)['\"]", body))
+                found.update(re.findall(r"event: '([^']+)'", body))
+            self.assertTrue(events.issubset(found), '%s missing %s' % (
+                page_name, sorted(events - found)
+            ))
+
+        role = (pages / 'role.html').read_text(encoding='utf-8-sig')
+        for action in ('permissions', 'copy', 'del'):
+            self.assertIn("'%s'" % action, role)
+
+    def test_log_analysis_layout_and_content_rendering(self):
+        root = Path(__file__).resolve().parents[2]
+        page = (root / 'django_layuix/static/layui/pages/log-analysis.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('grid-template-columns: repeat(2, minmax(0, 1fr))', page)
+        self.assertIn('@media (max-width: 720px)', page)
+        self.assertNotIn('@media (max-width: 900px)', page)
+        self.assertIn('res.code === 200 || res.code === 0', page)
+        self.assertIn('data.content || data.output', page)
+
+    def test_permission_catalog_uses_readable_menu_names(self):
+        from .models import Menu
+        from .permission_registry import permission_label, register_page_permissions
+
+        self.assertEqual(permission_label('ai_config:view'), 'AI 配置-查看')
+        self.assertEqual(permission_label('ai_config:view', 'en'), 'AI Config-View')
+        register_page_permissions()
+        row = Menu.objects.filter(
+            plugin_key='permission_catalog', permission='ai_config:view'
+        ).first()
+        self.assertIsNotNone(row)
+        self.assertEqual(row.name, 'AI 配置-查看')
+        self.assertEqual(row.name_en, 'AI Config-View')
+        self.assertNotIn(':', row.name)
+
+    def test_repair_permission_menu_names(self):
+        from .models import Menu
+        from .permission_registry import repair_permission_menu_names
+
+        menu = Menu.objects.create(
+            name='ai_config:view',
+            permission='ai_config:view',
+            plugin_key='permission_catalog',
+        )
+        updated = repair_permission_menu_names()
+        menu.refresh_from_db()
+        self.assertGreaterEqual(updated, 1)
+        self.assertEqual(menu.name, 'AI 配置-查看')
+        self.assertEqual(menu.name_en, 'AI Config-View')
+
+    def test_log_analysis_manual_query_and_bounded_height(self):
+        root = Path(__file__).resolve().parents[2]
+        page = (root / 'django_layuix/static/layui/pages/log-analysis.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertNotIn('else if (!context || !context.content) queryLog();', page)
+        self.assertIn('height: calc(100vh - 220px)', page)
+        self.assertIn('max-height: 560px', page)
+        self.assertNotIn('.log-analysis-grid > .pc-panel { display: flex; flex-direction: column; min-height: 0; height: 100%; }', page)
+
+    def test_switches_have_hover_hints(self):
+        root = Path(__file__).resolve().parents[2]
+        pages = root / 'django_layuix/static/layui/pages'
+        i18n = (root / 'django_layuix/static/layui/js/i18n.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("'common.switchHint': '点击切换启用/禁用状态'", i18n)
+        self.assertIn("'server.log.autoRefreshHint': '启用后每 5 秒自动刷新一次日志'", i18n)
+        self.assertIn("'server.log.keywordPlaceholder': '输入关键字定位日志'", i18n)
+        common_js = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('function syncSwitchHints(root)', common_js)
+        for page_name in ('ai-config.html', 'user.html', 'role.html', 'scope.html'):
+            source = (pages / page_name).read_text(encoding='utf-8-sig')
+            self.assertIn('data-hint=', source, page_name)
+        for page in pages.glob('*.html'):
+            source = page.read_text(encoding='utf-8-sig')
+            for line in source.splitlines():
+                if 'lay-skin="switch"' in line or 'lay-skin=\\"switch\\"' in line:
+                    self.assertNotIn('title=', line, page.name)
+        ai = (pages / 'ai-config.html').read_text(encoding='utf-8-sig')
+        self.assertIn("data-hint=\"{{ t('ai.setDefaultHint') }}\"", ai)
+        log_page = (pages / 'log-analysis.html').read_text(encoding='utf-8-sig')
+        self.assertNotIn('auto_refresh', log_page)
+        self.assertNotIn('refreshTimer', log_page)
+        self.assertIn('id="logKeyword"', log_page)
+        self.assertIn('id="logKeywordPrev"', log_page)
+        self.assertIn('id="logKeywordNext"', log_page)
+        self.assertIn('id="logKeywordCount"', log_page)
+        self.assertIn('function gotoMatch(step)', log_page)
+        self.assertIn('function renderLogContent()', log_page)
+        self.assertIn("t('server.ai.emptyHint')", log_page)
+        self.assertIn("'server.ai.emptyHint': '请先查询日志，再点击「AI 日志分析」'", i18n)
+
+        for page_name in ('dept.html', 'region.html'):
+            source = (pages / page_name).read_text(encoding='utf-8-sig')
+            self.assertIn("label: t('common.add')", source, page_name)
+            self.assertIn("title: t('data.addChild')", source, page_name)
+
+    def test_tester_field_is_removed(self):
+        from .models import UserProfile
+
+        root = Path(__file__).resolve().parents[2]
+        self.assertNotIn('is_tester', [field.name for field in UserProfile._meta.fields])
+        user_page = (root / 'django_layuix/static/layui/pages/user.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertNotIn('is_tester', user_page)
+        self.assertNotIn('user.tester', user_page)
+        i18n = (root / 'django_layuix/static/layui/js/i18n.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertNotIn("'user.tester':", i18n)
+        serializer = (root / 'django_layuix/rbac/serializers.py').read_text(
+            encoding='utf-8'
+        )
+        self.assertNotIn('is_tester', serializer)
+
+    def test_region_extra_fields_are_removed(self):
+        from .models import Region
+
+        root = Path(__file__).resolve().parents[2]
+        fields = [field.name for field in Region._meta.fields]
+        for name in ('area_code', 'zip_code', 'pinyin'):
+            self.assertNotIn(name, fields)
+        region_page = (root / 'django_layuix/static/layui/pages/region.html').read_text(
+            encoding='utf-8-sig'
+        )
+        for name in ('area_code', 'zip_code', 'pinyin', '区号', '邮编', '拼音'):
+            self.assertNotIn(name, region_page)
+        i18n = (root / 'django_layuix/static/layui/js/i18n.js').read_text(
+            encoding='utf-8-sig'
+        )
+        for key in ('data.areaCode', 'data.zipCode', 'data.pinyin'):
+            self.assertNotIn("'%s':" % key, i18n)
+
+    def test_region_parent_repair(self):
+        from .models import Region
+        from .region_tree import derive_region_parent_code, repair_region_parents
+
+        self.assertEqual(derive_region_parent_code('110100', 2, {'110000'}), '110000')
+        self.assertEqual(derive_region_parent_code('110101', 3, {'110100'}), '110100')
+        self.assertEqual(derive_region_parent_code('110101', 3, {'110000'}), '110000')
+        self.assertEqual(derive_region_parent_code('110101001', 4, {'110101'}), '110101')
+        self.assertEqual(derive_region_parent_code('110101001001', 5, {'110101001'}), '110101001')
+
+        province = Region.objects.create(code='110000', name='北京市', level=1)
+        city = Region.objects.create(code='110100', name='市辖区', level=2)
+        district = Region.objects.create(code='110101', name='东城区', level=3)
+        street = Region.objects.create(code='110101001', name='东华门街道', level=4)
+        village = Region.objects.create(code='110101001001', name='多福巷社区', level=5)
+
+        stats = repair_region_parents()
+        self.assertEqual(stats['total'], 5)
+        self.assertEqual(stats['changed'], 4)
+
+        province.refresh_from_db()
+        city.refresh_from_db()
+        district.refresh_from_db()
+        street.refresh_from_db()
+        village.refresh_from_db()
+        self.assertIsNone(province.parent_id)
+        self.assertEqual(city.parent_id, province.pk)
+        self.assertEqual(district.parent_id, city.pk)
+        self.assertEqual(street.parent_id, district.pk)
+        self.assertEqual(village.parent_id, street.pk)
+
+    def test_operation_log_search_controls_have_matching_height(self):
+        root = Path(__file__).resolve().parents[2]
+        log_page = (root / 'django_layuix/static/layui/pages/log.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('id="btnSearch" lay-submit', log_page)
+        self.assertIn('class="layui-btn layui-btn-sm control-exempt" id="btnSearch"', log_page)
+        self.assertIn(
+            'class="layui-btn layui-btn-sm layui-btn-primary control-exempt" id="btnReset"',
+            log_page,
+        )
+        self.assertIn('.search-card .search-btns .layui-btn { height: 36px;', log_page)
+
+    def test_menu_tree_edit_uses_full_row(self):
+        root = Path(__file__).resolve().parents[2]
+        menu = (root / 'django_layuix/static/layui/pages/menu.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('var menuTreeRows = [];', menu)
+        self.assertIn('menuTreeRows = flattenTree(treeData, 0);', menu)
+        self.assertIn('openMenuForm(fullRow || obj.data);', menu)
+
+    def test_search_reset_refresh_buttons_are_text_only(self):
+        root = Path(__file__).resolve().parents[2]
+        pages = root / 'django_layuix/static/layui/pages'
+        text_only_ids = {
+            'dept.html': ('searchDeptBtn', 'resetDeptBtn'),
+            'dict.html': ('searchDictBtn', 'resetDictBtn', 'searchItemBtn', 'resetItemBtn'),
+            'region.html': ('searchRegionBtn', 'resetRegionBtn'),
+            'position.html': ('searchPositionBtn', 'resetPositionBtn'),
+            'permission.html': ('searchPermissionBtn', 'resetPermissionBtn'),
+            'member-level.html': ('searchLevelBtn', 'resetLevelBtn'),
+            'menu.html': ('menuTableSearchBtn', 'menuTableResetBtn'),
+        }
+        for page in pages.glob('*.html'):
+            source = page.read_text(encoding='utf-8-sig')
+            for line in source.splitlines():
+                if ('common.search' in line or 'common.reset' in line
+                        or 'common.refresh' in line):
+                    self.assertNotIn('layui-icon-search', line, page.name)
+                    self.assertNotIn('layui-icon-refresh', line, page.name)
+        for page_name, button_ids in text_only_ids.items():
+            source = (pages / page_name).read_text(encoding='utf-8-sig')
+            for button_id in button_ids:
+                self.assertIn('id="%s"' % button_id, source, page_name)
+            self.assertIn('{{ t(\'common.search\') }}', source, page_name)
+            self.assertIn('{{ t(\'common.reset\') }}', source, page_name)
+
+    def test_menu_tree_uses_official_tree_api(self):
+        root = Path(__file__).resolve().parents[2]
+        menu = (root / 'django_layuix/static/layui/pages/menu.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("id: 'menuTree'", menu)
+        self.assertIn('onlyIconControl: true', menu)
+        self.assertIn("tree.reload('menuTree', {data: treeOptions.data})", menu)
+        self.assertIn("text: {none: t('common.noData')}", menu)
+        self.assertIn('menu-tree-selected', menu)
+        self.assertIn("attr('aria-expanded', !!spread)", menu)
+
+    def test_region_copy_and_menu_tree_icons(self):
+        root = Path(__file__).resolve().parents[2]
+        pages = root / 'django_layuix/static/layui/pages'
+        i18n = (root / 'django_layuix/static/layui/js/i18n.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("'data.regionDesc': '维护省、市、县区、街道、村/社区层级数据'", i18n)
+        self.assertIn('Maintain province, city, district, street and village/community levels', i18n)
+        menu = (pages / 'menu.html').read_text(encoding='utf-8-sig')
+        self.assertIn('function setTreeNodeSpread($set, spread)', menu)
+        self.assertIn('layui-icon-addition', menu)
+        self.assertIn('layui-icon-subtraction', menu)
+        for page_name in ('region.html', 'permission.html'):
+            source = (pages / page_name).read_text(encoding='utf-8-sig')
+            self.assertIn('LayuiUI.standardPage({curr: 1})', source, page_name)
+            self.assertNotIn('page: {curr: 1}', source, page_name)
+
+    def test_standard_tables_stretch_to_container(self):
+        root = Path(__file__).resolve().parents[2]
+        common = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('function stretchStandardTableToContainer(view)', common)
+        self.assertIn('setTimeout(stretchAllStandardTables, 0);', common)
+        self.assertIn('stretchAllStandardTables: stretchAllStandardTables', common)
+        self.assertIn('var STRETCH_FIELD_WEIGHTS = {', common)
+        self.assertIn('level_display: 1', common)
+        self.assertIn('Math.max(160, col.base * 2)', common)
+        self.assertNotIn('targets: Array.prototype.slice.call(view.querySelectorAll', common)
+        self.assertIn("view.querySelectorAll('.' + col.keyClass)", common)
+
+    def test_dict_tables_use_container_height(self):
+        root = Path(__file__).resolve().parents[2]
+        page = (root / 'django_layuix/static/layui/pages/dict.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('function dictHostHeight(selector)', page)
+        self.assertIn('function syncDictTableHeights()', page)
+        self.assertIn("height: dictHostHeight('.dict-panel-left .dict-table-host')", page)
+        self.assertIn("height: dictHostHeight('.dict-panel-right .dict-table-host')", page)
+        self.assertIn("on('resize.dictTables'", page)
+        self.assertNotIn('height: LayuiUI.listHeight()', page)
+
+    def test_standard_list_height_fills_viewport(self):
+        root = Path(__file__).resolve().parents[2]
+        common = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("var STANDARD_LIST_HEIGHT = 'full-170';", common)
+        self.assertIn('settings.height = settings.height || STANDARD_LIST_HEIGHT;', common)
+
+    def test_scope_binding_list_has_bounded_height(self):
+        root = Path(__file__).resolve().parents[2]
+        css = (root / 'django_layuix/static/layui/css/admin.css').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('#bindingList { height: 360px;', css)
+        self.assertIn('overflow-y: auto', css)
+
+    def test_list_row_actions_are_text_only(self):
+        root = Path(__file__).resolve().parents[2]
+        common = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8-sig'
+        )
+        css = (root / 'django_layuix/static/layui/css/admin.css').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertNotIn('var icon = action.icon', common)
+        self.assertIn('.ui-row-actions .layui-icon { display: none; }', css)
+        self.assertIn('.layui-table-cell:has(.ui-row-actions)', css)
+        expected_widths = {
+            'user.html': 190,
+            'server.html': 170,
+            'ai-config.html': 170,
+            'menu.html': 170,
+            'dept.html': 170,
+            'region.html': 170,
+            'config.html': 180,
+            'role.html': 220,
+            'dict.html': 120,
+            'position.html': 120,
+            'member-level.html': 120,
+            'permission.html': 140,
+            'log.html': 80,
+        }
+        for page_name, width in expected_widths.items():
+            source = (root / 'django_layuix/static/layui/pages' / page_name).read_text(
+                encoding='utf-8-sig'
+            )
+            self.assertIn('width: %d' % width, source, page_name)
+        self.assertIn('justify-content: center', css)
+        self.assertIn('width: max-content', css)
+
+        templates = {
+            'user.html': 'operateTpl',
+            'role.html': 'operateTpl',
+            'menu.html': 'operateTpl',
+            'server.html': 'operateTpl',
+            'config.html': 'operateTpl',
+            'ai-config.html': 'operateTpl',
+            'dept.html': 'deptRowToolTpl',
+            'region.html': 'regionRowToolTpl',
+            'position.html': 'positionRowToolTpl',
+            'member-level.html': 'levelRowToolTpl',
+            'dict.html': 'dictToolTpl',
+            'permission.html': 'permissionRowToolTpl',
+        }
+        pages = root / 'django_layuix/static/layui/pages'
+        for page_name, template_id in templates.items():
+            source = (pages / page_name).read_text(encoding='utf-8-sig')
+            match = re.search(
+                r'<script type="text/html" id="' + re.escape(template_id) + r'">(.*?)</script>',
+                source,
+                re.S,
+            )
+            self.assertIsNotNone(match, page_name)
+            self.assertNotIn('layui-icon', match.group(1), page_name)

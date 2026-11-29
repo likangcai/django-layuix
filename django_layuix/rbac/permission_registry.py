@@ -8,6 +8,7 @@
 from functools import lru_cache
 
 from django.conf import settings
+from django.utils import timezone
 
 
 PAGE_PERMISSIONS = {
@@ -25,6 +26,7 @@ PAGE_PERMISSIONS = {
     '/static/layui/pages/member-level.html': 'member_level:view',
     '/static/layui/pages/ai-config.html': 'ai_config:view',
     '/static/layui/pages/server.html': 'server:view',
+    '/static/layui/pages/log-analysis.html': 'server:view_log',
     '/static/layui/pages/abac.html': 'abac:view',
     '/static/layui/pages/scope.html': 'scope:view',
     '/static/layui/pages/constraints.html': 'constraint:view',
@@ -35,6 +37,8 @@ PAGE_PERMISSIONS = {
     '/static/store/pages/category.html': 'category:view',
     '/static/store/pages/order.html': 'store_order:view',
 }
+
+PAGE_PERMISSION_CODES = frozenset(PAGE_PERMISSIONS.values())
 
 BUTTON_ACTIONS = {
     'view': ('查看', 'View'),
@@ -52,6 +56,111 @@ BUTTON_ACTIONS = {
     'view_log': ('查看日志', 'View log'),
     'terminal': ('终端连接', 'Terminal'),
 }
+
+PERMISSION_PREFIX_LABELS = {
+    'dashboard': ('仪表盘', 'Dashboard'),
+    'menu': ('菜单管理', 'Menu'),
+    'role': ('角色管理', 'Role'),
+    'user': ('用户管理', 'User'),
+    'log': ('操作日志', 'Operation Log'),
+    'config': ('系统配置', 'System Config'),
+    'dict': ('字典管理', 'Dictionary'),
+    'permission': ('权限总览', 'Permission'),
+    'dept': ('部门管理', 'Department'),
+    'position': ('岗位管理', 'Position'),
+    'region': ('地区管理', 'Region'),
+    'member_level': ('会员等级', 'Member Level'),
+    'ai_config': ('AI 配置', 'AI Config'),
+    'server': ('服务器管理', 'Server'),
+    'abac': ('ABAC 策略', 'ABAC Policy'),
+    'scope': ('数据范围', 'Data Scope'),
+    'constraint': ('角色约束', 'Role Constraint'),
+    'profile': ('个人中心', 'Profile'),
+    'frontend': ('前台预览', 'Frontend'),
+    'permission_demo': ('权限演示', 'Permission Demo'),
+    'product': ('商品管理', 'Product'),
+    'category': ('分类管理', 'Category'),
+    'store_order': ('订单管理', 'Order'),
+}
+
+PERMISSION_LABELS = {
+    'server:view_log': ('查看服务器日志', 'View Server Log'),
+    'server:terminal': ('服务器终端', 'Server Terminal'),
+}
+
+
+def is_page_permission(code):
+    """判断权限码是否为页面权限，不再依赖 path 是否为空。"""
+    return str(code or '').strip() in PAGE_PERMISSION_CODES
+
+
+def page_path_for_permission(code):
+    """返回权限码所属页面路径，按钮权限按其前缀关联到对应页面。"""
+    code = str(code or '').strip()
+    if not code:
+        return ''
+    if code in PAGE_PERMISSIONS:
+        return PAGE_PERMISSIONS[code]
+    prefix = code.partition(':')[0]
+    for path, page_code in PAGE_PERMISSIONS.items():
+        if page_code.partition(':')[0] == prefix:
+            return path
+    return ''
+
+
+def repair_permission_paths():
+    """为权限目录中的页面和按钮权限补齐所属页面路径。"""
+    from .models import Menu
+
+    updated = 0
+    rows = Menu.objects.filter(permission__gt='').select_related('parent')
+    for row in rows.iterator():
+        path = page_path_for_permission(row.permission)
+        if not path and row.parent_id and row.parent.path:
+            path = row.parent.path
+        if not path or row.path == path:
+            continue
+        Menu.objects.filter(pk=row.pk).update(path=path, update_time=timezone.now())
+        updated += 1
+    return updated
+
+
+def repair_permission_menu_names():
+    """把历史数据库中以权限码作为名称的菜单改为可读名称。"""
+    from django.db.models import Q
+    from .models import Menu
+
+    updated = 0
+    rows = Menu.objects.exclude(permission='').filter(
+        Q(name__contains=':') | Q(name='')
+    )
+    for row in rows.iterator():
+        name = permission_label(row.permission, 'zh-hans')
+        name_en = permission_label(row.permission, 'en')
+        if row.name == name and row.name_en == name_en:
+            continue
+        Menu.objects.filter(pk=row.pk).update(
+            name=name, name_zh_hans=name, name_en=name_en, update_time=timezone.now()
+        )
+        updated += 1
+    return updated
+
+
+def permission_label(code, lang='zh-hans'):
+    """把权限码转换为用户可读的菜单名称，避免权限目录显示 ``ai_config:view``。"""
+    code = str(code or '').strip()
+    use_en = lang == 'en'
+    exact = PERMISSION_LABELS.get(code)
+    if exact:
+        return exact[1] if use_en else exact[0]
+    prefix, sep, action = code.partition(':')
+    if not sep:
+        return code
+    prefix_label = PERMISSION_PREFIX_LABELS.get(prefix, (prefix, prefix))
+    action_label = BUTTON_ACTIONS.get(action, (action, action))
+    left = prefix_label[1] if use_en else prefix_label[0]
+    right = action_label[1] if use_en else action_label[0]
+    return '%s-%s' % (left, right)
 
 
 _PERMISSION_REGISTRY_CACHE = {}
@@ -164,6 +273,20 @@ def _catalog_node(parent, code, defaults):
     rows = list(Menu.objects.filter(parent=parent, permission=code).order_by('id'))
     if rows:
         keeper = rows[0]
+        changes = {}
+        if keeper.name == code or ':' in keeper.name:
+            changes['name'] = permission_label(code)
+            changes['name_zh_hans'] = permission_label(code, 'zh-hans')
+            changes['name_en'] = permission_label(code, 'en')
+        if (
+            keeper.plugin_key == 'permission_catalog'
+            and 'path' in defaults
+            and keeper.path != defaults['path']
+        ):
+            changes['path'] = defaults['path']
+        if changes:
+            changes['update_time'] = timezone.now()
+            Menu.objects.filter(pk=keeper.pk).update(**changes)
         for duplicate in rows[1:]:
             keeper.roles.add(*duplicate.roles.all())
             duplicate.delete()
@@ -214,7 +337,9 @@ def register_page_permissions():
     page_codes = set(PAGE_PERMISSIONS.values())
     for path, code in sorted(PAGE_PERMISSIONS.items()):
         menu, is_new = _catalog_node(parent, code, {
-            'name': code,
+            'name': permission_label(code, 'zh-hans'),
+            'name_zh_hans': permission_label(code, 'zh-hans'),
+            'name_en': permission_label(code, 'en'),
             'menu_type': 3,
             'plugin_key': 'permission_catalog',
             'sort': 1,
@@ -231,7 +356,9 @@ def register_page_permissions():
         if code in page_codes:
             continue
         menu, is_new = _catalog_node(button_parent, code, {
-            'name': code,
+            'name': permission_label(code, 'zh-hans'),
+            'name_zh_hans': permission_label(code, 'zh-hans'),
+            'name_en': permission_label(code, 'en'),
             'menu_type': 3,
             'plugin_key': 'permission_catalog',
             'sort': 2,
@@ -266,4 +393,6 @@ def register_page_permissions():
         catalog_codes = permission_catalog()
         for menu in Menu.objects.filter(permission__in=catalog_codes):
             admin_role.menus.add(menu)
+    repair_permission_menu_names()
+    repair_permission_paths()
     return created

@@ -21,33 +21,24 @@ WebSSH 集成（可选）：
 from django.urls import path
 from django.conf import settings
 from django.conf.urls.static import static
+from django.http import HttpResponse
 from django.shortcuts import redirect
 from django_layuix.admin import layui_admin_site
+from django_layuix.rbac.defaults import WEBSSH_PROXY_PATH, resolve_webssh_url
+
 
 def webssh_proxy(request):
-    """WebSSH 代理 - 重定向到独立的 WebSSH 服务"""
-    # 优先从数据库读取系统配置
-    webssh_url = None
-    try:
-        from django_layuix.rbac.models import SystemConfig
-        db_config = SystemConfig.objects.filter(key='webssh_url').first()
-        if db_config and db_config.value:
-            webssh_url = db_config.value
-    except Exception:
-        pass
-    
-    # 回退到 settings.py 中的 LAYUI_CONFIG
-    if not webssh_url:
-        webssh_url = getattr(settings, 'LAYUI_CONFIG', {}).get('webssh_url', '/webssh/')
-    
+    """WebSSH 代理 - 重定向到独立的 WebSSH 服务，避免自重定向死循环。"""
+    webssh_url = resolve_webssh_url()
+    if webssh_url == WEBSSH_PROXY_PATH:
+        return HttpResponse(
+            'WebSSH 服务地址未正确配置：/webssh/ 是代理入口，不能作为目标地址。'
+            '请在系统配置或 LAYUI_CONFIG.webssh_url 中配置独立 WebSSH 服务地址。',
+            status=400,
+        )
+
     query_string = request.META.get('QUERY_STRING', '')
-    
-    # 构建完整的重定向 URL
-    if query_string:
-        redirect_url = f"{webssh_url}?{query_string}"
-    else:
-        redirect_url = webssh_url
-    
+    redirect_url = f"{webssh_url}?{query_string}" if query_string else webssh_url
     return redirect(redirect_url)
 
 urlpatterns = [

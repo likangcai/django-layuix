@@ -467,9 +467,43 @@ function renderTpl(tplId, data) {
 
 // ==================== 通用列表 / 弹窗组件 ====================
 
+/**
+ * 全站列表页高度基准。以菜单管理页面的观感为基准，统一扣除顶部标题、查询区和分页区。
+ * 页面必须通过 LayuiUI.listHeight() 获取，不得再各自写 full-220/full-270 等魔法值。
+ */
+var STANDARD_LIST_HEIGHT = 'full-170';
+
+function getStandardListHeight() {
+    return STANDARD_LIST_HEIGHT;
+}
+
+/** 统一权限判断：超级管理员拥有全部按钮权限。 */
+function hasPagePermission(code) {
+    var cu = (window.parent && window.parent.currentUser) || window.currentUser || {};
+    return !!cu.is_superuser || ((cu.permissions || []).indexOf(code) > -1);
+}
+
+/** Layui 会把 input 的 title 当作开关文字，因此提示统一放 data-hint，再同步到渲染后的开关。 */
+function syncSwitchHints(root) {
+    var scope = root || document;
+    var inputs = scope.querySelectorAll
+        ? scope.querySelectorAll('input[lay-skin="switch"][data-hint]')
+        : [];
+    Array.prototype.forEach.call(inputs, function(input) {
+        var switchEl = input.nextElementSibling;
+        if (switchEl && switchEl.classList && switchEl.classList.contains('layui-form-switch')) {
+            switchEl.setAttribute('title', input.getAttribute('data-hint'));
+        }
+    });
+}
+
+/**
+ * 全站唯一分页配置源。所有分页列表统一通过 LayuiUI.standardPage() 获取配置，
+ * 页面只允许传入 curr/count/jump 等运行时参数，不得重复定义 limit/limits/layout。
+ */
 var STANDARD_TABLE_PAGE = {
     limit: 10,
-    limits: [10, 30, 50, 100],
+    limits: [10, 20, 30, 50, 100],
     groups: 5,
     layout: ['count', 'prev', 'page', 'next', 'skip', 'limit']
 };
@@ -483,6 +517,91 @@ function getStandardTablePage(overrides) {
  * 统一表格渲染：默认高度、斑马纹、无内置工具栏、统一分页配置。
  * 特殊页面可传 page:false 或覆盖任意 table 配置。
  */
+var STRETCH_FIELD_WEIGHTS = {
+    name: 1, display_name: 1, dict_name: 1, title: 1, nickname: 1, resource: 1,
+    value: 1, dict_value: 1, code: 1, note: 1, remark: 1, description: 1,
+    level_display: 1
+};
+
+function stretchStandardTableToContainer(view) {
+    if (!view || !view.querySelector) return;
+    var main = view.querySelector('.layui-table-main');
+    var header = view.querySelector('.layui-table-header table');
+    if (!main || !header || !main.clientWidth) return;
+
+    var state = view.__layuiStretch;
+    if (!state) {
+        var columns = [];
+        var ths = Array.prototype.slice.call(header.querySelectorAll('thead th'));
+        ths.forEach(function(th) {
+            var field = th.getAttribute('data-field') || '';
+            var cell = th.querySelector('.layui-table-cell');
+            if (!field || !cell || /^\d+$/.test(field)) return;
+            if (/operation|checkbox|status|sort|type|phone|email/.test(field)) return;
+            if (field === 'level') return;
+            var weight = STRETCH_FIELD_WEIGHTS[field] || 1;
+            var keyClass = Array.prototype.slice.call(cell.classList).find(function(cls) {
+                return /^laytable-cell-/.test(cls);
+            });
+            if (!keyClass) return;
+            columns.push({
+                weight: weight,
+                keyClass: keyClass,
+                base: cell.clientWidth,
+                extra: 0
+            });
+        });
+        if (!columns.length) return;
+        state = view.__layuiStretch = {columns: columns};
+    }
+
+    state.columns.forEach(function(col) {
+        col.extra = 0;
+        Array.prototype.forEach.call(view.querySelectorAll('.' + col.keyClass), function(el) {
+            el.style.width = col.base + 'px';
+        });
+    });
+    var delta = main.clientWidth - header.scrollWidth;
+    if (delta <= 1) return;
+
+    for (var round = 0; round < 4 && delta > 1; round++) {
+        var active = state.columns.filter(function(col) {
+            return col.extra < Math.max(160, col.base * 2);
+        });
+        if (!active.length) break;
+        var weightSum = active.reduce(function(sum, col) { return sum + col.weight; }, 0);
+        var distributed = 0;
+        active.forEach(function(col) {
+            var cap = Math.max(160, col.base * 2) - col.extra;
+            var share = Math.min(cap, Math.floor(delta * col.weight / weightSum));
+            if (share > 0) {
+                col.extra += share;
+                distributed += share;
+            }
+        });
+        delta -= distributed;
+    }
+
+    state.columns.forEach(function(col) {
+        Array.prototype.forEach.call(view.querySelectorAll('.' + col.keyClass), function(el) {
+            el.style.width = (col.base + col.extra) + 'px';
+        });
+    });
+}
+
+function stretchAllStandardTables() {
+    var views = document.querySelectorAll('.layui-table-view');
+    Array.prototype.forEach.call(views, stretchStandardTableToContainer);
+}
+
+if (!window.__layuiStretchBound) {
+    window.__layuiStretchBound = true;
+    window.addEventListener('resize', function() {
+        if (window.__layuiStretchTimer) clearTimeout(window.__layuiStretchTimer);
+        window.__layuiStretchTimer = setTimeout(stretchAllStandardTables, 100);
+    });
+}
+
 function renderStandardTable(options) {
     var api = _getLayui();
     if (!api || !api.table) return null;
@@ -491,11 +610,116 @@ function renderStandardTable(options) {
     delete settings.page;
     settings.defaultToolbar = settings.defaultToolbar || [];
     settings.escape = settings.escape !== false;
-    settings.height = settings.height || 'full-220';
+    settings.height = settings.height || STANDARD_LIST_HEIGHT;
     settings.even = settings.even !== false;
     settings.page = getStandardTablePage(page === undefined ? true : page);
+    var originalDone = settings.done;
+    settings.done = function() {
+        if (typeof originalDone === 'function') originalDone.apply(this, arguments);
+        syncSwitchHints(document);
+        setTimeout(stretchAllStandardTables, 0);
+    };
     return api.table.render(settings);
 }
+
+/**
+ * 服务端分页表格：统一 page/page_size 参数名与 {list,total} 响应解析。
+ * 页面只需提供 url、where 与列定义，不得自行实现分页参数或解析逻辑。
+ */
+function renderServerTable(options) {
+    var settings = Object.assign({}, options || {});
+    settings.request = settings.request || {pageName: 'page', limitName: 'page_size'};
+    settings.parseData = settings.parseData || function(res) {
+        var payload = (res && res.data) || {};
+        var code = res && res.code === 0 ? 0 : (res && res.code === 200 ? 0 : ((res && res.code) || 1));
+        return {
+            code: code,
+            msg: (res && res.msg) || '',
+            count: payload.total || 0,
+            data: payload.list || []
+        };
+    };
+    return renderStandardTable(settings);
+}
+
+/**
+ * 统一行操作列：最多展示两个常用按钮，其余操作收进“更多”菜单。
+ * actions: [{event, label, className, icon}]
+ */
+function renderRowActions(actions) {
+    var list = actions || [];
+    var primary = list.slice(0, 2);
+    var more = list.slice(2);
+    var html = '<div class="ui-row-actions">';
+
+    function actionLink(action, hidden) {
+        var cls = action.className || 'layui-btn-primary';
+        var label = action.shortLabel || action.label || '';
+        var title = action.title || action.label || '';
+        return '<a class="layui-btn layui-btn-xs ' + cls + '" lay-event="' + escapeHtml(action.event) + '"'
+            + ' title="' + escapeHtml(title) + '"'
+            + (hidden ? ' tabindex="-1"' : '') + '>' + escapeHtml(label) + '</a>';
+    }
+
+    primary.forEach(function(action) { html += actionLink(action, false); });
+    if (more.length) {
+        html += '<span class="ui-row-more">'
+            + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary ui-more-btn"'
+            + ' data-more="' + escapeHtml(JSON.stringify(more)) + '">'
+            + t('common.more') + '</button>'
+            + '<span class="ui-more-events">';
+        more.forEach(function(action) { html += actionLink(action, true); });
+        html += '</span></span>';
+    }
+    return html + '</div>';
+}
+
+function _getRowMoreMenu() {
+    var menu = document.getElementById('uiRowMoreMenu');
+    if (!menu) {
+        menu = document.createElement('div');
+        menu.id = 'uiRowMoreMenu';
+        menu.className = 'ui-row-more-menu';
+        document.body.appendChild(menu);
+    }
+    return menu;
+}
+
+document.addEventListener('click', function(event) {
+    var button = event.target.closest && event.target.closest('.ui-more-btn');
+    var menu = _getRowMoreMenu();
+    if (button) {
+        event.preventDefault();
+        event.stopPropagation();
+        var actions = [];
+        try { actions = JSON.parse(button.getAttribute('data-more') || '[]'); } catch (e) {}
+        menu.innerHTML = actions.map(function(action) {
+            return '<a href="javascript:;" data-event="' + action.event + '">'
+                + escapeHtml(action.label) + '</a>';
+        }).join('');
+        menu._target = button;
+        var rect = button.getBoundingClientRect();
+        menu.style.left = Math.max(8, rect.left) + 'px';
+        menu.style.top = (rect.bottom + 4) + 'px';
+        menu.classList.add('is-open');
+        return;
+    }
+    var item = event.target.closest && event.target.closest('#uiRowMoreMenu a');
+    if (item) {
+        event.preventDefault();
+        event.stopPropagation();
+        var target = menu._target;
+        var actionEvent = item.getAttribute('data-event');
+        if (target && actionEvent) {
+            var hidden = target.closest('.ui-row-actions')
+                && target.closest('.ui-row-actions').querySelector('.ui-more-events [lay-event="' + actionEvent + '"]');
+            if (hidden) hidden.click();
+        }
+        menu.classList.remove('is-open');
+        return;
+    }
+    menu.classList.remove('is-open');
+});
 
 /**
  * 统一表单弹窗：模板、表单回填、render、保存/取消按钮与精确关闭。
@@ -532,6 +756,7 @@ function openStandardDialog(options) {
             if (form && settings.filter) {
                 form.render(null, settings.filter);
             }
+            syncSwitchHints(layero[0] || layero);
             if (config.maxHeight) {
                 var maxHeight = config.maxHeight;
                 var maxHeightText = typeof maxHeight === 'number' ? maxHeight + 'px' : maxHeight;
@@ -545,12 +770,9 @@ function openStandardDialog(options) {
                     if (vhMatch) limit = window.innerHeight * parseFloat(vhMatch[1]) / 100;
                     if (pxMatch) limit = parseFloat(pxMatch[1]);
                 }
-                $content.css('maxHeight', maxHeightText);
-                if (limit && $content[0].scrollHeight > limit) {
-                    $content.css({overflow: 'auto', overflowX: 'hidden'});
-                } else {
-                    $content.css('overflow', 'visible');
-                }
+                // 内容可能在 success 回调里才渲染完成（如图标选择器），
+                // 因此只要配置 maxHeight 就固定内部滚动，而不是按当时高度判断。
+                $content.css({maxHeight: maxHeightText, overflow: 'auto', overflowX: 'hidden'});
                 var layerEl = layero[0] || layero;
                 var actualHeight = layerEl.getBoundingClientRect().height;
                 if (actualHeight && actualHeight <= window.innerHeight) {
@@ -1025,6 +1247,7 @@ var PAGE_PERMISSION_MAP = {
     '/static/layui/pages/member-level.html': 'member_level:view',
     '/static/layui/pages/ai-config.html': 'ai_config:view',
     '/static/layui/pages/server.html': 'server:view',
+    '/static/layui/pages/log-analysis.html': 'server:view_log',
     '/static/layui/pages/abac.html': 'abac:view',
     '/static/layui/pages/scope.html': 'scope:view',
     '/static/layui/pages/constraints.html': 'constraint:view',
@@ -1134,7 +1357,13 @@ function enforcePagePermission() {
 
 window.LayuiUI = {
     standardPage: getStandardTablePage,
+    listHeight: getStandardListHeight,
+    hasPerm: hasPagePermission,
+    syncSwitchHints: syncSwitchHints,
+    stretchAllStandardTables: stretchAllStandardTables,
     table: renderStandardTable,
+    serverTable: renderServerTable,
+    rowActions: renderRowActions,
     virtualTable: renderVirtualTable,
     dialog: openStandardDialog,
     enforcePagePermission: enforcePagePermission,

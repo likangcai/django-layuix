@@ -94,3 +94,64 @@ class ScopedModelMixin(models.Model):
 
     class Meta:
         abstract = True
+
+
+def resource_key(resource):
+    """将资源标识统一为 ``app_label.ModelName``。"""
+    if resource is None:
+        return ''
+    if isinstance(resource, str):
+        return resource.strip()
+    model_meta = getattr(resource, '_meta', None)
+    if model_meta is None:
+        return str(resource)
+    return '%s.%s' % (model_meta.app_label, model_meta.object_name)
+
+
+def get_scope_fields():
+    """读取数据范围字段注册表。内置默认覆盖用户部门，业务模型可通过 settings 扩展。"""
+    configured = getattr(settings, 'LAYUIX_SCOPE_FIELDS', None)
+    fields = {
+        'rbac.User': 'department__code',
+    }
+    if isinstance(configured, dict):
+        fields.update({str(key): str(value) for key, value in configured.items() if value})
+    try:
+        from .models import SystemConfig
+
+        row = SystemConfig.objects.filter(key='rbac_scope_fields').first()
+        if row:
+            import json
+
+            stored = json.loads(row.value or '{}')
+            if isinstance(stored, dict):
+                fields.update({str(key): str(value) for key, value in stored.items() if value})
+    except Exception:
+        pass
+    return fields
+
+
+def apply_scope_filter(queryset, user, resource=None):
+    """按角色数据范围过滤 QuerySet；未配置范围时原样返回。
+
+    覆盖三种声明方式，优先级由高到低：
+
+    1. ``settings.LAYUIX_SCOPE_FIELDS['app.Model']``
+    2. 模型类属性 ``SCOPE_FIELD``
+    3. ``ScopedModelMixin`` 的 ``SCOPE_FIELD``（由第 2 条自然覆盖）
+    """
+    if queryset is None:
+        return None
+    nodes = get_user_scope_nodes(user)
+    if nodes is None:
+        return queryset
+    if not nodes:
+        return queryset.none()
+
+    key = resource_key(resource or getattr(queryset, 'model', None))
+    scope_field = get_scope_fields().get(key, '')
+    if not scope_field:
+        scope_field = getattr(getattr(queryset, 'model', None), 'SCOPE_FIELD', '')
+    if not scope_field:
+        return queryset
+    return queryset.filter(**{'%s__in' % scope_field: list(nodes)})

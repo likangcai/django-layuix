@@ -6,7 +6,7 @@
     <title data-i18n="data.region">地区管理</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=20261130i">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.62">
     <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=5">
     <script>
         function syncParentTheme() {
@@ -48,7 +48,7 @@
             <div class="data-head">
                 <div>
                     <div class="data-title" id="regionScopeTitle" data-i18n="data.allNodes">全部数据</div>
-                    <div class="data-subtitle" data-i18n="data.regionDesc">维护省、市、县区、街道层级数据</div>
+                    <div class="data-subtitle" data-i18n="data.regionDesc">维护省、市、县区、街道、村/社区层级数据</div>
                 </div>
                 <button type="button" class="layui-btn layui-btn-sm" id="addRegionBtn" data-perm="region:add">
                     <i class="layui-icon layui-icon-add-1"></i> <span data-i18n="data.addRegion">新增地区</span>
@@ -70,8 +70,8 @@
                         <option value="1" data-i18n="data.enabled">启用</option>
                         <option value="0" data-i18n="data.disabled">停用</option>
                     </select>
-                    <button type="button" class="layui-btn layui-btn-sm" id="searchRegionBtn"><i class="layui-icon layui-icon-search"></i></button>
-                    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="resetRegionBtn"><i class="layui-icon layui-icon-refresh"></i></button>
+                    <button type="button" class="layui-btn layui-btn-sm" id="searchRegionBtn">{{ t('common.search') }}</button>
+                    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="resetRegionBtn">{{ t('common.reset') }}</button>
                 </div>
                 <div class="data-table-host">
                     <table id="regionTable" lay-filter="regionTable"></table>
@@ -82,17 +82,11 @@
 </div>
 
 <script type="text/html" id="regionRowToolTpl">
-    <div class="data-row-actions">
-    {{# if(DataAdmin.hasPerm('region:add')){ }}
-    <a class="layui-btn layui-btn-xs layui-btn-normal" lay-event="addChild" title="{{ t('data.addChild') }}"><i class="layui-icon layui-icon-add-1"></i></a>
-    {{# } }}
-    {{# if(DataAdmin.hasPerm('region:edit')){ }}
-    <a class="layui-btn layui-btn-xs layui-btn-primary" lay-event="edit"><i class="layui-icon layui-icon-edit"></i>{{ t('common.edit') }}</a>
-    {{# } }}
-    {{# if(DataAdmin.hasPerm('region:delete')){ }}
-    <a class="layui-btn layui-btn-xs layui-btn-danger" lay-event="delete"><i class="layui-icon layui-icon-delete"></i>{{ t('common.delete') }}</a>
-    {{# } }}
-    </div>
+    {{# var actions = []; }}
+    {{# if(DataAdmin.hasPerm('region:add')){ actions.push({event: 'addChild', label: t('common.add'), title: t('data.addChild'), className: 'layui-btn-normal'}); } }}
+    {{# if(DataAdmin.hasPerm('region:edit')){ actions.push({event: 'edit', label: t('common.edit'), className: 'layui-btn-primary'}); } }}
+    {{# if(DataAdmin.hasPerm('region:delete')){ actions.push({event: 'delete', label: t('common.delete'), className: 'layui-btn-danger'}); } }}
+    {{- LayuiUI.rowActions(actions) }}
 </script>
 
 <script type="text/html" id="regionFormTpl">
@@ -130,24 +124,12 @@
                 </div>
             </div>
             <div class="layui-form-item">
-                <label class="layui-form-label" data-i18n="data.areaCode">区号</label>
-                <div class="layui-input-block"><input type="text" name="area_code" class="layui-input" autocomplete="off"></div>
-            </div>
-            <div class="layui-form-item">
-                <label class="layui-form-label" data-i18n="data.zipCode">邮编</label>
-                <div class="layui-input-block"><input type="text" name="zip_code" class="layui-input" autocomplete="off"></div>
-            </div>
-            <div class="layui-form-item">
-                <label class="layui-form-label" data-i18n="data.pinyin">拼音</label>
-                <div class="layui-input-block"><input type="text" name="pinyin" class="layui-input" autocomplete="off"></div>
-            </div>
-            <div class="layui-form-item">
                 <label class="layui-form-label" data-i18n="data.sort">排序</label>
                 <div class="layui-input-block"><input type="number" name="sort" class="layui-input" value="0"></div>
             </div>
             <div class="layui-form-item">
                 <label class="layui-form-label" data-i18n="data.status">状态</label>
-                <div class="layui-input-block"><input type="checkbox" name="status" lay-skin="switch" lay-text="启用|停用"></div>
+                <div class="layui-input-block"><input type="checkbox" name="status" lay-skin="switch" data-hint="{{ t('common.switchHint') }}" lay-text="启用|禁用"></div>
             </div>
             <div class="layui-form-item data-form-full">
                 <label class="layui-form-label" data-i18n="data.note">备注</label>
@@ -158,8 +140,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=20261130i"></script>
-<script src="/static/layui/js/i18n.js?v=20261130i"></script>
+<script src="/static/layui/js/common.js?v=1.10.62"></script>
+<script src="/static/layui/js/i18n.js?v=1.10.62"></script>
 <script src="/static/layui/js/data-admin.js?v=3"></script>
 <script>
 inheritTheme();
@@ -215,7 +197,7 @@ layui.use(['form', 'table', 'tree', 'layer'], function () {
 
     function reloadTable() {
         if (!tableIns) return;
-        tableIns.reload({where: currentWhere(), page: {curr: 1}});
+        tableIns.reload({where: currentWhere(), page: LayuiUI.standardPage({curr: 1})});
     }
 
     function createTable() {
@@ -233,8 +215,8 @@ layui.use(['form', 'table', 'tree', 'layer'], function () {
                 };
             },
             where: currentWhere(),
-            page: {limit: 20, limits: [20, 50, 100], layout: ['count', 'prev', 'page', 'next', 'skip']},
-            height: 'full-270',
+            page: LayuiUI.standardPage(),
+            height: LayuiUI.listHeight(),
             defaultToolbar: [],
             toolbar: DataAdmin.tableToolbar('regions'),
             cols: [[
@@ -244,13 +226,10 @@ layui.use(['form', 'table', 'tree', 'layer'], function () {
                 {field: 'level_display', title: t('data.level'), width: 70, align: 'center', templet: function (d) {
                     return '<span class="data-tag data-tag-muted">' + escapeHtml(d.level_display) + '</span>';
                 }},
-                {field: 'area_code', title: t('data.areaCode'), width: 75, align: 'center'},
-                {field: 'zip_code', title: t('data.zipCode'), width: 75, align: 'center'},
-                {field: 'pinyin', title: t('data.pinyin'), width: 90},
                 {field: 'status', title: t('data.status'), width: 65, align: 'center', templet: function (d) {
                     return DataAdmin.statusBadge(d.status);
                 }},
-                {title: t('common.operation'), width: 160, align: 'center', fixed: 'right', toolbar: '#regionRowToolTpl'}
+                {title: t('common.operation'), width: 170, align: 'center', fixed: 'right', toolbar: '#regionRowToolTpl'}
             ]]
         });
     }
@@ -343,9 +322,6 @@ layui.use(['form', 'table', 'tree', 'layer'], function () {
                         code: String(field.code || '').trim(),
                         level: parseInt(field.level, 10) || 1,
                         parent_id: field.parent_id || null,
-                        area_code: String(field.area_code || '').trim(),
-                        zip_code: String(field.zip_code || '').trim(),
-                        pinyin: String(field.pinyin || '').trim(),
                         sort: parseInt(field.sort, 10) || 0,
                         status: field.status === 'on',
                         note: String(field.note || '').trim()

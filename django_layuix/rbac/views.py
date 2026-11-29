@@ -19,6 +19,7 @@ from django.views.decorators.http import require_http_methods
 from django.conf import settings
 from django.contrib.auth import update_session_auth_hash
 from django.utils.timezone import localtime
+from .pagination import paginate_queryset
 from .permissions import (
     api_login_required, api_permission_by_method, api_permission_required,
     resolve_api_user,
@@ -72,6 +73,16 @@ def success_response(data=None, msg='success'):
 
 def error_response(msg='error', code=400):
     return JsonResponse({'code': code, 'msg': msg}, status=code)
+
+
+def _guard_runtime_queryset(request, queryset, resource, action='view'):
+    """内置 API 列表统一接入 ABAC 行级策略与角色数据范围。"""
+    from .abac import apply_runtime_policies
+
+    rows, decision = apply_runtime_policies(queryset, request, resource, action)
+    if rows is None:
+        return None, error_response('无权限', 403)
+    return rows, None
 
 
 def _get_user_model():
@@ -1245,6 +1256,9 @@ def role_list(request):
     roles = Role.objects.prefetch_related(
         'parent_roles', 'children', 'child_roles', 'menus'
     ).order_by('id')
+    roles, denied = _guard_runtime_queryset(request, roles, 'rbac.Role', 'view')
+    if denied:
+        return denied
     page_raw = request.GET.get('page')
     if page_raw is None:
         return success_response([_role_payload(role) for role in roles])
@@ -1619,6 +1633,9 @@ def user_list(request):
     if hasattr(User, 'positions'):
         users = users.prefetch_related('positions')
     users = users.order_by('-id')
+    users, denied = _guard_runtime_queryset(request, users, 'rbac.User', 'view')
+    if denied:
+        return denied
 
     # keyword 过滤（username/nickname/email/phone 模糊搜索）
     keyword = request.GET.get('keyword', '').strip()
@@ -1671,7 +1688,6 @@ def user_list(request):
             'is_active': u.is_active,
             'is_superuser': u.is_superuser,
             'is_staff': u.is_staff,
-            'is_tester': getattr(u, 'is_tester', False),
             'roles': roles,
             'department_id': getattr(u, 'department_id', None),
             'department_name': getattr(getattr(u, 'department', None), 'name', ''),
@@ -1989,8 +2005,6 @@ def user_create(request):
         user.nickname = body.get('nickname', '')
     if hasattr(user, 'phone'):
         user.phone = body.get('phone', '')
-    if hasattr(user, 'is_tester'):
-        user.is_tester = bool(body.get('is_tester', False))
     try:
         _apply_user_organization(user, body)
     except ValueError as exc:
@@ -2048,8 +2062,6 @@ def user_update(request, pk):
         user.nickname = body['nickname']
     if hasattr(user, 'phone') and 'phone' in body:
         user.phone = body['phone']
-    if hasattr(user, 'is_tester') and 'is_tester' in body:
-        user.is_tester = bool(body['is_tester'])
     try:
         _apply_user_organization(user, body)
     except ValueError as exc:
@@ -2266,6 +2278,9 @@ def log_list(request):
     # 排序
     ordering = request.GET.get('ordering', '-create_time')
     logs = logs.order_by(ordering)
+    logs, denied = _guard_runtime_queryset(request, logs, 'rbac.OperationLog', 'view')
+    if denied:
+        return denied
 
     # 分页
     total = logs.count()
@@ -2323,19 +2338,23 @@ def config_list(request):
     from .models import SystemConfig
 
     configs = SystemConfig.objects.all().order_by('sort', 'id')
-    data = []
-    for c in configs:
-        data.append({
-            'id': c.id,
-            'key': c.key,
-            'value': c.value,
-            'description': c.description,
-            'config_type': c.config_type,
-            'sort': c.sort,
-            'create_time': fmt_time(c.create_time),
-            'update_time': fmt_time(c.update_time),
-        })
-    return success_response(data)
+    configs, denied = _guard_runtime_queryset(request, configs, 'rbac.SystemConfig', 'view')
+    if denied:
+        return denied
+
+    def payload(config):
+        return {
+            'id': config.id,
+            'key': config.key,
+            'value': config.value,
+            'description': config.description,
+            'config_type': config.config_type,
+            'sort': config.sort,
+            'create_time': fmt_time(config.create_time),
+            'update_time': fmt_time(config.update_time),
+        }
+
+    return success_response(paginate_queryset(configs, request, payload))
 
 
 @csrf_exempt
@@ -2615,15 +2634,94 @@ def constraint_list(request):
             'prerequisite_name': item.prerequisite.name,
         })
 
+    from .models import Role
+
+    role_quotas = []
+    for role in Role.objects.filter(status=True).order_by('id'):
+        holders = role.users.filter(is_active=True).count()
+        limit = int(role.max_users or 0)
+        role_quotas.append({
+            'id': role.id,
+            'name': role.name,
+            'code': role.code,
+            'max_users': limit,
+            'holders': holders,
+            'usage': round(holders * 100 / limit, 1) if limit else None,
+            'scope_node': role.scope_node,
+            'scope_depth': role.scope_depth,
+        })
+
     return success_response({
         'mutex': mutex,
         'prerequisites': prerequisites,
+        'role_quotas': role_quotas,
         'limits': {
             'max_roles_per_user': get_max_roles_per_user(),
             'prerequisite_strategy': _get_config(PREREQ_STRATEGY_KEY, 'auto_grant'),
             'dsd_strategy': _get_config(DSD_STRATEGY_KEY, 'greedy'),
         },
+        'summary': {
+            'ssd_groups': sum(1 for group in mutex if group['kind'] == 'ssd'),
+            'dsd_groups': sum(1 for group in mutex if group['kind'] == 'dsd'),
+            'permission_mutex_groups': sum(1 for group in mutex if group['permission_ids']),
+            'prerequisites': len(prerequisites),
+            'quota_roles': sum(1 for role in role_quotas if role['max_users'] > 0),
+        },
     })
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('constraint:edit')
+def constraint_limits_update(request):
+    """POST /api/rbac/constraints/limits/ - 更新全局约束策略。"""
+    if request.method != 'POST':
+        return error_response('Method not allowed', 405)
+    from .engine import DSD_STRATEGY_KEY, MAX_ROLES_CONFIG_KEY, PREREQ_STRATEGY_KEY
+    from .models import SystemConfig
+
+    body = get_request_body(request)
+    updates = {}
+    if 'max_roles_per_user' in body:
+        try:
+            updates[MAX_ROLES_CONFIG_KEY] = str(max(0, int(body['max_roles_per_user'] or 0)))
+        except (TypeError, ValueError):
+            return error_response('每用户角色数必须是整数', 400)
+    if 'prerequisite_strategy' in body:
+        strategy = str(body['prerequisite_strategy'] or 'auto_grant')
+        if strategy not in ('auto_grant', 'reject'):
+            return error_response('前置策略必须是 auto_grant 或 reject', 400)
+        updates[PREREQ_STRATEGY_KEY] = strategy
+    if 'dsd_strategy' in body:
+        strategy = str(body['dsd_strategy'] or 'greedy')
+        if strategy not in ('greedy', 'explicit'):
+            return error_response('DSD 策略必须是 greedy 或 explicit', 400)
+        updates[DSD_STRATEGY_KEY] = strategy
+    for key, value in updates.items():
+        SystemConfig.objects.update_or_create(
+            key=key, defaults={'value': value, 'config_type': 'string'},
+        )
+    return success_response({'updated': list(updates.keys())}, msg='保存成功')
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('constraint:view')
+def constraint_preview(request):
+    """POST /api/rbac/constraints/preview/ - 统一预演角色分配的约束结果。"""
+    if request.method != 'POST':
+        return error_response('Method not allowed', 405)
+    from django.contrib.auth import get_user_model
+    from .engine import check_sod_conflict
+
+    body = get_request_body(request)
+    user = None
+    if body.get('user_id'):
+        user = get_user_model().objects.filter(pk=body['user_id']).first()
+        if user is None:
+            return error_response('目标用户不存在', 404)
+    result = check_sod_conflict(user, body.get('role_ids') or [], audit=False)
+    return success_response(result)
 
 
 def _sod_payload(group):
@@ -2791,6 +2889,65 @@ def mutex_create(request):
     group.roles.set(role_ids)
     group.permissions.set(found_permission_ids)
     return success_response({'id': group.id}, msg='创建成功')
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('role:edit')
+def mutex_detail(request, pk):
+    """PUT/DELETE /api/rbac/constraints/mutex/<id>/ - 编辑或删除互斥组。"""
+    from .models import Menu, RoleMutex
+    from .engine import RbacConstraintError, require_roles
+
+    group = RoleMutex.objects.filter(pk=pk).first()
+    if group is None:
+        return error_response('互斥组不存在', 404)
+
+    if request.method == 'DELETE':
+        group.delete()
+        return success_response(msg='删除成功')
+
+    if request.method != 'PUT':
+        return error_response('Method not allowed', 405)
+
+    body = get_request_body(request)
+    if 'name' in body:
+        name = str(body['name'] or '').strip()
+        if not name:
+            return error_response('互斥组名称不能为空', 400)
+        if RoleMutex.objects.filter(name=name).exclude(pk=pk).exists():
+            return error_response('互斥组名称已存在', 400)
+        group.name = name
+    if 'kind' in body:
+        if body['kind'] not in ('ssd', 'dsd'):
+            return error_response('互斥类型必须是 ssd 或 dsd', 400)
+        group.kind = body['kind']
+    if 'description' in body:
+        group.description = str(body['description'] or '')
+    if 'is_active' in body:
+        group.is_active = bool(body['is_active'])
+    if 'role_ids' in body:
+        try:
+            group.roles.set(require_roles(body['role_ids'] or []))
+        except RbacConstraintError as exc:
+            return error_response(exc.message, 400)
+    if 'permission_ids' in body:
+        permission_ids = set()
+        for value in body['permission_ids'] or []:
+            try:
+                permission_ids.add(int(value))
+            except (TypeError, ValueError):
+                continue
+        found = set(Menu.objects.filter(
+            id__in=permission_ids, permission__gt=''
+        ).values_list('id', flat=True))
+        if found != permission_ids:
+            return error_response('互斥权限不存在或未配置权限标识', 400)
+        group.permissions.set(found)
+    if group.roles.count() + group.permissions.count() < 2:
+        return error_response('互斥组至少需要两个角色或权限', 400)
+    group.save()
+    return success_response(msg='更新成功')
 
 
 @csrf_exempt
@@ -3014,6 +3171,71 @@ def scope_node_detail(request, pk):
 
 
 # ==================== 1.4.2 ABAC 策略 ====================
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('abac:view')
+def abac_resources(request):
+    """GET /api/rbac/abac-resources/ - 可配置 ABAC 策略的 API 资源与字段。"""
+    from .serializers import API_FIELD_REGISTRY
+
+    rows = [
+        {'resource': resource, 'fields': list(fields)}
+        for resource, fields in sorted(API_FIELD_REGISTRY.items())
+    ]
+    return success_response(rows)
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_by_method({'GET': 'scope:view', 'POST': 'scope:edit', 'PUT': 'scope:edit'})
+def scope_bindings(request):
+    """GET/POST /api/rbac/scope-bindings/ - 查看或配置资源的数据范围字段。"""
+    from .models import SystemConfig
+    from .serializers import API_FIELD_REGISTRY
+
+    key = 'rbac_scope_fields'
+    if request.method in ('POST', 'PUT'):
+        body = get_request_body(request)
+        bindings = body.get('bindings') if isinstance(body.get('bindings'), dict) else body
+        value = {}
+        for resource, field in (bindings or {}).items():
+            resource = str(resource or '').strip()
+            field = str(field or '').strip()
+            if resource and field:
+                value[resource] = field
+        SystemConfig.objects.update_or_create(
+            key=key,
+            defaults={
+                'value': json.dumps(value, ensure_ascii=False),
+                'description': '数据范围资源字段映射（JSON）',
+                'config_type': 'json',
+                'sort': 18,
+            },
+        )
+        return success_response({'bindings': value}, msg='保存成功')
+
+    configured = {}
+    row = SystemConfig.objects.filter(key=key).first()
+    if row:
+        try:
+            loaded = json.loads(row.value or '{}')
+            if isinstance(loaded, dict):
+                configured = loaded
+        except (TypeError, ValueError):
+            configured = {}
+    defaults = {'rbac.User': 'department__code'}
+    fields = dict(defaults)
+    fields.update(configured)
+    rows = []
+    for resource, resource_fields in sorted(API_FIELD_REGISTRY.items()):
+        rows.append({
+            'resource': resource,
+            'fields': list(resource_fields),
+            'scope_field': fields.get(resource, ''),
+        })
+    return success_response({'bindings': fields, 'resources': rows})
+
 
 def _abac_payload(policy, include_expression=True):
     data = {

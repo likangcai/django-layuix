@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
@@ -6,7 +6,7 @@
     <title>系统配置 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=20261130i">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.62">
     <script>
         function syncParentTheme() {
             var themeMode = 'dark';
@@ -68,13 +68,13 @@
 <script type="text/html" id="toolbarTpl">
     <div class="layui-btn-container">
         {{# var cu = (window.parent && window.parent.currentUser) || {}; var perms = cu.permissions || []; }}
-        {{# if(layui.$.inArray('config:add', perms) > -1){ }}
+        {{# if(LayuiUI.hasPerm('config:add')){ }}
         <button class="layui-btn layui-btn-sm layui-btn-normal" lay-event="add">
             <i class="layui-icon layui-icon-add-1"></i> {{ t('config.add') }}
         </button>
         {{# } }}
         <button class="layui-btn layui-btn-sm layui-btn-primary" lay-event="refresh">
-            <i class="layui-icon layui-icon-refresh"></i> {{ t('common.refresh') }}
+             {{ t('common.refresh') }}
         </button>
     </div>
 </script>
@@ -82,13 +82,10 @@
 <!-- 操作列模板 -->
 <script type="text/html" id="operateTpl">
     {{# var cu = (window.parent && window.parent.currentUser) || {}; var perms = cu.permissions || []; }}
-    <a class="layui-btn layui-btn-xs layui-btn-primary" lay-event="view">{{ t('common.view') }}</a>
-    {{# if(layui.$.inArray('config:edit', perms) > -1){ }}
-    <a class="layui-btn layui-btn-xs" lay-event="edit">{{ t('common.edit') }}</a>
-    {{# } }}
-    {{# if(layui.$.inArray('config:delete', perms) > -1){ }}
-    <a class="layui-btn layui-btn-xs layui-btn-danger" lay-event="del">{{ t('common.delete') }}</a>
-    {{# } }}
+    {{# var actions = [{event: 'view', label: t('common.view'), className: 'layui-btn-primary'}]; }}
+    {{# if(LayuiUI.hasPerm('config:edit')){ actions.push({event: 'edit', label: t('common.edit')}); } }}
+    {{# if(LayuiUI.hasPerm('config:delete')){ actions.push({event: 'del', label: t('common.delete'), className: 'layui-btn-danger'}); } }}
+    {{- LayuiUI.rowActions(actions) }}
 </script>
 
 <!-- 新增/编辑弹窗模板 -->
@@ -135,7 +132,7 @@
                 </div>
                 <!-- boolean类型 -->
                 <div id="valueInputBoolean" style="display:none;">
-                    <input type="checkbox" name="value_boolean" lay-skin="switch" lay-text="{{ t('common.yes') }}|{{ t('common.no') }}">
+                    <input type="checkbox" name="value_boolean" lay-skin="switch" data-hint="{{ t('common.switchHint') }}" lay-text="{{ t('common.yes') }}|{{ t('common.no') }}">
                 </div>
                 <!-- text类型 -->
                 <div id="valueInputText" style="display:none;">
@@ -177,7 +174,7 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=20261130i"></script>
+    <script src="/static/layui/js/common.js?v=1.10.62"></script>
     <script src="/static/layui/js/i18n.js"></script>
     <script>
 inheritTheme();
@@ -238,35 +235,13 @@ layui.use(['table', 'form', 'layer'], function(){
 
     // 加载配置列表
     function loadTable() {
-        var url = '/admin/api/rbac/configs/?page=' + currentPage + '&page_size=' + pageSize;
-
-        getApi(url, function(res) {
-            if (res.code === 200) {
-                var rawData = res.data;
-                // 兼容数组格式和分页格式
-                var list = Array.isArray(rawData) ? rawData : (rawData.list || []);
-                total = Array.isArray(rawData) ? list.length : (rawData.total || 0);
-
-                LayuiUI.table({
-                    elem: '#configTable',
-                    toolbar: '#toolbarTpl',
-                    defaultToolbar: [],
-                    data: list,
-                    height: 'full-220',
-                    page: {
-                        limit: pageSize,
-                        limits: [10, 30, 50, 100],
-                        curr: currentPage,
-                        count: total,
-                        layout: ['count', 'prev', 'page', 'next', 'skip', 'limit'],
-                        jump: function(obj, first) {
-                            if (!first) {
-                                currentPage = obj.curr;
-                                pageSize = obj.limit;
-                                loadTable();
-                            }
-                        }
-                    },
+        LayuiUI.serverTable({
+            elem: '#configTable',
+            url: '/admin/api/rbac/configs/',
+            toolbar: '#toolbarTpl',
+            defaultToolbar: [],
+            height: LayuiUI.listHeight(),
+            page: LayuiUI.standardPage(),
                     even: true,
                     cols: [[
                         {field: 'id', title: t('common.id'), width: 70, align: 'center'},
@@ -304,10 +279,8 @@ layui.use(['table', 'form', 'layer'], function(){
                         }},
                         {field: 'sort', title: t('config.sort'), width: 80, align: 'center'},
                         {field: 'update_time', title: t('user.createTime'), width: 170, align: 'center'},
-                        {title: t('common.operation'), width: 280, align: 'center', fixed: 'right', toolbar: '#operateTpl'}
-                    ]]
-                });
-            }
+                        {title: t('common.operation'), width: 180, align: 'center', fixed: 'right', toolbar: '#operateTpl'}
+            ]]
         });
     }
 

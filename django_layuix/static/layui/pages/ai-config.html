@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
@@ -7,7 +7,7 @@
     <title>AI 模型配置 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=20261130i">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.62">
     <script>
         function syncParentTheme() {
             var themeMode = 'dark';
@@ -90,10 +90,10 @@
                     <input type="text" id="searchInput" placeholder="{{ t('ai.searchPlaceholder') }}" class="layui-input" style="height: 36px;">
                 </div>
                 <button class="layui-btn layui-btn-sm layui-btn-normal" id="searchBtn">
-                    <i class="layui-icon layui-icon-search"></i> <span data-i18n="common.search">搜索</span>
+                     <span data-i18n="common.search">搜索</span>
                 </button>
                 <button class="layui-btn layui-btn-sm layui-btn-primary" id="resetBtn">
-                    <i class="layui-icon layui-icon-refresh"></i> <span data-i18n="common.reset">重置</span>
+                     <span data-i18n="common.reset">重置</span>
                 </button>
             </div>
             <table id="aiConfigTable" lay-filter="aiConfigTable"></table>
@@ -105,13 +105,13 @@
 <script type="text/html" id="toolbarTpl">
     <div class="layui-btn-container">
         {{# var cu = (window.parent && window.parent.currentUser) || {}; var perms = cu.permissions || []; }}
-        {{# if(layui.$.inArray('ai_config:add', perms) > -1){ }}
+        {{# if(LayuiUI.hasPerm('ai_config:add')){ }}
         <button class="layui-btn layui-btn-sm layui-btn-normal" lay-event="add">
             <i class="layui-icon layui-icon-add-1"></i> {{ t('ai.addConfig') }}
         </button>
         {{# } }}
         <button class="layui-btn layui-btn-sm layui-btn-primary" lay-event="refresh">
-            <i class="layui-icon layui-icon-refresh"></i> {{ t('common.refresh') }}
+             {{ t('common.refresh') }}
         </button>
     </div>
 </script>
@@ -178,8 +178,8 @@
         </div>
         <div class="layui-form-item">
             <label class="layui-form-label">{{ t('ai.setDefault') }}</label>
-            <div class="layui-input-block">
-                <input type="checkbox" name="is_default" lay-skin="switch" lay-text="{{ t('common.yes') }}|{{ t('common.no') }}" title="{{ t('ai.setDefaultHint') }}">
+            <div class="layui-input-block ai-default-switch">
+                <input type="checkbox" name="is_default" lay-skin="switch" lay-text="是|否" data-hint="{{ t('ai.setDefaultHint') }}">
             </div>
         </div>
     </form>
@@ -189,23 +189,16 @@
 <!-- 表格操作列模板 -->
 <script type="text/html" id="operateTpl">
     {{# var cu = (window.parent && window.parent.currentUser) || {}; var perms = cu.permissions || []; }}
-    <a class="layui-btn layui-btn-xs layui-btn-primary" lay-event="view">{{ t('common.view') }}</a>
-    {{# if(layui.$.inArray('ai_config:edit', perms) > -1){ }}
-    <a class="layui-btn layui-btn-xs" lay-event="edit">{{ t('common.edit') }}</a>
-    {{# } }}
-    {{# if(layui.$.inArray('ai_config:test', perms) > -1){ }}
-    <a class="layui-btn layui-btn-xs layui-btn-warm" lay-event="test">{{ t('ai.testConnection') }}</a>
-    {{# } }}
-    {{# if(layui.$.inArray('ai_config:set_default', perms) > -1){ }}
-    <a class="layui-btn layui-btn-xs layui-btn-normal" lay-event="setDefault">{{ t('ai.setDefaultShort') || '设默认' }}</a>
-    {{# } }}
-    {{# if(layui.$.inArray('ai_config:delete', perms) > -1){ }}
-    <a class="layui-btn layui-btn-xs layui-btn-danger" lay-event="del">{{ t('common.delete') }}</a>
-    {{# } }}
+    {{# var actions = [{event: 'view', label: t('common.view'), className: 'layui-btn-primary'}]; }}
+    {{# if(LayuiUI.hasPerm('ai_config:edit')){ actions.push({event: 'edit', label: t('common.edit')}); } }}
+    {{# if(LayuiUI.hasPerm('ai_config:test')){ actions.push({event: 'test', label: t('ai.testConnection'), className: 'layui-btn-warm'}); } }}
+    {{# if(LayuiUI.hasPerm('ai_config:set_default')){ actions.push({event: 'setDefault', label: t('ai.setDefaultShort') || '设默认', className: 'layui-btn-normal'}); } }}
+    {{# if(LayuiUI.hasPerm('ai_config:delete')){ actions.push({event: 'del', label: t('common.delete'), className: 'layui-btn-danger'}); } }}
+    {{- LayuiUI.rowActions(actions) }}
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=20261130i"></script>
+<script src="/static/layui/js/common.js?v=1.10.62"></script>
 <script src="/static/layui/js/i18n.js"></script>
 <script>
 inheritTheme();
@@ -243,22 +236,13 @@ layui.use(['form', 'table', 'layer'], function(){
 
     // ---- 渲染表格 ----
     function loadTable() {
-        LayuiUI.table({
+        LayuiUI.serverTable({
             elem: '#aiConfigTable',
             url: '/admin/api/ops/ai/config/list/',
             method: 'get',
             where: searchParams,
-            response: { dataName: 'data', msgName: 'msg' },
-            parseData: function(res){ 
-                var data = res.data || [];
-                return { 
-                    code: res.code === 200 ? 0 : 1, 
-                    msg: res.msg, 
-                    count: data.length, 
-                    data: data
-                }; 
-            },
-            page: false,
+            page: LayuiUI.standardPage(),
+            height: LayuiUI.listHeight(),
             toolbar: '#toolbarTpl',
             defaultToolbar: [],           // 禁用工具栏，与其他页面保持一致
             cols: [[
@@ -283,7 +267,7 @@ layui.use(['form', 'table', 'layer'], function(){
                         ? '<span style="color:#27c93f;">● ' + t('ai.configured') + '</span>'
                         : '<span style="color:#ff5555;">● ' + t('ai.notConfigured') + '</span>';
                 }},
-                { title: t('common.operation'), width: 400, align: 'center', fixed: 'right', toolbar: '#operateTpl' },
+                { title: t('common.operation'), width: 170, align: 'center', fixed: 'right', toolbar: '#operateTpl' },
             ]],
             done: function(res, curr, count) {
                 // 表格渲染完成后，调整操作按钮对齐

@@ -12,6 +12,8 @@ from pathlib import Path
 
 from django.db import transaction
 
+from .region_tree import derive_region_parent_code
+
 DATA_DIR = Path(__file__).resolve().parent / 'data'
 DEFAULT_SEED_PATH = DATA_DIR / 'china_regions.json'
 DEFAULT_STREET_PATH = DATA_DIR / 'china_streets.json'
@@ -52,6 +54,7 @@ def load_regions_from_file(
         path, include_streets=include_streets, include_villages=include_villages,
     )
     codes = [str(row.get('code') or '').strip() for row in rows]
+    known_codes = set(codes)
     if any(not code for code in codes) or len(codes) != len(set(codes)):
         raise ValueError('region seed contains empty or duplicate codes')
 
@@ -93,7 +96,10 @@ def load_regions_from_file(
             to_update = []
             for row in batch:
                 code = str(row.get('code')).strip()
+                level = int(row.get('level') or 1)
                 parent_code = str(row.get('parent_code') or '').strip()
+                if not parent_code:
+                    parent_code = derive_region_parent_code(code, level, known_codes)
                 parent_id = code_to_id.get(parent_code)
                 obj = existing.get(code)
                 if obj is None:

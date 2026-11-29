@@ -179,7 +179,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '1.9.0',         # 系统版本号（显示在侧边栏）
+    'system_version': '1.10.62',       # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -197,7 +197,7 @@ LAYUI_CONFIG = {
 
     # 前端项目
     'frontend_url': '',                # 前端项目 URL（顶部"查看站点"按钮）
-    'webssh_url': '/webssh/',          # WebSSH 服务地址（服务器终端功能）
+    'webssh_url': 'http://localhost:8897/',  # WebSSH 服务地址（服务器终端功能）
 
     # 版权信息
     'copyright': '',
@@ -297,14 +297,14 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 1.9.0） |
+| `system_version` | 版本号 | 包版本（当前 1.10.62） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
 | `favicon_url` | 浏览器标签页图标 URL | （空） |
 | `copyright` | 版权信息 | （空） |
 | `frontend_url` | "查看站点"按钮跳转地址 | （空） |
-| `webssh_url` | WebSSH 服务地址 | `/webssh/` |
+| `webssh_url` | WebSSH 服务地址 | `http://localhost:8897/` |
 | `login_bg_type` | 登录背景类型 | gradient |
 | `login_bg_value` | 登录背景渐变/颜色值 | 深色渐变 |
 | `login_bg_image` | 登录背景图片 URL | （空） |
@@ -697,7 +697,7 @@ LAYUI_CONFIG = {
 }
 ```
 
-> **优先级**：系统配置（数据库） > settings.py > 默认值（`/webssh/`）
+> **优先级**：系统配置（数据库） > settings.py > 默认值（`http://localhost:8897/`）。`/webssh/` 仅作为 Django 代理入口，不能配置为 WebSSH 目标地址。
 
 **自动填充连接信息：**
 

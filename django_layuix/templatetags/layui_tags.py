@@ -130,16 +130,7 @@ def supported_languages():
 
 @register.simple_tag
 def webssh_url():
-    """返回 WebSSH 服务地址。"""
-    # 优先从数据库读取（系统配置）
-    try:
-        from django_layuix.rbac.models import SystemConfig
-        db_config = SystemConfig.objects.filter(key='webssh_url').first()
-        if db_config and db_config.value:
-            return db_config.value
-    except Exception:
-        pass
-    
-    # 回退到 settings.py 中的 LAYUI_CONFIG
-    config = getattr(settings, 'LAYUI_CONFIG', {})
-    return config.get('webssh_url', '/webssh/')
+    """返回真实的 WebSSH 服务地址（过滤 Django 代理入口）。"""
+    from django_layuix.rbac.defaults import resolve_webssh_url
+
+    return resolve_webssh_url()

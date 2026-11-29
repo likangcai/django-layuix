@@ -55,6 +55,10 @@ jobs:
           PY_VERSION=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
           PKG_VERSION=$(python -c "import django_layuix; print(django_layuix.__version__)")
           echo "tag=$TAG_VERSION pyproject=$PY_VERSION package=$PKG_VERSION"
+          SEMVER_RE='^[0-9]+\.[0-9]+\.[0-9]+$'
+          [[ "$TAG_VERSION" =~ $SEMVER_RE ]] || { echo "Tag 必须符合 X.Y.Z 格式"; exit 1; }
+          [[ "$PY_VERSION" =~ $SEMVER_RE ]] || { echo "pyproject version 必须符合 X.Y.Z 格式"; exit 1; }
+          [[ "$PKG_VERSION" =~ $SEMVER_RE ]] || { echo "包内 __version__ 必须符合 X.Y.Z 格式"; exit 1; }
           test "$TAG_VERSION" = "$PY_VERSION"
           test "$PY_VERSION" = "$PKG_VERSION"
 
