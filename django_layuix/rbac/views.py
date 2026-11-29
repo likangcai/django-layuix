@@ -1688,7 +1688,6 @@ def user_list(request):
             'is_active': u.is_active,
             'is_superuser': u.is_superuser,
             'is_staff': u.is_staff,
-            'is_tester': getattr(u, 'is_tester', False),
             'roles': roles,
             'department_id': getattr(u, 'department_id', None),
             'department_name': getattr(getattr(u, 'department', None), 'name', ''),
@@ -2006,8 +2005,6 @@ def user_create(request):
         user.nickname = body.get('nickname', '')
     if hasattr(user, 'phone'):
         user.phone = body.get('phone', '')
-    if hasattr(user, 'is_tester'):
-        user.is_tester = bool(body.get('is_tester', False))
     try:
         _apply_user_organization(user, body)
     except ValueError as exc:
@@ -2065,8 +2062,6 @@ def user_update(request, pk):
         user.nickname = body['nickname']
     if hasattr(user, 'phone') and 'phone' in body:
         user.phone = body['phone']
-    if hasattr(user, 'is_tester') and 'is_tester' in body:
-        user.is_tester = bool(body['is_tester'])
     try:
         _apply_user_organization(user, body)
     except ValueError as exc:

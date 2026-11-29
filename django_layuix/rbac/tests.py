@@ -2937,6 +2937,25 @@ class RuntimeGovernanceTests(TestCase):
             self.assertIn("label: t('common.add')", source, page_name)
             self.assertIn("title: t('data.addChild')", source, page_name)
 
+    def test_tester_field_is_removed(self):
+        from .models import UserProfile
+
+        root = Path(__file__).resolve().parents[2]
+        self.assertNotIn('is_tester', [field.name for field in UserProfile._meta.fields])
+        user_page = (root / 'django_layuix/static/layui/pages/user.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertNotIn('is_tester', user_page)
+        self.assertNotIn('user.tester', user_page)
+        i18n = (root / 'django_layuix/static/layui/js/i18n.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertNotIn("'user.tester':", i18n)
+        serializer = (root / 'django_layuix/rbac/serializers.py').read_text(
+            encoding='utf-8'
+        )
+        self.assertNotIn('is_tester', serializer)
+
     def test_list_row_actions_are_text_only(self):
         root = Path(__file__).resolve().parents[2]
         common = (root / 'django_layuix/static/layui/js/common.js').read_text(

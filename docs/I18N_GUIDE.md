@@ -185,7 +185,6 @@ var text = t('common.inputRequired', ['用户名']);
 'user.phone'                 // 手机号 / Phone
 'user.email'                 // 邮箱 / Email
 'user.role'                  // 角色 / Role
-'user.tester'                // 测试人员 / Tester
 'user.status'                // 状态 / Status
 'user.createTime'            // 创建时间 / Created
 'user.addForm.title'         // 新增用户 / Add User

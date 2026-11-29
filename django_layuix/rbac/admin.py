@@ -31,14 +31,14 @@ class RoleAdmin(admin.ModelAdmin):
 
 # BUG-30 FIX: 继承 UserAdmin 以正确处理密码字段
 class UserProfileAdmin(BaseUserAdmin):
-    list_display = ['id', 'username', 'nickname', 'phone', 'is_active', 'is_tester', 'theme']
-    list_filter = ['is_active', 'is_tester', 'theme']
+    list_display = ['id', 'username', 'nickname', 'phone', 'is_active', 'theme']
+    list_filter = ['is_active', 'theme']
     search_fields = ['username', 'nickname', 'phone']
     filter_horizontal = ['roles']
 
     fieldsets = BaseUserAdmin.fieldsets + (
         ('扩展信息', {
-            'fields': ('nickname', 'phone', 'avatar', 'theme', 'language', 'is_tester', 'roles')
+            'fields': ('nickname', 'phone', 'avatar', 'theme', 'language', 'roles')
         }),
     )
 
