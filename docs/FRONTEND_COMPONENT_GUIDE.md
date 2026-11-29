@@ -1,6 +1,6 @@
 # 前端组件与设计 Token 规范
 
-版本：v2.68　适用版本：django-layuix 1.10.60+
+版本：v2.69　适用版本：django-layuix 1.10.61+
 
 ## 结论（TL;DR）
 【事实】后台统一使用 `admin.css` 中的设计 token 与 `common.js` 暴露的 `LayuiUI.table/dialog/virtualTable` 组件。

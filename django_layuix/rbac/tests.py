@@ -3128,6 +3128,18 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('level_display: 1', common)
         self.assertIn('Math.max(160, col.base * 2)', common)
 
+    def test_dict_tables_use_container_height(self):
+        root = Path(__file__).resolve().parents[2]
+        page = (root / 'django_layuix/static/layui/pages/dict.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('function dictHostHeight(selector)', page)
+        self.assertIn('function syncDictTableHeights()', page)
+        self.assertIn("height: dictHostHeight('.dict-panel-left .dict-table-host')", page)
+        self.assertIn("height: dictHostHeight('.dict-panel-right .dict-table-host')", page)
+        self.assertIn("on('resize.dictTables'", page)
+        self.assertNotIn('height: LayuiUI.listHeight()', page)
+
     def test_standard_list_height_fills_viewport(self):
         root = Path(__file__).resolve().parents[2]
         common = (root / 'django_layuix/static/layui/js/common.js').read_text(
