@@ -162,6 +162,19 @@ def _region_payload(obj):
     }
 
 
+def _region_descendant_ids(root_id):
+    """按 parent_id 递归收集节点及全部后代，避免依赖行政编码前缀。"""
+    ids = {root_id}
+    frontier = [root_id]
+    while frontier:
+        children = list(
+            Region.objects.filter(parent_id__in=frontier).values_list('id', flat=True)
+        )
+        frontier = [pk for pk in children if pk not in ids]
+        ids.update(frontier)
+    return ids
+
+
 def _region_ancestors(rows):
     """补齐当前分页行的祖先节点，供 treeTable 还原上下级关系。"""
     ancestor_ids = set()
@@ -493,8 +506,7 @@ def region_list(request):
         if _as_bool(request.GET.get('only_direct')):
             queryset = queryset.filter(parent_id=node.id)
         else:
-            prefix_len = {1: 2, 2: 4, 3: 6, 4: 9}.get(node.level, len(node.code))
-            queryset = queryset.filter(code__startswith=node.code[:prefix_len])
+            queryset = queryset.filter(pk__in=_region_descendant_ids(node.id))
 
     queryset, denied = _guard_queryset(request, queryset.order_by('sort', 'id'), 'rbac.Region', 'view')
     if denied:

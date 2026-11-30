@@ -2912,6 +2912,37 @@ class RuntimeGovernanceTests(TestCase):
         ):
             self.assertIn(marker, i18n)
 
+    def test_region_scope_uses_parent_hierarchy_not_code_prefix(self):
+        from django.contrib.auth import get_user_model
+        from .models import Region
+
+        admin = get_user_model().objects.create_superuser(
+            username='region_hierarchy_admin', password='pass12345'
+        )
+        province = Region.objects.create(
+            name='层级省', code='995000', level=1, status=True
+        )
+        city = Region.objects.create(
+            name='层级市', code='995100', level=2, parent=province, status=True
+        )
+        district = Region.objects.create(
+            name='编码不一致区', code='999999', level=3, parent=city, status=True
+        )
+        other = Region.objects.create(
+            name='其他市', code='995200', level=2, parent=province, status=True
+        )
+        force_login_with_token(self.client, admin)
+
+        response = self.client.get(
+            '/admin/api/rbac/regions/?node_id=%s&page=1&page_size=50' % city.pk
+        )
+        self.assertEqual(response.status_code, 200)
+        ids = {row['id'] for row in response.json()['data']['list']}
+        self.assertIn(city.pk, ids)
+        self.assertIn(district.pk, ids)
+        self.assertNotIn(province.pk, ids)
+        self.assertNotIn(other.pk, ids)
+
     def test_job_level_entity_and_position_relation(self):
         from django.contrib.auth import get_user_model
         from .models import JobLevel, Position
