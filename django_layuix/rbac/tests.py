@@ -2973,6 +2973,18 @@ class RuntimeGovernanceTests(TestCase):
         )
         self.assertIn('历史文档', release)
 
+    def test_compatibility_dependencies_are_bounded(self):
+        root = Path(__file__).resolve().parents[2]
+        pyproject = (root / 'pyproject.toml').read_text(encoding='utf-8')
+        self.assertIn('"Django>=4.2,<7"', pyproject)
+        self.assertIn("webssh>=1.6.0; python_version >= '3.10'", pyproject)
+        self.assertIn("openai>=1.0; python_version >= '3.10'", pyproject)
+        compatibility = (root / 'docs/COMPATIBILITY.md').read_text(
+            encoding='utf-8'
+        )
+        self.assertIn('`Django>=4.2,<7`', compatibility)
+        self.assertIn("python_version >= '3.10'", compatibility)
+
     def test_ci_covers_python_3_8_and_3_9_core(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / '.github/workflows/release.yml').read_text(encoding='utf-8')
