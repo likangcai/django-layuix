@@ -2714,6 +2714,28 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIsInstance(payload['list'], list)
         self.assertLessEqual(len(payload['list']), 40)
 
+    def test_api_messages_translate_to_english(self):
+        root = Path(__file__).resolve().parents[2]
+        from django.utils.translation import gettext_lazy as _, override
+        from .views import error_response
+
+        with override('en'):
+            self.assertEqual(str(_('无权限')), 'Permission denied')
+            response = error_response(_('记录不存在'), 404)
+            self.assertIn('Record not found', response.content.decode('utf-8'))
+
+        for name in (
+            'ops/views.py', 'rbac/views.py', 'rbac/permission_catalog_views.py',
+            'rbac/dictionary_views.py', 'rbac/data_admin_views.py',
+        ):
+            source = (root / 'django_layuix' / name).read_text(encoding='utf-8-sig')
+            self.assertIn(
+                'from django.utils.translation import gettext_lazy as _', source
+            )
+            self.assertNotRegex(
+                source, r"error_response\(\s*['\"][^'\"]*[\u4e00-\u9fff]"
+            )
+
     def test_high_contrast_theme_is_registered(self):
         root = Path(__file__).resolve().parents[2]
         from .themes import (

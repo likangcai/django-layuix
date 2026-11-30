@@ -5,6 +5,7 @@
 # @FileName  : views.py
 # -----------------------------
 """运维 API 视图：服务器 CRUD、SSH 测试、日志查看和命令执行。"""
+from django.utils.translation import gettext_lazy as _
 import re
 import shlex
 import json
@@ -115,7 +116,7 @@ def server_update(request, pk):
     try:
         server = Server.objects.get(pk=pk)
     except Server.DoesNotExist:
-        return error_response('服务器不存在', 404)
+        return error_response(_('服务器不存在'), 404)
 
     body = get_request_body(request)
     for field in ['name', 'host', 'port', 'username', 'auth_type', 'description', 'is_active']:
@@ -131,7 +132,7 @@ def server_update(request, pk):
         if field in body and body[field]:
             setattr(server, field, body[field])
     server.save()
-    return success_response(msg='更新成功')
+    return success_response(msg=_('更新成功'))
 
 
 @csrf_exempt
@@ -144,7 +145,7 @@ def server_detail(request, pk):
     try:
         server = Server.objects.get(pk=pk)
     except Server.DoesNotExist:
-        return error_response('服务器不存在', 404)
+        return error_response(_('服务器不存在'), 404)
 
     return success_response({
         'id': server.id,
@@ -171,9 +172,9 @@ def server_delete(request, pk):
     try:
         server = Server.objects.get(pk=pk)
         server.delete()
-        return success_response(msg='删除成功')
+        return success_response(msg=_('删除成功'))
     except Server.DoesNotExist:
-        return error_response('服务器不存在', 404)
+        return error_response(_('服务器不存在'), 404)
 
 
 # ==================== SSH 操作 ====================
@@ -189,12 +190,12 @@ def server_test(request, pk):
     try:
         server = Server.objects.get(pk=pk)
     except Server.DoesNotExist:
-        return error_response('服务器不存在，请刷新页面后重试', 404)
+        return error_response(_('服务器不存在，请刷新页面后重试'), 404)
 
     try:
         client = server.get_ssh_client()
         client.close()
-        return success_response(msg='连接成功')
+        return success_response(msg=_('连接成功'))
     except Exception as e:
         error_msg = str(e)
         host_info = f'主机: {server.host}:{server.port}'
@@ -285,7 +286,7 @@ def server_log(request, pk):
     try:
         server = Server.objects.get(pk=pk)
     except Server.DoesNotExist:
-        return error_response('服务器不存在', 404)
+        return error_response(_('服务器不存在'), 404)
 
     body = get_request_body(request)
     log_path = body.get('log_path', '/var/log/syslog').strip()
@@ -293,7 +294,7 @@ def server_log(request, pk):
 
     # 安全校验：验证日志路径
     if re.search(r'[;&|`$]', log_path):
-        return error_response('日志路径包含非法字符', 400)
+        return error_response(_('日志路径包含非法字符'), 400)
 
     try:
         client = server.get_ssh_client()
@@ -322,13 +323,13 @@ def server_exec(request, pk):
     try:
         server = Server.objects.get(pk=pk)
     except Server.DoesNotExist:
-        return error_response('服务器不存在', 404)
+        return error_response(_('服务器不存在'), 404)
 
     body = get_request_body(request)
     command = body.get('command', '').strip()
 
     if not command:
-        return error_response('命令不能为空', 400)
+        return error_response(_('命令不能为空'), 400)
 
     # 危险命令黑名单
     dangerous_patterns = [
@@ -338,7 +339,7 @@ def server_exec(request, pk):
     ]
     for pattern in dangerous_patterns:
         if re.search(pattern, command, re.IGNORECASE):
-            return error_response('该命令存在安全风险，已被拦截', 403)
+            return error_response(_('该命令存在安全风险，已被拦截'), 403)
 
     try:
         client = server.get_ssh_client()
@@ -548,7 +549,7 @@ def ai_config_get(request):
                     'model': c.get('model', ''),
                     'is_default': c.get('is_default', False),
                 })
-        return error_response('配置不存在', 404)
+        return error_response(_('配置不存在'), 404)
     # 兼容旧接口：返回默认配置
     cfg = _get_default_ai_config()
     api_key = cfg.get('api_key', '')
@@ -571,7 +572,7 @@ def ai_config_save(request):
     config_id = str(body.get('id') or '').strip()
     required_code = 'ai_config:edit' if config_id else 'ai_config:add'
     if not has_permission(request.user, required_code, request):
-        return error_response('无权限', 403)
+        return error_response(_('无权限'), 403)
     name = body.get('name', '').strip()
     provider = body.get('provider', 'custom').strip()
     api_key = body.get('api_key', '').strip()
@@ -580,7 +581,7 @@ def ai_config_save(request):
     is_default = bool(body.get('is_default', False))
 
     if not model:
-        return error_response('模型名称不能为空', 400)
+        return error_response(_('模型名称不能为空'), 400)
 
     configs = _load_ai_configs()
 
@@ -597,7 +598,7 @@ def ai_config_save(request):
                 if api_key and '****' not in api_key:
                     c['api_key'] = api_key
                 elif not api_key:
-                    return error_response('API Key 不能为空', 400)
+                    return error_response(_('API Key 不能为空'), 400)
                 if is_default:
                     c['is_default'] = True
                 found = True
@@ -605,13 +606,13 @@ def ai_config_save(request):
                 if is_default:
                     c['is_default'] = False
         if not found:
-            return error_response('配置不存在', 404)
+            return error_response(_('配置不存在'), 404)
         _save_ai_configs(configs)
-        return success_response(msg='配置更新成功')
+        return success_response(msg=_('配置更新成功'))
     else:
         # 创建新记录
         if not api_key or '****' in api_key:
-            return error_response('API Key 不能为空', 400)
+            return error_response(_('API Key 不能为空'), 400)
         new_id = str(_uuid.uuid4())[:8]
         # 若是第一条，默认设为 default
         if not configs or is_default:
@@ -630,7 +631,7 @@ def ai_config_save(request):
         configs.append(new_entry)
         _save_ai_configs(configs)
         # 返回数据库生成的真实ID（_save_ai_configs已更新new_entry的id）
-        return success_response({'id': new_entry.get('id', new_id)}, msg='配置添加成功')
+        return success_response({'id': new_entry.get('id', new_id)}, msg=_('配置添加成功'))
 
 
 @csrf_exempt
@@ -643,12 +644,12 @@ def ai_config_delete(request, config_id):
     configs = _load_ai_configs()
     new_configs = [c for c in configs if c.get('id') != config_id]
     if len(new_configs) == len(configs):
-        return error_response('配置不存在', 404)
+        return error_response(_('配置不存在'), 404)
     # 如果删掉的是默认配置，把第一条设为默认
     if new_configs and not any(c.get('is_default') for c in new_configs):
         new_configs[0]['is_default'] = True
     _save_ai_configs(new_configs)
-    return success_response(msg='配置已删除')
+    return success_response(msg=_('配置已删除'))
 
 
 @csrf_exempt
@@ -667,9 +668,9 @@ def ai_config_set_default(request, config_id):
         else:
             c['is_default'] = False
     if not found:
-        return error_response('配置不存在', 404)
+        return error_response(_('配置不存在'), 404)
     _save_ai_configs(configs)
-    return success_response(msg='已设为默认')
+    return success_response(msg=_('已设为默认'))
 
 
 @csrf_exempt
@@ -709,7 +710,7 @@ def ai_config_test(request):
                 }
                 break
         if not config:
-            return error_response('配置不存在，请刷新页面后重试', 404)
+            return error_response(_('配置不存在，请刷新页面后重试'), 404)
     else:
         raw_config = _get_default_ai_config()
         config = {
@@ -724,10 +725,10 @@ def ai_config_test(request):
     logger.info(f'[AI Config Test] API Key length: {len(config.get("api_key", ""))}')
 
     if not config.get('api_key'):
-        return error_response('未配置 API Key，请在配置中填写有效的 API 密钥', 400)
+        return error_response(_('未配置 API Key，请在配置中填写有效的 API 密钥'), 400)
 
     if not config.get('model'):
-        return error_response('未配置模型名称，请填写正确的模型名称（如：gpt-4o-mini, qwen-turbo, deepseek-chat 等）', 400)
+        return error_response(_('未配置模型名称，请填写正确的模型名称（如：gpt-4o-mini, qwen-turbo, deepseek-chat 等）'), 400)
 
     try:
         from openai import OpenAI
@@ -745,7 +746,7 @@ def ai_config_test(request):
         reply = response.choices[0].message.content
         return success_response({'reply': reply, 'model': config['model']})
     except ImportError:
-        return error_response('未安装 openai 库，请运行: pip install openai', 400)
+        return error_response(_('未安装 openai 库，请运行: pip install openai'), 400)
     except Exception as e:
         error_msg = str(e)
         logger.error(f'[AI Config Test] Error: {error_msg}')
@@ -773,11 +774,11 @@ def ai_config_test(request):
             )
             return error_response(debug_info, 400)
         elif 'invalid_api_key' in error_msg.lower() or 'unauthorized' in error_msg.lower() or '401' in error_msg:
-            return error_response('API Key 无效或已过期，请检查并更新您的 API 密钥', 401)
+            return error_response(_('API Key 无效或已过期，请检查并更新您的 API 密钥'), 401)
         elif 'rate_limit' in error_msg.lower() or '429' in error_msg:
-            return error_response('请求频率超限，请稍后重试或升级您的 API 套餐', 429)
+            return error_response(_('请求频率超限，请稍后重试或升级您的 API 套餐'), 429)
         elif 'timeout' in error_msg.lower() or 'timed out' in error_msg.lower():
-            return error_response('连接超时，请检查网络或 Base URL 是否正确', 408)
+            return error_response(_('连接超时，请检查网络或 Base URL 是否正确'), 408)
         elif 'connection' in error_msg.lower():
             return error_response(f'无法连接到 API 服务端。请检查：\n1. Base URL 是否正确（当前：{config.get("base_url") or "默认"}）\n2. 网络连接是否正常\n3. 防火墙是否阻止了请求', 503)
         else:
@@ -800,7 +801,7 @@ def ai_analyze_log(request):
     log_path = body.get('log_path', '')
 
     if not log_content:
-        return error_response('日志内容不能为空', 400)
+        return error_response(_('日志内容不能为空'), 400)
 
     # 限制日志内容长度
     if len(log_content) > 50000:
@@ -843,6 +844,6 @@ def ai_analyze_log(request):
         return success_response({'analysis': analysis})
 
     except ImportError:
-        return error_response('未安装 openai 库，请运行: pip install openai', 400)
+        return error_response(_('未安装 openai 库，请运行: pip install openai'), 400)
     except Exception as e:
         return error_response(f'AI 分析失败: {str(e)}', 500)

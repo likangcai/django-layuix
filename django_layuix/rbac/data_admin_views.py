@@ -5,6 +5,7 @@
 # @FileName  : data_admin_views.py
 # -----------------------------
 """部门、岗位、地区和会员等级管理 API。"""
+from django.utils.translation import gettext_lazy as _
 from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
@@ -26,7 +27,7 @@ def _guard_queryset(request, queryset, resource, action='view'):
 
     rows, decision = apply_runtime_policies(queryset, request, resource, action)
     if rows is None:
-        return None, error_response('无权限', 403)
+        return None, error_response(_('无权限'), 403)
     return rows, None
 
 
@@ -36,7 +37,7 @@ def _guard_action(request, resource, action):
 
     _, decision = apply_runtime_policies(None, request, resource, action)
     if not decision.allowed:
-        return error_response('无权限', 403)
+        return error_response(_('无权限'), 403)
     return None
 
 
@@ -45,12 +46,12 @@ def _guard_instance(request, obj, resource, action):
     from .abac import apply_runtime_policies
 
     if obj is None:
-        return error_response('记录不存在', 404)
+        return error_response(_('记录不存在'), 404)
     rows, decision = apply_runtime_policies(
         type(obj).objects.filter(pk=obj.pk), request, resource, action
     )
     if rows is None or not decision.allowed or not rows.exists():
-        return error_response('无权限', 403)
+        return error_response(_('无权限'), 403)
     return None
 
 
@@ -223,7 +224,7 @@ def department_create(request):
     name = str(body.get('name') or '').strip()
     code = str(body.get('code') or '').strip()
     if not name or not code:
-        return error_response('部门名称和编码不能为空', 400)
+        return error_response(_('部门名称和编码不能为空'), 400)
     try:
         department_type = _int_value(body.get('type'), 3, 1, 4)
         sort = _int_value(body.get('sort'), 0, 0, 999999)
@@ -240,12 +241,12 @@ def department_create(request):
                 note=str(body.get('note') or '')[:255],
             )
     except ValidationError:
-        return error_response('邮箱格式不正确', 400)
+        return error_response(_('邮箱格式不正确'), 400)
     except ValueError as exc:
         return error_response(str(exc), 400)
     except IntegrityError:
-        return error_response('部门编码已存在', 400)
-    return success_response({'id': obj.pk}, msg='创建成功')
+        return error_response(_('部门编码已存在'), 400)
+    return success_response({'id': obj.pk}, msg=_('创建成功'))
 
 
 @csrf_exempt
@@ -257,7 +258,7 @@ def department_detail(request, pk):
     try:
         obj = Department.objects.select_related('parent').get(pk=pk)
     except Department.DoesNotExist:
-        return error_response('部门不存在', 404)
+        return error_response(_('部门不存在'), 404)
     denied = _guard_instance(
         request, obj, 'rbac.Department',
         {'GET': 'view', 'PUT': 'edit', 'DELETE': 'delete'}.get(request.method, 'view'),
@@ -270,12 +271,12 @@ def department_detail(request, pk):
 
     if request.method == 'PUT':
         if not has_permission(request.user, 'dept:edit', request):
-            return error_response('无权限', 403)
+            return error_response(_('无权限'), 403)
         body = get_request_body(request)
         name = str(body.get('name') or obj.name).strip()
         code = str(body.get('code') or obj.code).strip()
         if not name or not code:
-            return error_response('部门名称和编码不能为空', 400)
+            return error_response(_('部门名称和编码不能为空'), 400)
         try:
             parent = _parent_for(
                 Department, obj, body.get('parent_id') if 'parent_id' in body else obj.parent_id
@@ -304,20 +305,20 @@ def department_detail(request, pk):
                 obj.note = str(body.get('note') if 'note' in body else obj.note)[:255]
                 obj.save()
         except ValidationError:
-            return error_response('邮箱格式不正确', 400)
+            return error_response(_('邮箱格式不正确'), 400)
         except ValueError as exc:
             return error_response(str(exc), 400)
         except IntegrityError:
-            return error_response('部门编码已存在', 400)
-        return success_response(msg='更新成功')
+            return error_response(_('部门编码已存在'), 400)
+        return success_response(msg=_('更新成功'))
 
     if request.method == 'DELETE':
         if not has_permission(request.user, 'dept:delete', request):
-            return error_response('无权限', 403)
+            return error_response(_('无权限'), 403)
         if obj.children.exists():
-            return error_response('请先删除下级部门', 400)
+            return error_response(_('请先删除下级部门'), 400)
         obj.delete()
-        return success_response(msg='删除成功')
+        return success_response(msg=_('删除成功'))
 
     return error_response('Method not allowed', 405)
 
@@ -361,7 +362,7 @@ def position_create(request):
     name = str(body.get('name') or '').strip()
     code = str(body.get('code') or '').strip()
     if not name or not code:
-        return error_response('岗位名称和编码不能为空', 400)
+        return error_response(_('岗位名称和编码不能为空'), 400)
     try:
         sort = _int_value(body.get('sort'), 0, 0, 999999)
         with transaction.atomic():
@@ -373,8 +374,8 @@ def position_create(request):
     except ValueError as exc:
         return error_response(str(exc), 400)
     except IntegrityError:
-        return error_response('岗位编码已存在', 400)
-    return success_response({'id': obj.pk}, msg='创建成功')
+        return error_response(_('岗位编码已存在'), 400)
+    return success_response({'id': obj.pk}, msg=_('创建成功'))
 
 
 @csrf_exempt
@@ -386,7 +387,7 @@ def position_detail(request, pk):
     try:
         obj = Position.objects.get(pk=pk)
     except Position.DoesNotExist:
-        return error_response('岗位不存在', 404)
+        return error_response(_('岗位不存在'), 404)
     denied = _guard_instance(
         request, obj, 'rbac.Position',
         {'GET': 'view', 'PUT': 'edit', 'DELETE': 'delete'}.get(request.method, 'view'),
@@ -399,12 +400,12 @@ def position_detail(request, pk):
 
     if request.method == 'PUT':
         if not has_permission(request.user, 'position:edit', request):
-            return error_response('无权限', 403)
+            return error_response(_('无权限'), 403)
         body = get_request_body(request)
         name = str(body.get('name') or obj.name).strip()
         code = str(body.get('code') or obj.code).strip()
         if not name or not code:
-            return error_response('岗位名称和编码不能为空', 400)
+            return error_response(_('岗位名称和编码不能为空'), 400)
         try:
             obj.name = name[:150]
             obj.code = code[:64]
@@ -419,14 +420,14 @@ def position_detail(request, pk):
         except ValueError as exc:
             return error_response(str(exc), 400)
         except IntegrityError:
-            return error_response('岗位编码已存在', 400)
-        return success_response(msg='更新成功')
+            return error_response(_('岗位编码已存在'), 400)
+        return success_response(msg=_('更新成功'))
 
     if request.method == 'DELETE':
         if not has_permission(request.user, 'position:delete', request):
-            return error_response('无权限', 403)
+            return error_response(_('无权限'), 403)
         obj.delete()
-        return success_response(msg='删除成功')
+        return success_response(msg=_('删除成功'))
 
     return error_response('Method not allowed', 405)
 
@@ -452,20 +453,20 @@ def region_list(request):
         try:
             queryset = queryset.filter(level__lte=int(max_level))
         except (TypeError, ValueError):
-            return error_response('max_level 必须是整数', 400)
+            return error_response(_('max_level 必须是整数'), 400)
     level = request.GET.get('level')
     if level not in (None, ''):
         try:
             queryset = queryset.filter(level=int(level))
         except (TypeError, ValueError):
-            return error_response('level 必须是整数', 400)
+            return error_response(_('level 必须是整数'), 400)
 
     node_id = request.GET.get('node_id')
     if node_id not in (None, ''):
         try:
             node = Region.objects.get(pk=int(node_id))
         except (TypeError, ValueError, Region.DoesNotExist):
-            return error_response('地区节点不存在', 400)
+            return error_response(_('地区节点不存在'), 400)
         prefix_len = {1: 2, 2: 4, 3: 6, 4: 9}.get(node.level, len(node.code))
         queryset = queryset.filter(code__startswith=node.code[:prefix_len])
 
@@ -532,7 +533,7 @@ def region_create(request):
     name = str(body.get('name') or '').strip()
     code = str(body.get('code') or '').strip()
     if not name or not code:
-        return error_response('地区名称和行政编码不能为空', 400)
+        return error_response(_('地区名称和行政编码不能为空'), 400)
     try:
         level = _int_value(body.get('level'), 1, 1, 5)
         sort = _int_value(body.get('sort'), 0, 0, 999999)
@@ -546,8 +547,8 @@ def region_create(request):
     except ValueError as exc:
         return error_response(str(exc), 400)
     except IntegrityError:
-        return error_response('行政编码已存在', 400)
-    return success_response({'id': obj.pk}, msg='创建成功')
+        return error_response(_('行政编码已存在'), 400)
+    return success_response({'id': obj.pk}, msg=_('创建成功'))
 
 
 @csrf_exempt
@@ -559,7 +560,7 @@ def region_detail(request, pk):
     try:
         obj = Region.objects.select_related('parent').get(pk=pk)
     except Region.DoesNotExist:
-        return error_response('地区不存在', 404)
+        return error_response(_('地区不存在'), 404)
     denied = _guard_instance(
         request, obj, 'rbac.Region',
         {'GET': 'view', 'PUT': 'edit', 'DELETE': 'delete'}.get(request.method, 'view'),
@@ -572,12 +573,12 @@ def region_detail(request, pk):
 
     if request.method == 'PUT':
         if not has_permission(request.user, 'region:edit', request):
-            return error_response('无权限', 403)
+            return error_response(_('无权限'), 403)
         body = get_request_body(request)
         name = str(body.get('name') or obj.name).strip()
         code = str(body.get('code') or obj.code).strip()
         if not name or not code:
-            return error_response('地区名称和行政编码不能为空', 400)
+            return error_response(_('地区名称和行政编码不能为空'), 400)
         try:
             parent = _parent_for(
                 Region, obj, body.get('parent_id') if 'parent_id' in body else obj.parent_id
@@ -599,16 +600,16 @@ def region_detail(request, pk):
         except ValueError as exc:
             return error_response(str(exc), 400)
         except IntegrityError:
-            return error_response('行政编码已存在', 400)
-        return success_response(msg='更新成功')
+            return error_response(_('行政编码已存在'), 400)
+        return success_response(msg=_('更新成功'))
 
     if request.method == 'DELETE':
         if not has_permission(request.user, 'region:delete', request):
-            return error_response('无权限', 403)
+            return error_response(_('无权限'), 403)
         if obj.children.exists():
-            return error_response('请先删除下级地区', 400)
+            return error_response(_('请先删除下级地区'), 400)
         obj.delete()
-        return success_response(msg='删除成功')
+        return success_response(msg=_('删除成功'))
 
     return error_response('Method not allowed', 405)
 
@@ -652,7 +653,7 @@ def member_level_create(request):
     name = str(body.get('name') or '').strip()
     code = str(body.get('code') or '').strip()
     if not name or not code:
-        return error_response('等级名称和编码不能为空', 400)
+        return error_response(_('等级名称和编码不能为空'), 400)
     try:
         min_points = _int_value(body.get('min_points'), 0, 0, 999999999)
         sort = _int_value(body.get('sort'), 0, 0, 999999)
@@ -669,8 +670,8 @@ def member_level_create(request):
     except (ValueError, InvalidOperation) as exc:
         return error_response(str(exc), 400)
     except IntegrityError:
-        return error_response('等级编码已存在', 400)
-    return success_response({'id': obj.pk}, msg='创建成功')
+        return error_response(_('等级编码已存在'), 400)
+    return success_response({'id': obj.pk}, msg=_('创建成功'))
 
 
 @csrf_exempt
@@ -682,7 +683,7 @@ def member_level_detail(request, pk):
     try:
         obj = MemberLevel.objects.get(pk=pk)
     except MemberLevel.DoesNotExist:
-        return error_response('会员等级不存在', 404)
+        return error_response(_('会员等级不存在'), 404)
     denied = _guard_instance(
         request, obj, 'rbac.MemberLevel',
         {'GET': 'view', 'PUT': 'edit', 'DELETE': 'delete'}.get(request.method, 'view'),
@@ -695,12 +696,12 @@ def member_level_detail(request, pk):
 
     if request.method == 'PUT':
         if not has_permission(request.user, 'member_level:edit', request):
-            return error_response('无权限', 403)
+            return error_response(_('无权限'), 403)
         body = get_request_body(request)
         name = str(body.get('name') or obj.name).strip()
         code = str(body.get('code') or obj.code).strip()
         if not name or not code:
-            return error_response('等级名称和编码不能为空', 400)
+            return error_response(_('等级名称和编码不能为空'), 400)
         try:
             discount = Decimal(str(
                 body.get('discount') if 'discount' in body else obj.discount
@@ -728,14 +729,14 @@ def member_level_detail(request, pk):
         except (ValueError, InvalidOperation) as exc:
             return error_response(str(exc), 400)
         except IntegrityError:
-            return error_response('等级编码已存在', 400)
-        return success_response(msg='更新成功')
+            return error_response(_('等级编码已存在'), 400)
+        return success_response(msg=_('更新成功'))
 
     if request.method == 'DELETE':
         if not has_permission(request.user, 'member_level:delete', request):
-            return error_response('无权限', 403)
+            return error_response(_('无权限'), 403)
         obj.delete()
-        return success_response(msg='删除成功')
+        return success_response(msg=_('删除成功'))
 
     return error_response('Method not allowed', 405)
 
@@ -843,10 +844,10 @@ def data_export(request):
     except ValueError as exc:
         return error_response(str(exc), 400)
     if not has_permission(request.user, config['view_permission'], request):
-        return error_response('无权限', 403)
+        return error_response(_('无权限'), 403)
     export_format = str(request.GET.get('format') or 'csv').lower()
     if export_format not in ('csv', 'xlsx'):
-        return error_response('导出格式必须是 csv 或 xlsx', 400)
+        return error_response(_('导出格式必须是 csv 或 xlsx'), 400)
 
     queryset = config['model'].objects.all()
     if resource in ('departments', 'regions'):
@@ -859,7 +860,7 @@ def data_export(request):
         try:
             from openpyxl import Workbook
         except ImportError:
-            return error_response('服务器未安装 openpyxl，无法导出 Excel', 500)
+            return error_response(_('服务器未安装 openpyxl，无法导出 Excel'), 500)
         workbook = Workbook(write_only=True)
         sheet = workbook.create_sheet('data')
         sheet.append(config['fields'])
@@ -1083,21 +1084,21 @@ def data_import(request):
         return error_response(str(exc), 400)
     mode = str(request.POST.get('mode') or 'upsert').lower()
     if mode not in ('insert', 'upsert'):
-        return error_response('导入模式无效', 400)
+        return error_response(_('导入模式无效'), 400)
     required = [config['add_permission']]
     required_actions = ['add']
     if mode == 'upsert':
         required.append(config['edit_permission'])
         required_actions.append('edit')
     if any(not has_permission(request.user, code, request) for code in required):
-        return error_response('无权限', 403)
+        return error_response(_('无权限'), 403)
     for action in required_actions:
         denied = _guard_action(request, config['model'], action)
         if denied:
             return denied
     uploaded = request.FILES.get('file')
     if not uploaded:
-        return error_response('请选择 CSV 或 Excel 文件', 400)
+        return error_response(_('请选择 CSV 或 Excel 文件'), 400)
     try:
         rows = _uploaded_rows(uploaded)
         if len(rows) > 10000:
@@ -1105,7 +1106,7 @@ def data_import(request):
         result = _upsert_rows(resource, config, rows, mode)
     except ValueError as exc:
         return error_response(str(exc), 400)
-    return success_response(result, msg='导入完成')
+    return success_response(result, msg=_('导入完成'))
 
 
 @csrf_exempt
@@ -1121,16 +1122,16 @@ def data_batch_delete(request):
     except ValueError as exc:
         return error_response(str(exc), 400)
     if not has_permission(request.user, config['delete_permission'], request):
-        return error_response('无权限', 403)
+        return error_response(_('无权限'), 403)
     raw_ids = body.get('ids')
     if not isinstance(raw_ids, list) or not raw_ids:
-        return error_response('请选择要删除的数据', 400)
+        return error_response(_('请选择要删除的数据'), 400)
     try:
         ids = {int(item) for item in raw_ids}
     except (TypeError, ValueError):
-        return error_response('ID 必须是整数', 400)
+        return error_response(_('ID 必须是整数'), 400)
     if len(ids) > 500:
-        return error_response('单次最多操作 500 条', 400)
+        return error_response(_('单次最多操作 500 条'), 400)
 
     from .abac import allowed_runtime_pks
 
@@ -1139,7 +1140,7 @@ def data_batch_delete(request):
         model.objects.filter(pk__in=ids), request, model, 'delete'
     )
     if not decision.allowed:
-        return error_response('无权限', 403)
+        return error_response(_('无权限'), 403)
     objects = list(model.objects.filter(pk__in=ids)) if ids else []
     skipped = []
     deletable = []
@@ -1174,16 +1175,16 @@ def data_batch_status(request):
     except ValueError as exc:
         return error_response(str(exc), 400)
     if not has_permission(request.user, config['edit_permission'], request):
-        return error_response('无权限', 403)
+        return error_response(_('无权限'), 403)
     raw_ids = body.get('ids')
     if not isinstance(raw_ids, list) or not raw_ids:
-        return error_response('请选择数据', 400)
+        return error_response(_('请选择数据'), 400)
     try:
         ids = {int(item) for item in raw_ids}
     except (TypeError, ValueError):
-        return error_response('ID 必须是整数', 400)
+        return error_response(_('ID 必须是整数'), 400)
     if len(ids) > 500:
-        return error_response('单次最多操作 500 条', 400)
+        return error_response(_('单次最多操作 500 条'), 400)
     from .abac import allowed_runtime_pks
 
     target = _as_bool(body.get('status'), True)
@@ -1191,6 +1192,6 @@ def data_batch_status(request):
         config['model'].objects.filter(pk__in=ids), request, config['model'], 'edit'
     )
     if not decision.allowed:
-        return error_response('无权限', 403)
+        return error_response(_('无权限'), 403)
     updated = config['model'].objects.filter(pk__in=ids).update(status=target) if ids else 0
-    return success_response({'updated': updated, 'status': target}, msg='状态已更新')
+    return success_response({'updated': updated, 'status': target}, msg=_('状态已更新'))

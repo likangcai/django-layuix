@@ -5,6 +5,7 @@
 # @FileName  : views.py
 # -----------------------------
 """RBAC API 视图：用户信息、菜单数据、系统信息和个人资料管理。"""
+from django.utils.translation import gettext_lazy as _
 import json
 import os
 import platform
@@ -81,7 +82,7 @@ def _guard_runtime_queryset(request, queryset, resource, action='view'):
 
     rows, decision = apply_runtime_policies(queryset, request, resource, action)
     if rows is None:
-        return None, error_response('无权限', 403)
+        return None, error_response(_('无权限'), 403)
     return rows, None
 
 
@@ -444,10 +445,10 @@ def system_info_stream(request):
         user = request.user
     
     if not user or not user.is_authenticated:
-        return error_response('未登录', 401)
+        return error_response(_('未登录'), 401)
     from .permissions import has_permission
     if not has_permission(user, 'config:view', request):
-        return error_response('无权限', 403)
+        return error_response(_('无权限'), 403)
 
     def event_stream():
         """生成SSE事件流"""
@@ -743,7 +744,7 @@ def profile_update(request):
             user.phone = body['phone']
 
     user.save()
-    return success_response(msg='保存成功')
+    return success_response(msg=_('保存成功'))
 
 
 @csrf_exempt
@@ -759,22 +760,22 @@ def profile_password(request):
     confirm_password = body.get('confirm_password', '')
 
     if not old_password or not new_password or not confirm_password:
-        return error_response('请填写完整密码信息', 400)
+        return error_response(_('请填写完整密码信息'), 400)
     if len(new_password) < 6:
-        return error_response('新密码长度不能少于6位', 400)
+        return error_response(_('新密码长度不能少于6位'), 400)
     if new_password != confirm_password:
-        return error_response('两次密码不一致', 400)
+        return error_response(_('两次密码不一致'), 400)
 
     user = request.user
     if not user.check_password(old_password):
-        return error_response('原密码错误', 400)
+        return error_response(_('原密码错误'), 400)
 
     user.set_password(new_password)
     user.save()
     from .token_auth import revoke_user_tokens
     revoke_user_tokens(user, reason='password_change')
     # 注意：不调用 update_session_auth_hash，让 session 失效，强制重新登录
-    return success_response(msg='密码修改成功')
+    return success_response(msg=_('密码修改成功'))
 
 
 @csrf_exempt
@@ -795,7 +796,7 @@ def profile_theme(request):
         user.theme = theme
         user.save(update_fields=['theme'])
 
-    return success_response(msg='主题已切换')
+    return success_response(msg=_('主题已切换'))
 
 
 @csrf_exempt
@@ -821,7 +822,7 @@ def set_language(request):
     language = body.get('language', 'zh-hans')
 
     if language not in ('zh-hans', 'en'):
-        return error_response('不支持的语言', 400)
+        return error_response(_('不支持的语言'), 400)
 
     user = request.user
     if hasattr(user, 'language'):
@@ -830,7 +831,7 @@ def set_language(request):
 
     # Django <=5 使用 session 键；Django 6 起 LocaleMiddleware 只读取语言 Cookie
     request.session['_language'] = language
-    response = success_response({'language': language}, msg='语言已切换')
+    response = success_response({'language': language}, msg=_('语言已切换'))
     response.set_cookie(
         settings.LANGUAGE_COOKIE_NAME,
         language,
@@ -850,7 +851,7 @@ def register(request):
     if request.method != 'POST':
         return error_response('Method not allowed', 405)
     if not getattr(settings, 'LAYUI_ALLOW_REGISTRATION', False):
-        return error_response('注册功能未开放', 403)
+        return error_response(_('注册功能未开放'), 403)
 
     User = _get_user_model()
     body = get_request_body(request)
@@ -860,15 +861,15 @@ def register(request):
     email = body.get('email', '').strip()
 
     if not username:
-        return error_response('用户名不能为空', 400)
+        return error_response(_('用户名不能为空'), 400)
     if username.lower() in {'admin', 'root', 'superuser'}:
-        return error_response('该用户名为系统保留名称', 400)
+        return error_response(_('该用户名为系统保留名称'), 400)
     if not password:
-        return error_response('密码不能为空', 400)
+        return error_response(_('密码不能为空'), 400)
     if len(password) < 6:
-        return error_response('密码长度不能少于6位', 400)
+        return error_response(_('密码长度不能少于6位'), 400)
     if User.objects.filter(username=username).exists():
-        return error_response('用户名已存在', 400)
+        return error_response(_('用户名已存在'), 400)
 
     user = User.objects.create_user(
         username=username,
@@ -887,7 +888,7 @@ def register(request):
     except Role.DoesNotExist:
         pass
 
-    return success_response(msg='注册成功')
+    return success_response(msg=_('注册成功'))
 
 
 @csrf_exempt
@@ -902,14 +903,14 @@ def api_login(request):
     next_url = body.get('next', '/admin/')
 
     if not username or not password:
-        return error_response('请输入用户名和密码', 400)
+        return error_response(_('请输入用户名和密码'), 400)
 
     user = authenticate(request, username=username, password=password)
     if user is None:
-        return error_response('用户名或密码错误', 401)
+        return error_response(_('用户名或密码错误'), 401)
 
     if not user.is_active:
-        return error_response('用户已被禁用', 403)
+        return error_response(_('用户已被禁用'), 403)
 
     # Django Session登录（保持兼容）
     django_login(request, user)
@@ -948,7 +949,7 @@ def logout(request):
     if token:
         revoke_token(token, reason='logout', user=request.user)
     django_logout(request)
-    return success_response(msg='已退出登录')
+    return success_response(msg=_('已退出登录'))
 
 
 @csrf_exempt
@@ -964,7 +965,7 @@ def api_token_issue(request):
     from .token_auth import generate_token
 
     token = generate_token(request.user, request=request)
-    return success_response({'token': token}, msg='Token 已刷新')
+    return success_response({'token': token}, msg=_('Token 已刷新'))
 
 
 @csrf_exempt
@@ -1080,7 +1081,7 @@ def menu_detail(request, pk):
     try:
         menu = Menu.objects.get(pk=pk)
     except Menu.DoesNotExist:
-        return error_response('菜单不存在', 404)
+        return error_response(_('菜单不存在'), 404)
 
     if request.method == 'GET':
         data = {
@@ -1107,7 +1108,7 @@ def menu_detail(request, pk):
 
     elif request.method == 'PUT':
         if not request.user.has_perm('menu:edit'):
-            return error_response('无权限', 403)
+            return error_response(_('无权限'), 403)
         body = get_request_body(request)
         if 'name' in body:
             menu.name = body['name']
@@ -1118,7 +1119,7 @@ def menu_detail(request, pk):
         if 'parent_id' in body:
             parent_id = body['parent_id'] if body['parent_id'] else None
             if not _validate_menu_parent(menu.pk, parent_id):
-                return error_response('上级菜单不能形成循环', 400)
+                return error_response(_('上级菜单不能形成循环'), 400)
             menu.parent_id = parent_id
         if 'icon' in body:
             menu.icon = body['icon']
@@ -1141,16 +1142,16 @@ def menu_detail(request, pk):
         if 'frontend_visible' in body:
             menu.frontend_visible = bool(body['frontend_visible'])
         menu.save()
-        return success_response(msg='更新成功')
+        return success_response(msg=_('更新成功'))
 
     elif request.method == 'DELETE':
         if not request.user.has_perm('menu:delete'):
-            return error_response('无权限', 403)
+            return error_response(_('无权限'), 403)
         # 检查是否有子菜单
         if Menu.objects.filter(parent_id=pk).exists():
-            return error_response('该菜单下有子菜单，无法删除', 400)
+            return error_response(_('该菜单下有子菜单，无法删除'), 400)
         menu.delete()
-        return success_response(msg='删除成功')
+        return success_response(msg=_('删除成功'))
 
     return error_response('Method not allowed', 405)
 
@@ -1168,11 +1169,11 @@ def menu_create(request):
     body = get_request_body(request)
     name = body.get('name', '').strip()
     if not name:
-        return error_response('菜单名称不能为空', 400)
+        return error_response(_('菜单名称不能为空'), 400)
 
     parent_id = body.get('parent_id')
     if not _validate_menu_parent(None, parent_id):
-        return error_response('上级菜单不存在', 400)
+        return error_response(_('上级菜单不存在'), 400)
     menu = Menu(
         name=name,
         name_en=body.get('name_en', ''),
@@ -1190,7 +1191,7 @@ def menu_create(request):
         frontend_visible=bool(body.get('frontend_visible', True)),
     )
     menu.save()
-    return success_response({'id': menu.id}, msg='创建成功')
+    return success_response({'id': menu.id}, msg=_('创建成功'))
 
 
 @csrf_exempt
@@ -1205,9 +1206,9 @@ def menu_generate_permissions(request, pk):
         return error_response('Method not allowed', 405)
     menu = Menu.objects.filter(pk=pk).first()
     if not menu:
-        return error_response('菜单不存在', 404)
+        return error_response(_('菜单不存在'), 404)
     if menu.menu_type not in (1, 2):
-        return error_response('只能为目录或菜单生成按钮权限', 400)
+        return error_response(_('只能为目录或菜单生成按钮权限'), 400)
     body = get_request_body(request)
     result = generate_menu_buttons(
         menu,
@@ -1215,7 +1216,7 @@ def menu_generate_permissions(request, pk):
         replace=bool(body.get('replace', True)),
         actor=request.user,
     )
-    return success_response(result, msg='按钮权限已生成')
+    return success_response(result, msg=_('按钮权限已生成'))
 
 
 # ==================== 角色 CRUD ====================
@@ -1266,9 +1267,9 @@ def role_list(request):
         page = int(page_raw)
         page_size = int(request.GET.get('page_size') or 20)
     except (TypeError, ValueError):
-        return error_response('分页参数必须是整数', 400)
+        return error_response(_('分页参数必须是整数'), 400)
     if page < 1 or page_size < 10 or page_size > 200:
-        return error_response('分页参数超出范围', 400)
+        return error_response(_('分页参数超出范围'), 400)
     total = roles.count()
     start = (page - 1) * page_size
     payload = [_role_payload(role) for role in roles[start:start + page_size]]
@@ -1288,7 +1289,7 @@ def role_effective_permissions(request, pk):
     from .engine import effective_permissions_for_role
     data = effective_permissions_for_role(pk)
     if data is None:
-        return error_response('角色不存在', 404)
+        return error_response(_('角色不存在'), 404)
     return success_response(data)
 
 
@@ -1303,14 +1304,14 @@ def role_detail(request, pk):
     try:
         role = Role.objects.get(pk=pk)
     except Role.DoesNotExist:
-        return error_response('角色不存在', 404)
+        return error_response(_('角色不存在'), 404)
 
     if request.method == 'GET':
         return success_response(_role_payload(role))
 
     elif request.method == 'PUT':
         if not request.user.has_perm('role:edit'):
-            return error_response('无权限', 403)
+            return error_response(_('无权限'), 403)
         from django.db import IntegrityError, transaction
 
         from .engine import (
@@ -1326,13 +1327,13 @@ def role_detail(request, pk):
         if 'status' in body:
             parsed_status = parse_bool_value(body['status'])
             if parsed_status is None:
-                return error_response('状态值无效', 400)
+                return error_response(_('状态值无效'), 400)
             role.status = parsed_status
         if 'max_users' in body:
             try:
                 role.max_users = int(body['max_users']) or None
             except (TypeError, ValueError):
-                return error_response('人数上限必须是整数', 400)
+                return error_response(_('人数上限必须是整数'), 400)
         if 'scope_node' in body:
             from .models import ScopeNode
 
@@ -1340,13 +1341,13 @@ def role_detail(request, pk):
             if scope_code and not ScopeNode.objects.filter(
                 code=scope_code, is_active=True
             ).exists():
-                return error_response('数据作用域节点不存在或已停用', 400)
+                return error_response(_('数据作用域节点不存在或已停用'), 400)
             role.scope_node = scope_code
         if 'scope_depth' in body:
             try:
                 role.scope_depth = max(0, int(body['scope_depth'] or 0))
             except (TypeError, ValueError):
-                return error_response('作用域层数必须是非负整数', 400)
+                return error_response(_('作用域层数必须是非负整数'), 400)
 
         parent_ids_payload = body.get('parent_ids')
         if 'parent_id' in body:
@@ -1354,9 +1355,9 @@ def role_detail(request, pk):
             try:
                 parent_id = int(raw_parent) if raw_parent else None
             except (TypeError, ValueError):
-                return error_response('上级角色必须是整数', 400)
+                return error_response(_('上级角色必须是整数'), 400)
             if parent_id == role.pk:
-                return error_response('上级角色不能是自身', 400)
+                return error_response(_('上级角色不能是自身'), 400)
             try:
                 parent_ids_payload = validate_role_parents(
                     role.id, [parent_id] if parent_id else []
@@ -1384,18 +1385,18 @@ def role_detail(request, pk):
                         role.parent = Role.objects.filter(id__in=parents).order_by('id').first()
                         role.save(update_fields=['parent'])
         except IntegrityError:
-            return error_response('角色编码已存在', 400)
+            return error_response(_('角色编码已存在'), 400)
         except RbacConstraintError as e:
             return error_response(e.message, 400)
-        return success_response(msg='更新成功')
+        return success_response(msg=_('更新成功'))
 
     elif request.method == 'DELETE':
         if not request.user.has_perm('role:delete'):
-            return error_response('无权限', 403)
+            return error_response(_('无权限'), 403)
         if role.is_system:
-            return error_response('系统内置角色无法删除', 400)
+            return error_response(_('系统内置角色无法删除'), 400)
         role.delete()
-        return success_response(msg='删除成功')
+        return success_response(msg=_('删除成功'))
 
     return error_response('Method not allowed', 405)
 
@@ -1411,15 +1412,15 @@ def role_toggle_status(request, pk):
         return error_response('Method not allowed', 405)
     role = Role.objects.filter(pk=pk).first()
     if role is None:
-        return error_response('角色不存在', 404)
+        return error_response(_('角色不存在'), 404)
     if role.is_system:
-        return error_response('系统内置角色不能修改状态', 400)
+        return error_response(_('系统内置角色不能修改状态'), 400)
     body = get_request_body(request)
     if 'status' not in body:
-        return error_response('缺少目标状态', 400)
+        return error_response(_('缺少目标状态'), 400)
     desired = parse_bool_value(body.get('status'))
     if desired is None:
-        return error_response('状态值无效', 400)
+        return error_response(_('状态值无效'), 400)
     role.status = desired
     role.save(update_fields=['status'])
     return success_response(
@@ -1444,18 +1445,18 @@ def role_batch_delete(request):
     if isinstance(ids, str):
         ids = [item for item in ids.split(',') if item]
     if not isinstance(ids, list) or not ids:
-        return error_response('请选择要删除的角色', 400)
+        return error_response(_('请选择要删除的角色'), 400)
     try:
         role_ids = sorted(set(int(item) for item in ids))
     except (TypeError, ValueError):
-        return error_response('角色 ID 格式错误', 400)
+        return error_response(_('角色 ID 格式错误'), 400)
     with transaction.atomic():
         roles = list(Role.objects.filter(id__in=role_ids))
         if len(roles) != len(role_ids):
-            return error_response('部分角色不存在', 404)
+            return error_response(_('部分角色不存在'), 404)
         system_names = [role.name for role in roles if role.is_system]
         if system_names:
-            return error_response('系统内置角色不能删除：%s' % '、'.join(system_names), 400)
+            return error_response(_('系统内置角色不能删除：%s') % '、'.join(system_names), 400)
         deleted = Role.objects.filter(id__in=role_ids).delete()[0]
     return success_response({
         'requested': len(ids),
@@ -1478,18 +1479,18 @@ def role_create(request):
     name = body.get('name', '').strip()
     code = body.get('code', '').strip()
     if not name:
-        return error_response('角色名称不能为空', 400)
+        return error_response(_('角色名称不能为空'), 400)
     if not code:
-        return error_response('角色编码不能为空', 400)
+        return error_response(_('角色编码不能为空'), 400)
     if Role.objects.filter(code=code).exists():
-        return error_response('角色编码已存在', 400)
+        return error_response(_('角色编码已存在'), 400)
 
     from .engine import RbacConstraintError, validate_role_parents
     try:
         max_users = int(body.get('max_users') or 0) or None
         scope_depth = max(0, int(body.get('scope_depth') or 0))
     except (TypeError, ValueError):
-        return error_response('人数上限/作用域层数必须是整数', 400)
+        return error_response(_('人数上限/作用域层数必须是整数'), 400)
 
     parent_ids_payload = body.get('parent_ids')
     parent_id = None
@@ -1498,7 +1499,7 @@ def role_create(request):
         try:
             parent_id = int(raw_parent) if raw_parent else None
         except (TypeError, ValueError):
-            return error_response('上级角色必须是整数', 400)
+            return error_response(_('上级角色必须是整数'), 400)
         parent_ids_payload = [parent_id] if parent_id else []
 
     role = Role(
@@ -1545,11 +1546,11 @@ def role_create(request):
                     if profile_menu:
                         role.menus.set([profile_menu.id])
     except IntegrityError:
-        return error_response('角色编码已存在', 400)
+        return error_response(_('角色编码已存在'), 400)
     except RbacConstraintError as e:
         return error_response(e.message, 400)
 
-    return success_response({'id': role.id}, msg='创建成功')
+    return success_response({'id': role.id}, msg=_('创建成功'))
 
 
 @csrf_exempt
@@ -1571,17 +1572,17 @@ def role_copy(request, pk):
     try:
         role = Role.objects.get(pk=pk)
     except Role.DoesNotExist:
-        return error_response('角色不存在', 404)
+        return error_response(_('角色不存在'), 404)
     if role.is_system:
-        return error_response('系统内置角色不能复制', 400)
+        return error_response(_('系统内置角色不能复制'), 400)
 
     body = get_request_body(request)
     new_name = str(body.get('name') or f'{role.name}_copy').strip()
     new_code = str(body.get('code') or f'{role.code}_copy').strip()
     if not new_name or not new_code:
-        return error_response('角色名称和编码不能为空', 400)
+        return error_response(_('角色名称和编码不能为空'), 400)
     if Role.objects.filter(code=new_code).exists() or Role.objects.filter(name=new_name).exists():
-        return error_response('角色名称或编码已存在', 400)
+        return error_response(_('角色名称或编码已存在'), 400)
 
     full_access = is_full_access(request.user)
     try:
@@ -1609,10 +1610,10 @@ def role_copy(request, pk):
             new_role.menus.set(menu_ids)
             new_role.parent_roles.set(parent_ids)
     except IntegrityError:
-        return error_response('角色名称或编码已存在', 400)
+        return error_response(_('角色名称或编码已存在'), 400)
     except RbacConstraintError as error:
         return error_response(error.message, 400)
-    return success_response({'id': new_role.id}, msg='复制成功')
+    return success_response({'id': new_role.id}, msg=_('复制成功'))
 
 
 # ==================== 用户 CRUD ====================
@@ -1718,14 +1719,14 @@ def user_batch_delete(request):
     if isinstance(raw_ids, str):
         raw_ids = [item for item in raw_ids.split(',') if item.strip()]
     if not isinstance(raw_ids, list):
-        return error_response('用户 ID 列表无效', 400)
+        return error_response(_('用户 ID 列表无效'), 400)
 
     try:
         ids = list({int(item) for item in raw_ids if str(item).strip()})
     except (TypeError, ValueError):
-        return error_response('用户 ID 必须是整数', 400)
+        return error_response(_('用户 ID 必须是整数'), 400)
     if not ids:
-        return error_response('请选择要删除的用户', 400)
+        return error_response(_('请选择要删除的用户'), 400)
 
     users = list(User.objects.filter(id__in=ids))
     deletable = []
@@ -1908,7 +1909,7 @@ def user_position_assignments(request, pk):
     User = _get_user_model()
     user = User.objects.filter(pk=pk).first()
     if user is None:
-        return error_response('用户不存在', 404)
+        return error_response(_('用户不存在'), 404)
     rows = user.position_assignments.select_related('position', 'changed_by').all()
     return success_response({
         'list': [_position_assignment_payload(item) for item in rows],
@@ -1931,9 +1932,9 @@ def end_position_assignment(request, pk):
         'user', 'position'
     ).filter(pk=pk).first()
     if assignment is None:
-        return error_response('任职记录不存在', 404)
+        return error_response(_('任职记录不存在'), 404)
     if assignment.end_date is not None:
-        return error_response('该任职记录已结束', 400)
+        return error_response(_('该任职记录已结束'), 400)
     assignment.end_date = timezone.localdate()
     assignment.save(update_fields=['end_date', 'update_time'])
     user = assignment.user
@@ -1948,7 +1949,7 @@ def end_position_assignment(request, pk):
         if next_item:
             next_item.is_primary = True
             next_item.save(update_fields=['is_primary', 'update_time'])
-    return success_response(msg='任职已结束')
+    return success_response(msg=_('任职已结束'))
 
 
 @csrf_exempt
@@ -1982,17 +1983,17 @@ def user_create(request):
     username = body.get('username', '').strip()
     password = body.get('password', '')
     if not username:
-        return error_response('用户名不能为空', 400)
+        return error_response(_('用户名不能为空'), 400)
     if not password:
-        return error_response('密码不能为空', 400)
+        return error_response(_('密码不能为空'), 400)
     if len(password) < 6:
-        return error_response('密码长度不能少于6位', 400)
+        return error_response(_('密码长度不能少于6位'), 400)
     if User.objects.filter(username=username).exists():
-        return error_response('用户名已存在', 400)
+        return error_response(_('用户名已存在'), 400)
 
     from .engine import RbacConstraintError, is_full_access, validate_assignment
     if body.get('is_superuser') and not is_full_access(request.user):
-        return error_response('无权限设置超级管理员', 403)
+        return error_response(_('无权限设置超级管理员'), 403)
 
     user = User(
         username=username,
@@ -2028,7 +2029,7 @@ def user_create(request):
         from .models import Role
         user.roles.set(Role.objects.filter(id__in=final_role_ids))
 
-    return success_response({'id': user.id}, msg='创建成功')
+    return success_response({'id': user.id}, msg=_('创建成功'))
 
 
 @csrf_exempt
@@ -2044,12 +2045,12 @@ def user_update(request, pk):
     try:
         user = User.objects.get(pk=pk)
     except User.DoesNotExist:
-        return error_response('用户不存在', 404)
+        return error_response(_('用户不存在'), 404)
 
     body = get_request_body(request)
     from .engine import RbacConstraintError, is_full_access, validate_assignment
     if 'is_superuser' in body and body['is_superuser'] and not is_full_access(request.user):
-        return error_response('无权限设置超级管理员', 403)
+        return error_response(_('无权限设置超级管理员'), 403)
     if 'email' in body:
         user.email = body['email']
     if 'is_active' in body:
@@ -2086,7 +2087,7 @@ def user_update(request, pk):
         from .engine import clear_active_roles
         clear_active_roles(request)
 
-    return success_response(msg='更新成功')
+    return success_response(msg=_('更新成功'))
 
 
 @csrf_exempt
@@ -2108,15 +2109,15 @@ def user_avatar_upload(request, pk):
     try:
         user = User.objects.get(pk=pk)
     except User.DoesNotExist:
-        return error_response('用户不存在', 404)
+        return error_response(_('用户不存在'), 404)
     if not hasattr(user, 'avatar'):
-        return error_response('当前用户模型不支持头像', 400)
+        return error_response(_('当前用户模型不支持头像'), 400)
 
     avatar_file = request.FILES.get('avatar')
     if not avatar_file:
-        return error_response('请选择头像文件', 400)
+        return error_response(_('请选择头像文件'), 400)
     if avatar_file.size > 2 * 1024 * 1024:
-        return error_response('头像文件不能超过 2MB', 400)
+        return error_response(_('头像文件不能超过 2MB'), 400)
 
     format_map = {'JPEG': '.jpg', 'PNG': '.png', 'GIF': '.gif', 'WEBP': '.webp'}
     try:
@@ -2125,10 +2126,10 @@ def user_avatar_upload(request, pk):
             image_format = (image.format or '').upper()
             image.verify()
     except (UnidentifiedImageError, OSError, ValueError):
-        return error_response('头像文件不是有效图片', 400)
+        return error_response(_('头像文件不是有效图片'), 400)
     ext = format_map.get(image_format)
     if not ext:
-        return error_response('仅支持 JPG、PNG、GIF、WebP 格式', 400)
+        return error_response(_('仅支持 JPG、PNG、GIF、WebP 格式'), 400)
 
     avatar_file.seek(0)
     filename = 'avatar/%s_%s%s' % (
@@ -2138,7 +2139,7 @@ def user_avatar_upload(request, pk):
         user.avatar.delete(save=False)
     user.avatar = default_storage.save(filename, avatar_file)
     user.save(update_fields=['avatar'])
-    return success_response({'avatar': user.avatar_url}, msg='头像上传成功')
+    return success_response({'avatar': user.avatar_url}, msg=_('头像上传成功'))
 
 
 @csrf_exempt
@@ -2154,18 +2155,18 @@ def user_delete(request, pk):
     try:
         user = User.objects.get(pk=pk)
     except User.DoesNotExist:
-        return error_response('用户不存在', 404)
+        return error_response(_('用户不存在'), 404)
 
     if user.pk == request.user.pk:
-        return error_response('不能删除当前登录用户', 400)
+        return error_response(_('不能删除当前登录用户'), 400)
     from .engine import is_full_access
     if is_full_access(user):
-        return error_response('不能删除超级管理员或内置管理员', 403)
+        return error_response(_('不能删除超级管理员或内置管理员'), 403)
 
     from .token_auth import revoke_user_tokens
     revoke_user_tokens(user, reason='user_deleted')
     user.delete()
-    return success_response(msg='删除成功')
+    return success_response(msg=_('删除成功'))
 
 
 @csrf_exempt
@@ -2181,24 +2182,24 @@ def user_reset_password(request, pk):
     try:
         user = User.objects.get(pk=pk)
     except User.DoesNotExist:
-        return error_response('用户不存在', 404)
+        return error_response(_('用户不存在'), 404)
 
     from .engine import is_full_access
     if is_full_access(user):
-        return error_response('不能重置超级管理员或内置管理员密码', 403)
+        return error_response(_('不能重置超级管理员或内置管理员密码'), 403)
 
     body = get_request_body(request)
     new_password = body.get('new_password', '')
     if not new_password:
-        return error_response('新密码不能为空', 400)
+        return error_response(_('新密码不能为空'), 400)
     if len(new_password) < 6:
-        return error_response('密码长度不能少于6位', 400)
+        return error_response(_('密码长度不能少于6位'), 400)
 
     user.set_password(new_password)
     user.save()
     from .token_auth import revoke_user_tokens
     revoke_user_tokens(user, reason='admin_reset')
-    return success_response(msg='密码重置成功')
+    return success_response(msg=_('密码重置成功'))
 
 
 @csrf_exempt
@@ -2214,14 +2215,14 @@ def user_toggle_status(request, pk):
     try:
         user = User.objects.get(pk=pk)
     except User.DoesNotExist:
-        return error_response('用户不存在', 404)
+        return error_response(_('用户不存在'), 404)
 
     if user.pk == request.user.pk:
-        return error_response('不能禁用当前登录用户', 400)
+        return error_response(_('不能禁用当前登录用户'), 400)
 
     body = get_request_body(request)
     if 'is_active' not in body:
-        return error_response('缺少目标状态', 400)
+        return error_response(_('缺少目标状态'), 400)
     desired_active = bool(body['is_active'])
 
     from django.db import transaction
@@ -2230,16 +2231,16 @@ def user_toggle_status(request, pk):
     with transaction.atomic():
         locked_user = User.objects.select_for_update().get(pk=user.pk)
         if locked_user.pk == request.user.pk:
-            return error_response('不能禁用当前登录用户', 400)
+            return error_response(_('不能禁用当前登录用户'), 400)
         if is_full_access(locked_user):
-            return error_response('不能禁用超级管理员或内置管理员', 403)
+            return error_response(_('不能禁用超级管理员或内置管理员'), 403)
         locked_user.is_active = desired_active
         locked_user.save(update_fields=['is_active'])
 
     if not locked_user.is_active:
         from .token_auth import revoke_user_tokens
         revoke_user_tokens(locked_user, reason='user_disabled')
-    return success_response({'is_active': locked_user.is_active}, msg='状态已更新')
+    return success_response({'is_active': locked_user.is_active}, msg=_('状态已更新'))
 
 
 # ==================== 操作日志 ====================
@@ -2370,9 +2371,9 @@ def config_create(request):
     body = get_request_body(request)
     key = body.get('key', '').strip()
     if not key:
-        return error_response('配置键不能为空', 400)
+        return error_response(_('配置键不能为空'), 400)
     if SystemConfig.objects.filter(key=key).exists():
-        return error_response('配置键已存在', 400)
+        return error_response(_('配置键已存在'), 400)
 
     # 验证 config_type
     config_type = body.get('config_type', 'string')
@@ -2396,7 +2397,7 @@ def config_create(request):
         sort=int(body.get('sort', 0)),
     )
     config.save()
-    return success_response({'id': config.id}, msg='创建成功')
+    return success_response({'id': config.id}, msg=_('创建成功'))
 
 
 @csrf_exempt
@@ -2412,7 +2413,7 @@ def config_update(request, pk):
     try:
         config = SystemConfig.objects.get(pk=pk)
     except SystemConfig.DoesNotExist:
-        return error_response('配置不存在', 404)
+        return error_response(_('配置不存在'), 404)
 
     body = get_request_body(request)
     
@@ -2446,7 +2447,7 @@ def config_update(request, pk):
     if 'sort' in body:
         config.sort = int(body['sort'])
     config.save()
-    return success_response(msg='更新成功')
+    return success_response(msg=_('更新成功'))
 
 
 @csrf_exempt
@@ -2463,14 +2464,14 @@ def config_delete(request, pk):
     try:
         config = SystemConfig.objects.get(pk=pk)
     except SystemConfig.DoesNotExist:
-        return error_response('配置不存在', 404)
+        return error_response(_('配置不存在'), 404)
 
     protected = {row['key'] for row in get_default_configs()}
     if config.key in protected:
-        return error_response('内置系统配置不能删除', 403)
+        return error_response(_('内置系统配置不能删除'), 403)
 
     config.delete()
-    return success_response(msg='删除成功')
+    return success_response(msg=_('删除成功'))
 
 
 # ==================== 个人头像 ====================
@@ -2484,20 +2485,20 @@ def profile_avatar(request):
 
     user = request.user
     if not hasattr(user, 'avatar'):
-        return error_response('当前用户模型不支持头像', 400)
+        return error_response(_('当前用户模型不支持头像'), 400)
 
     avatar_file = request.FILES.get('avatar')
     if not avatar_file:
-        return error_response('请选择头像文件', 400)
+        return error_response(_('请选择头像文件'), 400)
 
     # 验证文件类型
     allowed_types = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
     if avatar_file.content_type not in allowed_types:
-        return error_response('仅支持 JPG、PNG、GIF、WebP 格式', 400)
+        return error_response(_('仅支持 JPG、PNG、GIF、WebP 格式'), 400)
 
     # 验证文件大小（最大 2MB）
     if avatar_file.size > 2 * 1024 * 1024:
-        return error_response('头像文件不能超过 2MB', 400)
+        return error_response(_('头像文件不能超过 2MB'), 400)
 
     # 删除旧头像
     if user.avatar:
@@ -2506,7 +2507,7 @@ def profile_avatar(request):
     user.avatar = avatar_file
     user.save(update_fields=['avatar'])
 
-    return success_response({'avatar': user.avatar_url}, msg='头像上传成功')
+    return success_response({'avatar': user.avatar_url}, msg=_('头像上传成功'))
 
 
 # ==================== 通用图片上传 ====================
@@ -2521,11 +2522,11 @@ def upload_image(request):
 
     image_file = request.FILES.get('image')
     if not image_file:
-        return error_response('请选择图片文件', 400)
+        return error_response(_('请选择图片文件'), 400)
 
     # 验证文件大小（最大 2MB）
     if image_file.size > 2 * 1024 * 1024:
-        return error_response('图片文件不能超过 2MB', 400)
+        return error_response(_('图片文件不能超过 2MB'), 400)
 
     # 按文件真实字节识别格式，拒绝 SVG 与伪造 Content-Type
     import secrets
@@ -2542,17 +2543,17 @@ def upload_image(request):
             image_format = (image.format or '').upper()
             image.verify()
     except (UnidentifiedImageError, OSError, ValueError):
-        return error_response('文件内容不是有效图片', 400)
+        return error_response(_('文件内容不是有效图片'), 400)
     ext = format_map.get(image_format)
     if not ext:
-        return error_response('仅支持 JPG、PNG、GIF、WebP、ICO 格式', 400)
+        return error_response(_('仅支持 JPG、PNG、GIF、WebP、ICO 格式'), 400)
 
     image_file.seek(0)
     filename = f'config/{timezone.now().strftime("%Y%m%d%H%M%S")}_{secrets.token_hex(8)}{ext}'
     saved_path = default_storage.save(filename, image_file)
 
     url = default_storage.url(saved_path)
-    return success_response({'url': url, 'filename': filename}, msg='上传成功')
+    return success_response({'url': url, 'filename': filename}, msg=_('上传成功'))
 
 
 # ==================== 插件注册 ====================
@@ -2686,22 +2687,22 @@ def constraint_limits_update(request):
         try:
             updates[MAX_ROLES_CONFIG_KEY] = str(max(0, int(body['max_roles_per_user'] or 0)))
         except (TypeError, ValueError):
-            return error_response('每用户角色数必须是整数', 400)
+            return error_response(_('每用户角色数必须是整数'), 400)
     if 'prerequisite_strategy' in body:
         strategy = str(body['prerequisite_strategy'] or 'auto_grant')
         if strategy not in ('auto_grant', 'reject'):
-            return error_response('前置策略必须是 auto_grant 或 reject', 400)
+            return error_response(_('前置策略必须是 auto_grant 或 reject'), 400)
         updates[PREREQ_STRATEGY_KEY] = strategy
     if 'dsd_strategy' in body:
         strategy = str(body['dsd_strategy'] or 'greedy')
         if strategy not in ('greedy', 'explicit'):
-            return error_response('DSD 策略必须是 greedy 或 explicit', 400)
+            return error_response(_('DSD 策略必须是 greedy 或 explicit'), 400)
         updates[DSD_STRATEGY_KEY] = strategy
     for key, value in updates.items():
         SystemConfig.objects.update_or_create(
             key=key, defaults={'value': value, 'config_type': 'string'},
         )
-    return success_response({'updated': list(updates.keys())}, msg='保存成功')
+    return success_response({'updated': list(updates.keys())}, msg=_('保存成功'))
 
 
 @csrf_exempt
@@ -2719,7 +2720,7 @@ def constraint_preview(request):
     if body.get('user_id'):
         user = get_user_model().objects.filter(pk=body['user_id']).first()
         if user is None:
-            return error_response('目标用户不存在', 404)
+            return error_response(_('目标用户不存在'), 404)
     result = check_sod_conflict(user, body.get('role_ids') or [], audit=False)
     return success_response(result)
 
@@ -2754,22 +2755,22 @@ def sod_constraint_list(request):
         body = get_request_body(request)
         name = str(body.get('name', '')).strip()
         if not name:
-            return error_response('约束名称不能为空', 400)
+            return error_response(_('约束名称不能为空'), 400)
         if SoDConstraint.objects.filter(name=name).exists():
-            return error_response('约束名称已存在', 400)
+            return error_response(_('约束名称已存在'), 400)
         try:
             role_ids = require_roles(body.get('mutually_exclusive_role_ids') or body.get('role_ids') or [])
         except RbacConstraintError as e:
             return error_response(e.message, 400)
         if len(role_ids) < 2:
-            return error_response('互斥约束至少包含两个角色', 400)
+            return error_response(_('互斥约束至少包含两个角色'), 400)
         group = SoDConstraint.objects.create(
             name=name, kind='ssd',
             description=body.get('description', ''),
             is_active=bool(body.get('is_active', True)),
         )
         group.roles.set(role_ids)
-        return success_response({'id': group.id}, msg='创建成功')
+        return success_response({'id': group.id}, msg=_('创建成功'))
 
     return error_response('Method not allowed', 405)
 
@@ -2784,7 +2785,7 @@ def sod_constraint_detail(request, pk):
 
     group = SoDConstraint.objects.filter(pk=pk, kind='ssd').first()
     if not group:
-        return error_response('约束不存在', 404)
+        return error_response(_('约束不存在'), 404)
 
     if request.method == 'GET':
         return success_response(_sod_payload(group))
@@ -2794,9 +2795,9 @@ def sod_constraint_detail(request, pk):
         if 'name' in body:
             name = str(body['name']).strip()
             if not name:
-                return error_response('约束名称不能为空', 400)
+                return error_response(_('约束名称不能为空'), 400)
             if SoDConstraint.objects.filter(name=name).exclude(pk=pk).exists():
-                return error_response('约束名称已存在', 400)
+                return error_response(_('约束名称已存在'), 400)
             group.name = name
         if 'description' in body:
             group.description = body['description']
@@ -2810,13 +2811,13 @@ def sod_constraint_detail(request, pk):
             except RbacConstraintError as e:
                 return error_response(e.message, 400)
             if len(role_ids) < 2:
-                return error_response('互斥约束至少包含两个角色', 400)
+                return error_response(_('互斥约束至少包含两个角色'), 400)
             group.roles.set(role_ids)
-        return success_response(msg='更新成功')
+        return success_response(msg=_('更新成功'))
 
     if request.method == 'DELETE':
         group.delete()
-        return success_response(msg='删除成功')
+        return success_response(msg=_('删除成功'))
 
     return error_response('Method not allowed', 405)
 
@@ -2855,11 +2856,11 @@ def mutex_create(request):
     name = str(body.get('name', '')).strip()
     kind = body.get('kind', 'ssd')
     if not name:
-        return error_response('互斥组名称不能为空', 400)
+        return error_response(_('互斥组名称不能为空'), 400)
     if kind not in ('ssd', 'dsd'):
-        return error_response('互斥类型必须是 ssd 或 dsd', 400)
+        return error_response(_('互斥类型必须是 ssd 或 dsd'), 400)
     if RoleMutex.objects.filter(name=name).exists():
-        return error_response('互斥组名称已存在', 400)
+        return error_response(_('互斥组名称已存在'), 400)
     try:
         role_ids = require_roles(body.get('role_ids', []))
     except RbacConstraintError as e:
@@ -2875,10 +2876,10 @@ def mutex_create(request):
         id__in=permission_ids, permission__gt=''
     ).values_list('id', flat=True))
     if found_permission_ids != set(permission_ids):
-        return error_response('互斥权限不存在或未配置权限标识', 400)
+        return error_response(_('互斥权限不存在或未配置权限标识'), 400)
 
     if len(role_ids) + len(found_permission_ids) < 2:
-        return error_response('互斥组至少需要两个角色或权限', 400)
+        return error_response(_('互斥组至少需要两个角色或权限'), 400)
 
     group = RoleMutex.objects.create(
         name=name,
@@ -2888,7 +2889,7 @@ def mutex_create(request):
     )
     group.roles.set(role_ids)
     group.permissions.set(found_permission_ids)
-    return success_response({'id': group.id}, msg='创建成功')
+    return success_response({'id': group.id}, msg=_('创建成功'))
 
 
 @csrf_exempt
@@ -2901,11 +2902,11 @@ def mutex_detail(request, pk):
 
     group = RoleMutex.objects.filter(pk=pk).first()
     if group is None:
-        return error_response('互斥组不存在', 404)
+        return error_response(_('互斥组不存在'), 404)
 
     if request.method == 'DELETE':
         group.delete()
-        return success_response(msg='删除成功')
+        return success_response(msg=_('删除成功'))
 
     if request.method != 'PUT':
         return error_response('Method not allowed', 405)
@@ -2914,13 +2915,13 @@ def mutex_detail(request, pk):
     if 'name' in body:
         name = str(body['name'] or '').strip()
         if not name:
-            return error_response('互斥组名称不能为空', 400)
+            return error_response(_('互斥组名称不能为空'), 400)
         if RoleMutex.objects.filter(name=name).exclude(pk=pk).exists():
-            return error_response('互斥组名称已存在', 400)
+            return error_response(_('互斥组名称已存在'), 400)
         group.name = name
     if 'kind' in body:
         if body['kind'] not in ('ssd', 'dsd'):
-            return error_response('互斥类型必须是 ssd 或 dsd', 400)
+            return error_response(_('互斥类型必须是 ssd 或 dsd'), 400)
         group.kind = body['kind']
     if 'description' in body:
         group.description = str(body['description'] or '')
@@ -2942,12 +2943,12 @@ def mutex_detail(request, pk):
             id__in=permission_ids, permission__gt=''
         ).values_list('id', flat=True))
         if found != permission_ids:
-            return error_response('互斥权限不存在或未配置权限标识', 400)
+            return error_response(_('互斥权限不存在或未配置权限标识'), 400)
         group.permissions.set(found)
     if group.roles.count() + group.permissions.count() < 2:
-        return error_response('互斥组至少需要两个角色或权限', 400)
+        return error_response(_('互斥组至少需要两个角色或权限'), 400)
     group.save()
-    return success_response(msg='更新成功')
+    return success_response(msg=_('更新成功'))
 
 
 @csrf_exempt
@@ -2960,8 +2961,8 @@ def mutex_delete(request, pk):
     from .models import RoleMutex
     deleted, _ = RoleMutex.objects.filter(pk=pk).delete()
     if not deleted:
-        return error_response('互斥组不存在', 404)
-    return success_response(msg='删除成功')
+        return error_response(_('互斥组不存在'), 404)
+    return success_response(msg=_('删除成功'))
 
 
 @csrf_exempt
@@ -2985,7 +2986,7 @@ def prerequisite_create(request):
     item, created = RolePrerequisite.objects.get_or_create(
         role_id=role_id, prerequisite_id=prerequisite_id
     )
-    return success_response({'id': item.id}, msg='创建成功' if created else '已存在')
+    return success_response({'id': item.id}, msg=_('创建成功') if created else '已存在')
 
 
 @csrf_exempt
@@ -2998,8 +2999,8 @@ def prerequisite_delete(request, pk):
     from .models import RolePrerequisite
     deleted, _ = RolePrerequisite.objects.filter(pk=pk).delete()
     if not deleted:
-        return error_response('前置角色不存在', 404)
-    return success_response(msg='删除成功')
+        return error_response(_('前置角色不存在'), 404)
+    return success_response(msg=_('删除成功'))
 
 
 @csrf_exempt
@@ -3099,20 +3100,20 @@ def scope_node_list(request):
         code = str(body.get('code', '')).strip()
         name = str(body.get('name', '')).strip()
         if not code or not name:
-            return error_response('节点编码和名称不能为空', 400)
+            return error_response(_('节点编码和名称不能为空'), 400)
         if ScopeNode.objects.filter(code=code).exists():
-            return error_response('节点编码已存在', 400)
+            return error_response(_('节点编码已存在'), 400)
         try:
             parent_id = int(body['parent_id']) if body.get('parent_id') else None
             sort = int(body.get('sort') or 0)
         except (TypeError, ValueError):
-            return error_response('上级节点或排序参数无效', 400)
+            return error_response(_('上级节点或排序参数无效'), 400)
         node = ScopeNode.objects.create(
             code=code, name=name, parent_id=parent_id,
             sort=sort,
             is_active=bool(body.get('is_active', True)),
         )
-        return success_response({'id': node.id}, msg='创建成功')
+        return success_response({'id': node.id}, msg=_('创建成功'))
 
     return error_response('Method not allowed', 405)
 
@@ -3126,7 +3127,7 @@ def scope_node_detail(request, pk):
 
     node = ScopeNode.objects.filter(pk=pk).first()
     if not node:
-        return error_response('节点不存在', 404)
+        return error_response(_('节点不存在'), 404)
 
     if request.method == 'GET':
         return success_response(_scope_node_payload(node))
@@ -3136,7 +3137,7 @@ def scope_node_detail(request, pk):
         if 'code' in body:
             code = str(body['code']).strip()
             if ScopeNode.objects.filter(code=code).exclude(pk=pk).exists():
-                return error_response('节点编码已存在', 400)
+                return error_response(_('节点编码已存在'), 400)
             node.code = code
         if 'name' in body:
             node.name = str(body['name']).strip()
@@ -3144,28 +3145,28 @@ def scope_node_detail(request, pk):
             try:
                 parent_id = int(body['parent_id']) if body['parent_id'] else None
             except (TypeError, ValueError):
-                return error_response('上级节点参数无效', 400)
+                return error_response(_('上级节点参数无效'), 400)
             if parent_id == pk or parent_id in _scope_descendant_ids(pk):
-                return error_response('上级节点不能是自身或后代', 400)
+                return error_response(_('上级节点不能是自身或后代'), 400)
             node.parent_id = parent_id
         if 'sort' in body:
             try:
                 node.sort = int(body['sort'] or 0)
             except (TypeError, ValueError):
-                return error_response('排序参数无效', 400)
+                return error_response(_('排序参数无效'), 400)
         if 'is_active' in body:
             node.is_active = bool(body['is_active'])
         node.save()
-        return success_response(msg='更新成功')
+        return success_response(msg=_('更新成功'))
 
     if request.method == 'DELETE':
         if Role.objects.filter(scope_node=node.code).exists():
-            return error_response('该节点已被角色数据范围引用，不能删除', 409)
+            return error_response(_('该节点已被角色数据范围引用，不能删除'), 409)
         from django.db import transaction
         with transaction.atomic():
             ScopeNode.objects.filter(parent_id=pk).update(parent=node.parent)
             node.delete()
-        return success_response(msg='删除成功')
+        return success_response(msg=_('删除成功'))
 
     return error_response('Method not allowed', 405)
 
@@ -3213,7 +3214,7 @@ def scope_bindings(request):
                 'sort': 18,
             },
         )
-        return success_response({'bindings': value}, msg='保存成功')
+        return success_response({'bindings': value}, msg=_('保存成功'))
 
     configured = {}
     row = SystemConfig.objects.filter(key=key).first()
@@ -3271,9 +3272,9 @@ def abac_policy_list(request):
         try:
             validate_expression(expression)
         except AbacError as exc:
-            return error_response('表达式无效：%s' % exc, 400)
+            return error_response(_('表达式无效：%s') % exc, 400)
         if not str(body.get('name', '')).strip() or not str(body.get('resource', '')).strip():
-            return error_response('策略名称和资源不能为空', 400)
+            return error_response(_('策略名称和资源不能为空'), 400)
         policy = AbacPolicy.objects.create(
             name=str(body['name']).strip(),
             resource=str(body['resource']).strip(),
@@ -3284,7 +3285,7 @@ def abac_policy_list(request):
             priority=int(body.get('priority') or 100),
             is_active=bool(body.get('is_active', True)),
         )
-        return success_response({'id': policy.id}, msg='创建成功')
+        return success_response({'id': policy.id}, msg=_('创建成功'))
 
     return error_response('Method not allowed', 405)
 
@@ -3299,7 +3300,7 @@ def abac_policy_detail(request, pk):
 
     policy = AbacPolicy.objects.filter(pk=pk).first()
     if not policy:
-        return error_response('策略不存在', 404)
+        return error_response(_('策略不存在'), 404)
 
     if request.method == 'GET':
         return success_response(_abac_payload(policy))
@@ -3319,14 +3320,14 @@ def abac_policy_detail(request, pk):
             try:
                 validate_expression(expression)
             except AbacError as exc:
-                return error_response('表达式无效：%s' % exc, 400)
+                return error_response(_('表达式无效：%s') % exc, 400)
             policy.expression = expression
         policy.save()
-        return success_response(msg='更新成功')
+        return success_response(msg=_('更新成功'))
 
     if request.method == 'DELETE':
         policy.delete()
-        return success_response(msg='删除成功')
+        return success_response(msg=_('删除成功'))
 
     return error_response('Method not allowed', 405)
 
@@ -3346,13 +3347,13 @@ def abac_check(request):
     if user_id:
         target_user = _get_user_model().objects.filter(pk=user_id).first()
         if target_user is None:
-            return error_response('目标用户不存在', 404)
+            return error_response(_('目标用户不存在'), 404)
     if (
         target_user != request.user
         and getattr(target_user, 'is_superuser', False)
         and not getattr(request.user, 'is_superuser', False)
     ):
-        return error_response('无权以超级管理员上下文调试策略', 403)
+        return error_response(_('无权以超级管理员上下文调试策略'), 403)
     decision = evaluate_policies(
         target_user,
         str(body.get('action') or 'view'),

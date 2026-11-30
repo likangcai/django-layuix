@@ -5,6 +5,7 @@
 # @FileName  : dictionary_views.py
 # -----------------------------
 """数据字典管理 API。"""
+from django.utils.translation import gettext_lazy as _
 import math
 import re
 
@@ -114,9 +115,9 @@ def dictionary_create(request):
     code = str(body.get('code') or '').strip().lower()
     name = str(body.get('name') or '').strip()
     if not _DICT_CODE_RE.match(code):
-        return error_response('字典编码需以小写字母开头，仅支持字母、数字、点、下划线和短横线', 400)
+        return error_response(_('字典编码需以小写字母开头，仅支持字母、数字、点、下划线和短横线'), 400)
     if not name:
-        return error_response('字典名称不能为空', 400)
+        return error_response(_('字典名称不能为空'), 400)
     try:
         with transaction.atomic():
             obj = Dictionary.objects.create(
@@ -128,10 +129,10 @@ def dictionary_create(request):
                 is_system=False,
             )
     except IntegrityError:
-        return error_response('字典编码已存在', 400)
+        return error_response(_('字典编码已存在'), 400)
     except (TypeError, ValueError):
-        return error_response('排序必须是整数', 400)
-    return success_response({'id': obj.pk}, msg='创建成功')
+        return error_response(_('排序必须是整数'), 400)
+    return success_response({'id': obj.pk}, msg=_('创建成功'))
 
 
 @csrf_exempt
@@ -143,23 +144,23 @@ def dictionary_detail(request, pk):
     try:
         obj = Dictionary.objects.get(pk=pk)
     except Dictionary.DoesNotExist:
-        return error_response('字典不存在', 404)
+        return error_response(_('字典不存在'), 404)
 
     if request.method == 'GET':
         return success_response(_dict_payload(obj))
 
     if request.method == 'PUT':
         if not has_permission(request.user, 'dict:edit', request):
-            return error_response('无权限', 403)
+            return error_response(_('无权限'), 403)
         body = get_request_body(request)
         code = str(body.get('code') or obj.code).strip().lower()
         name = str(body.get('name') or '').strip()
         if not _DICT_CODE_RE.match(code):
-            return error_response('字典编码格式不正确', 400)
+            return error_response(_('字典编码格式不正确'), 400)
         if not name:
-            return error_response('字典名称不能为空', 400)
+            return error_response(_('字典名称不能为空'), 400)
         if obj.is_system and code != obj.code:
-            return error_response('系统内置字典不允许修改编码', 400)
+            return error_response(_('系统内置字典不允许修改编码'), 400)
         try:
             with transaction.atomic():
                 obj.code = code
@@ -169,18 +170,18 @@ def dictionary_detail(request, pk):
                 obj.status = _as_bool(body.get('status'), True)
                 obj.save()
         except IntegrityError:
-            return error_response('字典编码已存在', 400)
+            return error_response(_('字典编码已存在'), 400)
         except (TypeError, ValueError):
-            return error_response('排序必须是整数', 400)
-        return success_response(msg='更新成功')
+            return error_response(_('排序必须是整数'), 400)
+        return success_response(msg=_('更新成功'))
 
     if request.method == 'DELETE':
         if not has_permission(request.user, 'dict:delete', request):
-            return error_response('无权限', 403)
+            return error_response(_('无权限'), 403)
         if obj.is_system:
-            return error_response('系统内置字典不可删除', 400)
+            return error_response(_('系统内置字典不可删除'), 400)
         obj.delete()
-        return success_response(msg='删除成功')
+        return success_response(msg=_('删除成功'))
 
     return error_response('Method not allowed', 405)
 
@@ -195,7 +196,7 @@ def dictionary_items(request, pk):
     try:
         dictionary = Dictionary.objects.get(pk=pk)
     except Dictionary.DoesNotExist:
-        return error_response('字典不存在', 404)
+        return error_response(_('字典不存在'), 404)
     queryset = dictionary.items.all()
     keyword = str(request.GET.get('keyword') or '').strip()
     if keyword:
@@ -236,12 +237,12 @@ def dictionary_item_create(request, pk):
     try:
         dictionary = Dictionary.objects.get(pk=pk)
     except Dictionary.DoesNotExist:
-        return error_response('字典不存在', 404)
+        return error_response(_('字典不存在'), 404)
     body = get_request_body(request)
     label = str(body.get('label') or '').strip()
     value = str(body.get('value') or '').strip()
     if not label or not value:
-        return error_response('显示名称和数据值不能为空', 400)
+        return error_response(_('显示名称和数据值不能为空'), 400)
     is_default = _as_bool(body.get('is_default'), False)
     try:
         with transaction.atomic():
@@ -258,10 +259,10 @@ def dictionary_item_create(request, pk):
                 remark=str(body.get('remark') or '')[:200],
             )
     except IntegrityError:
-        return error_response('同一字典下的数据值不能重复', 400)
+        return error_response(_('同一字典下的数据值不能重复'), 400)
     except (TypeError, ValueError):
-        return error_response('排序必须是整数', 400)
-    return success_response({'id': item.pk}, msg='创建成功')
+        return error_response(_('排序必须是整数'), 400)
+    return success_response({'id': item.pk}, msg=_('创建成功'))
 
 
 @csrf_exempt
@@ -272,16 +273,16 @@ def dictionary_item_detail(request, pk):
     try:
         item = DictionaryItem.objects.select_related('dictionary').get(pk=pk)
     except DictionaryItem.DoesNotExist:
-        return error_response('字典项不存在', 404)
+        return error_response(_('字典项不存在'), 404)
 
     if request.method == 'PUT':
         if not has_permission(request.user, 'dict:edit', request):
-            return error_response('无权限', 403)
+            return error_response(_('无权限'), 403)
         body = get_request_body(request)
         label = str(body.get('label') or '').strip()
         value = str(body.get('value') or '').strip()
         if not label or not value:
-            return error_response('显示名称和数据值不能为空', 400)
+            return error_response(_('显示名称和数据值不能为空'), 400)
         is_default = _as_bool(body.get('is_default'), False)
         try:
             with transaction.atomic():
@@ -296,16 +297,16 @@ def dictionary_item_detail(request, pk):
                 item.remark = str(body.get('remark') or '')[:200]
                 item.save()
         except IntegrityError:
-            return error_response('同一字典下的数据值不能重复', 400)
+            return error_response(_('同一字典下的数据值不能重复'), 400)
         except (TypeError, ValueError):
-            return error_response('排序必须是整数', 400)
-        return success_response(msg='更新成功')
+            return error_response(_('排序必须是整数'), 400)
+        return success_response(msg=_('更新成功'))
 
     if request.method == 'DELETE':
         if not has_permission(request.user, 'dict:delete', request):
-            return error_response('无权限', 403)
+            return error_response(_('无权限'), 403)
         item.delete()
-        return success_response(msg='删除成功')
+        return success_response(msg=_('删除成功'))
 
     return error_response('Method not allowed', 405)
 
@@ -317,7 +318,7 @@ def dictionary_options(request, code):
     """GET /api/rbac/dictionaries/options/<code>/ - 返回调用方使用的启用选项。"""
     dictionary = Dictionary.objects.filter(code=code, status=True).first()
     if not dictionary:
-        return error_response('字典不存在或已停用', 404)
+        return error_response(_('字典不存在或已停用'), 404)
     rows = dictionary.items.filter(status=True).order_by('sort', 'id')
     return success_response([
         {
