@@ -9,6 +9,7 @@ from django.utils.translation import gettext_lazy as _
 import re
 import shlex
 import json
+from django.db.models import Q
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
@@ -62,7 +63,24 @@ def server_list(request):
         page = 1
         page_size = 20
 
-    queryset = Server.objects.filter(is_active=True)
+    queryset = Server.objects.all()
+    keyword = str(request.GET.get('keyword') or '').strip()
+    if keyword:
+        queryset = queryset.filter(
+            Q(name__icontains=keyword)
+            | Q(host__icontains=keyword)
+            | Q(username__icontains=keyword)
+            | Q(description__icontains=keyword)
+        )
+    auth_type = request.GET.get('auth_type')
+    if auth_type in ('password', 'key'):
+        queryset = queryset.filter(auth_type=auth_type)
+    status = request.GET.get('status')
+    if status in ('1', 'true'):
+        queryset = queryset.filter(is_active=True)
+    elif status in ('0', 'false'):
+        queryset = queryset.filter(is_active=False)
+    queryset = queryset.order_by('id')
     total = queryset.count()
     servers = queryset[(page - 1) * page_size:page * page_size]
 

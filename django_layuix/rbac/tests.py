@@ -2368,6 +2368,56 @@ class RbacFinalAuditTests(TestCase):
         self.assertNotIn('password', data)
         self.assertNotIn('private_key', data)
 
+    def test_server_list_filters_keyword_auth_type_and_status(self):
+        from django.test import Client
+
+        from django_layuix.ops.models import Server
+
+        client = Client()
+        force_login_with_token(client, self.admin)
+        active = Server.objects.create(
+            name='查询服务器A', host='10.0.0.1', port=22, username='root',
+            auth_type='password', description='prod-web', is_active=True,
+        )
+        key_server = Server.objects.create(
+            name='查询服务器B', host='10.0.0.2', port=22, username='deploy',
+            auth_type='key', description='staging', is_active=True,
+        )
+        disabled = Server.objects.create(
+            name='停用服务器C', host='10.0.0.3', port=22, username='root',
+            auth_type='password', description='old', is_active=False,
+        )
+
+        def ids_for(query):
+            response = client.get('/admin/api/ops/servers/?' + query)
+            self.assertEqual(response.status_code, 200)
+            return {row['id'] for row in response.json()['data']['list']}
+
+        self.assertEqual(ids_for('keyword=10.0.0.2'), {key_server.pk})
+        self.assertEqual(ids_for('auth_type=key'), {key_server.pk})
+        self.assertEqual(ids_for('status=0'), {disabled.pk})
+        all_ids = ids_for('page=1&page_size=50')
+        self.assertIn(active.pk, all_ids)
+        self.assertIn(key_server.pk, all_ids)
+        self.assertIn(disabled.pk, all_ids)
+
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/static/layui/pages/server.html').read_text(
+            encoding='utf-8-sig'
+        )
+        for marker in (
+            'serverKeyword', 'serverAuthType', 'serverStatus',
+            'searchServerBtn', 'resetServerBtn', 'where: currentWhere()',
+            'keyword:', 'auth_type:', 'status:',
+        ):
+            self.assertIn(marker, source)
+        i18n = (root / 'django_layuix/static/layui/js/i18n.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("'server.allAuthType': '全部认证方式'", i18n)
+        self.assertIn("'server.searchPlaceholder': '搜索名称/主机地址/用户名/描述'", i18n)
+        self.assertIn("'server.allAuthType': 'All auth types'", i18n)
+
     def test_role_permission_tree_echoes_exact_parent_ids(self):
         root = Path(__file__).resolve().parents[2]
         source = (root / 'django_layuix/static/layui/pages/role.html').read_text(encoding='utf-8')
