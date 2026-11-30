@@ -6,8 +6,8 @@
     <title data-i18n="data.department">部门管理</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.11.9">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.11.9">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.11.10">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.11.10">
     <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=5">
     <script>
         function syncParentTheme() {
@@ -146,8 +146,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=1.11.9"></script>
-<script src="/static/layui/js/i18n.js?v=1.11.9"></script>
+<script src="/static/layui/js/common.js?v=1.11.10"></script>
+<script src="/static/layui/js/i18n.js?v=1.11.10"></script>
 <script src="/static/layui/js/data-admin.js?v=3"></script>
 <script>
 inheritTheme();
@@ -239,6 +239,8 @@ layui.use(['form', 'table', 'tree', 'layer'], function () {
                 {field: 'status', title: t('data.status'), width: 70, align: 'center', templet: function (d) {
                     return DataAdmin.statusBadge(d.status);
                 }},
+                {field: 'create_time', title: t('common.createTime'), width: 150, align: 'center'},
+                {field: 'update_time', title: t('common.updateTime'), width: 150, align: 'center'},
                 {title: t('common.operation'), width: 170, align: 'center', fixed: 'right', toolbar: '#deptRowToolTpl'}
             ]]
         });

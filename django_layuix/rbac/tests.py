@@ -3775,11 +3775,17 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn("t('common.enable')", source)
         self.assertIn("obj.event === 'toggleStatus'", source)
         self.assertIn("'/admin/api/rbac/dictionaries/' + obj.data.id + '/'", source)
+        self.assertIn('name: obj.data.name', source)
+        self.assertIn('code: obj.data.code', source)
+        self.assertIn("description: obj.data.description || ''", source)
+        self.assertIn('sort: obj.data.sort || 0', source)
         self.assertIn('.dict-panel-left .dict-toolbar { flex-wrap: nowrap; }', source)
         self.assertIn('.dict-toolbar .layui-form-select { width: 96px; flex: 0 0 96px; }', source)
         self.assertIn("field: 'status', title: t('dict.status')", source)
+        self.assertIn("field: 'code', title: t('dict.code')", source)
         self.assertIn('.dict-panel-left .dict-table-host .layui-table-body { overflow-x: auto; }', source)
         self.assertNotIn('if (!d.status) title +=', source)
+        self.assertNotIn('<div class="dict-code">', source)
 
         dictionary = Dictionary.objects.create(
             code='audit_toggle_dict', name='审计开关字典', status=False
@@ -3905,3 +3911,40 @@ class RuntimeGovernanceTests(TestCase):
             self.assertNotIn('lay-event="refresh"', source, page_name)
             self.assertNotIn('common.refresh', source, page_name)
             self.assertNotIn('refreshChangesBtn', source, page_name)
+
+    def test_list_tables_show_returned_time_fields(self):
+        root = Path(__file__).resolve().parents[2]
+        pages = root / 'django_layuix/static/layui/pages'
+        rules = {
+            'user.html': ('last_login',),
+            'role.html': ('create_time', 'update_time'),
+            'menu.html': ('create_time', 'update_time'),
+            'permission.html': ('update_time',),
+            'dept.html': ('create_time', 'update_time'),
+            'position.html': ('create_time', 'update_time'),
+            'region.html': ('create_time', 'update_time'),
+            'member-level.html': ('create_time', 'update_time'),
+            'job-level.html': ('create_time', 'update_time'),
+            'dict.html': ('create_time', 'update_time'),
+            'position-change.html': ('create_time',),
+            'log.html': ('create_time',),
+            'config.html': ('create_time', 'update_time'),
+            'server.html': ('create_time',),
+        }
+        for page_name, fields in rules.items():
+            source = (pages / page_name).read_text(encoding='utf-8-sig')
+            for field in fields:
+                self.assertIn("field: '%s'" % field, source, page_name)
+
+        i18n = (root / 'django_layuix/static/layui/js/i18n.js').read_text(
+            encoding='utf-8-sig'
+        )
+        for label in (
+            "'common.createTime': '创建时间'",
+            "'common.updateTime': '更新时间'",
+            "'common.lastLogin': '登录时间'",
+            "'common.createTime': 'Created At'",
+            "'common.updateTime': 'Updated At'",
+            "'common.lastLogin': 'Last Login'",
+        ):
+            self.assertIn(label, i18n)

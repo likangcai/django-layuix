@@ -6,8 +6,8 @@
     <title data-i18n="dict.title">数据字典</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.11.9">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.11.9">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.11.10">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.11.10">
     <script>
         function syncParentTheme() {
             var themeMode = 'light';
@@ -213,8 +213,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=1.11.9"></script>
-<script src="/static/layui/js/i18n.js?v=1.11.9"></script>
+<script src="/static/layui/js/common.js?v=1.11.10"></script>
+<script src="/static/layui/js/i18n.js?v=1.11.10"></script>
 <script>
 inheritTheme();
 renderI18n();
@@ -328,14 +328,16 @@ layui.use(['form', 'table', 'layer'], function () {
                 }
             }),
             cols: [[
-                {field: 'name', title: t('dict.name'), minWidth: 190, templet: function (d) {
+                {field: 'name', title: t('dict.name'), minWidth: 170, templet: function (d) {
                     var title = '<div>' + escapeHtml(d.name);
                     if (d.is_system) title += ' <span class="dict-system-tag">' + t('dict.system') + '</span>';
-                    title += '</div>';
-                    return title + '<div class="dict-code">' + escapeHtml(d.code) + '</div>';
+                    return title + '</div>';
                 }},
+                {field: 'code', title: t('dict.code'), width: 120},
                 {field: 'item_count', title: t('dict.itemCount'), width: 78, align: 'center'},
                 {field: 'status', title: t('dict.status'), width: 72, align: 'center', templet: statusBadge},
+                {field: 'create_time', title: t('common.createTime'), width: 150, align: 'center'},
+                {field: 'update_time', title: t('common.updateTime'), width: 150, align: 'center'},
                 {title: t('common.operation'), width: 160, align: 'center', fixed: 'right', toolbar: '#dictToolTpl'}
             ]]
         });
@@ -412,6 +414,8 @@ layui.use(['form', 'table', 'layer'], function () {
                 {field: 'remark', title: t('dict.remark'), width: 110, templet: function (d) {
                     return d.remark ? escapeHtml(d.remark) : '<span style="color:var(--text-muted);">-</span>';
                 }},
+                {field: 'create_time', title: t('common.createTime'), width: 150, align: 'center'},
+                {field: 'update_time', title: t('common.updateTime'), width: 150, align: 'center'},
                 {title: t('common.operation'), width: 120, align: 'center', fixed: 'right', toolbar: '#dictItemToolTpl'}
             ]]
         });
@@ -511,7 +515,14 @@ layui.use(['form', 'table', 'layer'], function () {
     table.on('tool(dictTable)', function (obj) {
         if (obj.event === 'toggleStatus') {
             var nextStatus = !obj.data.status;
-            putApi('/admin/api/rbac/dictionaries/' + obj.data.id + '/', {status: nextStatus}, function (res) {
+            var payload = {
+                name: obj.data.name,
+                code: obj.data.code,
+                description: obj.data.description || '',
+                sort: obj.data.sort || 0,
+                status: nextStatus
+            };
+            putApi('/admin/api/rbac/dictionaries/' + obj.data.id + '/', payload, function (res) {
                 if (res.code !== 200) {
                     layer.msg(res.msg || t('common.fail'), {icon: 2});
                     return;
