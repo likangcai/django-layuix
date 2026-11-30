@@ -3775,6 +3775,8 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn("t('common.enable')", source)
         self.assertIn("obj.event === 'toggleStatus'", source)
         self.assertIn("'/admin/api/rbac/dictionaries/' + obj.data.id + '/'", source)
+        self.assertIn('.dict-panel-left .dict-toolbar { flex-wrap: nowrap; }', source)
+        self.assertIn('.dict-toolbar .layui-form-select { width: 96px; flex: 0 0 96px; }', source)
 
         dictionary = Dictionary.objects.create(
             code='audit_toggle_dict', name='审计开关字典', status=False
