@@ -291,6 +291,7 @@ class Command(BaseCommand):
             # ---- 权限管理 ----
             ('权限管理', 'Permission', '权限管理', 'layui-icon-auz', '', 1, 1, None),
             ('用户管理', 'User', '用户管理', 'layui-icon-username', '/permission/user', 2, 1, '权限管理'),
+            ('调岗审批', 'Position Changes', '调岗审批', 'layui-icon-form', '/static/layui/pages/position-change.html', 2, 4, '权限管理'),
             ('角色管理', 'Role', '角色管理', 'layui-icon-group', '/permission/role', 2, 2, '权限管理'),
             ('菜单管理', 'Menu', '菜单管理', 'layui-icon-menu-fill', '/permission/menu', 2, 3, '权限管理'),
             ('约束管理', 'Constraints', '约束管理', 'layui-icon-auz', '/system/rbac-constraints', 2, 6, '权限管理'),
@@ -405,6 +406,9 @@ class Command(BaseCommand):
             ('新增菜单', 'Add Menu', '新增菜单', created['菜单管理'], 'menu:add', 1),
             ('编辑菜单', 'Edit Menu', '编辑菜单', created['菜单管理'], 'menu:edit', 2),
             ('删除菜单', 'Delete Menu', '删除菜单', created['菜单管理'], 'menu:delete', 3),
+            # 调岗审批下：新建申请、审批
+            ('新建调岗申请', 'Add Position Change', '新建调岗申请', created['调岗审批'], 'position_change:add', 1),
+            ('审批调岗申请', 'Approve Position Change', '审批调岗申请', created['调岗审批'], 'position_change:approve', 2),
             # 角色管理下：新增角色、编辑角色、删除角色、复制角色
             ('新增角色', 'Add Role', '新增角色', created['角色管理'], 'role:add', 1),
             ('编辑角色', 'Edit Role', '编辑角色', created['角色管理'], 'role:edit', 2),

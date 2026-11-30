@@ -2714,6 +2714,54 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIsInstance(payload['list'], list)
         self.assertLessEqual(len(payload['list']), 40)
 
+    def test_position_change_flow(self):
+        import tempfile
+        from django.contrib.auth import get_user_model
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+        from .models import Position, PositionAssignment, PositionChangeRequest
+
+        admin = get_user_model().objects.create_superuser(
+            username='position_change_admin', password='pass12345'
+        )
+        target = Position.objects.create(name='测试主管', code='TEST-MGR')
+        force_login_with_token(self.client, admin)
+
+        created = self.client.post('/admin/api/rbac/position-changes/', {
+            'user_id': admin.pk,
+            'target_position_id': target.pk,
+            'effective_date': '2026-12-01',
+            'reason': '测试调岗',
+        }, content_type='application/json')
+        self.assertEqual(created.status_code, 200)
+        request_id = created.json()['data']['id']
+
+        with override_settings(MEDIA_ROOT=tempfile.mkdtemp()):
+            upload = self.client.post(
+                '/admin/api/rbac/position-changes/%s/attachments/' % request_id,
+                {'file': SimpleUploadedFile('proof.txt', b'proof')},
+            )
+            self.assertEqual(upload.status_code, 200)
+
+        listed = self.client.get('/admin/api/rbac/position-changes/list/?status=0')
+        self.assertEqual(listed.status_code, 200)
+        row = listed.json()['data']['list'][0]
+        self.assertEqual(row['target_position_name'], '测试主管')
+        self.assertEqual(len(row['attachments']), 1)
+
+        approved = self.client.post(
+            '/admin/api/rbac/position-changes/%s/approve/' % request_id,
+            {}, content_type='application/json',
+        )
+        self.assertEqual(approved.status_code, 200)
+        item = PositionChangeRequest.objects.get(pk=request_id)
+        admin.refresh_from_db()
+        self.assertEqual(item.status, PositionChangeRequest.STATUS_APPROVED)
+        self.assertEqual(admin.position_id, target.pk)
+        self.assertTrue(PositionAssignment.objects.filter(
+            user=admin, position=target, is_primary=True
+        ).exists())
+
     def test_expired_token_cleanup_command(self):
         from io import StringIO
         from django.contrib.auth import get_user_model

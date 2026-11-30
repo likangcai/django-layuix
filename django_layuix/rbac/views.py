@@ -2014,6 +2014,161 @@ def end_position_assignment(request, pk):
     return success_response(msg=_('任职已结束'))
 
 
+def _position_change_payload(item, request=None):
+    return {
+        'id': item.pk,
+        'user_id': item.user_id,
+        'user_name': getattr(item.user, 'username', ''),
+        'target_position_id': item.target_position_id,
+        'target_position_name': item.target_position_name,
+        'effective_date': item.effective_date.isoformat() if item.effective_date else '',
+        'reason': item.reason,
+        'status': item.status,
+        'status_label': dict(item.STATUS_CHOICES).get(item.status, ''),
+        'applicant_name': getattr(item.applicant, 'username', ''),
+        'approver_name': getattr(item.approver, 'username', ''),
+        'approved_at': fmt_time(item.approved_at),
+        'reject_reason': item.reject_reason,
+        'attachments': [{
+            'id': attachment.pk,
+            'name': attachment.original_name,
+            'url': request.build_absolute_uri(attachment.file.url) if request and attachment.file else '',
+        } for attachment in item.attachments.all()],
+        'create_time': fmt_time(item.create_time),
+    }
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('position_change:add')
+def position_change_create(request):
+    """POST /api/rbac/position-changes/ - 创建调岗申请。"""
+    if request.method != 'POST':
+        return error_response('Method not allowed', 405)
+
+    from datetime import date
+    from .models import Position, PositionChangeRequest
+
+    body = get_request_body(request)
+    try:
+        user_id = int(body.get('user_id'))
+    except (TypeError, ValueError):
+        return error_response(_('用户 ID 必须是整数'), 400)
+    target = Position.objects.filter(pk=body.get('target_position_id')).first()
+    if target is None:
+        return error_response(_('岗位不存在'), 404)
+    user = _get_user_model().objects.filter(pk=user_id).first()
+    if user is None:
+        return error_response(_('用户不存在'), 404)
+    try:
+        effective_date = date.fromisoformat(str(body.get('effective_date') or ''))
+    except ValueError:
+        return error_response(_('任职生效日期格式必须为 YYYY-MM-DD'), 400)
+
+    item = PositionChangeRequest.objects.create(
+        user=user,
+        target_position=target,
+        target_position_name=target.name,
+        effective_date=effective_date,
+        reason=str(body.get('reason') or '')[:500],
+        applicant=request.user,
+    )
+    return success_response({'id': item.pk}, msg=_('创建成功'))
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('position_change:view')
+def position_change_list(request):
+    """GET /api/rbac/position-changes/ - 获取调岗申请列表。"""
+    if request.method != 'GET':
+        return error_response('Method not allowed', 405)
+
+    from .models import PositionChangeRequest
+
+    queryset = PositionChangeRequest.objects.select_related(
+        'user', 'target_position', 'applicant', 'approver'
+    ).prefetch_related('attachments').order_by('-create_time', '-id')
+    status = request.GET.get('status')
+    if status not in (None, ''):
+        try:
+            queryset = queryset.filter(status=int(status))
+        except (TypeError, ValueError):
+            return error_response(_('状态值无效'), 400)
+    rows = [_position_change_payload(item, request) for item in queryset]
+    return success_response({'list': rows, 'total': len(rows)})
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('position_change:approve')
+def position_change_decide(request, pk, decision):
+    """POST /api/rbac/position-changes/<id>/approve|reject/ - 审批调岗申请。"""
+    if request.method != 'POST':
+        return error_response('Method not allowed', 405)
+
+    from django.utils import timezone
+    from .models import PositionChangeRequest
+
+    item = PositionChangeRequest.objects.select_related(
+        'user', 'target_position'
+    ).filter(pk=pk).first()
+    if item is None:
+        return error_response(_('记录不存在'), 404)
+    if item.status != PositionChangeRequest.STATUS_PENDING:
+        return error_response(_('状态值无效'), 400)
+
+    body = get_request_body(request)
+    now = timezone.now()
+    item.approver = request.user
+    item.approved_at = now
+    if decision == 'approve':
+        if item.target_position_id is None:
+            return error_response(_('岗位不存在'), 404)
+        user = item.user
+        user.position = item.target_position
+        user.save(update_fields=['position'])
+        if hasattr(user, 'positions'):
+            user.positions.add(item.target_position)
+        _record_position_history(
+            user, [item.target_position], actor=request.user,
+            start_date=item.effective_date,
+        )
+        item.status = PositionChangeRequest.STATUS_APPROVED
+    else:
+        item.status = PositionChangeRequest.STATUS_REJECTED
+        item.reject_reason = str(body.get('reason') or '')[:255]
+    item.save(update_fields=[
+        'status', 'approver', 'approved_at', 'reject_reason', 'update_time'
+    ])
+    return success_response(msg=_('状态已更新'))
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('position_change:add')
+def position_change_attachment(request, pk):
+    """POST /api/rbac/position-changes/<id>/attachments/ - 上传调岗附件。"""
+    if request.method != 'POST':
+        return error_response('Method not allowed', 405)
+
+    from .models import PositionChangeAttachment, PositionChangeRequest
+
+    item = PositionChangeRequest.objects.filter(pk=pk).first()
+    if item is None:
+        return error_response(_('记录不存在'), 404)
+    upload = request.FILES.get('file')
+    if upload is None:
+        return error_response(_('请选择数据'), 400)
+    attachment = PositionChangeAttachment.objects.create(
+        request=item,
+        file=upload,
+        original_name=upload.name[:255],
+        uploaded_by=request.user,
+    )
+    return success_response({'id': attachment.pk}, msg=_('上传成功'))
+
+
 @csrf_exempt
 @api_login_required
 @api_permission_required('user:view')

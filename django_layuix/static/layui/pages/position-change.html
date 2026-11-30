@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title data-i18n="positionChange.title">调岗审批</title>
+    <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
+    <link rel="stylesheet" href="/static/layui/lib/layui.css">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.74">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.10.74">
+    <script>
+        (function() {
+            var themeMode = 'light';
+            try {
+                themeMode = window.parent.document.documentElement.getAttribute('data-theme-mode') || localStorage.getItem('theme') || 'light';
+            } catch (e) {
+                themeMode = localStorage.getItem('theme') || 'light';
+            }
+            if (['light', 'dark', 'high-contrast'].indexOf(themeMode) < 0) themeMode = 'light';
+            document.documentElement.setAttribute('data-theme-mode', themeMode);
+        })();
+    </script>
+</head>
+<body>
+<div class="page-container policy-console">
+    <header class="pc-page-head">
+        <div>
+            <p class="pc-eyebrow">POSITION CHANGE</p>
+            <h1 data-i18n="positionChange.title">调岗审批</h1>
+            <p class="pc-subtitle" data-i18n="positionChange.subtitle">提交调岗申请并跟踪审批状态</p>
+        </div>
+        <div>
+            <button type="button" class="layui-btn layui-btn-sm" id="createChangeBtn" data-permission="position_change:add">{{ t('positionChange.create') }}</button>
+            <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="refreshChangesBtn">{{ t('common.refresh') }}</button>
+        </div>
+    </header>
+
+    <div class="search-card">
+        <form class="layui-form" lay-filter="positionChangeSearchForm">
+            <select id="statusFilter">
+                <option value="">{{ t('positionChange.all') }} {{ t('positionChange.status') }}</option>
+                <option value="0">{{ t('positionChange.pending') }}</option>
+                <option value="1">{{ t('positionChange.approved') }}</option>
+                <option value="2">{{ t('positionChange.rejected') }}</option>
+            </select>
+        </form>
+    </div>
+
+    <div class="table-card">
+        <table id="positionChangeTable" lay-filter="positionChangeTable"></table>
+    </div>
+</div>
+
+<script type="text/html" id="positionChangeStatusTpl">
+    {{# if(d.status === 0){ }}
+    <span class="layui-badge">{{ t('positionChange.pending') }}</span>
+    {{# } else if(d.status === 1){ }}
+    <span class="layui-badge layui-bg-green">{{ t('positionChange.approved') }}</span>
+    {{# } else { }}
+    <span class="layui-badge layui-bg-gray">{{ t('positionChange.rejected') }}</span>
+    {{# } }}
+</script>
+
+<script type="text/html" id="positionChangeAttachTpl">
+    {{# if(d.attachments && d.attachments.length){ }}
+    {{# layui.each(d.attachments, function(i, item){ }}
+    <a href="{{ d.attachments[i].url }}" target="_blank">{{ d.attachments[i].name }}</a>{{# if(i < d.attachments.length - 1){ }} / {{# } }}
+    {{# }); }}
+    {{# } else { }}-{{# } }}
+</script>
+
+<script type="text/html" id="positionChangeOperateTpl">
+    {{# if(d.status === 0){ }}
+    {{# if(LayuiUI.hasPerm('position_change:approve')){ }}
+    <button type="button" class="layui-btn layui-btn-xs" lay-event="approve">{{ t('positionChange.approve') }}</button>
+    <button type="button" class="layui-btn layui-btn-xs layui-btn-danger" lay-event="reject">{{ t('positionChange.reject') }}</button>
+    {{# } }}
+    {{# } else { }}-{{# } }}
+</script>
+
+<script type="text/html" id="positionChangeFormTpl">
+    <form class="layui-form" lay-filter="positionChangeForm" style="padding:20px 30px 0;">
+        <div class="layui-form-item">
+            <label class="layui-form-label">{{ t('positionChange.user') }}</label>
+            <div class="layui-input-block"><select name="user_id" id="changeUserId" lay-verify="required"></select></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">{{ t('positionChange.targetPosition') }}</label>
+            <div class="layui-input-block"><select name="target_position_id" id="changePositionId" lay-verify="required"></select></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">{{ t('positionChange.effectiveDate') }}</label>
+            <div class="layui-input-block"><input type="text" name="effective_date" id="changeEffectiveDate" class="layui-input" lay-verify="required" autocomplete="off"></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">{{ t('positionChange.reason') }}</label>
+            <div class="layui-input-block"><textarea name="reason" class="layui-textarea"></textarea></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">{{ t('positionChange.attachments') }}</label>
+            <div class="layui-input-block"><input type="file" id="changeAttachment"></div>
+        </div>
+        <div class="layui-form-item layui-dialog-actions">
+            <button type="button" class="layui-btn layui-btn-sm" lay-submit lay-filter="positionChangeSubmit">{{ t('common.save') }}</button>
+            <button type="button" data-dialog-cancel class="layui-btn layui-btn-sm layui-btn-primary">{{ t('common.cancel') }}</button>
+        </div>
+    </form>
+</script>
+
+<script src="/static/layui/lib/layui.js"></script>
+<script src="/static/layui/js/common.js?v=1.10.74"></script>
+<script src="/static/layui/js/i18n.js?v=1.10.74"></script>
+<script>
+I18N.getLang();
+renderI18n();
+document.title = t('positionChange.title');
+layui.use(['table', 'layer', 'form', 'laydate'], function() {
+    var table = layui.table;
+    var layer = layui.layer;
+    var form = layui.form;
+    var laydate = layui.laydate;
+    var $ = layui.$;
+
+    var tableIns = LayuiUI.table({
+        elem: '#positionChangeTable',
+        id: 'positionChangeTable',
+        url: '/admin/api/rbac/position-changes/list/',
+        request: {pageName: 'page', limitName: 'page_size'},
+        parseData: function(res) {
+            return {
+                code: res.code === 200 ? 0 : res.code,
+                msg: res.msg,
+                count: (res.data && res.data.total) || 0,
+                data: (res.data && res.data.list) || []
+            };
+        },
+        where: {status: $('#statusFilter').val()},
+        page: LayuiUI.standardPage(),
+        height: LayuiUI.listHeight(),
+        defaultToolbar: [],
+        cols: [[
+            {field: 'user_name', title: t('positionChange.user'), width: 140},
+            {field: 'target_position_name', title: t('positionChange.targetPosition'), width: 160},
+            {field: 'effective_date', title: t('positionChange.effectiveDate'), width: 130},
+            {field: 'status', title: t('positionChange.status'), width: 100, align: 'center', templet: '#positionChangeStatusTpl'},
+            {field: 'reason', title: t('positionChange.reason'), minWidth: 180},
+            {field: 'attachments', title: t('positionChange.attachments'), minWidth: 180, templet: '#positionChangeAttachTpl'},
+            {field: 'applicant_name', title: t('positionChange.applicant'), width: 120},
+            {field: 'approver_name', title: t('positionChange.approver'), width: 120},
+            {title: t('common.operation'), width: 130, align: 'center', fixed: 'right', toolbar: '#positionChangeOperateTpl'}
+        ]]
+    });
+
+    function reload() {
+        tableIns.reload({where: {status: $('#statusFilter').val()}, page: LayuiUI.standardPage({curr: 1})});
+    }
+
+    $('#statusFilter').on('change', reload);
+    $('#refreshChangesBtn').on('click', reload);
+
+    $('#createChangeBtn').on('click', function() {
+        getApi('/admin/api/rbac/users/org-options/', function(orgRes) {
+            getApi('/admin/api/rbac/users/?page=1&page_size=200', function(userRes) {
+                var userOptions = (((userRes.data || {}).list) || []).map(function(user) {
+                    return '<option value="' + user.id + '">' + escapeHtml(user.username) + '</option>';
+                }).join('');
+                var positionOptions = (((orgRes.data || {}).positions) || []).map(function(position) {
+                    return '<option value="' + position.id + '">' + escapeHtml(position.name) + '</option>';
+                }).join('');
+                var index = LayuiUI.dialog({
+                    tplId: 'positionChangeFormTpl',
+                    filter: 'positionChangeForm',
+                    title: t('positionChange.create'),
+                    area: ['620px', 'auto'],
+                    standard: true,
+                    data: {effective_date: new Date().toISOString().slice(0, 10)},
+                    success: function(layero) {
+                        $(layero).find('#changeUserId').html(userOptions);
+                        $(layero).find('#changePositionId').html(positionOptions);
+                        form.render('select', 'positionChangeForm');
+                        laydate.render({elem: $(layero).find('#changeEffectiveDate')[0]});
+                    },
+                    onSubmit: function(layero, dialogIndex) {
+                        var $form = $(layero).find('form[lay-filter="positionChangeForm"]');
+                        var payload = {
+                            user_id: $form.find('[name="user_id"]').val(),
+                            target_position_id: $form.find('[name="target_position_id"]').val(),
+                            effective_date: $form.find('[name="effective_date"]').val(),
+                            reason: $form.find('[name="reason"]').val()
+                        };
+                        if (!payload.user_id || !payload.target_position_id || !payload.effective_date) {
+                            layer.msg(t('common.required'), {icon: 2});
+                            return false;
+                        }
+                        postApi('/admin/api/rbac/position-changes/', payload, function(res) {
+                            if (res.code !== 200) {
+                                layer.msg(res.msg || t('common.fail'), {icon: 2});
+                                return;
+                            }
+                            var file = $(layero).find('#changeAttachment')[0].files[0];
+                            if (file) {
+                                var formData = new FormData();
+                                formData.append('file', file);
+                                fetch('/admin/api/rbac/position-changes/' + res.data.id + '/attachments/', {
+                                    method: 'POST',
+                                    headers: {Authorization: 'Bearer ' + getToken()},
+                                    body: formData
+                                });
+                            }
+                            layer.close(dialogIndex);
+                            layer.msg(t('positionChange.created'), {icon: 1});
+                            reload();
+                        });
+                    }
+                });
+                return index;
+            });
+        });
+    });
+
+    table.on('tool(positionChangeTable)', function(obj) {
+        if (obj.event !== 'approve' && obj.event !== 'reject') return;
+        var isApprove = obj.event === 'approve';
+        layer.confirm(
+            isApprove ? t('positionChange.confirmApprove') : t('positionChange.confirmReject'),
+            {icon: 3, title: t('positionChange.title'), skin: 'layui-layer-admin'},
+            function(index) {
+                layer.close(index);
+                var url = '/admin/api/rbac/position-changes/' + obj.data.id + '/' + obj.event + '/';
+                postApi(url, {}, function(res) {
+                    if (res.code !== 200) {
+                        layer.msg(res.msg || t('common.fail'), {icon: 2});
+                        return;
+                    }
+                    layer.msg(isApprove ? t('positionChange.approvedDone') : t('positionChange.rejectedDone'), {icon: 1});
+                    reload();
+                });
+            }
+        );
+    });
+});
+</script>
+</body>
+</html>

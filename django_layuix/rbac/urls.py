@@ -78,6 +78,11 @@ urlpatterns = [
     path('users/<int:pk>/status/', views.user_toggle_status, name='rbac_user_toggle_status'),
     path('users/<int:pk>/position-assignments/', views.user_position_assignments, name='rbac_user_position_assignments'),
     path('position-assignments/<int:pk>/end/', views.end_position_assignment, name='rbac_end_position_assignment'),
+    path('position-changes/', views.position_change_create, name='rbac_position_change_create'),
+    path('position-changes/list/', views.position_change_list, name='rbac_position_change_list'),
+    path('position-changes/<int:pk>/approve/', views.position_change_decide, {'decision': 'approve'}, name='rbac_position_change_approve'),
+    path('position-changes/<int:pk>/reject/', views.position_change_decide, {'decision': 'reject'}, name='rbac_position_change_reject'),
+    path('position-changes/<int:pk>/attachments/', views.position_change_attachment, name='rbac_position_change_attachment'),
 
     # 插件注册
     path('plugins/manifest/', views.plugin_manifest, name='rbac_plugin_manifest'),

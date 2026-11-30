@@ -531,6 +531,87 @@ class PositionAssignment(models.Model):
         return '%s - %s' % (self.user_id, self.position_name or self.position_id)
 
 
+class PositionChangeRequest(models.Model):
+    """调岗申请。审批通过后写入 PositionAssignment。"""
+
+    STATUS_PENDING = 0
+    STATUS_APPROVED = 1
+    STATUS_REJECTED = 2
+    STATUS_CHOICES = (
+        (STATUS_PENDING, '待审批'),
+        (STATUS_APPROVED, '已通过'),
+        (STATUS_REJECTED, '已拒绝'),
+    )
+
+    user = models.ForeignKey(
+        'UserProfile', on_delete=models.CASCADE,
+        related_name='position_change_requests', verbose_name='用户',
+    )
+    target_position = models.ForeignKey(
+        Position, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='change_requests', verbose_name='目标岗位',
+    )
+    target_position_name = models.CharField(max_length=150, verbose_name='目标岗位名称')
+    effective_date = models.DateField(default=timezone.localdate, verbose_name='生效日期')
+    reason = models.CharField(max_length=500, blank=True, default='', verbose_name='调岗原因')
+    status = models.PositiveSmallIntegerField(
+        default=STATUS_PENDING, choices=STATUS_CHOICES, verbose_name='审批状态',
+    )
+    applicant = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name='+', verbose_name='申请人',
+    )
+    approver = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name='+', verbose_name='审批人',
+    )
+    approved_at = models.DateTimeField(null=True, blank=True, verbose_name='审批时间')
+    reject_reason = models.CharField(max_length=255, blank=True, default='', verbose_name='拒绝原因')
+    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
+    update_time = models.DateTimeField(auto_now=True, verbose_name='更新时间')
+
+    class Meta:
+        db_table = 'sys_position_change_request'
+        verbose_name = '调岗申请'
+        verbose_name_plural = verbose_name
+        ordering = ['-create_time', '-id']
+        indexes = [
+            models.Index(fields=['user', 'status'], name='idx_pos_change_user_status'),
+            models.Index(fields=['status', 'create_time'], name='idx_pos_change_status_time'),
+        ]
+
+    def __str__(self):
+        return '%s -> %s' % (self.user_id, self.target_position_name)
+
+
+class PositionChangeAttachment(models.Model):
+    """调岗申请附件。"""
+
+    request = models.ForeignKey(
+        PositionChangeRequest, on_delete=models.CASCADE,
+        related_name='attachments', verbose_name='调岗申请',
+    )
+    file = models.FileField(upload_to='position_changes/%Y/%m/', verbose_name='附件')
+    original_name = models.CharField(max_length=255, verbose_name='原始文件名')
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name='+', verbose_name='上传人',
+    )
+    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
+
+    class Meta:
+        db_table = 'sys_position_change_attachment'
+        verbose_name = '调岗申请附件'
+        verbose_name_plural = verbose_name
+        ordering = ['-create_time', '-id']
+        indexes = [
+            models.Index(fields=['request', 'create_time'], name='idx_pos_attach_request_time'),
+        ]
+
+    def __str__(self):
+        return self.original_name
+
+
 class Region(models.Model):
     """行政区划树。"""
     LEVEL_CHOICES = [

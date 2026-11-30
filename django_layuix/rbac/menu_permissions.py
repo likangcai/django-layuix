@@ -20,4 +20,5 @@ MENU_VIEW_PERMISSIONS = {
     '数据范围': 'scope:view',
     '约束管理': 'constraint:view',
     '访问令牌': 'token:view',
+    '调岗审批': 'position_change:view',
 }

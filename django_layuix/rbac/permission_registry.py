@@ -32,6 +32,7 @@ PAGE_PERMISSIONS = {
     '/static/layui/pages/constraints.html': 'constraint:view',
     '/static/layui/pages/profile.html': 'profile:view',
     '/static/layui/pages/token.html': 'token:view',
+    '/static/layui/pages/position-change.html': 'position_change:view',
     '/static/layui/pages/frontend.html': 'frontend:view',
     '/static/permission_demo/pages/order.html': 'permission_demo:view',
     '/static/store/pages/product.html': 'product:view',
@@ -87,6 +88,11 @@ PERMISSION_PREFIX_LABELS = {
 PERMISSION_LABELS = {
     'server:view_log': ('查看服务器日志', 'View Server Log'),
     'server:terminal': ('服务器终端', 'Server Terminal'),
+    'position_change:approve': ('审批调岗申请', 'Approve Position Change'),
+}
+
+EXTRA_PERMISSION_CODES = {
+    'position_change:approve',
 }
 
 
@@ -240,6 +246,7 @@ def permission_for_path(path):
 def permission_catalog():
     """返回集中目录中的全部内置权限码。"""
     codes = set(PAGE_PERMISSIONS.values())
+    codes.update(EXTRA_PERMISSION_CODES)
     for prefix in _button_prefixes():
         for action in BUTTON_ACTIONS:
             codes.add('%s:%s' % (prefix, action))
