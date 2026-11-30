@@ -2714,6 +2714,39 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIsInstance(payload['list'], list)
         self.assertLessEqual(len(payload['list']), 40)
 
+    def test_position_assignment_export(self):
+        from django.contrib.auth import get_user_model
+        from django.utils import timezone
+        from .models import Position, PositionAssignment
+
+        admin = get_user_model().objects.create_superuser(
+            username='position_export_admin', password='pass12345'
+        )
+        position = Position.objects.create(name='导出岗位', code='EXPORT-POS')
+        PositionAssignment.objects.create(
+            user=admin,
+            position=position,
+            position_name=position.name,
+            is_primary=True,
+            start_date=timezone.localdate(),
+            changed_by=admin,
+            change_reason='导出测试',
+        )
+        force_login_with_token(self.client, admin)
+
+        response = self.client.get(
+            '/admin/api/rbac/position-assignments/export/?format=csv&user_id=%s' % admin.pk
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('text/csv', response['Content-Type'])
+        self.assertIn('导出岗位', response.content.decode('utf-8-sig'))
+
+        xlsx = self.client.get(
+            '/admin/api/rbac/position-assignments/export/?format=xlsx&user_id=%s' % admin.pk
+        )
+        self.assertEqual(xlsx.status_code, 200)
+        self.assertIn('spreadsheetml', xlsx['Content-Type'])
+
     def test_job_level_entity_and_position_relation(self):
         from django.contrib.auth import get_user_model
         from .models import JobLevel, Position

@@ -78,6 +78,7 @@ urlpatterns = [
     path('users/<int:pk>/status/', views.user_toggle_status, name='rbac_user_toggle_status'),
     path('users/<int:pk>/position-assignments/', views.user_position_assignments, name='rbac_user_position_assignments'),
     path('position-assignments/<int:pk>/end/', views.end_position_assignment, name='rbac_end_position_assignment'),
+    path('position-assignments/export/', data_admin_views.position_assignment_export, name='rbac_position_assignment_export'),
     path('position-changes/', views.position_change_create, name='rbac_position_change_create'),
     path('position-changes/list/', views.position_change_list, name='rbac_position_change_list'),
     path('position-changes/<int:pk>/approve/', views.position_change_decide, {'decision': 'approve'}, name='rbac_position_change_approve'),

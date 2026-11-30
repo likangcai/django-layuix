@@ -564,3 +564,6 @@ msgstr "Configuration key is required"
 
 msgid "配置键已存在"
 msgstr "Configuration key already exists"
+
+msgid "任职生效日期格式必须为 YYYY-MM-DD"
+msgstr "Effective date must be in YYYY-MM-DD format"

@@ -14,7 +14,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.views.decorators.csrf import csrf_exempt
 
-from .models import Department, JobLevel, MemberLevel, Position, Region
+from .models import Department, JobLevel, MemberLevel, Position, PositionAssignment, Region
 from .pagination import paginate_queryset
 from .permissions import api_login_required, api_permission_required, has_permission
 from .serializers import field_whitelisted
@@ -1025,6 +1025,87 @@ def data_export(request):
     return response
 
 
+@csrf_exempt
+@api_login_required
+def position_assignment_export(request):
+    """GET /api/rbac/position-assignments/export/ - 导出任职历史 CSV / XLSX。"""
+    import csv
+    import io
+    from datetime import date
+
+    from django.http import HttpResponse
+
+    if request.method != 'GET':
+        return error_response('Method not allowed', 405)
+    if not has_permission(request.user, 'user:view', request):
+        return error_response(_('无权限'), 403)
+
+    export_format = str(request.GET.get('format') or 'csv').lower()
+    if export_format not in ('csv', 'xlsx'):
+        return error_response(_('导出格式必须是 csv 或 xlsx'), 400)
+
+    queryset = PositionAssignment.objects.select_related(
+        'user', 'position', 'changed_by'
+    ).order_by('-start_date', '-id')
+    user_id = str(request.GET.get('user_id') or '').strip()
+    if user_id.isdigit():
+        queryset = queryset.filter(user_id=int(user_id))
+    try:
+        date_from = date.fromisoformat(request.GET['date_from']) if request.GET.get('date_from') else None
+        date_to = date.fromisoformat(request.GET['date_to']) if request.GET.get('date_to') else None
+    except ValueError:
+        return error_response(_('任职生效日期格式必须为 YYYY-MM-DD'), 400)
+    if date_from:
+        queryset = queryset.filter(start_date__gte=date_from)
+    if date_to:
+        queryset = queryset.filter(start_date__lte=date_to)
+
+    fields = [
+        'user_id', 'user_name', 'position_name', 'is_primary',
+        'start_date', 'end_date', 'change_reason', 'changed_by_name',
+    ]
+
+    def row(item):
+        return {
+            'user_id': item.user_id,
+            'user_name': getattr(item.user, 'username', ''),
+            'position_name': item.position_name or getattr(item.position, 'name', ''),
+            'is_primary': '是' if item.is_primary else '否',
+            'start_date': item.start_date.isoformat() if item.start_date else '',
+            'end_date': item.end_date.isoformat() if item.end_date else '',
+            'change_reason': item.change_reason,
+            'changed_by_name': getattr(item.changed_by, 'username', ''),
+        }
+
+    filename = 'position-assignments-%s.%s' % (date.today().isoformat(), export_format)
+    if export_format == 'xlsx':
+        try:
+            from openpyxl import Workbook
+        except ImportError:
+            return error_response(_('服务器未安装 openpyxl，无法导出 Excel'), 500)
+        workbook = Workbook(write_only=True)
+        sheet = workbook.create_sheet('position-assignments')
+        sheet.append(fields)
+        for item in queryset.iterator():
+            values = row(item)
+            sheet.append([values.get(field, '') for field in fields])
+        output = io.BytesIO()
+        workbook.save(output)
+        response = HttpResponse(
+            output.getvalue(),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+    else:
+        output = io.StringIO()
+        writer = csv.DictWriter(output, fieldnames=fields, lineterminator='\n')
+        writer.writeheader()
+        for item in queryset.iterator():
+            writer.writerow(row(item))
+        response = HttpResponse('\ufeff' + output.getvalue(), content_type='text/csv; charset=utf-8')
+    response['Content-Disposition'] = 'attachment; filename="%s"' % filename
+    return response
+
+
 def _import_bool(value, default=True):
     if value in (None, ''):
         return default
@@ -1115,7 +1196,7 @@ def _parse_decimal(value, field, minimum=0, maximum=100, default='100'):
 
 
 def _upsert_rows(resource, config, rows, mode, dry_run=False):
-    from .models import Department, JobLevel, MemberLevel, Position, Region
+    from .models import Department, JobLevel, MemberLevel, Position, PositionAssignment, Region
 
     model = config['model']
     codes = [str(row.get('code') or '').strip() for row in rows]

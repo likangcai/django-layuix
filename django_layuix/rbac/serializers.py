@@ -76,6 +76,11 @@ API_FIELD_REGISTRY = {
         'id', 'name', 'code', 'job_level_id', 'job_level_name',
         'sort', 'status', 'note', 'create_time', 'update_time',
     ),
+    'rbac.PositionAssignment': (
+        'id', 'user_id', 'user_name', 'position_id', 'position_name',
+        'is_primary', 'start_date', 'end_date', 'change_reason',
+        'changed_by_name', 'create_time', 'update_time',
+    ),
     'rbac.JobLevel': (
         'id', 'name', 'code', 'level_order', 'description',
         'sort', 'status', 'create_time', 'update_time',
