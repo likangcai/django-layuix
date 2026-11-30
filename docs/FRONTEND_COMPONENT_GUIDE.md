@@ -1,6 +1,6 @@
 # 前端组件与设计 Token 规范
 
-版本：v2.76　适用版本：django-layuix 1.10.68+
+版本：v2.77　适用版本：django-layuix 1.10.69+
 
 ## 结论（TL;DR）
 【事实】后台统一使用 `admin.css` 中的设计 token 与 `common.js` 暴露的 `LayuiUI.table/dialog/virtualTable` 组件。
@@ -90,8 +90,8 @@ LayuiUI.table({
 
 默认配置：
 
-- 高度：`full-220`
-- 分页：10 / 30 / 50 / 100
+- 高度：`LayuiUI.listHeight()`，当前标准 `full-170`
+- 分页：10 / 20 / 30 / 50 / 100，默认 10
 - 布局：`count prev page next skip limit`
 - `defaultToolbar: []`
 - 斑马纹开启
@@ -244,7 +244,7 @@ LayuiUI.dialog({
 
 【事实】全站列表页此前存在 `full-190`、`full-220`、`full-230`、`full-250`、`full-270` 五套表格高度，双栏数据页还按 `100vh - 120px` 计算容器高度，导致会员等级等页面底部留白过大、权限总览略高、菜单管理相对合适。
 
-【判断】以菜单管理页面观感为基准，统一为 `STANDARD_LIST_HEIGHT = 'full-190'`，页面通过 `LayuiUI.listHeight()` 获取，不再散落魔法值。双栏数据管理页的 `.data-layout` 改为 `calc(100vh - 32px)`，与页面容器 16px 上下内边距一致。
+【判断】该章节记录 1.10.20 的历史结论。当前标准已由 1.10.60 调整为 `STANDARD_LIST_HEIGHT = 'full-170'`，页面通过 `LayuiUI.listHeight()` 获取，不再散落魔法值。双栏数据管理页的 `.data-layout` 改为 `calc(100vh - 32px)`，与页面容器 16px 上下内边距一致。
 
 | 页面类型 | 示例 | 标准 |
 |---|---|---|

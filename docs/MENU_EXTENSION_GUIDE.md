@@ -195,10 +195,8 @@ layui.use(['table', 'form', 'layer'], function(){
             toolbar: '#toolbarTpl',
             defaultToolbar: [],
             where: getSearchParams(),
-            height: 'full-220',
-            page: {
-                limit: 10,
-                limits: [10, 30, 50, 100],
+            height: LayuiUI.listHeight(),
+            page: LayuiUI.standardPage(),
                 layout: ['count', 'prev', 'page', 'next', 'skip', 'limit']
             },
             parseData: function(res) {

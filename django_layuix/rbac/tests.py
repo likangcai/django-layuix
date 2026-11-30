@@ -2714,6 +2714,26 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIsInstance(payload['list'], list)
         self.assertLessEqual(len(payload['list']), 40)
 
+    def test_authoritative_docs_use_current_layout_defaults(self):
+        root = Path(__file__).resolve().parents[2]
+        frontend = (root / 'docs/FRONTEND_COMPONENT_GUIDE.md').read_text(
+            encoding='utf-8'
+        )
+        self.assertIn("高度：`LayuiUI.listHeight()`，当前标准 `full-170`", frontend)
+        self.assertIn('分页：10 / 20 / 30 / 50 / 100，默认 10', frontend)
+        dictionary = (root / 'docs/DATA_DICTIONARY_GUIDE.md').read_text(
+            encoding='utf-8'
+        )
+        self.assertIn('已纳入统一数据管理模块', dictionary)
+        audit = (root / 'docs/PROJECT_AUDIT_2026_11_27.md').read_text(
+            encoding='utf-8'
+        )
+        self.assertIn('历史文档', audit)
+        release = (root / 'docs/RELEASE_1_9_0_REVIEW.md').read_text(
+            encoding='utf-8'
+        )
+        self.assertIn('历史文档', release)
+
     def test_ci_covers_python_3_8_and_3_9_core(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / '.github/workflows/release.yml').read_text(encoding='utf-8')
