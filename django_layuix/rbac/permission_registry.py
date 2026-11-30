@@ -99,8 +99,9 @@ def page_path_for_permission(code):
     code = str(code or '').strip()
     if not code:
         return ''
-    if code in PAGE_PERMISSIONS:
-        return PAGE_PERMISSIONS[code]
+    for path, page_code in PAGE_PERMISSIONS.items():
+        if page_code == code:
+            return path
     prefix = code.partition(':')[0]
     for path, page_code in PAGE_PERMISSIONS.items():
         if page_code.partition(':')[0] == prefix:

@@ -1,6 +1,6 @@
 # 发布流程说明
 
-版本：v1.63　适用：GitHub Actions
+版本：v1.66　适用：GitHub Actions
 
 ## 1. 结论
 
@@ -13,9 +13,9 @@
 ## 2. 触发方式
 
 ```bash
-# 先确认 pyproject.toml 的 version，例如 1.10.62
-git tag v1.10.62
-git push origin v1.10.62
+# 先确认 pyproject.toml 的 version，例如 1.10.65
+git tag v1.10.65
+git push origin v1.10.65
 ```
 
 Tag 版本必须符合 `X.Y.Z` 格式（三段均为非负整数），且必须与 `pyproject.toml` 的 `[project].version`、包内 `__version__` 完全一致，否则构建任务会失败。每次代码、页面或文档功能修改后，先按 X.Y.Z 规则升版再提交：不兼容变更为 X，向后兼容功能新增为 Y，向后兼容修复为 Z。
@@ -46,7 +46,7 @@ Tag 版本必须符合 `X.Y.Z` 格式（三段均为非负整数），且必须�
 
 | 阶段 | 内容 | 失败处理 |
 |---|---|---|
-| test | Python 3.10–3.13 安装依赖、Django check、`manage.py test django_layuix.rbac`（数量以 CI 输出为准） | 修复代码后重推 Tag |
+| test | Python 3.8–3.14 安装依赖、Django check、`manage.py test django_layuix.rbac`（3.8/3.9 核心依赖 + Django 4.2，3.14 核心依赖 + Django 6.0/6.1，数量以 CI 输出为准） | 修复代码后重推 Tag |
 | build | 校验 Tag 与版本号、构建 sdist/wheel、`twine check` | 修正版本号或打包配置 |
 | publish | 下载构建产物并发布到 PyPI | 检查 Token/OIDC 配置后重跑 job |
 
