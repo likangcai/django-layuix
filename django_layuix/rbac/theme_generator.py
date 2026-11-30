@@ -280,7 +280,7 @@ pre code .layui-code-h3 {{
 
 
 def generate_all_themes():
-    """为全部可用主题生成 CSS 文件（仅深色/浅色）。"""
+    """为可用主题生成 CSS 文件（深色、浅色，高对比度使用独立 CSS）。"""
     from django_layuix.rbac.themes import DJANGO_LAYUIX_THEMES
     
     # 获取输出目录

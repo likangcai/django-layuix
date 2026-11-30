@@ -14,6 +14,7 @@
     <link rel="icon" type="image/x-icon" href="{% static 'layui/favicon.ico' %}">
     <link rel="stylesheet" href="{% static 'layui/lib/layui.css' %}">
     <link rel="stylesheet" href="{% static 'layui/css/admin.css' %}?v={% static_version %}">
+    <link rel="stylesheet" href="{% static 'layui/css/high-contrast.css' %}?v={% static_version %}">
     <style>
         .layui-form-checkbox[lay-skin="primary"] span { color: var(--text-primary); }
         .layui-form-switch { background: var(--bg-tertiary); border-color: var(--border-color); }
@@ -118,9 +119,10 @@
             document.body.classList.add('in-iframe');
             window.addEventListener('message', function(e) {
                 if (e.data && e.data.type === 'themeChange') {
-                    var isDark = e.data.themeMode === 'dark';
-                    localStorage.setItem('theme', isDark ? 'dark' : 'light');
-                    document.documentElement.setAttribute('data-theme-mode', isDark ? 'dark' : 'light');
+                    var mode = e.data.themeMode || e.data.theme;
+                    if (['light', 'dark', 'high-contrast'].indexOf(mode) < 0) mode = 'light';
+                    localStorage.setItem('theme', mode);
+                    document.documentElement.setAttribute('data-theme-mode', mode);
                 }
             });
         }

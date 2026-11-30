@@ -2714,6 +2714,37 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIsInstance(payload['list'], list)
         self.assertLessEqual(len(payload['list']), 40)
 
+    def test_high_contrast_theme_is_registered(self):
+        root = Path(__file__).resolve().parents[2]
+        from .themes import (
+            get_all_themes, get_display_theme, get_theme_names,
+            is_dark_mode, normalize_theme,
+        )
+
+        self.assertIn('高对比度', get_theme_names())
+        self.assertTrue(any(theme.get('mode') == 'high-contrast' for theme in get_all_themes()))
+        self.assertEqual(normalize_theme('high-contrast'), '高对比度')
+        self.assertEqual(get_display_theme('高对比度'), 'high-contrast')
+        self.assertFalse(is_dark_mode('高对比度'))
+
+        css = (root / 'django_layuix/static/layui/css/high-contrast.css').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('html[data-theme-mode="high-contrast"]', css)
+        self.assertIn('outline: 3px solid #ffff00', css)
+        admin_css = (root / 'django_layuix/static/layui/css/admin.css').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertNotIn('html[data-theme-mode="high-contrast"]', admin_css)
+        common = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("'high-contrast'", common)
+        index = (root / 'django_layuix/templates/admin/index.html').read_text(
+            encoding='utf-8'
+        )
+        self.assertIn("var modes = ['light', 'dark', 'high-contrast'];", index)
+
     def test_authoritative_docs_use_current_layout_defaults(self):
         root = Path(__file__).resolve().parents[2]
         frontend = (root / 'docs/FRONTEND_COMPONENT_GUIDE.md').read_text(

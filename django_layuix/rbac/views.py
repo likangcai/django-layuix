@@ -801,7 +801,7 @@ def profile_theme(request):
 @csrf_exempt
 @api_login_required
 def available_themes(request):
-    """GET /api/rbac/available-themes/ - 获取可用主题（仅深色/浅色）。"""
+    """GET /api/rbac/available-themes/ - 获取可用主题（深色/浅色/高对比度）。"""
     from .themes import get_all_themes
 
     themes = get_all_themes()

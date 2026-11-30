@@ -86,7 +86,7 @@ var I18N = {
             // 顶部导航
             'header.home': '首页',
             'header.toggleSidebar': '收起/展开',
-            'header.toggleTheme': '浅色/深色',
+            'header.toggleTheme': '浅色/深色/高对比度',
             'header.viewSite': '访问前台',
             'header.fullscreen': '全屏',
             'header.exitFullscreen': '退出全屏',
@@ -963,7 +963,7 @@ var I18N = {
             // 顶部导航
             'header.home': 'Home',
             'header.toggleSidebar': 'Toggle Sidebar',
-            'header.toggleTheme': 'Light/Dark',
+            'header.toggleTheme': 'Light/Dark/High Contrast',
             'header.viewSite': 'View Site',
             'header.fullscreen': 'Fullscreen',
             'header.exitFullscreen': 'Exit Fullscreen',

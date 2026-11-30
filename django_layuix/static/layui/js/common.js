@@ -318,8 +318,8 @@ function inheritTheme() {
         if (!themeMode) {
             themeMode = localStorage.getItem('theme') || 'light';
         }
-        if (themeMode !== 'dark' && themeMode !== 'light') {
-            themeMode = 'dark';
+        if (['light', 'dark', 'high-contrast'].indexOf(themeMode) < 0) {
+            themeMode = 'light';
         }
         root.setAttribute('data-theme-mode', themeMode);
         root.setAttribute('data-theme', legacyTheme || themeMode);
@@ -332,7 +332,7 @@ function inheritTheme() {
         window.addEventListener('message', function(e) {
             if (!e.data || e.data.type !== 'themeChange') return;
             var mode = e.data.themeMode || e.data.theme;
-            if (mode !== 'dark' && mode !== 'light') mode = 'dark';
+            if (['light', 'dark', 'high-contrast'].indexOf(mode) < 0) mode = 'light';
             document.documentElement.setAttribute('data-theme-mode', mode);
             document.documentElement.setAttribute('data-theme', e.data.theme || mode);
         });

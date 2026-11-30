@@ -4,7 +4,7 @@
 # @Date      : 2026-11-26 22:19
 # @FileName  : themes.py
 # -----------------------------
-"""Django-Layuix 主题系统，简化为深色/浅色双模式。"""
+"""Django-Layuix 主题系统：深色、浅色与独立高对比度主题。"""
 
 DJANGO_LAYUIX_THEMES = [
     {
@@ -29,6 +29,18 @@ DJANGO_LAYUIX_THEMES = [
             'logo_color': '#1E9FFF',
         }
     },
+    {
+        'name': '高对比度',
+        'file': 'high-contrast.css',
+        'mode': 'high-contrast',
+        'colors': {
+            'primary': '#FFFF00',
+            'menu_bg': '#000000',
+            'menu_text': '#FFFFFF',
+            'header_bg': '#000000',
+            'logo_color': '#FFFF00',
+        }
+    },
 ]
 
 # 兼容旧版本导入名
@@ -44,7 +56,7 @@ def get_theme_by_name(name):
 
 
 def get_all_themes():
-    """获取全部可用主题（仅深色/浅色）。"""
+    """获取全部可用主题（深色、浅色、高对比度）。"""
     return DJANGO_LAYUIX_THEMES
 
 
@@ -65,6 +77,7 @@ def get_theme_colors(name):
 THEME_ALIAS_MAP = {
     'dark': '默认深色',
     'light': '默认浅色',
+    'high-contrast': '高对比度',
 }
 
 REVERSE_THEME_MAP = {v: k for k, v in THEME_ALIAS_MAP.items()}
@@ -74,7 +87,7 @@ def normalize_theme(theme_value):
     """
     Normalize theme value to standard format.
     Supports:
-    - New format: 'dark', 'light'
+    - New format: 'dark', 'light', 'high-contrast'
     - Legacy format: '默认深色', '默认浅色'
     - Other legacy themes: fallback to dark mode
     """
@@ -92,7 +105,7 @@ def normalize_theme(theme_value):
 
 
 def get_display_theme(theme_value):
-    """将存储的主题值转换为前端展示格式。标准主题返回 'dark'/'light'。"""
+    """将存储的主题值转换为前端展示格式：dark / light / high-contrast。"""
     if theme_value in REVERSE_THEME_MAP:
         return REVERSE_THEME_MAP[theme_value]
     return theme_value
