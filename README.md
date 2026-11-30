@@ -179,7 +179,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '1.10.67',       # 系统版本号（显示在侧边栏）
+    'system_version': '1.10.68',       # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -297,7 +297,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 1.10.67） |
+| `system_version` | 版本号 | 包版本（当前 1.10.68） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -1076,9 +1076,8 @@ django-layuix 内置深色/浅色双模式切换功能：
 - [ABAC 表达式权限使用指南](docs/ABAC_GUIDE.md) - 策略语法、行级/字段级过滤与调试示例
 - [前端组件与设计 Token 规范](docs/FRONTEND_COMPONENT_GUIDE.md) - 按钮、查询区、列表分页与弹窗统一规范
 - [纯跨域 Token 认证指南](docs/TOKEN_AUTH_GUIDE.md) - Bearer Token 接入与分离前端对接
-- [认证与权限桥接指南](docs/INTEGRATION_GUIDE.md) - 通用认证桥接、DRF 适配器与 TestHub 对接
+- [认证与权限桥接指南](docs/INTEGRATION_GUIDE.md) - 通用认证桥接、DRF 适配器与前后端分离接入
 - [插件化扩展契约](docs/PLUGIN_GUIDE.md) - 插件注册、菜单与 API 扩展
-- [TestHub 平台集成评估](docs/TESTHUB_INTEGRATION.md) - 与前后端分离项目的集成方案
 - [发布流程说明](docs/RELEASE_GUIDE.md) - Tag 触发测试、构建与 PyPI 自动发布
 - [AJAX Admin 使用指南](docs/AJAX_ADMIN_GUIDE.md) - AJAX 增强功能
 - [国际化 (i18n) 使用指南](docs/I18N_GUIDE.md) - 中英文双语切换与多语言开发

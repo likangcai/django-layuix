@@ -1,11 +1,11 @@
 # 认证与权限桥接指南
 
-版本：v1.0　适用版本：django-layuix 1.4.2+
+版本：v1.1　适用版本：django-layuix 1.4.2+
 
 ## 1. 结论
 
 【事实】核心桥接层只依赖 Django，不依赖 DRF 或 Django Ninja；DRF/Ninja 均为可选适配器。
-【判断】认证/权限桥接应当是**通用能力**，不是 TestHub 专用。核心层不引入第三方 Web 框架，而是提供两个标准入口：
+【判断】认证/权限桥接应当是**通用能力**，不绑定任何第三方业务项目。核心层不引入第三方 Web 框架，而是提供两个标准入口：
 
 1. `django_layuix.integrations.auth`：通用认证桥接。
 2. `django_layuix.rbac.permissions.has_permission()`：统一权限判定。
@@ -93,17 +93,17 @@ class ProjectViewSet(ModelViewSet):
 
 `LayuiRBACPermission.has_object_permission()` 默认复用同一判定；如需对象级规则，可在视图中覆盖。
 
-## 5. TestHub 场景
+## 5. 前后端分离场景
 
-TestHub 已有 SimpleJWT + DRF，无需改造成项目自带 Token：
+对于已有 JWT 认证和 DRF 的 Django 项目，无需改造成项目自带 Token：
 
-1. 保留 `rest_framework_simplejwt` 作为前端登录方式。
-2. 在 TestHub 的 DRF 视图使用 `LayuiRBACPermission`。
-3. 将 TestHub 业务菜单写入 `sys_menu.permission`，例如 `testcase:add`。
+1. 保留项目现有的 JWT 认证方式，并通过通用认证桥接注册认证器。
+2. 在 DRF 视图使用 `LayuiRBACPermission`。
+3. 将业务菜单写入 `sys_menu.permission`，例如 `project:add`。
 4. 前端菜单/按钮由 `/admin/api/rbac/userinfo/` 与 `/admin/api/rbac/menus/frontend/` 提供。
 5. 服务端由 `LayuiRBACPermission` 强制校验，前端隐藏只是体验优化。
 
-这样两边共享同一套用户、角色和权限数据，但认证方式各自保留。
+这样后台与前端共享同一套用户、角色和权限数据，但认证方式可以保持项目现状。
 
 ## 6. Django Ninja 适配器（可选）
 
