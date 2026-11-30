@@ -119,7 +119,8 @@
         departments: 'dept',
         positions: 'position',
         regions: 'region',
-        member_levels: 'member_level'
+        member_levels: 'member_level',
+        job_levels: 'job_level'
     };
 
     function permissionPrefix(resource) {

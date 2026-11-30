@@ -478,6 +478,10 @@ class Position(models.Model):
     """岗位。"""
     name = models.CharField(max_length=150, verbose_name='岗位名称')
     code = models.CharField(max_length=64, unique=True, verbose_name='岗位编码')
+    job_level = models.ForeignKey(
+        'JobLevel', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='positions', verbose_name='职级',
+    )
     sort = models.IntegerField(default=0, verbose_name='排序')
     status = models.BooleanField(default=True, verbose_name='状态')
     note = models.CharField(max_length=255, blank=True, default='', verbose_name='备注')
@@ -641,6 +645,31 @@ class Region(models.Model):
         ordering = ['sort', 'id']
         indexes = [
             models.Index(fields=['level', 'sort'], name='idx_region_level_sort'),
+        ]
+
+    def __str__(self):
+        return '%s (%s)' % (self.name, self.code)
+
+
+class JobLevel(models.Model):
+    """组织职级，与会员等级分开维护。"""
+
+    name = models.CharField(max_length=150, verbose_name='职级名称')
+    code = models.CharField(max_length=64, unique=True, verbose_name='职级编码')
+    level_order = models.IntegerField(default=0, verbose_name='职级序号')
+    description = models.CharField(max_length=255, blank=True, default='', verbose_name='说明')
+    sort = models.IntegerField(default=0, verbose_name='排序')
+    status = models.BooleanField(default=True, verbose_name='状态')
+    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
+    update_time = models.DateTimeField(auto_now=True, verbose_name='更新时间')
+
+    class Meta:
+        db_table = 'sys_job_level'
+        verbose_name = '职级'
+        verbose_name_plural = verbose_name
+        ordering = ['sort', 'id']
+        indexes = [
+            models.Index(fields=['status', 'sort'], name='idx_job_level_status_sort'),
         ]
 
     def __str__(self):

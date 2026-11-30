@@ -33,6 +33,7 @@ PAGE_PERMISSIONS = {
     '/static/layui/pages/profile.html': 'profile:view',
     '/static/layui/pages/token.html': 'token:view',
     '/static/layui/pages/position-change.html': 'position_change:view',
+    '/static/layui/pages/job-level.html': 'job_level:view',
     '/static/layui/pages/frontend.html': 'frontend:view',
     '/static/permission_demo/pages/order.html': 'permission_demo:view',
     '/static/store/pages/product.html': 'product:view',

@@ -14,7 +14,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.views.decorators.csrf import csrf_exempt
 
-from .models import Department, MemberLevel, Position, Region
+from .models import Department, JobLevel, MemberLevel, Position, Region
 from .pagination import paginate_queryset
 from .permissions import api_login_required, api_permission_required, has_permission
 from .serializers import field_whitelisted
@@ -135,6 +135,8 @@ def _position_payload(obj):
         'id': obj.pk,
         'name': obj.name,
         'code': obj.code,
+        'job_level_id': obj.job_level_id,
+        'job_level_name': getattr(obj.job_level, 'name', ''),
         'sort': obj.sort,
         'status': obj.status,
         'note': obj.note,
@@ -365,9 +367,10 @@ def position_create(request):
         return error_response(_('岗位名称和编码不能为空'), 400)
     try:
         sort = _int_value(body.get('sort'), 0, 0, 999999)
+        job_level = JobLevel.objects.filter(pk=body.get('job_level_id')).first() if body.get('job_level_id') else None
         with transaction.atomic():
             obj = Position.objects.create(
-                name=name[:150], code=code[:64], sort=sort,
+                name=name[:150], code=code[:64], sort=sort, job_level=job_level,
                 status=_as_bool(body.get('status'), True),
                 note=str(body.get('note') or '')[:255],
             )
@@ -409,6 +412,8 @@ def position_detail(request, pk):
         try:
             obj.name = name[:150]
             obj.code = code[:64]
+            job_level_raw = body.get('job_level_id') if 'job_level_id' in body else obj.job_level_id
+            obj.job_level = JobLevel.objects.filter(pk=job_level_raw).first() if job_level_raw else None
             obj.sort = _int_value(
                 body.get('sort') if 'sort' in body else obj.sort, obj.sort, 0, 999999
             )
@@ -616,6 +621,123 @@ def region_detail(request, pk):
 
 # ==================== 会员等级 ====================
 
+def _job_level_payload(obj):
+    return {
+        'id': obj.pk,
+        'name': obj.name,
+        'code': obj.code,
+        'level_order': obj.level_order,
+        'description': obj.description,
+        'sort': obj.sort,
+        'status': obj.status,
+        'create_time': fmt_time(obj.create_time),
+        'update_time': fmt_time(obj.update_time),
+    }
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('job_level:view')
+@field_whitelisted('rbac.JobLevel')
+def job_level_list(request):
+    """GET /api/rbac/job-levels/ - 获取职级列表。"""
+    queryset = JobLevel.objects.all()
+    keyword = str(request.GET.get('keyword') or '').strip()
+    if keyword:
+        queryset = queryset.filter(
+            Q(name__icontains=keyword) | Q(code__icontains=keyword)
+        )
+    status = request.GET.get('status')
+    if status not in (None, ''):
+        queryset = queryset.filter(status=_as_bool(status))
+    queryset, denied = _guard_queryset(request, queryset, 'rbac.JobLevel', 'view')
+    if denied:
+        return denied
+    return success_response(paginate_queryset(
+        queryset.order_by('sort', 'id'), request, _job_level_payload
+    ))
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('job_level:add')
+def job_level_create(request):
+    """POST /api/rbac/job-levels/create/ - 创建职级。"""
+    if request.method != 'POST':
+        return error_response('Method not allowed', 405)
+    denied = _guard_action(request, JobLevel, 'add')
+    if denied:
+        return denied
+    body = get_request_body(request)
+    name = str(body.get('name') or '').strip()
+    code = str(body.get('code') or '').strip()
+    if not name or not code:
+        return error_response(_('等级名称和编码不能为空'), 400)
+    try:
+        with transaction.atomic():
+            obj = JobLevel.objects.create(
+                name=name[:150], code=code[:64],
+                level_order=_int_value(body.get('level_order'), 0, 0, 9999),
+                description=str(body.get('description') or '')[:255],
+                sort=_int_value(body.get('sort'), 0, 0, 999999),
+                status=_as_bool(body.get('status'), True),
+            )
+    except IntegrityError:
+        return error_response(_('等级编码已存在'), 400)
+    return success_response({'id': obj.pk}, msg=_('创建成功'))
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('job_level:view')
+@field_whitelisted('rbac.JobLevel')
+def job_level_detail(request, pk):
+    """GET/PUT/DELETE /api/rbac/job-levels/<id>/ - 查询、更新或删除职级。"""
+    obj = JobLevel.objects.filter(pk=pk).first()
+    if obj is None:
+        return error_response(_('记录不存在'), 404)
+    denied = _guard_instance(
+        request, obj, 'rbac.JobLevel',
+        {'GET': 'view', 'PUT': 'edit', 'DELETE': 'delete'}.get(request.method, 'view'),
+    )
+    if denied:
+        return denied
+    if request.method == 'GET':
+        return success_response(_job_level_payload(obj))
+    if request.method == 'PUT':
+        if not has_permission(request.user, 'job_level:edit', request):
+            return error_response(_('无权限'), 403)
+        body = get_request_body(request)
+        obj.name = str(body.get('name') or obj.name).strip()[:150]
+        obj.code = str(body.get('code') or obj.code).strip()[:64]
+        if not obj.name or not obj.code:
+            return error_response(_('等级名称和编码不能为空'), 400)
+        obj.level_order = _int_value(
+            body.get('level_order') if 'level_order' in body else obj.level_order,
+            obj.level_order, 0, 9999,
+        )
+        obj.description = str(
+            body.get('description') if 'description' in body else obj.description
+        )[:255]
+        obj.sort = _int_value(
+            body.get('sort') if 'sort' in body else obj.sort, obj.sort, 0, 999999
+        )
+        obj.status = _as_bool(
+            body.get('status') if 'status' in body else obj.status, obj.status
+        )
+        try:
+            obj.save()
+        except IntegrityError:
+            return error_response(_('等级编码已存在'), 400)
+        return success_response(msg=_('更新成功'))
+    if request.method == 'DELETE':
+        if not has_permission(request.user, 'job_level:delete', request):
+            return error_response(_('无权限'), 403)
+        obj.delete()
+        return success_response(msg=_('删除成功'))
+    return error_response('Method not allowed', 405)
+
+
 @csrf_exempt
 @api_login_required
 @api_permission_required('member_level:view')
@@ -763,7 +885,16 @@ DATA_RESOURCES = {
         'edit_permission': 'position:edit',
         'delete_permission': 'position:delete',
         'view_permission': 'position:view',
-        'fields': ('name', 'code', 'sort', 'status', 'note'),
+        'fields': ('name', 'code', 'job_level_id', 'sort', 'status', 'note'),
+    },
+    'job_levels': {
+        'model': JobLevel,
+        'label': 'job-levels',
+        'add_permission': 'job_level:add',
+        'edit_permission': 'job_level:edit',
+        'delete_permission': 'job_level:delete',
+        'view_permission': 'job_level:view',
+        'fields': ('name', 'code', 'level_order', 'description', 'sort', 'status'),
     },
     'regions': {
         'model': Region,
@@ -812,8 +943,15 @@ def _export_row(resource, obj):
         }
     if resource == 'positions':
         return {
-            'name': obj.name, 'code': obj.code, 'sort': obj.sort,
+            'name': obj.name, 'code': obj.code,
+            'job_level_id': obj.job_level_id or '', 'sort': obj.sort,
             'status': 1 if obj.status else 0, 'note': obj.note,
+        }
+    if resource == 'job_levels':
+        return {
+            'name': obj.name, 'code': obj.code, 'level_order': obj.level_order,
+            'description': obj.description, 'sort': obj.sort,
+            'status': 1 if obj.status else 0,
         }
     if resource == 'regions':
         return {
@@ -977,7 +1115,7 @@ def _parse_decimal(value, field, minimum=0, maximum=100, default='100'):
 
 
 def _upsert_rows(resource, config, rows, mode, dry_run=False):
-    from .models import Department, MemberLevel, Position, Region
+    from .models import Department, JobLevel, MemberLevel, Position, Region
 
     model = config['model']
     codes = [str(row.get('code') or '').strip() for row in rows]
@@ -1017,9 +1155,18 @@ def _upsert_rows(resource, config, rows, mode, dry_run=False):
                 elif resource == 'positions':
                     obj = existing or Position(code=code)
                     obj.name = name[:150]
+                    job_level_code = str(row.get('job_level_id') or '').strip()
+                    obj.job_level = JobLevel.objects.filter(code=job_level_code).first() if job_level_code else None
                     obj.sort = _parse_int(row.get('sort'), 'sort', 0, 999999, 0)
                     obj.status = _import_bool(row.get('status'), True)
                     obj.note = str(row.get('note') or '')[:255]
+                elif resource == 'job_levels':
+                    obj = existing or JobLevel(code=code)
+                    obj.name = name[:150]
+                    obj.level_order = _parse_int(row.get('level_order'), 'level_order', 0, 9999, 0)
+                    obj.description = str(row.get('description') or '')[:255]
+                    obj.sort = _parse_int(row.get('sort'), 'sort', 0, 999999, 0)
+                    obj.status = _import_bool(row.get('status'), True)
                 elif resource == 'regions':
                     obj = existing or Region(code=code)
                     obj.name = name[:150]

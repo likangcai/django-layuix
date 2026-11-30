@@ -140,6 +140,9 @@ urlpatterns = [
     path('member-levels/', data_admin_views.member_level_list, name='rbac_member_level_list'),
     path('member-levels/create/', data_admin_views.member_level_create, name='rbac_member_level_create'),
     path('member-levels/<int:pk>/', data_admin_views.member_level_detail, name='rbac_member_level_detail'),
+    path('job-levels/', data_admin_views.job_level_list, name='rbac_job_level_list'),
+    path('job-levels/create/', data_admin_views.job_level_create, name='rbac_job_level_create'),
+    path('job-levels/<int:pk>/', data_admin_views.job_level_detail, name='rbac_job_level_detail'),
 
     # 通用数据导入导出与批量操作
     path('data-export/', data_admin_views.data_export, name='rbac_data_export'),

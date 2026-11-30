@@ -2714,6 +2714,37 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIsInstance(payload['list'], list)
         self.assertLessEqual(len(payload['list']), 40)
 
+    def test_job_level_entity_and_position_relation(self):
+        from django.contrib.auth import get_user_model
+        from .models import JobLevel, Position
+
+        admin = get_user_model().objects.create_superuser(
+            username='job_level_admin', password='pass12345'
+        )
+        force_login_with_token(self.client, admin)
+
+        created = self.client.post('/admin/api/rbac/job-levels/create/', {
+            'name': '高级工程师', 'code': 'JOB-SENIOR', 'level_order': 5,
+        }, content_type='application/json')
+        self.assertEqual(created.status_code, 200)
+        job_level_id = created.json()['data']['id']
+
+        position = self.client.post('/admin/api/rbac/positions/create/', {
+            'name': '架构师', 'code': 'ARCHITECT', 'job_level_id': job_level_id,
+        }, content_type='application/json')
+        self.assertEqual(position.status_code, 200)
+        target = Position.objects.get(code='ARCHITECT')
+        self.assertEqual(target.job_level_id, job_level_id)
+
+        listed = self.client.get('/admin/api/rbac/job-levels/')
+        self.assertEqual(listed.status_code, 200)
+        self.assertTrue(any(
+            row['code'] == 'JOB-SENIOR'
+            for row in listed.json()['data']['list']
+        ))
+
+        self.assertEqual(JobLevel.objects.count(), 1)
+
     def test_position_change_flow(self):
         import tempfile
         from django.contrib.auth import get_user_model

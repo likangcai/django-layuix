@@ -292,6 +292,7 @@ class Command(BaseCommand):
             ('权限管理', 'Permission', '权限管理', 'layui-icon-auz', '', 1, 1, None),
             ('用户管理', 'User', '用户管理', 'layui-icon-username', '/permission/user', 2, 1, '权限管理'),
             ('调岗审批', 'Position Changes', '调岗审批', 'layui-icon-form', '/static/layui/pages/position-change.html', 2, 4, '权限管理'),
+            ('职级管理', 'Job Levels', '职级管理', 'layui-icon-rank', '/static/layui/pages/job-level.html', 2, 5, '权限管理'),
             ('角色管理', 'Role', '角色管理', 'layui-icon-group', '/permission/role', 2, 2, '权限管理'),
             ('菜单管理', 'Menu', '菜单管理', 'layui-icon-menu-fill', '/permission/menu', 2, 3, '权限管理'),
             ('约束管理', 'Constraints', '约束管理', 'layui-icon-auz', '/system/rbac-constraints', 2, 6, '权限管理'),
@@ -420,6 +421,10 @@ class Command(BaseCommand):
             ('删除用户', 'Delete User', '删除用户', created['用户管理'], 'user:delete', 3),
             ('重置密码', 'Reset Password', '重置密码', created['用户管理'], 'user:reset_password', 4),
             ('启用/禁用', 'Toggle Status', '启用/禁用', created['用户管理'], 'user:toggle_status', 5),
+            # 职级管理下：新增、编辑、删除
+            ('新增职级', 'Add Job Level', '新增职级', created['职级管理'], 'job_level:add', 1),
+            ('编辑职级', 'Edit Job Level', '编辑职级', created['职级管理'], 'job_level:edit', 2),
+            ('删除职级', 'Delete Job Level', '删除职级', created['职级管理'], 'job_level:delete', 3),
             # 操作日志下：（只读，无按钮权限）
             # 个人中心下：（只读，无按钮权限）
             ('撤销令牌', 'Revoke Token', '撤销令牌', created['访问令牌'], 'token:delete', 1),
