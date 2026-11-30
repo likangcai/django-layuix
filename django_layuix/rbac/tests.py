@@ -3633,7 +3633,7 @@ class RuntimeGovernanceTests(TestCase):
             'region.html': 170,
             'config.html': 180,
             'role.html': 220,
-            'dict.html': 120,
+            'dict.html': 160,
             'position.html': 120,
             'member-level.html': 120,
             'permission.html': 140,
@@ -3721,4 +3721,47 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn(
             '.layui-table-cell:has(.ui-row-actions) { display: flex; align-items: center;',
             css,
+        )
+
+    def test_dictionary_reset_renders_selects_and_status_toggle(self):
+        from .models import Dictionary
+
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/static/layui/pages/dict.html').read_text(
+            encoding='utf-8-sig'
+        )
+        reset_block = re.search(
+            r"\$\('#resetDictBtn'\)\.on\('click', function \(\) \{(.*?)\}\);",
+            source,
+            re.S,
+        )
+        self.assertIsNotNone(reset_block)
+        self.assertIn("$('#dictKeyword').val('');", reset_block.group(1))
+        self.assertIn("$('#dictStatus').val('');", reset_block.group(1))
+        self.assertIn("form.render('select');", reset_block.group(1))
+        self.assertIn("event: 'toggleStatus'", source)
+        self.assertIn("t('common.disable')", source)
+        self.assertIn("t('common.enable')", source)
+        self.assertIn("obj.event === 'toggleStatus'", source)
+        self.assertIn("'/admin/api/rbac/dictionaries/' + obj.data.id + '/'", source)
+
+        dictionary = Dictionary.objects.create(
+            code='audit_toggle_dict', name='审计开关字典', status=False
+        )
+        force_login_with_token(self.client, self.admin)
+        disabled = self.client.get('/admin/api/rbac/dictionaries/?status=0')
+        self.assertIn(
+            dictionary.pk,
+            {row['id'] for row in disabled.json()['data']['list']},
+        )
+        response = self.client.put(
+            '/admin/api/rbac/dictionaries/%s/' % dictionary.pk,
+            {'status': True},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+        enabled = self.client.get('/admin/api/rbac/dictionaries/?status=1')
+        self.assertIn(
+            dictionary.pk,
+            {row['id'] for row in enabled.json()['data']['list']},
         )

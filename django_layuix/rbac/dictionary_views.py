@@ -154,7 +154,7 @@ def dictionary_detail(request, pk):
             return error_response(_('无权限'), 403)
         body = get_request_body(request)
         code = str(body.get('code') or obj.code).strip().lower()
-        name = str(body.get('name') or '').strip()
+        name = str(body.get('name') or obj.name).strip()
         if not _DICT_CODE_RE.match(code):
             return error_response(_('字典编码格式不正确'), 400)
         if not name:
@@ -165,8 +165,8 @@ def dictionary_detail(request, pk):
             with transaction.atomic():
                 obj.code = code
                 obj.name = name
-                obj.description = str(body.get('description') or '')[:200]
-                obj.sort = int(body.get('sort') or 0)
+                obj.description = str(body.get('description', obj.description))[:200]
+                obj.sort = int(body.get('sort', obj.sort))
                 obj.status = _as_bool(body.get('status'), True)
                 obj.save()
         except IntegrityError:
