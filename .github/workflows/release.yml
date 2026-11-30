@@ -12,38 +12,42 @@ jobs:
   test:
     name: Test on CPython ${{ matrix.python }} (${{ matrix.deps }})
     runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - python: "3.8"
+            image: "python:3.8"
             deps: "core"
             django: "Django>=4.2,<5.0"
           - python: "3.9"
+            image: "python:3.9"
             deps: "core"
             django: "Django>=4.2,<5.0"
           - python: "3.10"
+            image: "python:3.10"
             deps: "all"
             django: ""
           - python: "3.11"
+            image: "python:3.11"
             deps: "all"
             django: ""
           - python: "3.12"
+            image: "python:3.12"
             deps: "all"
             django: ""
           - python: "3.13"
+            image: "python:3.13"
             deps: "all"
             django: ""
           - python: "3.14"
+            image: "python:3.14"
             deps: "core"
             django: "Django>=6.0,<6.2"
 
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python }}
 
       - name: Install package and dependencies
         run: |
