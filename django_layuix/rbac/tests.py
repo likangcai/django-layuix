@@ -3777,6 +3777,9 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn("'/admin/api/rbac/dictionaries/' + obj.data.id + '/'", source)
         self.assertIn('.dict-panel-left .dict-toolbar { flex-wrap: nowrap; }', source)
         self.assertIn('.dict-toolbar .layui-form-select { width: 96px; flex: 0 0 96px; }', source)
+        self.assertIn("field: 'status', title: t('dict.status')", source)
+        self.assertIn('.dict-panel-left .dict-table-host .layui-table-body { overflow-x: auto; }', source)
+        self.assertNotIn('if (!d.status) title +=', source)
 
         dictionary = Dictionary.objects.create(
             code='audit_toggle_dict', name='审计开关字典', status=False
