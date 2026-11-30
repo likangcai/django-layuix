@@ -2719,12 +2719,16 @@ class RuntimeGovernanceTests(TestCase):
         workflow = (root / '.github/workflows/release.yml').read_text(encoding='utf-8')
         self.assertIn('python: "3.8"', workflow)
         self.assertIn('python: "3.9"', workflow)
-        self.assertIn('deps: "core"', workflow)
-        self.assertIn('python -m pip install -e . "Django>=4.2,<5.0"', workflow)
+        self.assertIn('python: "3.14"', workflow)
+        self.assertIn('django: "Django>=4.2,<5.0"', workflow)
+        self.assertIn('django: "Django>=6.0,<6.2"', workflow)
+        self.assertIn('python -m pip install -e . "${{ matrix.django }}"', workflow)
         pyproject = (root / 'pyproject.toml').read_text(encoding='utf-8')
         self.assertIn('requires = ["setuptools>=68.0", "wheel"]', pyproject)
+        self.assertIn('"Programming Language :: Python :: 3.14"', pyproject)
+        self.assertIn('"Framework :: Django :: 6.1"', pyproject)
         compatibility = (root / 'docs/COMPATIBILITY.md').read_text(encoding='utf-8')
-        self.assertIn('CI 实际验证：Python 3.8–3.13', compatibility)
+        self.assertIn('CI 实际验证：Python 3.8–3.14', compatibility)
 
     def test_list_page_heights_use_standard_helper(self):
         root = Path(__file__).resolve().parents[2]

@@ -179,7 +179,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '1.10.64',       # 系统版本号（显示在侧边栏）
+    'system_version': '1.10.65',       # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -297,7 +297,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 1.10.64） |
+| `system_version` | 版本号 | 包版本（当前 1.10.65） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -1022,9 +1022,9 @@ django-layuix 内置深色/浅色双模式切换功能：
 
 ## 环境要求
 
-- **Python**：3.8–3.13（CI 实际验证 3.10–3.13；3.8/3.9 已通过语法与 API 审计）
+- **Python**：3.8–3.14（CI 实际验证 3.8–3.14；3.8/3.9/3.14 仅验证核心依赖）
 - **Django**：4.2–6.0，需按 Python 版本选择兼容组合
-- 推荐组合：Python 3.12 + Django 5.2/6.0；旧环境建议 Python 3.8/3.9 + Django 4.2 LTS
+- 推荐组合：Python 3.12/3.13 + Django 5.2/6.0/6.1；旧环境建议 Python 3.8/3.9 + Django 4.2 LTS；Python 3.14 建议 Django 6.0/6.1
 - 核心依赖：`Django>=4.2`、`psutil>=5.9.0`、`Pillow>=9.0.0`（头像 `ImageField` 需要）
 
 完整矩阵与兼容处理见 [COMPATIBILITY.md](docs/COMPATIBILITY.md)。
