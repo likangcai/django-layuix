@@ -505,6 +505,7 @@ def ai_config_list(request):
         'kimi': 'moonshot',
         '月之': 'moonshot',
         'moonshot': 'moonshot',
+        '自定义': 'custom',
     }
     
     configs = _load_ai_configs()

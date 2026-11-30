@@ -2418,6 +2418,24 @@ class RbacFinalAuditTests(TestCase):
         self.assertIn("'server.searchPlaceholder': '搜索名称/主机地址/用户名/描述'", i18n)
         self.assertIn("'server.allAuthType': 'All auth types'", i18n)
 
+    def test_ai_config_search_matches_chinese_provider_label(self):
+        from django_layuix.ops.models import AIModelConfig
+
+        config = AIModelConfig.objects.create(
+            name='agnes', provider='custom', model='agnes-2.0-flash',
+            api_key='sk-test', base_url='https://api.agnes-ai.cn/v1',
+        )
+        force_login_with_token(self.client, self.admin)
+
+        for keyword in ('自定义', 'custom', 'agnes'):
+            response = self.client.get(
+                '/admin/api/ops/ai/config/list/',
+                {'page': 1, 'page_size': 10, 'keyword': keyword},
+            )
+            self.assertEqual(response.status_code, 200)
+            payload = response.json()['data']
+            self.assertIn(str(config.pk), {row['id'] for row in payload['list']}, keyword)
+
     def test_role_permission_tree_echoes_exact_parent_ids(self):
         root = Path(__file__).resolve().parents[2]
         source = (root / 'django_layuix/static/layui/pages/role.html').read_text(encoding='utf-8')
