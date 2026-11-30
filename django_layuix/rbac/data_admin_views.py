@@ -490,8 +490,11 @@ def region_list(request):
             node = Region.objects.get(pk=int(node_id))
         except (TypeError, ValueError, Region.DoesNotExist):
             return error_response(_('地区节点不存在'), 400)
-        prefix_len = {1: 2, 2: 4, 3: 6, 4: 9}.get(node.level, len(node.code))
-        queryset = queryset.filter(code__startswith=node.code[:prefix_len])
+        if _as_bool(request.GET.get('only_direct')):
+            queryset = queryset.filter(parent_id=node.id)
+        else:
+            prefix_len = {1: 2, 2: 4, 3: 6, 4: 9}.get(node.level, len(node.code))
+            queryset = queryset.filter(code__startswith=node.code[:prefix_len])
 
     queryset, denied = _guard_queryset(request, queryset.order_by('sort', 'id'), 'rbac.Region', 'view')
     if denied:

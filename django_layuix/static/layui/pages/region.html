@@ -6,8 +6,8 @@
     <title data-i18n="data.region">地区管理</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.78">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.10.78">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.11.0">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.11.0">
     <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=5">
     <script>
         function syncParentTheme() {
@@ -30,6 +30,11 @@
         body { margin: 0; padding: 0; background: var(--bg-primary); }
         .page-container { padding: 16px 18px; min-height: 100%; box-sizing: border-box; }
         .data-side { width: 340px; flex-basis: 340px; }
+        .scope-crumb { cursor: pointer; color: var(--text-secondary); }
+        .scope-crumb:hover { color: var(--primary-color); }
+        .scope-crumb:last-child { color: var(--text-primary); font-weight: 600; }
+        .scope-sep { margin: 0 6px; color: var(--text-muted); }
+        .region-tree-selected { color: var(--primary-color); font-weight: 600; }
     </style>
 </head>
 <body>
@@ -48,7 +53,7 @@
         <section class="data-panel data-main">
             <div class="data-head">
                 <div>
-                    <div class="data-title" id="regionScopeTitle" data-i18n="data.allNodes">全部数据</div>
+                    <div class="data-title" id="regionScopeTitle">全部数据</div>
                     <div class="data-subtitle" data-i18n="data.regionDesc">维护省、市、县区、街道、村/社区层级数据</div>
                 </div>
                 <button type="button" class="layui-btn layui-btn-sm" id="addRegionBtn" data-perm="region:add">
@@ -70,6 +75,10 @@
                         <option value="" data-i18n="data.allStatus">全部状态</option>
                         <option value="1" data-i18n="data.enabled">启用</option>
                         <option value="0" data-i18n="data.disabled">停用</option>
+                    </select>
+                    <select id="regionScopeMode" class="data-status">
+                        <option value="all" data-i18n="data.includeDescendants">包含下级</option>
+                        <option value="direct" data-i18n="data.directOnly">仅直接下级</option>
                     </select>
                     <button type="button" class="layui-btn layui-btn-sm" id="searchRegionBtn">{{ t('common.search') }}</button>
                     <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="resetRegionBtn">{{ t('common.reset') }}</button>
@@ -141,8 +150,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=1.10.78"></script>
-<script src="/static/layui/js/i18n.js?v=1.10.78"></script>
+<script src="/static/layui/js/common.js?v=1.11.0"></script>
+<script src="/static/layui/js/i18n.js?v=1.11.0"></script>
 <script src="/static/layui/js/data-admin.js?v=3"></script>
 <script>
 inheritTheme();
@@ -157,6 +166,8 @@ layui.use(['form', 'table', 'tree', 'treeTable', 'layer'], function () {
     var layer = layui.layer;
 
     var selectedNode = null;
+    var treePathMap = {};
+    var treeNodesData = [];
     var parentRows = [];
     var tableIns = null;
 
@@ -170,22 +181,94 @@ layui.use(['form', 'table', 'tree', 'treeTable', 'layer'], function () {
         });
     }
 
+    function indexTreePaths(nodes) {
+        treePathMap = {};
+        (function walk(items, chain) {
+            (items || []).forEach(function (node) {
+                var path = (chain || []).concat([{
+                    id: node.id,
+                    name: node.name,
+                    code: node.code,
+                    level: node.level,
+                }]);
+                treePathMap[node.id] = path;
+                walk(node.children, path);
+            });
+        })(nodes, []);
+    }
+
+    function selectedPathIds() {
+        var ids = {};
+        (selectedNode && selectedNode.path || []).forEach(function (node) { ids[node.id] = true; });
+        return ids;
+    }
+
     function treeNodes(nodes) {
+        var spreadIds = selectedPathIds();
         return (nodes || []).map(function (node) {
+            var label = escapeHtml(node.name) + (node.code ? ' (' + escapeHtml(node.code) + ')' : '');
+            if (selectedNode && Number(selectedNode.id) === Number(node.id)) {
+                label = '<span class="region-tree-selected">' + label + '</span>';
+            }
             return {
                 id: node.id,
                 code: node.code,
                 level: node.level,
                 name: node.name,
-                title: node.name + (node.code ? ' (' + node.code + ')' : ''),
-                spread: false,
+                title: label,
+                spread: !!spreadIds[node.id],
                 children: treeNodes(node.children),
             };
         });
     }
 
-    function selectedName() {
-        return selectedNode ? selectedNode.name : t('data.allNodes');
+    function renderScopeTitle() {
+        var title = $('#regionScopeTitle');
+        if (!selectedNode) {
+            title.text(t('data.allNodes'));
+            return;
+        }
+        var parts = ['<span class="scope-crumb" data-node-id="">' + escapeHtml(t('data.allNodes')) + '</span>'];
+        (selectedNode.path || [selectedNode]).forEach(function (node) {
+            parts.push('<span class="scope-sep">/</span>');
+            parts.push('<span class="scope-crumb" data-node-id="' + node.id + '">' + escapeHtml(node.name) + '</span>');
+        });
+        title.html(parts.join(''));
+    }
+
+    function scopeMode() {
+        return $('#regionScopeMode').val() || 'all';
+    }
+
+    function syncScopeMode() {
+        $('#regionScopeMode').prop('disabled', !selectedNode);
+        form.render('select');
+    }
+
+    function applyNodeSelection(node, path) {
+        selectedNode = {
+            id: node.id,
+            name: node.name,
+            code: node.code,
+            level: node.level,
+            path: path || treePathMap[node.id] || [node],
+        };
+        $('#regionLevel').val('');
+        form.render('select');
+        renderScopeTitle();
+        syncScopeMode();
+        renderTree();
+        reloadTable();
+    }
+
+    function clearNodeSelection() {
+        selectedNode = null;
+        $('#regionLevel').val('');
+        $('#regionScopeMode').val('all');
+        renderScopeTitle();
+        syncScopeMode();
+        renderTree();
+        reloadTable();
     }
 
     function currentWhere() {
@@ -194,12 +277,44 @@ layui.use(['form', 'table', 'tree', 'treeTable', 'layer'], function () {
             status: $('#regionStatus').val(),
             level: $('#regionLevel').val(),
             node_id: selectedNode ? selectedNode.id : '',
+            only_direct: selectedNode && scopeMode() === 'direct' ? 1 : '',
         };
+    }
+
+    function parentColumnVisible() {
+        return !selectedNode || scopeMode() !== 'direct';
+    }
+
+    function buildColumns() {
+        var columns = [[
+            {type: 'checkbox', width: 44, fixed: 'left'},
+            {field: 'name', title: t('data.name'), width: 200, fixed: 'left'},
+        ]];
+        if (parentColumnVisible()) {
+            columns[0].push({field: 'parent_name', title: t('data.parentName'), width: 120, templet: function (d) {
+                return d.parent_name ? escapeHtml(d.parent_name) : '-';
+            }});
+        }
+        columns[0].push(
+            {field: 'code', title: t('data.code'), width: 120},
+            {field: 'level_display', title: t('data.level'), width: 80, align: 'center', templet: function (d) {
+                return '<span class="data-tag data-tag-muted">' + escapeHtml(d.level_display) + '</span>';
+            }},
+            {field: 'status', title: t('data.status'), width: 75, align: 'center', templet: function (d) {
+                return DataAdmin.statusBadge(d.status);
+            }},
+            {title: t('common.operation'), width: 170, align: 'center', fixed: 'right', toolbar: '#regionRowToolTpl'}
+        );
+        return columns;
     }
 
     function reloadTable() {
         if (!tableIns) return;
-        tableIns.reload({where: currentWhere(), page: LayuiUI.standardPage({curr: 1})});
+        tableIns.reload({
+            where: currentWhere(),
+            cols: buildColumns(),
+            page: LayuiUI.standardPage({curr: 1})
+        });
     }
 
     function createTable() {
@@ -238,18 +353,18 @@ layui.use(['form', 'table', 'tree', 'treeTable', 'layer'], function () {
                 LayuiUI.stretchAllStandardTables();
                 LayuiUI.syncSwitchHints(document);
             },
-            cols: [[
-                {type: 'checkbox', width: 44, fixed: 'left'},
-                {field: 'name', title: t('data.name'), width: 200, fixed: 'left'},
-                {field: 'code', title: t('data.code'), width: 120},
-                {field: 'level_display', title: t('data.level'), width: 80, align: 'center', templet: function (d) {
-                    return '<span class="data-tag data-tag-muted">' + escapeHtml(d.level_display) + '</span>';
-                }},
-                {field: 'status', title: t('data.status'), width: 75, align: 'center', templet: function (d) {
-                    return DataAdmin.statusBadge(d.status);
-                }},
-                {title: t('common.operation'), width: 170, align: 'center', fixed: 'right', toolbar: '#regionRowToolTpl'}
-            ]]
+            cols: buildColumns()
+        });
+    }
+
+    function renderTree() {
+        tree.render({
+            elem: '#regionTree',
+            data: treeNodes(treeNodesData),
+            showLine: true,
+            click: function (obj) {
+                applyNodeSelection(obj.data, treePathMap[obj.data.id]);
+            }
         });
     }
 
@@ -259,34 +374,17 @@ layui.use(['form', 'table', 'tree', 'treeTable', 'layer'], function () {
                 layer.msg(res.msg || t('common.loadFailed'), {icon: 2});
                 return;
             }
-            var nodes = (res.data && res.data.list) || [];
-            if (selectedNode) {
-                var found = null;
-                (function find(items) {
-                    (items || []).forEach(function (item) {
-                        if (Number(item.id) === Number(selectedNode.id)) found = item;
-                        find(item.children);
-                    });
-                })(nodes);
-                if (!found) selectedNode = null;
+            treeNodesData = (res.data && res.data.list) || [];
+            indexTreePaths(treeNodesData);
+            if (selectedNode && !treePathMap[selectedNode.id]) {
+                selectedNode = null;
+                renderScopeTitle();
+                syncScopeMode();
+            } else if (selectedNode) {
+                selectedNode.path = treePathMap[selectedNode.id] || [selectedNode];
+                renderScopeTitle();
             }
-            tree.render({
-                elem: '#regionTree',
-                data: treeNodes(nodes),
-                showLine: true,
-                click: function (obj) {
-                    selectedNode = {
-                        id: obj.data.id,
-                        name: obj.data.name,
-                        code: obj.data.code,
-                        level: obj.data.level,
-                    };
-                    $('#regionLevel').val('');
-                    form.render('select');
-                    $('#regionScopeTitle').text(selectedName());
-                    reloadTable();
-                }
-            });
+            renderTree();
         });
     }
 
@@ -393,22 +491,28 @@ layui.use(['form', 'table', 'tree', 'treeTable', 'layer'], function () {
         reloadTable();
     });
     $('#addRegionBtn').on('click', function () { openDialog(null); });
-    $('#showAllRegionBtn').on('click', function () {
-        selectedNode = null;
-        $('#regionLevel').val('');
-        $('#regionScopeTitle').text(t('data.allNodes'));
-        form.render('select');
-        reloadTable();
+    $('#regionScopeTitle').on('click', '.scope-crumb', function () {
+        var nodeId = $(this).data('node-id');
+        if (!nodeId) {
+            clearNodeSelection();
+            return;
+        }
+        var path = (selectedNode && selectedNode.path) || [];
+        for (var i = 0; i < path.length; i++) {
+            if (Number(path[i].id) === Number(nodeId)) {
+                applyNodeSelection(path[i], path.slice(0, i + 1));
+                return;
+            }
+        }
     });
+    $('#regionScopeMode').on('change', reloadTable);
+    $('#showAllRegionBtn').on('click', clearNodeSelection);
     $('#searchRegionBtn').on('click', reloadTable);
     $('#resetRegionBtn').on('click', function () {
         $('#regionKeyword').val('');
         $('#regionStatus').val('');
-        $('#regionLevel').val('');
-        selectedNode = null;
-        $('#regionScopeTitle').text(t('data.allNodes'));
-        form.render('select');
-        reloadTable();
+        $('#regionScopeMode').val('all');
+        clearNodeSelection();
     });
     $('#regionKeyword').on('keydown', function (event) {
         if (event.key === 'Enter') { event.preventDefault(); reloadTable(); }
@@ -417,6 +521,8 @@ layui.use(['form', 'table', 'tree', 'treeTable', 'layer'], function () {
     DataAdmin.loadPerms(function () {
         applyPermissions();
         form.render('select');
+        renderScopeTitle();
+        syncScopeMode();
         createTable();
         loadTree();
     });

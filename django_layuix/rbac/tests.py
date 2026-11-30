@@ -2788,6 +2788,62 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('isSimpleData: true', page)
         self.assertIn('res.data.ancestors', page)
 
+    def test_region_scope_breadcrumb_direct_mode_and_parent_column(self):
+        from django.contrib.auth import get_user_model
+        from .models import Region
+
+        admin = get_user_model().objects.create_superuser(
+            username='region_scope_admin', password='pass12345'
+        )
+        province = Region.objects.create(
+            name='面包屑省', code='991000', level=1, status=True
+        )
+        city = Region.objects.create(
+            name='面包屑市', code='991100', level=2, parent=province, status=True
+        )
+        district = Region.objects.create(
+            name='面包屑区', code='991101', level=3, parent=city, status=True
+        )
+        force_login_with_token(self.client, admin)
+
+        inclusive = self.client.get(
+            '/admin/api/rbac/regions/?node_id=%s&page=1&page_size=50' % province.pk
+        ).json()['data']
+        inclusive_ids = {row['id'] for row in inclusive['list']}
+        self.assertIn(province.pk, inclusive_ids)
+        self.assertIn(city.pk, inclusive_ids)
+        self.assertIn(district.pk, inclusive_ids)
+        city_row = next(row for row in inclusive['list'] if row['id'] == city.pk)
+        self.assertEqual(city_row['parent_name'], province.name)
+
+        direct = self.client.get(
+            '/admin/api/rbac/regions/?node_id=%s&only_direct=1&page=1&page_size=50' % province.pk
+        ).json()['data']
+        direct_ids = {row['id'] for row in direct['list']}
+        self.assertIn(city.pk, direct_ids)
+        self.assertNotIn(province.pk, direct_ids)
+        self.assertNotIn(district.pk, direct_ids)
+
+        root = Path(__file__).resolve().parents[2]
+        page = (root / 'django_layuix/static/layui/pages/region.html').read_text(
+            encoding='utf-8-sig'
+        )
+        for marker in (
+            'regionScopeTitle', 'scope-crumb', 'regionScopeMode',
+            "field: 'parent_name'", 'only_direct',
+        ):
+            self.assertIn(marker, page)
+        i18n = (root / 'django_layuix/static/layui/js/i18n.js').read_text(
+            encoding='utf-8-sig'
+        )
+        for marker in (
+            "'data.parentName': '上级名称'",
+            "'data.includeDescendants': '包含下级'",
+            "'data.directOnly': '仅直接下级'",
+            "'data.includeDescendants': 'Include descendants'",
+        ):
+            self.assertIn(marker, i18n)
+
     def test_job_level_entity_and_position_relation(self):
         from django.contrib.auth import get_user_model
         from .models import JobLevel, Position
