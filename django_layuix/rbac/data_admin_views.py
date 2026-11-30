@@ -162,6 +162,24 @@ def _region_payload(obj):
     }
 
 
+def _region_ancestors(rows):
+    """补齐当前分页行的祖先节点，供 treeTable 还原上下级关系。"""
+    ancestor_ids = set()
+    for row in rows:
+        current = row.get('parent_id')
+        seen = set()
+        while current and current not in seen:
+            seen.add(current)
+            ancestor_ids.add(current)
+            current = Region.objects.filter(pk=current).values_list(
+                'parent_id', flat=True
+            ).first()
+    if not ancestor_ids:
+        return []
+    ancestors = Region.objects.filter(pk__in=ancestor_ids).select_related('parent')
+    return [_region_payload(item) for item in ancestors]
+
+
 def _member_level_payload(obj):
     return {
         'id': obj.pk,
@@ -478,9 +496,9 @@ def region_list(request):
     queryset, denied = _guard_queryset(request, queryset.order_by('sort', 'id'), 'rbac.Region', 'view')
     if denied:
         return denied
-    return success_response(paginate_queryset(
-        queryset, request, _region_payload
-    ))
+    payload = paginate_queryset(queryset, request, _region_payload)
+    payload['ancestors'] = _region_ancestors(payload['list'])
+    return success_response(payload)
 
 
 @csrf_exempt

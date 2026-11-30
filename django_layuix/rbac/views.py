@@ -813,6 +813,7 @@ def available_themes(request):
 
 @csrf_exempt
 @api_login_required
+@api_permission_required('token:view')
 def api_token_list(request):
     """GET /api/rbac/tokens/ - 查看当前账户的令牌及设备信息。"""
     if request.method != 'GET':

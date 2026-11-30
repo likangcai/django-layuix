@@ -1422,6 +1422,7 @@ class RbacFinalAuditTests(TestCase):
         sources = [
             (root / 'django_layuix/rbac/views.py').read_text(encoding='utf-8'),
             (root / 'django_layuix/rbac/dictionary_views.py').read_text(encoding='utf-8'),
+            (root / 'django_layuix/rbac/data_admin_views.py').read_text(encoding='utf-8'),
             (root / 'django_layuix/ops/views.py').read_text(encoding='utf-8'),
         ]
         from .menu_permissions import MENU_VIEW_PERMISSIONS
@@ -1793,7 +1794,7 @@ class RbacFinalAuditTests(TestCase):
         self.assertIn('spreadsheetml.sheet', exported['Content-Type'])
         workbook = load_workbook(io.BytesIO(exported.content), read_only=True)
         rows = list(workbook.active.iter_rows(values_only=True))
-        self.assertEqual(rows[0], ('name', 'code', 'sort', 'status', 'note'))
+        self.assertEqual(rows[0], ('name', 'code', 'job_level_id', 'sort', 'status', 'note'))
         self.assertIn('excel_export_pos', [row[1] for row in rows[1:]])
 
         workbook = Workbook()
@@ -2747,6 +2748,46 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(xlsx.status_code, 200)
         self.assertIn('spreadsheetml', xlsx['Content-Type'])
 
+    def test_region_tree_table_returns_ancestors(self):
+        from django.contrib.auth import get_user_model
+        from .models import Region
+
+        admin = get_user_model().objects.create_superuser(
+            username='region_tree_admin', password='pass12345'
+        )
+        province = Region.objects.create(
+            name='测试省', code='990000', level=1, status=True
+        )
+        city = Region.objects.create(
+            name='测试市', code='990100', level=2, parent=province, status=True
+        )
+        district = Region.objects.create(
+            name='测试区', code='990101', level=3, parent=city, status=True
+        )
+        street = Region.objects.create(
+            name='测试街道', code='990101001', level=4, parent=district, status=True
+        )
+        force_login_with_token(self.client, admin)
+
+        response = self.client.get(
+            '/admin/api/rbac/regions/?level=4&page=1&page_size=10'
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()['data']
+        self.assertTrue(any(row['id'] == street.pk for row in payload['list']))
+        ancestor_ids = {row['id'] for row in payload['ancestors']}
+        self.assertIn(province.pk, ancestor_ids)
+        self.assertIn(city.pk, ancestor_ids)
+        self.assertIn(district.pk, ancestor_ids)
+
+        root = Path(__file__).resolve().parents[2]
+        page = (root / 'django_layuix/static/layui/pages/region.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("'treeTable'", page)
+        self.assertIn('isSimpleData: true', page)
+        self.assertIn('res.data.ancestors', page)
+
     def test_job_level_entity_and_position_relation(self):
         from django.contrib.auth import get_user_model
         from .models import JobLevel, Position
@@ -2867,7 +2908,7 @@ class RuntimeGovernanceTests(TestCase):
         from .models import AuthToken
         from .token_auth import generate_token
 
-        user = get_user_model().objects.create_user(
+        user = get_user_model().objects.create_superuser(
             username='token_device_user', password='pass12345'
         )
         request = RequestFactory().post(
