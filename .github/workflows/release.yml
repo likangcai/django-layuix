@@ -10,12 +10,24 @@ permissions:
 
 jobs:
   test:
-    name: Test on CPython ${{ matrix.python }}
+    name: Test on CPython ${{ matrix.python }} (${{ matrix.deps }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.10", "3.11", "3.12", "3.13"]
+        include:
+          - python: "3.8"
+            deps: "core"
+          - python: "3.9"
+            deps: "core"
+          - python: "3.10"
+            deps: "all"
+          - python: "3.11"
+            deps: "all"
+          - python: "3.12"
+            deps: "all"
+          - python: "3.13"
+            deps: "all"
 
     steps:
       - uses: actions/checkout@v4
@@ -27,7 +39,11 @@ jobs:
       - name: Install package and dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[all]"
+          if [ "${{ matrix.deps }}" = "core" ]; then
+            python -m pip install -e . "Django>=4.2,<5.0"
+          else
+            python -m pip install -e ".[all]"
+          fi
 
       - name: Django system check
         run: python example/manage.py check

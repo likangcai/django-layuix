@@ -2714,6 +2714,18 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIsInstance(payload['list'], list)
         self.assertLessEqual(len(payload['list']), 40)
 
+    def test_ci_covers_python_3_8_and_3_9_core(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / '.github/workflows/release.yml').read_text(encoding='utf-8')
+        self.assertIn('python: "3.8"', workflow)
+        self.assertIn('python: "3.9"', workflow)
+        self.assertIn('deps: "core"', workflow)
+        self.assertIn('python -m pip install -e . "Django>=4.2,<5.0"', workflow)
+        pyproject = (root / 'pyproject.toml').read_text(encoding='utf-8')
+        self.assertIn('requires = ["setuptools>=68.0", "wheel"]', pyproject)
+        compatibility = (root / 'docs/COMPATIBILITY.md').read_text(encoding='utf-8')
+        self.assertIn('CI 实际验证：Python 3.8–3.13', compatibility)
+
     def test_list_page_heights_use_standard_helper(self):
         root = Path(__file__).resolve().parents[2]
         common = (root / 'django_layuix/static/layui/js/common.js').read_text(
