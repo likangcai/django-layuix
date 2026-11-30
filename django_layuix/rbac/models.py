@@ -220,6 +220,7 @@ class AuthToken(models.Model):
     revoked_at = models.DateTimeField(null=True, blank=True, verbose_name='撤销时间')
     revoke_reason = models.CharField(max_length=64, blank=True, default='', verbose_name='撤销原因')
     client_ip = models.CharField(max_length=64, blank=True, default='', verbose_name='客户端 IP')
+    device = models.CharField(max_length=150, blank=True, default='', verbose_name='设备')
     user_agent = models.CharField(max_length=255, blank=True, default='', verbose_name='User Agent')
     last_used_at = models.DateTimeField(null=True, blank=True, verbose_name='最后使用时间')
     create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')

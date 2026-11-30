@@ -19,4 +19,5 @@ MENU_VIEW_PERMISSIONS = {
     'ABAC 策略': 'abac:view',
     '数据范围': 'scope:view',
     '约束管理': 'constraint:view',
+    '访问令牌': 'token:view',
 }

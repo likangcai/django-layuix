@@ -299,6 +299,7 @@ class Command(BaseCommand):
             # ---- 系统管理 ----
             ('系统管理', 'System', '系统管理', 'layui-icon-set', '', 1, 2, None),
             ('个人中心', 'Profile', '个人中心', 'layui-icon-user', '/static/layui/pages/profile.html', 2, 1, '系统管理'),
+            ('访问令牌', 'Access Tokens', '访问令牌', 'layui-icon-key', '/static/layui/pages/token.html', 2, 2, '个人中心'),
             ('操作日志', 'Log', '操作日志', 'layui-icon-log', '/system/log', 2, 2, '系统管理'),
             ('系统配置', 'Config', '系统配置', 'layui-icon-set-sm', '/system/config', 2, 3, '系统管理'),
             ('数据范围', 'Data Scope', '数据范围', 'layui-icon-tree', '/permission/data-scope', 2, 8, '权限管理'),
@@ -417,6 +418,7 @@ class Command(BaseCommand):
             ('启用/禁用', 'Toggle Status', '启用/禁用', created['用户管理'], 'user:toggle_status', 5),
             # 操作日志下：（只读，无按钮权限）
             # 个人中心下：（只读，无按钮权限）
+            ('撤销令牌', 'Revoke Token', '撤销令牌', created['访问令牌'], 'token:delete', 1),
             # 系统配置下：新增配置、编辑配置、删除配置
             ('新增配置', 'Add Config', '新增配置', created['系统配置'], 'config:add', 1),
             ('编辑配置', 'Edit Config', '编辑配置', created['系统配置'], 'config:edit', 2),
@@ -544,6 +546,7 @@ class Command(BaseCommand):
             dashboard = Menu.objects.filter(name='仪表盘').first()
             system_management = Menu.objects.filter(name='系统管理').first()
             personal_center = Menu.objects.filter(name='个人中心').first()
+            token_management = Menu.objects.filter(name='访问令牌').first()
             menus_to_bind = []
             if dashboard:
                 menus_to_bind.append(dashboard)
@@ -551,6 +554,8 @@ class Command(BaseCommand):
                 menus_to_bind.append(system_management)
             if personal_center:
                 menus_to_bind.append(personal_center)
+            if token_management:
+                menus_to_bind.append(token_management)
             if menus_to_bind:
                 registered_role.menus.set(menus_to_bind)
             self.stdout.write(self.style.SUCCESS(f'  创建角色: 注册用户'))
@@ -560,6 +565,7 @@ class Command(BaseCommand):
                 dashboard = Menu.objects.filter(name='仪表盘').first()
                 system_management = Menu.objects.filter(name='系统管理').first()
                 personal_center = Menu.objects.filter(name='个人中心').first()
+                token_management = Menu.objects.filter(name='访问令牌').first()
                 menus_to_bind = []
                 if dashboard:
                     menus_to_bind.append(dashboard)
@@ -567,6 +573,8 @@ class Command(BaseCommand):
                     menus_to_bind.append(system_management)
                 if personal_center:
                     menus_to_bind.append(personal_center)
+                if token_management:
+                    menus_to_bind.append(token_management)
                 if menus_to_bind:
                     registered_role.menus.set(menus_to_bind)
                 self.stdout.write(self.style.WARNING(f'  已重置注册用户权限'))
@@ -591,6 +599,7 @@ class Command(BaseCommand):
             system_management = Menu.objects.filter(name='系统管理').first()
             personal_center = Menu.objects.filter(name='个人中心').first()
             operation_log = Menu.objects.filter(name='操作日志').first()
+            token_management = Menu.objects.filter(name='访问令牌').first()
             
             # 获取用户管理下的按钮权限
             add_user_btn = Menu.objects.filter(name='新增用户', parent=user_management).first() if user_management else None
@@ -611,6 +620,8 @@ class Command(BaseCommand):
                 menus_to_bind.append(personal_center)
             if operation_log:
                 menus_to_bind.append(operation_log)
+            if token_management:
+                menus_to_bind.append(token_management)
             
             # 添加按钮权限
             if add_user_btn:
@@ -634,6 +645,7 @@ class Command(BaseCommand):
                 system_management = Menu.objects.filter(name='系统管理').first()
                 personal_center = Menu.objects.filter(name='个人中心').first()
                 operation_log = Menu.objects.filter(name='操作日志').first()
+                token_management = Menu.objects.filter(name='访问令牌').first()
                 
                 # 获取用户管理下的按钮权限
                 add_user_btn = Menu.objects.filter(name='新增用户', parent=user_management).first() if user_management else None
@@ -654,6 +666,8 @@ class Command(BaseCommand):
                     menus_to_bind.append(personal_center)
                 if operation_log:
                     menus_to_bind.append(operation_log)
+                if token_management:
+                    menus_to_bind.append(token_management)
                 
                 # 添加按钮权限
                 if add_user_btn:

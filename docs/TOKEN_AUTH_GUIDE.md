@@ -1,6 +1,6 @@
 # 纯跨域 Token 认证接入指南
 
-版本：v4.72　适用版本：django-layuix 1.10.71+
+版本：v4.73　适用版本：django-layuix 1.10.72+
 
 ## 结论（TL;DR）
 【事实】1.9.0 起，后台 API 的写请求默认必须使用显式 Token，登录/注册除外。
@@ -8,7 +8,7 @@
 【事实】1.4.4 起签发标准 HS256 JWT，包含 `jti`，状态写入 `sys_auth_token` 与 Django cache（可配置为 Redis）。
 【判断】跨域前端推荐使用 Bearer Token，避免依赖会话 Cookie 的 SameSite 行为。
 【本期不做】OAuth2 / OpenID Connect 服务端能力；刷新 Token。
-【待确认】是否补充设备维度的 Token 管理页。
+【事实】后台提供设备维度的 Token 管理页，用户可查看当前账户的令牌、设备、IP、User-Agent 并撤销指定令牌。
 【待确认】是否提供定期清理过期 Token 的定时任务。
 【待确认】是否增加 `aud`/`nbf` 声明。
 
@@ -40,6 +40,14 @@ base64url(header).base64url(payload).base64url(HMAC-SHA256)
 payload 包含 `sub / user_id / username / iat / exp / jti / iss`，以及可选 `active_roles`。`TOKEN_EXPIRE_SECONDS` 控制有效期，默认 24 小时；`iss` 由 `LAYUI_JWT_ISSUER` 配置。
 
 每次签发都会在 `sys_auth_token` 写入 `jti`、签发/过期时间和来源信息，并同步写入 Django cache。配置为 Redis 后，多实例共享撤销状态。撤销操作先验签并绑定当前用户，防止伪造 `jti` 吊销他人 Token；旧版两段式 Token 的撤销指纹同样落库。退出登录撤销当前 Token；修改密码、管理员重置密码、禁用用户会撤销该用户全部 Token。
+
+### 设备维度管理
+
+【事实】签发时通过 `X-Device-ID` 请求头或 `device` 扩展数据记录设备名；未提供时按 User-Agent 推断为 Windows / Android / iOS / macOS / Linux / Unknown，并写入 `sys_auth_token.device`。
+
+- `GET /admin/api/rbac/tokens/`：查看当前账户的令牌列表，支持 `status` 筛选。
+- `POST /admin/api/rbac/tokens/<id>/revoke/`：撤销当前账户的指定令牌。
+- 后台页面：`/static/layui/pages/token.html`，位于「系统管理 → 个人中心 → 访问令牌」。
 
 ## 3. 请求携带
 

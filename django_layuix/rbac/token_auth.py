@@ -97,10 +97,26 @@ def _signing_secret(user):
 
 def _client_info(request):
     if not request:
-        return '', ''
+        return '', '', ''
     forwarded = request.META.get('HTTP_X_FORWARDED_FOR', '')
     ip = forwarded.split(',')[0].strip() if forwarded else request.META.get('REMOTE_ADDR', '')
-    return ip[:64], request.META.get('HTTP_USER_AGENT', '')[:255]
+    user_agent = request.META.get('HTTP_USER_AGENT', '')[:255]
+    device = request.META.get('HTTP_X_DEVICE_ID', '').strip()
+    if not device:
+        ua_lower = user_agent.lower()
+        if 'windows' in ua_lower:
+            device = 'Windows'
+        elif 'android' in ua_lower:
+            device = 'Android'
+        elif 'iphone' in ua_lower or 'ios' in ua_lower:
+            device = 'iOS'
+        elif 'mac os' in ua_lower:
+            device = 'macOS'
+        elif 'linux' in ua_lower:
+            device = 'Linux'
+        else:
+            device = 'Unknown'
+    return ip[:64], user_agent, device[:150]
 
 
 def _active_roles_payload(user, active_roles):
@@ -143,13 +159,16 @@ def generate_token(user, extra_data=None, active_roles=None, request=None):
     signature = hmac.new(_signing_secret(user), signing_input, hashlib.sha256).digest()
     token = '%s.%s.%s' % (header_b64, payload_b64, _b64url_encode(signature))
 
-    ip, user_agent = _client_info(request)
+    ip, user_agent, device = _client_info(request)
+    if extra_data and extra_data.get('device'):
+        device = str(extra_data['device']).strip()[:150] or device
     AuthToken.objects.create(
         user=user,
         jti=jti,
         issued_at=timezone.now(),
         expires_at=timezone.now() + timedelta(seconds=ttl),
         client_ip=ip,
+        device=device,
         user_agent=user_agent,
     )
     state = {'status': 1, 'user_id': user.id, 'exp': expires}

@@ -2714,6 +2714,46 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIsInstance(payload['list'], list)
         self.assertLessEqual(len(payload['list']), 40)
 
+    def test_device_token_management(self):
+        root = Path(__file__).resolve().parents[2]
+        from django.contrib.auth import get_user_model
+        from django.test import RequestFactory
+        from .models import AuthToken
+        from .token_auth import generate_token
+
+        user = get_user_model().objects.create_user(
+            username='token_device_user', password='pass12345'
+        )
+        request = RequestFactory().post(
+            '/', HTTP_X_DEVICE_ID='TestDevice',
+            HTTP_USER_AGENT='Mozilla/5.0 (Windows NT 10.0)',
+        )
+        token = generate_token(user, request=request)
+        self.client.force_login(user)
+        self.client.defaults['HTTP_AUTHORIZATION'] = 'Bearer ' + token
+
+        response = self.client.get('/admin/api/rbac/tokens/')
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()['data']
+        self.assertTrue(any(row['device'] == 'TestDevice' for row in payload['list']))
+
+        record = AuthToken.objects.filter(user=user, device='TestDevice').first()
+        self.assertIsNotNone(record)
+        revoke = self.client.post('/admin/api/rbac/tokens/%s/revoke/' % record.pk)
+        self.assertEqual(revoke.status_code, 200)
+        record.refresh_from_db()
+        self.assertEqual(record.status, 0)
+
+        page = (root / 'django_layuix/static/layui/pages/token.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("url: '/admin/api/rbac/tokens/'", page)
+        self.assertIn("LayuiUI.hasPerm('token:delete')", page)
+        common_js = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("'/static/layui/pages/token.html': 'token:view'", common_js)
+
     def test_api_messages_translate_to_english(self):
         root = Path(__file__).resolve().parents[2]
         from django.utils.translation import gettext_lazy as _, override

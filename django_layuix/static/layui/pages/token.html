@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title data-i18n="token.title">访问令牌</title>
+    <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
+    <link rel="stylesheet" href="/static/layui/lib/layui.css">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.72">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.10.72">
+    <script>
+        (function() {
+            var themeMode = 'light';
+            try {
+                themeMode = window.parent.document.documentElement.getAttribute('data-theme-mode') || localStorage.getItem('theme') || 'light';
+            } catch (e) {
+                themeMode = localStorage.getItem('theme') || 'light';
+            }
+            if (['light', 'dark', 'high-contrast'].indexOf(themeMode) < 0) themeMode = 'light';
+            document.documentElement.setAttribute('data-theme-mode', themeMode);
+        })();
+    </script>
+</head>
+<body>
+<div class="page-container policy-console">
+    <header class="pc-page-head">
+        <div>
+            <p class="pc-eyebrow">ACCESS TOKEN</p>
+            <h1 data-i18n="token.title">访问令牌</h1>
+            <p class="pc-subtitle" data-i18n="token.subtitle">管理当前账户的登录令牌与设备</p>
+        </div>
+        <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="refreshTokens">{{ t('common.refresh') }}</button>
+    </header>
+
+    <div class="table-card">
+        <table id="tokenTable" lay-filter="tokenTable"></table>
+    </div>
+</div>
+
+<script type="text/html" id="tokenStatusTpl">
+    {{# if(d.status === 1){ }}
+    <span class="layui-badge layui-bg-green">{{ t('token.active') }}</span>
+    {{# } else { }}
+    <span class="layui-badge layui-bg-gray">{{ t('token.revoked') }}</span>
+    {{# } }}
+</script>
+
+<script type="text/html" id="tokenOperateTpl">
+    {{# if(d.status === 1 && LayuiUI.hasPerm('token:delete')){ }}
+    <button type="button" class="layui-btn layui-btn-xs layui-btn-danger" lay-event="revoke">{{ t('token.revoke') }}</button>
+    {{# } }}
+</script>
+
+<script src="/static/layui/lib/layui.js"></script>
+<script src="/static/layui/js/common.js?v=1.10.72"></script>
+<script src="/static/layui/js/i18n.js?v=1.10.72"></script>
+<script>
+I18N.getLang();
+renderI18n();
+document.title = t('token.title');
+layui.use(['table', 'layer'], function() {
+    var table = layui.table;
+    var layer = layui.layer;
+    var $ = layui.$;
+
+    var tableIns = LayuiUI.table({
+        elem: '#tokenTable',
+        id: 'tokenTable',
+        url: '/admin/api/rbac/tokens/',
+        request: {pageName: 'page', limitName: 'page_size'},
+        parseData: function(res) {
+            return {
+                code: res.code === 200 ? 0 : res.code,
+                msg: res.msg,
+                count: (res.data && res.data.total) || 0,
+                data: (res.data && res.data.list) || []
+            };
+        },
+        page: LayuiUI.standardPage(),
+        height: LayuiUI.listHeight(),
+        defaultToolbar: [],
+        cols: [[
+            {field: 'device', title: t('token.device'), minWidth: 120},
+            {field: 'client_ip', title: t('token.clientIp'), width: 140},
+            {field: 'user_agent', title: t('token.userAgent'), minWidth: 220},
+            {field: 'issued_at', title: t('token.issuedAt'), width: 170},
+            {field: 'expires_at', title: t('token.expiresAt'), width: 170},
+            {field: 'last_used_at', title: t('token.lastUsedAt'), width: 170},
+            {field: 'status', title: t('token.status'), width: 90, align: 'center', templet: '#tokenStatusTpl'},
+            {title: t('common.operation'), width: 90, align: 'center', fixed: 'right', toolbar: '#tokenOperateTpl'}
+        ]]
+    });
+
+    table.on('tool(tokenTable)', function(obj) {
+        if (obj.event !== 'revoke') return;
+        layer.confirm(t('token.confirmRevoke'), {icon: 3, title: t('common.confirm')}, function(index) {
+            layer.close(index);
+            postApi('/admin/api/rbac/tokens/' + obj.data.id + '/revoke/', {}, function(res) {
+                if (res.code === 200) layer.msg(t('token.revokeSuccess'), {icon: 1});
+                else layer.msg(res.msg || t('common.fail'), {icon: 2});
+                tableIns.reload();
+            });
+        });
+    });
+
+    $('#refreshTokens').on('click', function() { tableIns.reload(); });
+});
+</script>
+</body>
+</html>

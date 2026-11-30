@@ -42,6 +42,8 @@ urlpatterns = [
 
     # 会话换取 Token（同源写请求 Token 自动恢复）
     path('token/issue/', views.api_token_issue, name='rbac_token_issue'),
+    path('tokens/', views.api_token_list, name='rbac_token_list'),
+    path('tokens/<int:pk>/revoke/', views.api_token_revoke, name='rbac_token_revoke'),
 
     # 统计
     path('stats/', views.stats_data, name='rbac_stats_data'),

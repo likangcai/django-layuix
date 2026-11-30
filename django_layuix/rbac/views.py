@@ -813,6 +813,68 @@ def available_themes(request):
 
 @csrf_exempt
 @api_login_required
+def api_token_list(request):
+    """GET /api/rbac/tokens/ - 查看当前账户的令牌及设备信息。"""
+    if request.method != 'GET':
+        return error_response('Method not allowed', 405)
+
+    from .models import AuthToken
+
+    queryset = AuthToken.objects.filter(user=request.user).order_by('-issued_at')
+    status = request.GET.get('status')
+    if status not in (None, ''):
+        try:
+            queryset = queryset.filter(status=int(status))
+        except (TypeError, ValueError):
+            return error_response(_('状态值无效'), 400)
+
+    rows = [{
+        'id': row.pk,
+        'jti': row.jti,
+        'token_type': row.token_type,
+        'status': row.status,
+        'status_label': _('有效') if row.status == 1 else _('已撤销'),
+        'device': row.device or 'Unknown',
+        'client_ip': row.client_ip,
+        'user_agent': row.user_agent,
+        'issued_at': fmt_time(row.issued_at),
+        'expires_at': fmt_time(row.expires_at),
+        'last_used_at': fmt_time(row.last_used_at),
+        'revoked_at': fmt_time(row.revoked_at),
+    } for row in queryset]
+    return success_response({'list': rows, 'total': len(rows)})
+
+
+@csrf_exempt
+@api_login_required
+def api_token_revoke(request, pk):
+    """POST /api/rbac/tokens/<id>/revoke/ - 撤销当前账户的指定令牌。"""
+    if request.method != 'POST':
+        return error_response('Method not allowed', 405)
+
+    from django.utils import timezone
+    from .models import AuthToken
+    from .token_auth import _safe_cache_set, _token_cache_key
+
+    token = AuthToken.objects.filter(pk=pk, user=request.user).first()
+    if token is None:
+        return error_response(_('记录不存在'), 404)
+    if token.status != 1:
+        return success_response(msg=_('状态已更新'))
+
+    remaining = max(1, int((token.expires_at - timezone.now()).total_seconds()))
+    token.status = 0
+    token.revoked_at = timezone.now()
+    token.revoke_reason = 'user_revoke'
+    token.save(update_fields=['status', 'revoked_at', 'revoke_reason', 'update_time'])
+    _safe_cache_set(_token_cache_key(token.jti), {
+        'status': 0, 'user_id': request.user.id, 'exp': int(token.expires_at.timestamp()),
+    }, remaining)
+    return success_response(msg=_('状态已更新'))
+
+
+@csrf_exempt
+@api_login_required
 def set_language(request):
     """设置用户语言偏好。"""
     if request.method != 'POST':
