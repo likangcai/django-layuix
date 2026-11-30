@@ -6,8 +6,8 @@
     <title data-i18n="role.title">角色管理</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.11.5">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.11.5">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.11.6">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.11.6">
     <script>
         function syncParentTheme() {
             var themeMode = 'dark';
@@ -254,8 +254,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=1.11.5"></script>
-    <script src="/static/layui/js/i18n.js?v=1.11.5"></script>
+    <script src="/static/layui/js/common.js?v=1.11.6"></script>
+    <script src="/static/layui/js/i18n.js?v=1.11.6"></script>
     <script>
 inheritTheme();
 
@@ -556,10 +556,11 @@ layui.use(['table', 'tree', 'form', 'layer', 'element', 'dropdown'], function(){
         $container.children('.layui-tree-set').each(function() { visit($(this)); });
     }
 
-    function menuTreeUrl(roleData) {
+    function menuTreeUrl(roleData, keyword) {
         var keepIds = roleData && roleData.menu_ids ? roleData.menu_ids.join(',') : '';
         return '/admin/api/rbac/menus/tree/?exclude_catalog=1'
-            + (keepIds ? '&keep_ids=' + encodeURIComponent(keepIds) : '');
+            + (keepIds ? '&keep_ids=' + encodeURIComponent(keepIds) : '')
+            + (keyword ? '&keyword=' + encodeURIComponent(keyword) : '');
     }
 
     // 参考项目式角色授权：独立弹窗 + 勾选树 + 展开/折叠 + 幂等保存
@@ -605,19 +606,31 @@ layui.use(['table', 'tree', 'form', 'layer', 'element', 'dropdown'], function(){
                 syncParentState($set.parent().closest('.layui-tree-set'));
             }
 
-            function filterTree(keyword) {
-                keyword = String(keyword || '').trim().toLowerCase();
-                function walk($set) {
-                    var ownMatch = !keyword || $set.text().toLowerCase().indexOf(keyword) > -1;
-                    var childMatch = false;
-                    $set.children('.layui-tree-child').children('.layui-tree-set').each(function() {
-                        if (walk($(this))) childMatch = true;
-                    });
-                    var visible = ownMatch || childMatch;
-                    $set.toggleClass('permission-tree-set-hidden', !visible);
-                    return visible;
-                }
-                layeroCache.find('#permissionTree > .layui-tree-set').each(function() { walk($(this)); });
+            function collectCheckedSet() {
+                var result = {};
+                layeroCache.find('#permissionTree .layui-tree-set').each(function() {
+                    var $set = $(this);
+                    var $input = $set.find('input[type="checkbox"]').first();
+                    var $checkbox = $input.next('.layui-form-checkbox');
+                    if ($input.prop('checked') && !$checkbox.hasClass('layui-form-halfchecked')) {
+                        result[String($set.data('id'))] = true;
+                    }
+                });
+                return result;
+            }
+
+            function reloadPermissionTree(keyword) {
+                var nextCheckedSet = layeroCache.length ? collectCheckedSet() : checkedSet;
+                getApi(menuTreeUrl(roleData, keyword), function(res) {
+                    if (res.code !== 200) {
+                        layer.msg(res.msg || t('common.loadFailed'), {icon: 2});
+                        return;
+                    }
+                    var nextTreeData = buildPermTreeData(res.data || [], nextCheckedSet);
+                    tree.reload('rolePermissionGrantTree', {data: nextTreeData});
+                    applyExactTreeChecks(layeroCache.find('#permissionTree'), nextCheckedSet);
+                    updateSelectedCount();
+                });
             }
 
             var layeroCache = $();
@@ -677,7 +690,11 @@ layui.use(['table', 'tree', 'form', 'layer', 'element', 'dropdown'], function(){
                         id: 'rolePermissionGrantTree'
                     });
                     applyExactTreeChecks(layeroCache.find('#permissionTree'), checkedSet);
-                    layeroCache.find('#permissionSearch').on('input', function() { filterTree($(this).val()); });
+                    layeroCache.find('#permissionSearch').on('input', function() {
+                        var value = $(this).val();
+                        clearTimeout(window.rolePermissionSearchTimer);
+                        window.rolePermissionSearchTimer = setTimeout(function() { reloadPermissionTree(value); }, 200);
+                    });
                     layeroCache.find('#permissionExpandAll').on('click', function() {
                         layeroCache.find('#permissionTree .layui-tree-child').show();
                     });

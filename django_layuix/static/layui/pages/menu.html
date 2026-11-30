@@ -6,8 +6,8 @@
     <title>菜单管理 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.11.5">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.11.5">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.11.6">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.11.6">
     <script>
         // 同步父页面主题
         function syncParentTheme() {
@@ -267,7 +267,7 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=1.11.5"></script>
+    <script src="/static/layui/js/common.js?v=1.11.6"></script>
     <script src="/static/layui/js/i18n.js"></script>
     <script>
 inheritTheme();
@@ -370,26 +370,6 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
             .addClass(spread ? 'layui-icon-subtraction' : 'layui-icon-addition');
     }
 
-    // 按菜单名过滤树节点，命中子级时保留父级路径
-    function filterMenuTree(keyword) {
-        keyword = String(keyword || '').trim().toLowerCase();
-        function walk($set) {
-            var ownText = ($set.find('.layui-tree-txt').first().text() || '').toLowerCase();
-            var ownMatch = !keyword || ownText.indexOf(keyword) > -1;
-            var childMatch = false;
-            $set.children('.layui-tree-pack').children('.layui-tree-set').each(function() {
-                if (walk($(this))) childMatch = true;
-            });
-            var visible = ownMatch || childMatch;
-            $set.toggle(visible);
-            if (visible && childMatch && !ownMatch) {
-                setTreeNodeSpread($set, true);
-            }
-            return visible;
-        }
-        $('#menuTree > .layui-tree > .layui-tree-set').each(function() { walk($(this)); });
-    }
-
     // 展开或折叠全部菜单节点
     function setMenuTreeSpread(spread) {
         $('#menuTree .layui-tree-set').each(function() {
@@ -397,9 +377,14 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
         });
     }
 
-    // 加载菜单树
-    function loadMenuTree() {
-        getApi('/admin/api/rbac/menus/tree/', function(res) {
+    function menuTreeKeyword() {
+        return String($('#menuTreeSearch').val() || '').trim();
+    }
+
+    // 加载菜单树：关键词由后端过滤并保留命中节点的祖先路径
+    function loadMenuTree(keyword) {
+        var search = keyword === undefined ? menuTreeKeyword() : keyword;
+        getApi('/admin/api/rbac/menus/tree/?keyword=' + encodeURIComponent(search), function(res) {
             if (res.code === 200) {
                 var treeData = enrichTree(res.data || [], 0);
                 menuTreeRows = flattenTree(treeData, 0);
@@ -452,8 +437,10 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
                 } else {
                     tree.reload('menuTree', {data: treeOptions.data});
                 }
-                $('#menuTreeSearch').val('').off('input.menuTree').on('input.menuTree', function() {
-                    filterMenuTree($(this).val());
+                $('#menuTreeSearch').off('input.menuTree').on('input.menuTree', function() {
+                    var value = $(this).val();
+                    clearTimeout(window.menuTreeSearchTimer);
+                    window.menuTreeSearchTimer = setTimeout(function() { loadMenuTree(value); }, 200);
                 });
                 $('#menuTreeExpand').off('click.menuTree').on('click.menuTree', function() {
                     setMenuTreeSpread(true);
@@ -465,17 +452,9 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
         });
     }
 
-    // 右侧表格搜索：按名称、权限码、路由和组件路径过滤
     var menuFlatRows = [];
-    function filteredMenuRows() {
-        var keyword = String($('#menuTableSearch').val() || '').trim().toLowerCase();
-        if (!keyword) return menuFlatRows;
-        return menuFlatRows.filter(function(row) {
-            return [row.name, row.name_en, row.name_zh_hans, row.permission, row.path, row.component]
-                .some(function(value) {
-                    return String(value || '').toLowerCase().indexOf(keyword) > -1;
-                });
-        });
+    function menuTableKeyword() {
+        return String($('#menuTableSearch').val() || '').trim();
     }
 
     function renderMenuTable(rows) {
@@ -530,29 +509,29 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
         });
     }
 
-    // 加载表格
-    function loadTable() {
-        getApi('/admin/api/rbac/menus/tree/', function(res) {
+    // 加载表格：关键词由后端过滤，前端仅展示返回结果
+    function loadTable(keyword) {
+        var search = keyword === undefined ? menuTableKeyword() : keyword;
+        getApi('/admin/api/rbac/menus/tree/?keyword=' + encodeURIComponent(search), function(res) {
             if (res.code === 200) {
-                var treeData = enrichTree(res.data || [], 0);
-                menuFlatRows = flattenTree(treeData);
-                renderMenuTable(filteredMenuRows());
-                $('#menuTableSearch').off('input.menuTable').on('input.menuTable', function() {
-                    renderMenuTable(filteredMenuRows());
-                });
-                $('#menuTableSearchBtn').off('click.menuTable').on('click.menuTable', function() {
-                    renderMenuTable(filteredMenuRows());
-                });
-                $('#menuTableResetBtn').off('click.menuTable').on('click.menuTable', function() {
-                    $('#menuTableSearch').val('');
-                    renderMenuTable(menuFlatRows);
-                });
-                $('#menuTableSearch').off('keydown.menuTable').on('keydown.menuTable', function(event) {
-                    if (event.key === 'Enter') { event.preventDefault(); renderMenuTable(filteredMenuRows()); }
-                });
+                menuFlatRows = flattenTree(enrichTree(res.data || [], 0));
+                renderMenuTable(menuFlatRows);
             }
         });
     }
+
+    $('#menuTableSearch').off('input.menuTable').on('input.menuTable', function() {
+        clearTimeout(window.menuTableSearchTimer);
+        window.menuTableSearchTimer = setTimeout(function() { loadTable(); }, 200);
+    });
+    $('#menuTableSearchBtn').off('click.menuTable').on('click.menuTable', function() { loadTable(); });
+    $('#menuTableResetBtn').off('click.menuTable').on('click.menuTable', function() {
+        $('#menuTableSearch').val('');
+        loadTable('');
+    });
+    $('#menuTableSearch').off('keydown.menuTable').on('keydown.menuTable', function(event) {
+        if (event.key === 'Enter') { event.preventDefault(); loadTable(); }
+    });
 
     // 打开菜单表单弹窗
     function openMenuForm(menuData) {

@@ -1099,6 +1099,28 @@ def menu_tree(request):
                 menus = menus.exclude(pk__in=button_ids)
             else:
                 menus = menus.exclude(pk__in=duplicate_ids)
+    keyword = str(request.GET.get('keyword') or '').strip()
+    if keyword:
+        from django.db.models import Q
+        matched = menus.filter(
+            Q(name__icontains=keyword)
+            | Q(name_en__icontains=keyword)
+            | Q(name_zh_hans__icontains=keyword)
+            | Q(permission__icontains=keyword)
+            | Q(path__icontains=keyword)
+            | Q(component__icontains=keyword)
+        )
+        rows = list(menus)
+        by_id = {row.pk: row for row in rows}
+        keep_ids = set(matched.values_list('pk', flat=True))
+        for matched_id in list(keep_ids):
+            current = by_id.get(matched_id)
+            seen = set()
+            while current and current.parent_id and current.parent_id not in seen:
+                seen.add(current.parent_id)
+                keep_ids.add(current.parent_id)
+                current = by_id.get(current.parent_id)
+        menus = [row for row in rows if row.pk in keep_ids]
     menu_list = []
     for m in menus:
         menu_list.append({
@@ -2090,14 +2112,39 @@ def position_change_list(request):
     queryset = PositionChangeRequest.objects.select_related(
         'user', 'target_position', 'applicant', 'approver'
     ).prefetch_related('attachments').order_by('-create_time', '-id')
+    keyword = str(request.GET.get('keyword') or '').strip()
+    if keyword:
+        from django.db.models import Q
+        queryset = queryset.filter(
+            Q(user__username__icontains=keyword)
+            | Q(user__nickname__icontains=keyword)
+            | Q(target_position__name__icontains=keyword)
+            | Q(target_position_name__icontains=keyword)
+            | Q(reason__icontains=keyword)
+        )
     status = request.GET.get('status')
     if status not in (None, ''):
         try:
             queryset = queryset.filter(status=int(status))
         except (TypeError, ValueError):
             return error_response(_('状态值无效'), 400)
-    rows = [_position_change_payload(item, request) for item in queryset]
-    return success_response({'list': rows, 'total': len(rows)})
+    try:
+        page = max(1, int(request.GET.get('page', 1)))
+        page_size = max(1, min(100, int(request.GET.get('page_size', 20))))
+    except (TypeError, ValueError):
+        page = 1
+        page_size = 20
+    total = queryset.count()
+    rows = [
+        _position_change_payload(item, request)
+        for item in queryset[(page - 1) * page_size:page * page_size]
+    ]
+    return success_response({
+        'list': rows,
+        'total': total,
+        'page': page,
+        'page_size': page_size,
+    })
 
 
 @csrf_exempt

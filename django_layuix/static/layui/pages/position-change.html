@@ -6,8 +6,8 @@
     <title data-i18n="positionChange.title">调岗审批</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.11.5">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.11.5">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.11.6">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.11.6">
     <script>
         (function() {
             var themeMode = 'light';
@@ -37,12 +37,14 @@
 
     <div class="search-card">
         <form class="layui-form" lay-filter="positionChangeSearchForm">
+            <input type="text" id="positionChangeKeyword" class="layui-input" placeholder="{{ t('positionChange.searchPlaceholder') }}" autocomplete="off">
             <select id="statusFilter">
                 <option value="">{{ t('positionChange.all') }} {{ t('positionChange.status') }}</option>
                 <option value="0">{{ t('positionChange.pending') }}</option>
                 <option value="1">{{ t('positionChange.approved') }}</option>
                 <option value="2">{{ t('positionChange.rejected') }}</option>
             </select>
+            <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="resetChangesBtn">{{ t('common.reset') }}</button>
         </form>
     </div>
 
@@ -108,8 +110,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=1.11.5"></script>
-<script src="/static/layui/js/i18n.js?v=1.11.5"></script>
+<script src="/static/layui/js/common.js?v=1.11.6"></script>
+<script src="/static/layui/js/i18n.js?v=1.11.6"></script>
 <script>
 I18N.getLang();
 renderI18n();
@@ -134,7 +136,10 @@ layui.use(['table', 'layer', 'form', 'laydate'], function() {
                 data: (res.data && res.data.list) || []
             };
         },
-        where: {status: $('#statusFilter').val()},
+        where: {
+            keyword: $('#positionChangeKeyword').val().trim(),
+            status: $('#statusFilter').val()
+        },
         page: LayuiUI.standardPage(),
         height: LayuiUI.listHeight(),
         defaultToolbar: [],
@@ -152,11 +157,26 @@ layui.use(['table', 'layer', 'form', 'laydate'], function() {
     });
 
     function reload() {
-        tableIns.reload({where: {status: $('#statusFilter').val()}, page: LayuiUI.standardPage({curr: 1})});
+        tableIns.reload({
+            where: {
+                keyword: $('#positionChangeKeyword').val().trim(),
+                status: $('#statusFilter').val()
+            },
+            page: LayuiUI.standardPage({curr: 1})
+        });
     }
 
     $('#statusFilter').on('change', reload);
     $('#refreshChangesBtn').on('click', reload);
+    $('#resetChangesBtn').on('click', function() {
+        $('#positionChangeKeyword').val('');
+        $('#statusFilter').val('');
+        form.render('select');
+        reload();
+    });
+    $('#positionChangeKeyword').on('keydown', function(event) {
+        if (event.key === 'Enter') { event.preventDefault(); reload(); }
+    });
 
     $('#createChangeBtn').on('click', function() {
         getApi('/admin/api/rbac/users/org-options/', function(orgRes) {

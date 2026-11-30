@@ -3796,3 +3796,72 @@ class RuntimeGovernanceTests(TestCase):
             dictionary.pk,
             {row['id'] for row in enabled.json()['data']['list']},
         )
+
+    def test_search_pages_use_backend_filtering(self):
+        from .models import Menu, PositionChangeRequest
+
+        root = Path(__file__).resolve().parents[2]
+        pages = root / 'django_layuix/static/layui/pages'
+
+        dept = (pages / 'dept.html').read_text(encoding='utf-8-sig')
+        self.assertNotIn('function visibleRows()', dept)
+        self.assertNotIn('fetchDepartments({\n            keyword:', dept)
+        self.assertIn('function loadTableData() {\n        renderTable();', dept)
+
+        menu = (pages / 'menu.html').read_text(encoding='utf-8-sig')
+        self.assertNotIn('function filterMenuTree', menu)
+        self.assertNotIn('filteredMenuRows()', menu)
+        self.assertIn("menus/tree/?keyword=' + encodeURIComponent(search)", menu)
+        self.assertIn('loadMenuTree(value)', menu)
+
+        role = (pages / 'role.html').read_text(encoding='utf-8-sig')
+        self.assertNotIn('function filterTree', role)
+        self.assertIn('function menuTreeUrl(roleData, keyword)', role)
+        self.assertIn('reloadPermissionTree(value)', role)
+
+        constraints = (pages / 'constraints.html').read_text(encoding='utf-8-sig')
+        self.assertNotIn("var keyword = String($('#permissionSearch').val()", constraints)
+        self.assertIn('loadPermissions(function() { renderPermissionCheckboxes', constraints)
+
+        change_page = (pages / 'position-change.html').read_text(encoding='utf-8-sig')
+        for marker in (
+            'resetChangesBtn', 'positionChangeKeyword', "event.key === 'Enter'",
+        ):
+            self.assertIn(marker, change_page)
+
+        force_login_with_token(self.client, self.admin)
+        parent = Menu.objects.create(name='审计后端搜索父级', menu_type=1)
+        child = Menu.objects.create(
+            name='审计后端搜索子级', parent=parent, menu_type=2,
+            permission='audit:backend_search_child',
+        )
+        response = self.client.get(
+            '/admin/api/rbac/menus/tree/', {'keyword': '审计后端搜索子级'}
+        )
+        self.assertEqual(response.status_code, 200)
+        names = []
+        def walk(nodes):
+            for node in nodes or []:
+                names.append(node['name'])
+                walk(node.get('children'))
+        walk(response.json()['data'])
+        self.assertIn(child.name, names)
+        self.assertIn(parent.name, names)
+
+        change = PositionChangeRequest.objects.create(
+            user=self.admin,
+            target_position_name='审计后端搜索岗位',
+            reason='审计关键词过滤',
+            status=0,
+        )
+        response = self.client.get(
+            '/admin/api/rbac/position-changes/list/',
+            {'keyword': '审计关键词过滤', 'page': 1, 'page_size': 1},
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()['data']
+        self.assertEqual(payload['page'], 1)
+        self.assertEqual(payload['page_size'], 1)
+        self.assertGreaterEqual(payload['total'], 1)
+        self.assertLessEqual(len(payload['list']), 1)
+        self.assertIn(change.pk, {row['id'] for row in payload['list']})
