@@ -3603,3 +3603,54 @@ class RuntimeGovernanceTests(TestCase):
             )
             self.assertIsNotNone(match, page_name)
             self.assertNotIn('layui-icon', match.group(1), page_name)
+
+    def test_add_buttons_use_plain_common_add_label(self):
+        root = Path(__file__).resolve().parents[2]
+        pages = root / 'django_layuix/static/layui/pages'
+        expected = {
+            'ai-config.html': "{{ t('common.add') }}",
+            'config.html': "{{ t('common.add') }}",
+            'dept.html': '<span data-i18n="common.add">新增</span>',
+            'dict.html': '<span data-i18n="common.add">新增</span>',
+            'member-level.html': '<span data-i18n="common.add">新增</span>',
+            'menu.html': "{{ t('common.add') }}",
+            'permission.html': "{{ t('common.add') }}",
+            'position.html': '<span data-i18n="common.add">新增</span>',
+            'region.html': '<span data-i18n="common.add">新增</span>',
+            'user.html': "{{ t('common.add') }}",
+            'server.html': "{{ t('common.add') }}",
+            'role.html': "{{ t('common.add') }}",
+        }
+        for page_name, button in expected.items():
+            source = (pages / page_name).read_text(encoding='utf-8-sig')
+            self.assertIn(button, source, page_name)
+
+        old_fragments = [
+            "<i class=\"layui-icon layui-icon-add-1\"></i> {{ t('ai.addConfig') }}",
+            "<i class=\"layui-icon layui-icon-add-1\"></i> {{ t('config.add') }}",
+            '<i class="layui-icon layui-icon-add-1"></i> <span data-i18n="data.addDepartment">新增部门</span>',
+            '<i class="layui-icon layui-icon-add-1"></i> <span data-i18n="dict.addDictionary">新增字典</span>',
+            '<i class="layui-icon layui-icon-add-1"></i> <span data-i18n="dict.addItem">新增字典项</span>',
+            '<i class="layui-icon layui-icon-add-1"></i> <span data-i18n="data.addMemberLevel">新增等级</span>',
+            "<i class=\"layui-icon layui-icon-add-1\"></i> {{ t('menu.addTop') }}",
+            "<i class=\"layui-icon layui-icon-add-1\"></i> {{ t('permission.addButton') }}",
+            '<i class="layui-icon layui-icon-add-1"></i> <span data-i18n="data.addPosition">新增岗位</span>',
+            '<i class="layui-icon layui-icon-add-1"></i> <span data-i18n="data.addRegion">新增地区</span>',
+            "<i class=\"layui-icon layui-icon-add-1\"></i> {{ t('user.addForm.title') }}",
+            "<i class=\"layui-icon layui-icon-add-1\"></i> {{ t('server.addForm.title') }}",
+            "<i class=\"layui-icon layui-icon-add-1\"></i> {{ t('common.add') + t('role.title') }}",
+        ]
+        all_sources = ''.join(
+            (pages / page_name).read_text(encoding='utf-8-sig')
+            for page_name in expected
+        )
+        for fragment in old_fragments:
+            self.assertNotIn(fragment, all_sources, fragment)
+
+        css = (root / 'django_layuix/static/layui/css/admin.css').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn(
+            '.layui-table-cell:has(.ui-row-actions) { display: flex; align-items: center;',
+            css,
+        )
