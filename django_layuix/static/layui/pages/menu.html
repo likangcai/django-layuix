@@ -6,8 +6,8 @@
     <title>菜单管理 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.11.6">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.11.6">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.11.7">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.11.7">
     <script>
         // 同步父页面主题
         function syncParentTheme() {
@@ -111,6 +111,7 @@
                     <div class="menu-table-search">
                         <input type="text" id="menuTableSearch" class="layui-input" data-i18n-placeholder="menu.searchPlaceholder" placeholder="搜索菜单名称或权限码" autocomplete="off">
                         <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="menuTableSearchBtn" data-i18n-title="common.search" title="搜索">{{ t('common.search') }}</button>
+                        <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="addMenuTopBtn">{{ t('common.add') }}</button>
                         <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="menuTableResetBtn" data-i18n-title="common.reset" title="重置">{{ t('common.reset') }}</button>
                     </div>
                     <table id="menuTable" lay-filter="menuTable"></table>
@@ -119,21 +120,6 @@
         </div>
     </div>
 </div>
-
-<!-- 工具栏模板 -->
-<script type="text/html" id="toolbarTpl">
-    <div class="layui-btn-container">
-        {{# var cu = (window.parent && window.parent.currentUser) || {}; var perms = cu.permissions || []; }}
-        {{# if(LayuiUI.hasPerm('menu:add')){ }}
-        <button class="layui-btn layui-btn-sm layui-btn-normal" lay-event="addTop">
-            {{ t('common.add') }}
-        </button>
-        {{# } }}
-        <button class="layui-btn layui-btn-sm layui-btn-primary" lay-event="refresh">
-             {{ t('common.refresh') }}
-        </button>
-    </div>
-</script>
 
 <!-- 操作列模板 -->
 <script type="text/html" id="operateTpl">
@@ -267,7 +253,7 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=1.11.6"></script>
+    <script src="/static/layui/js/common.js?v=1.11.7"></script>
     <script src="/static/layui/js/i18n.js"></script>
     <script>
 inheritTheme();
@@ -460,7 +446,6 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
     function renderMenuTable(rows) {
         LayuiUI.table({
             elem: '#menuTable',
-            toolbar: '#toolbarTpl',
             defaultToolbar: [],
             data: rows,
             page: false,
@@ -849,15 +834,8 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
         });
     }
 
-    // 工具栏事件
-    table.on('toolbar(menuTable)', function(obj) {
-        if (obj.event === 'addTop') {
-            openMenuForm(null);
-        } else if (obj.event === 'refresh') {
-            loadMenuTree();
-            loadTable();
-        }
-    });
+    if (!LayuiUI.hasPerm('menu:add')) $('#addMenuTopBtn').addClass('layui-hide');
+    $('#addMenuTopBtn').on('click', function() { openMenuForm(null); });
 
     // 操作列事件
     table.on('tool(menuTable)', function(obj) {

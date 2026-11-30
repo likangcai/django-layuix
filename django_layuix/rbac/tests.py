@@ -3865,3 +3865,38 @@ class RuntimeGovernanceTests(TestCase):
         self.assertGreaterEqual(payload['total'], 1)
         self.assertLessEqual(len(payload['list']), 1)
         self.assertIn(change.pk, {row['id'] for row in payload['list']})
+
+    def test_search_toolbar_button_order_and_no_duplicate_refresh(self):
+        root = Path(__file__).resolve().parents[2]
+        pages = root / 'django_layuix/static/layui/pages'
+        order_rules = {
+            'user.html': ('searchBtn', 'toolbarAddBtn', 'resetBtn'),
+            'ai-config.html': ('searchBtn', 'addAiConfigBtn', 'resetBtn'),
+            'server.html': ('searchServerBtn', 'addServerBtn', 'resetServerBtn'),
+            'menu.html': ('menuTableSearchBtn', 'addMenuTopBtn', 'menuTableResetBtn'),
+            'dept.html': ('searchDeptBtn', 'addDeptBtn', 'resetDeptBtn'),
+            'position.html': ('searchPositionBtn', 'addPositionBtn', 'resetPositionBtn'),
+            'member-level.html': ('searchLevelBtn', 'addLevelBtn', 'resetLevelBtn'),
+            'job-level.html': ('searchJobLevelBtn', 'addJobLevelBtn', 'resetJobLevelBtn'),
+            'dict.html': (
+                'searchDictBtn', 'addDictBtn', 'resetDictBtn',
+                'searchItemBtn', 'addItemBtn', 'resetItemBtn',
+            ),
+            'region.html': ('searchRegionBtn', 'addRegionBtn', 'resetRegionBtn'),
+            'permission.html': ('searchPermissionBtn', 'createButtonPermissionBtn', 'resetPermissionBtn'),
+            'position-change.html': ('positionChangeKeyword', 'createChangeBtn', 'resetChangesBtn'),
+        }
+        for page_name, button_ids in order_rules.items():
+            source = (pages / page_name).read_text(encoding='utf-8-sig')
+            positions = [source.find('id="%s"' % button_id) for button_id in button_ids]
+            self.assertTrue(all(pos >= 0 for pos in positions), page_name)
+            self.assertEqual(positions, sorted(positions), page_name)
+
+        for page_name in (
+            'ai-config.html', 'menu.html', 'position-change.html',
+            'server.html', 'user.html',
+        ):
+            source = (pages / page_name).read_text(encoding='utf-8-sig')
+            self.assertNotIn('lay-event="refresh"', source, page_name)
+            self.assertNotIn('common.refresh', source, page_name)
+            self.assertNotIn('refreshChangesBtn', source, page_name)

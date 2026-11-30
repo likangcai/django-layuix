@@ -7,8 +7,8 @@
     <title>AI 模型配置 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.11.6">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.11.6">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.11.7">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.11.7">
     <script>
         function syncParentTheme() {
             var themeMode = 'dark';
@@ -93,6 +93,9 @@
                 <button class="layui-btn layui-btn-sm layui-btn-normal" id="searchBtn">
                      <span data-i18n="common.search">搜索</span>
                 </button>
+                <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="addAiConfigBtn">
+                     {{ t('common.add') }}
+                </button>
                 <button class="layui-btn layui-btn-sm layui-btn-primary" id="resetBtn">
                      <span data-i18n="common.reset">重置</span>
                 </button>
@@ -101,21 +104,6 @@
         </div>
     </div>
 </div>
-
-<!-- 工具栏模板 -->
-<script type="text/html" id="toolbarTpl">
-    <div class="layui-btn-container">
-        {{# var cu = (window.parent && window.parent.currentUser) || {}; var perms = cu.permissions || []; }}
-        {{# if(LayuiUI.hasPerm('ai_config:add')){ }}
-        <button class="layui-btn layui-btn-sm layui-btn-normal" lay-event="add">
-            {{ t('common.add') }}
-        </button>
-        {{# } }}
-        <button class="layui-btn layui-btn-sm layui-btn-primary" lay-event="refresh">
-             {{ t('common.refresh') }}
-        </button>
-    </div>
-</script>
 
 <!-- 新增/编辑弹窗模板 -->
 <script type="text/html" id="aiFormTpl">
@@ -199,7 +187,7 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=1.11.6"></script>
+<script src="/static/layui/js/common.js?v=1.11.7"></script>
 <script src="/static/layui/js/i18n.js"></script>
 <script>
 inheritTheme();
@@ -244,7 +232,6 @@ layui.use(['form', 'table', 'layer'], function(){
             where: searchParams,
             page: LayuiUI.standardPage(),
             height: LayuiUI.listHeight(),
-            toolbar: '#toolbarTpl',
             defaultToolbar: [],           // 禁用工具栏，与其他页面保持一致
             cols: [[
                 { field: 'name', title: t('ai.configName'), minWidth: 120, templet: function(d){
@@ -299,14 +286,8 @@ layui.use(['form', 'table', 'layer'], function(){
         }
     });
 
-    // ---- 工具栏事件 ----
-    table.on('toolbar(aiConfigTable)', function(obj){
-        if (obj.event === 'add') {
-            openForm(null);
-        } else if (obj.event === 'refresh') {
-            loadTable();
-        }
-    });
+    if (!LayuiUI.hasPerm('ai_config:add')) $('#addAiConfigBtn').addClass('layui-hide');
+    $('#addAiConfigBtn').on('click', function() { openForm(null); });
 
     // ---- 打开表单弹窗 ----
     var formLayerIndex = null;
