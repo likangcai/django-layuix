@@ -94,6 +94,7 @@ def server_list(request):
         'description': s.description,
         'is_active': s.is_active,
         'create_time': fmt_time(s.create_time),
+        'update_time': fmt_time(s.update_time),
     } for s in servers]
 
     return success_response({'list': data, 'total': total, 'page': page, 'page_size': page_size})
@@ -407,6 +408,8 @@ def _load_ai_configs():
                 'model': cfg.model,
                 'is_default': cfg.is_default,
                 'is_active': cfg.is_active,
+                'create_time': fmt_time(cfg.created_at),
+                'update_time': fmt_time(cfg.updated_at),
             })
     except Exception:
         pass
@@ -544,6 +547,8 @@ def ai_config_list(request):
             'base_url': c.get('base_url', ''),
             'model': c.get('model', ''),
             'is_default': c.get('is_default', False),
+            'create_time': c.get('create_time', ''),
+            'update_time': c.get('update_time', ''),
         })
     return success_response(paginate_list(result, request))
 

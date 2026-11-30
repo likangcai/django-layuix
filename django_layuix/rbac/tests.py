@@ -3929,12 +3929,24 @@ class RuntimeGovernanceTests(TestCase):
             'position-change.html': ('create_time',),
             'log.html': ('create_time',),
             'config.html': ('create_time', 'update_time'),
-            'server.html': ('create_time',),
+            'server.html': ('create_time', 'update_time'),
+            'ai-config.html': ('create_time', 'update_time'),
         }
         for page_name, fields in rules.items():
             source = (pages / page_name).read_text(encoding='utf-8-sig')
             for field in fields:
                 self.assertIn("field: '%s'" % field, source, page_name)
+            for line in source.splitlines():
+                if any("field: '%s'" % f in line for f in ('create_time', 'update_time', 'last_login')):
+                    self.assertIn('width: 180', line, '%s: %s' % (page_name, line.strip()))
+
+        for page_name in ('role.html', 'config.html', 'log.html'):
+            source = (pages / page_name).read_text(encoding='utf-8-sig')
+            self.assertEqual(source.count("field: 'create_time'"), 1, page_name)
+
+        menu = (pages / 'menu.html').read_text(encoding='utf-8-sig')
+        self.assertIn('create_time: item.create_time', menu)
+        self.assertIn('update_time: item.update_time', menu)
 
         i18n = (root / 'django_layuix/static/layui/js/i18n.js').read_text(
             encoding='utf-8-sig'
@@ -3948,3 +3960,34 @@ class RuntimeGovernanceTests(TestCase):
             "'common.lastLogin': 'Last Login'",
         ):
             self.assertIn(label, i18n)
+
+    def test_server_and_ai_config_list_return_time_fields(self):
+        from django_layuix.ops.models import AIModelConfig, Server
+
+        force_login_with_token(self.client, self.admin)
+        Server.objects.create(
+            name='时间字段探测服务器', host='127.0.0.99', port=22,
+            username='root', description='api time probe',
+        )
+        AIModelConfig.objects.create(
+            name='时间字段探测配置', model='probe-model', api_key='sk-probe',
+            base_url='https://example.invalid/v1/', provider='custom',
+        )
+
+        response = self.client.get(
+            '/admin/api/ops/servers/?page=1&page_size=50&keyword=时间字段探测服务器'
+        )
+        self.assertEqual(response.status_code, 200)
+        rows = response.json()['data']['list']
+        self.assertTrue(rows)
+        self.assertIn('create_time', rows[0])
+        self.assertIn('update_time', rows[0])
+
+        response = self.client.get(
+            '/admin/api/ops/ai/config/list/?page=1&page_size=50&keyword=时间字段探测配置'
+        )
+        self.assertEqual(response.status_code, 200)
+        rows = response.json()['data']['list']
+        self.assertTrue(rows)
+        self.assertIn('create_time', rows[0])
+        self.assertIn('update_time', rows[0])

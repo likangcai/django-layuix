@@ -50,7 +50,7 @@ API_FIELD_REGISTRY = {
     ),
     'ops.Server': (
         'id', 'name', 'host', 'port', 'username', 'auth_type',
-        'description', 'is_active', 'create_time',
+        'description', 'is_active', 'create_time', 'update_time',
     ),
     'store.Category': (
         'id', 'name', 'description', 'sort', 'product_count',
