@@ -355,9 +355,16 @@ def revoke_user_tokens(user, reason='password_change'):
     return len(records)
 
 
-def cleanup_expired_tokens():
+def cleanup_expired_tokens(batch_size=None, dry_run=False):
+    """清理过期令牌及其缓存；支持预演与批量限制。"""
     expired = AuthToken.objects.filter(expires_at__lt=timezone.now())
+    if batch_size:
+        pks = list(expired.values_list('pk', flat=True)[:int(batch_size)])
+        expired = AuthToken.objects.filter(pk__in=pks)
     jtis = list(expired.values_list('jti', flat=True))
+    count = len(jtis)
+    if dry_run or not count:
+        return count
     deleted = expired.delete()[0]
     for jti in jtis:
         _safe_cache_delete(_token_cache_key(jti))

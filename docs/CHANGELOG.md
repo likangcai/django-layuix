@@ -9,6 +9,14 @@
 
 ## [Unreleased]
 
+## [1.10.73] - 2026-11-30
+
+### 🧹 M-04 过期 Token 定时清理
+- 🟡 **management command** — 新增 `cleanup_expired_tokens`，支持 `--dry-run` 与 `--batch-size`
+- 🟡 **cron 示例** — Token 指南提供每日定时清理命令
+- 🟡 **Celery Beat 示例** — 新增 `django_layuix.integrations.celery`，随最小发布包提供任务与调度配置
+- 🟡 **静态资源缓存** — 页面静态资源版本参数同步到 `1.10.73`
+
 ## [1.10.72] - 2026-11-30
 
 ### 🔐 M-03 设备维度 Token 管理页

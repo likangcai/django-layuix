@@ -1,6 +1,6 @@
 # 纯跨域 Token 认证接入指南
 
-版本：v4.73　适用版本：django-layuix 1.10.72+
+版本：v4.74　适用版本：django-layuix 1.10.73+
 
 ## 结论（TL;DR）
 【事实】1.9.0 起，后台 API 的写请求默认必须使用显式 Token，登录/注册除外。
@@ -9,7 +9,7 @@
 【判断】跨域前端推荐使用 Bearer Token，避免依赖会话 Cookie 的 SameSite 行为。
 【本期不做】OAuth2 / OpenID Connect 服务端能力；刷新 Token。
 【事实】后台提供设备维度的 Token 管理页，用户可查看当前账户的令牌、设备、IP、User-Agent 并撤销指定令牌。
-【待确认】是否提供定期清理过期 Token 的定时任务。
+【事实】过期 Token 可通过 management command、cron 或 Celery Beat 定期清理。
 【待确认】是否增加 `aud`/`nbf` 声明。
 
 ---
@@ -48,6 +48,33 @@ payload 包含 `sub / user_id / username / iat / exp / jti / iss`，以及可选
 - `GET /admin/api/rbac/tokens/`：查看当前账户的令牌列表，支持 `status` 筛选。
 - `POST /admin/api/rbac/tokens/<id>/revoke/`：撤销当前账户的指定令牌。
 - 后台页面：`/static/layui/pages/token.html`，位于「系统管理 → 个人中心 → 访问令牌」。
+
+### 过期 Token 清理
+
+最小发布包提供清理命令：
+
+```bash
+python manage.py cleanup_expired_tokens --dry-run
+python manage.py cleanup_expired_tokens --batch-size 1000
+```
+
+cron 示例：
+
+```cron
+0 3 * * * cd /path/to/project && python manage.py cleanup_expired_tokens --batch-size 5000
+```
+
+Celery Beat 示例已随包提供：
+
+```python
+from django_layuix.integrations.celery import CLEANUP_TOKEN_BEAT_SCHEDULE
+
+CELERY_BEAT_SCHEDULE = {
+    **CLEANUP_TOKEN_BEAT_SCHEDULE,
+}
+```
+
+`django_layuix.integrations.celery.cleanup_expired_tokens_task` 在未安装 Celery 时仍可作为普通函数直接调用；安装 Celery 后自动注册为 `django_layuix.cleanup_expired_tokens` 任务。
 
 ## 3. 请求携带
 

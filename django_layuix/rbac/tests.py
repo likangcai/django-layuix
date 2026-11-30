@@ -2714,6 +2714,40 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIsInstance(payload['list'], list)
         self.assertLessEqual(len(payload['list']), 40)
 
+    def test_expired_token_cleanup_command(self):
+        from io import StringIO
+        from django.contrib.auth import get_user_model
+        from django.core.management import call_command
+        from django.utils import timezone
+        from datetime import timedelta
+        from .models import AuthToken
+
+        user = get_user_model().objects.create_user(
+            username='token_cleanup_user', password='pass12345'
+        )
+        for index in range(2):
+            AuthToken.objects.create(
+                user=user,
+                jti='cleanup-%s' % index,
+                issued_at=timezone.now() - timedelta(days=2),
+                expires_at=timezone.now() - timedelta(days=1),
+            )
+
+        out = StringIO()
+        call_command('cleanup_expired_tokens', dry_run=True, stdout=out)
+        self.assertIn('dry-run: expired tokens: 2', out.getvalue())
+        self.assertEqual(AuthToken.objects.filter(user=user).count(), 2)
+
+        out = StringIO()
+        call_command('cleanup_expired_tokens', batch_size=1, stdout=out)
+        self.assertIn('expired tokens: 1', out.getvalue())
+        self.assertEqual(AuthToken.objects.filter(user=user).count(), 1)
+
+        from django_layuix.integrations.celery import CLEANUP_TOKEN_BEAT_SCHEDULE, cleanup_expired_tokens_task
+
+        self.assertTrue(callable(cleanup_expired_tokens_task))
+        self.assertIn('django-layuix-cleanup-expired-tokens', CLEANUP_TOKEN_BEAT_SCHEDULE)
+
     def test_device_token_management(self):
         root = Path(__file__).resolve().parents[2]
         from django.contrib.auth import get_user_model
