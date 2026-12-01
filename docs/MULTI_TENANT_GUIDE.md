@@ -2,11 +2,11 @@
 
 作者：影子（Yingzi）　版本：v1.0　日期：2026-12-01
 
-适用版本：django-layuix 1.21.1+（原待确认能力落地）
+适用版本：django-layuix 1.21.2+（原待确认能力落地）
 
 ## 结论（TL;DR）
 
-【事实】1.20.0 的权限系统指南与 RBAC3 指南均注明“多租户隔离明确不做”；1.21.1+ 原待确认能力落地，提供 `Tenant` / `TenantMembership` 模型与 `/tenants/current/`、`/tenants/switch/` 两个接口。
+【事实】1.20.0 的权限系统指南与 RBAC3 指南均注明“多租户隔离明确不做”；1.21.2+ 原待确认能力落地，提供 `Tenant` / `TenantMembership` 模型与 `/tenants/current/`、`/tenants/switch/` 两个接口。
 【事实】新增接口注册在 `/admin/api/rbac/` 前缀下，完整路径为 `/admin/api/rbac/tenants/current/` 与 `/admin/api/rbac/tenants/switch/`。
 【判断】租户是数据隔离维度，不替代 RBAC 角色与权限：身份与权限仍走 `has_permission()`，业务查询必须额外带租户过滤。
 【本期不做】跨租户数据共享、租户级角色继承重写、按租户分库、租户自助注册。
@@ -18,13 +18,13 @@
 | 版本 | 能力状态 |
 |---|---|
 | 1.20.0 及以前 | 多租户明确不做；不要按本指南实现 |
-| 1.21.1+ | 提供 Tenant / TenantMembership 与租户切换接口，本指南为权威说明 |
+| 1.21.2+ | 提供 Tenant / TenantMembership 与租户切换接口，本指南为权威说明 |
 
 【判断】已有的 ABAC 行级策略与数据范围（见 `ABAC_GUIDE.md`）可与租户过滤叠加，但不能互相替代：ABAC 管“能不能看”，租户管“属于哪个租户”。
 
-## 1. 模型口径（1.21.1+ 新增）
+## 1. 模型口径（1.21.2+ 新增）
 
-以下为接入方需要知道的最小字段口径。模型类由 1.21.1+ 的 RBAC App 提供并完成迁移，业务项目不要重复建表。
+以下为接入方需要知道的最小字段口径。模型类由 1.21.2+ 的 RBAC App 提供并完成迁移，业务项目不要重复建表。
 
 ```python
 class Tenant(models.Model):
@@ -50,7 +50,7 @@ class TenantMembership(models.Model):
 
 【事实】一个用户通过 `TenantMembership` 关联多个租户；切换租户只改变会话中的当前租户，不改变用户的角色或权限码。
 
-## 2. 接口（1.21.1+ 新增）
+## 2. 接口（1.21.2+ 新增）
 
 | 方法 | 完整路径 | 说明 |
 |---|---|---|
@@ -93,7 +93,7 @@ curl -X POST -H "Authorization: Bearer $TOKEN" \
 
 ```python
 # demo/tenant_middleware.py
-# 1.21.1+：TenantMembership 由 RBAC App 提供，按该版本实际导入路径引入
+# 1.21.2+：TenantMembership 由 RBAC App 提供，按该版本实际导入路径引入
 from django_layuix.rbac.models import TenantMembership
 
 
@@ -166,7 +166,7 @@ async function switchTenant(tenantId, token) {
 }
 ```
 
-`/current-user/routes/` 是 1.21.1+ 新增的 SPA 路由接口，详见 `INTEGRATION_GUIDE.md` 第 8 节。
+`/current-user/routes/` 是 1.21.2+ 新增的 SPA 路由接口，详见 `INTEGRATION_GUIDE.md` 第 8 节。
 
 ## 5. 验收清单
 

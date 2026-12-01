@@ -4557,6 +4557,28 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(task.status_code, 200)
         self.assertEqual(BatchTask.objects.get(task_key='unit-test').percent, 50)
 
+    def test_permission_labels_and_stale_catalog_cleanup(self):
+        from .models import Menu
+        from .permission_registry import (
+            permission_catalog, permission_label, register_page_permissions,
+        )
+
+        for code in permission_catalog():
+            label = permission_label(code, 'zh-hans')
+            prefix = code.split(':', 1)[0]
+            self.assertFalse(label.startswith(prefix + '-'), code)
+            self.assertFalse(label.startswith(prefix + '_'), code)
+        self.assertEqual(permission_label('position_change:add', 'zh-hans'), '新建调岗申请')
+
+        ghost = Menu.objects.create(
+            name='幽灵权限', menu_type=3, plugin_key='permission_catalog',
+            permission_source='builtin', permission='position_change:import',
+        )
+        register_page_permissions()
+        self.assertFalse(
+            Menu.all_objects.filter(pk=ghost.pk).exists()
+        )
+
     def test_role_grant_dialog_uses_layui_tree_pack(self):
         root = Path(__file__).resolve().parents[2]
         source = (root / 'django_layuix/static/layui/pages/role.html').read_text(

@@ -61,6 +61,8 @@ BUTTON_ACTIONS = {
     'view_log': ('查看日志', 'View log'),
     'terminal': ('终端连接', 'Terminal'),
     'send': ('发送消息', 'Send'),
+    'approve': ('审批', 'Approve'),
+    'manage': ('管理', 'Manage'),
 }
 
 PERMISSION_PREFIX_LABELS = {
@@ -88,13 +90,27 @@ PERMISSION_PREFIX_LABELS = {
     'category': ('分类管理', 'Category'),
     'store_order': ('订单管理', 'Order'),
     'message': ('消息推送', 'Message Push'),
+    'batch': ('批量任务', 'Batch Task'),
+    'job_level': ('职级管理', 'Job Level'),
+    'plugin': ('插件管理', 'Plugin'),
+    'position_change': ('调岗审批', 'Position Change'),
+    'tenant': ('租户管理', 'Tenant'),
+    'token': ('访问令牌', 'Access Token'),
 }
 
 PERMISSION_LABELS = {
     'server:view_log': ('查看服务器日志', 'View Server Log'),
     'server:terminal': ('服务器终端', 'Server Terminal'),
     'position_change:approve': ('审批调岗申请', 'Approve Position Change'),
+    'position_change:add': ('新建调岗申请', 'Create Position Change'),
+    'position_change:view': ('申请记录', 'Change Requests'),
     'plugin:view': ('插件依赖查看', 'View Plugin Dependencies'),
+    'plugin:edit': ('插件配置', 'Plugin Configuration'),
+    'token:view': ('访问令牌', 'Access Tokens'),
+    'token:delete': ('撤销令牌', 'Revoke Token'),
+    'tenant:manage': ('租户管理', 'Tenant Management'),
+    'batch:view': ('批量任务', 'Batch Tasks'),
+    'batch:edit': ('批量任务更新', 'Update Batch Task'),
 }
 
 EXTRA_PERMISSION_CODES = {
@@ -530,6 +546,14 @@ def register_page_permissions():
         except IntegrityError:
             # 保留历史重复记录可读；第一条记录持有唯一键。
             continue
+    # 清理旧版本笛卡尔积生成的幽灵权限；仅处理内置目录节点，不触碰业务自定义权限。
+    stale_codes = Menu.all_objects.filter(
+        plugin_key='permission_catalog', permission_source='builtin'
+    ).exclude(permission='').exclude(
+        permission__in=set(permission_catalog())
+    )
+    stale_codes.delete()
+
     admin_role = Role.objects.filter(code='admin').first()
     if admin_role:
         admin_role.menus.add(parent)
