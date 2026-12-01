@@ -2049,6 +2049,7 @@ def _position_change_payload(item, request=None):
         'status': item.status,
         'status_label': dict(item.STATUS_CHOICES).get(item.status, ''),
         'applicant_name': getattr(item.applicant, 'username', ''),
+        'creator_name': getattr(item.applicant, 'username', ''),
         'approver_name': getattr(item.approver, 'username', ''),
         'approver_username': getattr(item.approver, 'username', ''),
         'approver_display': (

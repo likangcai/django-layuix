@@ -3028,6 +3028,7 @@ class RuntimeGovernanceTests(TestCase):
         approved_row = next(
             row for row in approved_list if row['id'] == request_id
         )
+        self.assertEqual(approved_row['creator_name'], admin.username)
         self.assertEqual(approved_row['approver_username'], admin.username)
         self.assertEqual(approved_row['approver_name'], admin.username)
         self.assertEqual(approved_row['approver_display'], admin.username)
@@ -4091,7 +4092,8 @@ class RuntimeGovernanceTests(TestCase):
             'pc-flow-card', 'pc-flow-steps', 'position-change-toolbar',
             'pc-toolbar-actions', 'pc-table-head', 'positionChangeCount',
             'pc-form-grid', 'positionChangeReasonTpl',
-            'positionChangeApproverTpl', "field: 'approver_username'",
+            'positionChangeApproverTpl', "field: 'creator_name'",
+            "field: 'approver_username'",
             'id="statusFilter"', 'id="searchChangesBtn"',
             'id="createChangeBtn"', 'data-permission="position_change:add"',
             ">{{ t('common.add') }}</button>",
@@ -4100,6 +4102,7 @@ class RuntimeGovernanceTests(TestCase):
         for marker in (
             'pc-eyebrow', 'pc-subtitle', 'pc-flow-note', 'pc-status-tabs',
             'pc-status-select-wrap', 'syncStatusTab',
+            "title: t('positionChange.applicant')",
             '<h1 data-i18n="positionChange.title">调岗审批</h1>',
             'data-dialog-cancel', 'lay-submit lay-filter="positionChangeSubmit"',
         ):
@@ -4110,6 +4113,7 @@ class RuntimeGovernanceTests(TestCase):
         for key in (
             'positionChange.flowTitle', 'positionChange.flowSubmit',
             'positionChange.flowApprove', 'positionChange.flowArchive',
+            'positionChange.creator',
             'positionChange.recordList', 'positionChange.recordHint',
             'positionChange.totalRecords',
         ):
