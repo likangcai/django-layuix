@@ -179,7 +179,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '1.18.3',       # 系统版本号（显示在侧边栏）
+    'system_version': '1.18.4',       # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -297,7 +297,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 1.18.3） |
+| `system_version` | 版本号 | 包版本（当前 1.18.4） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -903,15 +903,30 @@ LAYUIX_SCOPE_TREE = {
 
 ## 管理命令
 
-| 命令 | 说明 |
-|------|------|
-| `python manage.py init_menu` | 初始化默认菜单、角色和系统配置，并自动同步系统版本号 |
-| `python manage.py init_data` | 快速初始化：创建超级管理员、内置角色、完整菜单树（含运维管理） |
-| `python manage.py init_demo_data` | 初始化演示应用的分类/商品/订单示例数据 |
-| `python manage.py init_permission_demo` | 一键初始化角色继承、SSD、Scope、组织节点、ABAC 与 demo app 示例数据 |
-| `python manage.py rename_app_labels` | 升级旧库：把 `django_layui_rbac/ops` 应用标签迁移为 `django_layuix_rbac/ops` |
-| `python manage.py sync_db_comments` | 生成数据库表/字段中文注释 SQL；`--apply` 可写入 PostgreSQL/Oracle/MySQL |
-| `python manage.py menu_dry_run --file menus.json` | 校验 YAML/JSON 菜单声明并输出 dry-run 摘要，不写数据库 |
+### 库内置命令
+
+| 命令 | 用途 | 常用参数 | 是否写库 |
+|------|------|----------|----------|
+| `init_menu` | 初始化菜单、角色、系统配置、内置字典与地区种子 | `--force`、`--fix-icons` | 是 |
+| `init_data` | 在 `init_menu` 基础上创建 `admin/admin123` 并绑定管理员角色 | `--force` | 是 |
+| `init_permission_demo` | 初始化角色继承、SSD、Scope、组织节点与 ABAC 示例 | `--show-password` | 是 |
+| `init_demo_data` | 初始化 store 演示分类/商品/订单数据 | 无 | 是 |
+| `load_regions` | 加载中国省/市/县/街道/村社区地区数据 | `--file`、`--truncate`、`--dry-run`、`--skip-streets`、`--include-villages` | 是，`--dry-run` 除外 |
+| `repair_region_parents` | 按行政编码回填地区父子关系 | `--dry-run`、`--batch-size` | 是，`--dry-run` 除外 |
+| `cleanup_expired_tokens` | 清理过期 Token 与缓存状态 | `--dry-run`、`--batch-size` | 是，`--dry-run` 除外 |
+| `rename_app_labels` | 旧库升级：修正迁移记录与 ContentType 的 app label | 无 | 是 |
+| `sync_db_comments` | 生成或写入数据库表/字段中文注释 | `--app-label`、`--output`、`--apply`、`--no-columns`、`--include-auto-created` | 仅 `--apply` 时 |
+| `menu_dry_run` | 校验 JSON/YAML 菜单声明并输出预览 | `--file`（必填）、`--plugin-key`、`--json` | 否 |
+
+### 示例项目命令
+
+| 命令 | 用途 | 常用参数 | 是否写库 |
+|------|------|----------|----------|
+| `init_permission_demo_data` | 初始化 `permission_demo` 的 3 条示例订单 | 无 | 是 |
+| `fix_store_menu_urls` | 修复 store 演示菜单路径为 Layui 静态页面 | 无 | 是 |
+| `init_demo_data` | 初始化 store 演示分类/商品/订单数据 | 无 | 是 |
+
+> 示例项目命令仅在把 `example/permission_demo` 或 `example/store` 加入 `INSTALLED_APPS` 后可用。
 
 ### 数据库中文注释
 
@@ -940,6 +955,121 @@ python manage.py sync_db_comments --apply
 ```
 
 MySQL/MariaDB 会从 `information_schema` 读取现有列定义，仅追加 `COMMENT`，避免 `MODIFY COLUMN` 破坏默认值、字符集和自增属性。SQLite 不支持原生注释，请使用 `--output` 导出 Markdown 对照表。
+
+### 各命令用法
+
+#### init_menu
+
+初始化默认菜单、角色、系统配置、内置字典与地区种子。幂等，可重复执行。
+
+```bash
+python manage.py init_menu
+python manage.py init_menu --force          # 强制重置菜单与系统配置为代码默认值
+python manage.py init_menu --fix-icons      # 仅修复历史无效图标后立即退出
+```
+
+> `--force` 会重置 `system_version`、`logo_icon`、`home_stats_cards` 等系统配置。保留后台自定义配置时不要使用。
+
+#### init_data
+
+在 `init_menu` 基础上创建 `admin/admin123` 并绑定管理员角色。适合本地快速体验。
+
+```bash
+python manage.py init_data
+python manage.py init_data --force
+```
+
+已有 `admin` 用户时不会重复创建；`--force` 会透传给 `init_menu`。
+
+#### init_permission_demo
+
+一键初始化角色继承、SSD、Scope、组织节点、ABAC 策略与示例用户，并链式调用演示数据初始化。
+
+```bash
+python manage.py init_permission_demo
+python manage.py init_permission_demo --show-password
+```
+
+该命令幂等，但每次执行都会把示例用户密码重置为预设测试密码；生产环境不要使用。
+
+#### init_demo_data
+
+初始化 `example/store` 的演示数据：6 个分类、18 个商品、20 个订单及订单项。
+
+```bash
+python manage.py init_demo_data
+```
+
+需要 `example.store` 已加入 `INSTALLED_APPS`。
+
+#### load_regions
+
+加载内置中国地区数据。
+
+```bash
+python manage.py load_regions --dry-run
+python manage.py load_regions --skip-streets
+python manage.py load_regions --include-villages
+python manage.py load_regions --truncate --include-villages
+python manage.py load_regions --file /path/to/regions.json
+```
+
+- `--truncate`：先清空地区表再导入，破坏性操作。
+- `--skip-streets`：只导入省/市/县。
+- `--include-villages`：包含村/社区。
+- `--dry-run`：只校验和统计，不写库。
+
+#### repair_region_parents
+
+按行政编码回填 `Region.parent` 关系，适合历史地区数据父级缺失时修复。
+
+```bash
+python manage.py repair_region_parents --dry-run
+python manage.py repair_region_parents --batch-size 5000
+```
+
+#### cleanup_expired_tokens
+
+清理过期 `AuthToken` 与缓存状态。
+
+```bash
+python manage.py cleanup_expired_tokens --dry-run
+python manage.py cleanup_expired_tokens --batch-size 1000
+```
+
+可配合 cron 或 Celery Beat 定时执行；详细说明见 [Token 认证指南](docs/TOKEN_AUTH_GUIDE.md)。
+
+#### rename_app_labels
+
+旧版 `django_layui` 迁移到 `django-layuix` 后执行，用于修正 `django_migrations.app` 与 `django_content_type.app_label`。
+
+```bash
+python manage.py rename_app_labels
+python manage.py migrate
+python manage.py init_menu
+```
+
+该命令不修改业务数据表，重复执行安全。
+
+#### menu_dry_run
+
+加载并校验 JSON/YAML 菜单声明，输出菜单树预览，不写数据库。
+
+```bash
+python manage.py menu_dry_run --file menus.json
+python manage.py menu_dry_run --file menus.yaml --plugin-key my_plugin --json
+```
+
+- `--file`：必填，菜单声明文件路径。
+- `--plugin-key`：声明文件附带 i18n 文案时使用。
+- `--json`：输出机器可读 JSON。
+
+#### 示例项目命令
+
+```bash
+python manage.py init_permission_demo_data   # 初始化 permission_demo 的 3 条示例订单
+python manage.py fix_store_menu_urls         # 修复 store 演示菜单路径
+```
 
 ### init_data 命令详解
 
@@ -1096,6 +1226,10 @@ django-layuix 内置深色/浅色双模式切换功能：
 
 ### 核心功能
 - [首页自定义快速链接配置](docs/HOME_QUICK_LINKS_GUIDE.md) - 仪表盘的快速入口配置
+- [消息推送管理指南](docs/MESSAGE_PUSH_GUIDE.md) - 企微/钉钉/飞书/邮箱/Webhook/API 渠道配置与发送记录
+- [异步任务集成示例](docs/ASYNC_TASK_EXAMPLES.md) - Celery/django-Q 集成与批量任务进度反馈
+- [SPA 动态路由生成示例](docs/SPA_ROUTE_GENERATION.md) - Vue Router 从菜单数据生成动态路由
+- [官方插件模板仓库约定](docs/PLUGIN_TEMPLATE_REPOSITORY.md) - 插件目录结构、manifest 与 i18n 注册
 - [菜单扩展指南](docs/MENU_EXTENSION_GUIDE.md) - 如何添加自定义应用菜单
 - [权限系统使用指南](docs/PERMISSION_SYSTEM_GUIDE.md) - RBAC 权限管理、字段说明、实战示例
 - [RBAC3 权限体系使用指南](docs/RBAC3_GUIDE.md) - 角色继承、SSD/DSD 约束、前置角色与后端强制鉴权

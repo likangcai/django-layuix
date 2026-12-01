@@ -9,6 +9,15 @@
 
 ## [Unreleased]
 
+## [1.18.4] - 2026-12-01
+
+### 📚 管理命令文档补齐
+- 🟡 **命令清单** — README 完整列出库内置与示例项目共 12 个 management command
+- 🟡 **参数说明** — 补充 `init_menu`、`load_regions`、`cleanup_expired_tokens`、`menu_dry_run` 等命令的用法和注意事项
+- 🟡 **示例命令** — 补充 `init_permission_demo_data`、`fix_store_menu_urls` 的适用场景
+- 🟡 **文档索引** — README 增加消息推送、异步任务、SPA 路由与插件模板仓库文档入口
+- 🟡 **静态资源缓存** — 页面静态资源版本参数同步到 `1.18.4`
+
 ## [1.18.3] - 2026-12-01
 
 ### 🗃️ 数据库注释写入
