@@ -2,19 +2,19 @@
 
 作者：影子（Yingzi）　版本：v1.0　日期：2026-12-01
 
-适用版本：django-layuix 1.21.2+（原待确认能力落地）
+适用版本：django-layuix 1.21.3+（原待确认能力落地）
 
 ## 结论（TL;DR）
 
-【事实】1.20.0 的 Token 指南把 OAuth2 / OpenID Connect 服务端列为“明确不做”；1.21.2+ 原待确认能力落地，先提供 OAuth2 授权码模式的四个端点。
+【事实】1.20.0 的 Token 指南把 OAuth2 / OpenID Connect 服务端列为“明确不做”；1.21.3+ 原待确认能力落地，先提供 OAuth2 授权码模式的四个端点。
 【事实】新增端点为 `/admin/api/rbac/oauth2/authorize/`、`/token/`、`/userinfo/`、`/revoke/`，均注册在既有 `/admin/api/rbac/` 前缀下。
 【判断】OAuth2 access token 与项目自带 `AuthToken` 是两套凭证，不要混用；默认不能用 OAuth2 token 调用既有 RBAC API，除非通过通用认证桥接显式注册。
 【本期不做】OpenID Connect `id_token`、动态客户端注册、隐式授权（implicit）、设备码授权、租户级 OAuth2 客户端隔离。
-【边界】本指南只声明上述四个端点；`/oauth/token`、`/.well-known/openid-configuration` 等路径未在 1.21.2+ 契约中，不要调用。
+【边界】本指南只声明上述四个端点；`/oauth/token`、`/.well-known/openid-configuration` 等路径未在 1.21.3+ 契约中，不要调用。
 
 ---
 
-## 0. 端点一览（1.21.2+ 新增）
+## 0. 端点一览（1.21.3+ 新增）
 
 | 方法 | 完整路径 | 说明 |
 |---|---|---|
@@ -97,7 +97,7 @@ curl -X POST 'http://127.0.0.1:8000/admin/api/rbac/oauth2/token/' \
   --data-urlencode 'code_verifier=<VERIFIER_FROM_SESSION_STORAGE>'
 ```
 
-成功响应示例（字段以 1.21.2+ 实际返回为准，示例只依赖 `access_token`）：
+成功响应示例（字段以 1.21.3+ 实际返回为准，示例只依赖 `access_token`）：
 
 ```json
 {

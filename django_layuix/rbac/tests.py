@@ -4590,6 +4590,16 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn("removeClass('layui-tree-spread')", source)
         self.assertIn("area: ['820px', '720px']", source)
 
+    def test_tree_table_options_include_async_defaults(self):
+        root = Path(__file__).resolve().parents[2]
+        for page_name in ('menu.html', 'region.html'):
+            source = (
+                root / ('django_layuix/static/layui/pages/' + page_name)
+            ).read_text(encoding='utf-8-sig')
+            self.assertIn("async: {enable: false}", source, page_name)
+            self.assertIn("callback: {}", source, page_name)
+            self.assertIn("children: 'children'", source, page_name)
+
     def test_docs_index_tracks_roadmap_and_archive(self):
         root = Path(__file__).resolve().parents[2]
         index = (root / 'docs/DOCS_INDEX.md').read_text(encoding='utf-8-sig')
