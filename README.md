@@ -181,7 +181,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '1.18.7',       # 系统版本号（显示在侧边栏）
+    'system_version': '1.18.8',       # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -299,7 +299,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 1.18.7） |
+| `system_version` | 版本号 | 包版本（当前 1.18.8） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -1017,6 +1017,8 @@ python manage.py init_demo_data
 | `--dry-run` | 仅统计，不写库 |
 | `--skip-streets` | 只导入省/市/县 3214 条 |
 | `--include-villages` | 包含村/社区，总计 657848 条 |
+
+村/社区种子的 `sort` 使用完整行政编码（最大 `659012505508`），`Region.sort` 已使用 `BigIntegerField`，可避免 MySQL `INT` 溢出。
 
 ```bash
 python manage.py load_regions --dry-run

@@ -796,7 +796,7 @@ class Region(models.Model):
         'self', null=True, blank=True, related_name='children',
         on_delete=models.CASCADE, verbose_name='上级地区',
     )
-    sort = models.IntegerField(default=0, verbose_name='排序')
+    sort = models.BigIntegerField(default=0, verbose_name='排序')
     status = models.BooleanField(default=True, verbose_name='状态')
     note = models.CharField(max_length=255, blank=True, default='', verbose_name='备注')
     create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
