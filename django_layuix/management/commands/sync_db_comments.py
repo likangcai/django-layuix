@@ -4,7 +4,12 @@
 # @Date      : 2026-12-01
 # @FileName  : sync_db_comments.py
 # -----------------------------
-"""生成或写入数据库表/字段中文注释，支持 PostgreSQL、MySQL/MariaDB、Oracle、SQLite。"""
+"""生成或写入数据库表/字段中文注释，支持 PostgreSQL、MySQL/MariaDB、Oracle、SQLite。
+
+Django 5.0+ 可在模型中原生声明 ``Meta.db_table_comment`` 与 ``Field.db_comment``。
+本命令优先读取这些原生声明；未声明时回退到 ``verbose_name`` / ``help_text``，
+以便兼容尚未补充 db_comment 的历史模型。
+"""
 from pathlib import Path
 
 from django.apps import apps
@@ -67,7 +72,12 @@ def collect_model_comments(app_labels=None, include_auto_created=False):
         meta = model._meta
         if meta.proxy or (selected and meta.app_label not in selected):
             continue
-        table_comment = str(meta.verbose_name or meta.verbose_name_plural or model.__name__)
+        table_comment = str(
+            getattr(meta, 'db_table_comment', '')
+            or meta.verbose_name
+            or meta.verbose_name_plural
+            or model.__name__
+        )
         columns = []
         for field in meta.concrete_fields:
             if field.many_to_many:
@@ -76,7 +86,12 @@ def collect_model_comments(app_labels=None, include_auto_created=False):
                 db_type = field.db_type(connection)
             except Exception:
                 db_type = ''
-            label = str(field.verbose_name or field.help_text or field.name)
+            label = str(
+                getattr(field, 'db_comment', '')
+                or field.verbose_name
+                or field.help_text
+                or field.name
+            )
             columns.append((field.column, label, db_type, bool(field.null)))
         rows.append((meta.db_table, table_comment, columns))
     rows.sort(key=lambda item: item[0])

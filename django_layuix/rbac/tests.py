@@ -4170,8 +4170,9 @@ class RuntimeGovernanceTests(TestCase):
         from io import StringIO
         from django.core.management import call_command
         from django_layuix.management.commands.sync_db_comments import (
-            build_sqlite_document, build_statements,
+            build_sqlite_document, build_statements, collect_model_comments,
         )
+        from .models import Menu
 
         rows = [(
             'sys_menu', '菜单',
@@ -4191,6 +4192,23 @@ class RuntimeGovernanceTests(TestCase):
         sqlite_doc = build_sqlite_document(rows)
         self.assertIn('SQLite 不支持原生表/字段注释', sqlite_doc)
         self.assertIn('| `name` | 菜单名称 |', sqlite_doc)
+
+        meta = Menu._meta
+        name_field = meta.get_field('name')
+        old_table_comment = getattr(meta, 'db_table_comment', '')
+        old_field_comment = getattr(name_field, 'db_comment', '')
+        try:
+            meta.db_table_comment = '菜单表-原生'
+            name_field.db_comment = '菜单名称-原生'
+            native_rows = collect_model_comments(app_labels=['django_layuix_rbac'])
+            native_menu = next(row for row in native_rows if row[0] == 'sys_menu')
+            self.assertEqual(native_menu[1], '菜单表-原生')
+            self.assertIn(
+                '菜单名称-原生', [column[1] for column in native_menu[2]]
+            )
+        finally:
+            meta.db_table_comment = old_table_comment
+            name_field.db_comment = old_field_comment
 
         output = StringIO()
         call_command('sync_db_comments', app_labels=['django_layuix_rbac'], stdout=output)
