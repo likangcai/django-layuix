@@ -197,12 +197,12 @@ def visible_menu_queryset(user, scope='backend'):
     _, Menu, *_ = _models()
     visibility_field = 'frontend_visible' if scope == 'frontend' else 'backend_visible'
     filters = {'status': True, 'visible': True, visibility_field: True}
-    disabled = _disabled_plugin_keys()
+    hidden_plugin_keys = set(_disabled_plugin_keys()) | {'permission_catalog'}
     if is_full_access(user):
-        return Menu.objects.filter(**filters).exclude(plugin_key__in=disabled)
+        return Menu.objects.filter(**filters).exclude(plugin_key__in=hidden_plugin_keys)
     return Menu.objects.filter(
         **filters, roles__id__in=get_effective_role_ids(user)
-    ).exclude(plugin_key__in=disabled).distinct()
+    ).exclude(plugin_key__in=hidden_plugin_keys).distinct()
 
 
 def get_max_roles_per_user():

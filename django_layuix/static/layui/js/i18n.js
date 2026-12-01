@@ -425,7 +425,7 @@ var I18N = {
             'data.discountHint': '100 表示不打折，95 表示 95 折',
 
             // 权限目录
-            'permission.title': '权限目录',
+            'permission.title': '权限总览',
             'permission.desc': '查看内置页面与按钮权限定义，并控制启用状态',
             'permission.total': '权限总数',
             'permission.pageCount': '页面权限',
@@ -1350,7 +1350,7 @@ var I18N = {
             'data.discountHint': '100 means no discount; 95 means 5% off',
 
             // Permission catalog
-            'permission.title': 'Permission Catalog',
+            'permission.title': 'Permission Overview',
             'permission.desc': 'Inspect built-in page and button permissions and control their status',
             'permission.total': 'Total',
             'permission.pageCount': 'Page permissions',

@@ -4056,3 +4056,33 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('parent_name: item.parent_name', source)
         self.assertIn("field: 'parent_name', title: t('menu.parent')", source)
         self.assertIn("field: 'name', title: t('menu.name'), minWidth: 200, fixed: 'left'", source)
+
+    def test_sidebar_hides_permission_catalog_internal_nodes(self):
+        root = Path(__file__).resolve().parents[2]
+        index = (root / 'django_layuix/templates/admin/index.html').read_text(
+            encoding='utf-8'
+        )
+        self.assertIn('return c.menu_type === 1 || c.menu_type === 2;', index)
+        engine = (root / 'django_layuix/rbac/engine.py').read_text(encoding='utf-8-sig')
+        self.assertIn("{'permission_catalog'}", engine)
+
+        from django_layuix.rbac.engine import visible_menu_queryset
+
+        queryset = visible_menu_queryset(self.admin, 'backend')
+        names = list(queryset.values_list('name', flat=True))
+        self.assertNotIn('权限目录', names)
+        self.assertNotIn('按钮权限目录', names)
+        self.assertFalse(queryset.filter(plugin_key='permission_catalog').exists())
+
+    def test_permission_page_title_matches_sidebar_menu(self):
+        root = Path(__file__).resolve().parents[2]
+        i18n = (root / 'django_layuix/static/layui/js/i18n.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("'permission.title': '权限总览'", i18n)
+        self.assertIn("'permission.title': 'Permission Overview'", i18n)
+        page = (root / 'django_layuix/static/layui/pages/permission.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('<title data-i18n="permission.title">权限总览</title>', page)
+        self.assertIn('<div class="data-title" data-i18n="permission.title">权限总览</div>', page)

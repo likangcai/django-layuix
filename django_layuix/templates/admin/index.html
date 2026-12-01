@@ -354,8 +354,9 @@
             var children = menu.children || [];
             // 检查可见子菜单（考虑 backend_visible）
             var hasVisibleChildren = children.some(function(c) {
-
-                return c.visible !== false && (c.backend_visible === undefined || c.backend_visible === true);
+                if (c.visible === false) return false;
+                if (c.backend_visible !== undefined && c.backend_visible === false) return false;
+                return c.menu_type === 1 || c.menu_type === 2;
             });
             if (!hasVisibleChildren) return '';
             // 如果目录本身不可见，也不显示
