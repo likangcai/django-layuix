@@ -179,7 +179,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '1.18.4',       # 系统版本号（显示在侧边栏）
+    'system_version': '1.18.5',       # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -297,7 +297,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 1.18.4） |
+| `system_version` | 版本号 | 包版本（当前 1.18.5） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -915,7 +915,7 @@ LAYUIX_SCOPE_TREE = {
 | `repair_region_parents` | 按行政编码回填地区父子关系 | `--dry-run`、`--batch-size` | 是，`--dry-run` 除外 |
 | `cleanup_expired_tokens` | 清理过期 Token 与缓存状态 | `--dry-run`、`--batch-size` | 是，`--dry-run` 除外 |
 | `rename_app_labels` | 旧库升级：修正迁移记录与 ContentType 的 app label | 无 | 是 |
-| `sync_db_comments` | 生成或写入数据库表/字段中文注释 | `--app-label`、`--output`、`--apply`、`--no-columns`、`--include-auto-created` | 仅 `--apply` 时 |
+| `sync_db_comments` | 生成或写入数据库表/字段中文注释 | `--app-label`、`--output`、`--apply`、`--no-columns`、`--exclude-auto-created` | 仅 `--apply` 时 |
 | `menu_dry_run` | 校验 JSON/YAML 菜单声明并输出预览 | `--file`（必填）、`--plugin-key`、`--json` | 否 |
 
 ### 示例项目命令
@@ -955,6 +955,8 @@ python manage.py sync_db_comments --apply
 ```
 
 MySQL/MariaDB 会从 `information_schema` 读取现有列定义，仅追加 `COMMENT`，避免 `MODIFY COLUMN` 破坏默认值、字符集和自增属性。SQLite 不支持原生注释，请使用 `--output` 导出 Markdown 对照表。
+
+默认包含 Django 自动创建的中间表（如 `sys_role_menus`、`sys_user_roles`），并为常见关联表提供中文注释。如需排除这些表，可追加 `--exclude-auto-created`。
 
 ### 各命令用法
 

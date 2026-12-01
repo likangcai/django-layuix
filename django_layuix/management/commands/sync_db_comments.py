@@ -25,6 +25,31 @@ VENDOR_LABELS = {
     'sqlite': 'SQLite',
 }
 
+AUTO_CREATED_TABLE_COMMENTS = {
+    'sys_role_menus': '角色-菜单关联',
+    'sys_role_parent_roles': '角色继承关系',
+    'sys_role_mutex_roles': '角色互斥组-角色关联',
+    'sys_role_mutex_permissions': '角色互斥组-权限关联',
+    'sys_user_roles': '用户-角色关联',
+    'sys_user_positions': '用户-岗位关联',
+    'sys_user_groups': '用户-用户组关联',
+    'sys_user_user_permissions': '用户-权限关联',
+    'auth_group_permissions': '用户组-权限关联',
+}
+
+AUTO_CREATED_FIELD_COMMENTS = {
+    'id': '主键',
+    'role_id': '角色ID',
+    'menu_id': '菜单ID',
+    'permission_id': '权限ID',
+    'userprofile_id': '用户ID',
+    'position_id': '岗位ID',
+    'group_id': '用户组ID',
+    'from_role_id': '父角色ID',
+    'to_role_id': '子角色ID',
+    'rolemutex_id': '角色互斥组ID',
+}
+
 
 def _quote_identifier(name, vendor):
     """按数据库方言转义标识符。"""
@@ -133,7 +158,7 @@ def _mysql_modify_comment_sql(table, column, comment, definition):
     )
 
 
-def collect_model_comments(app_labels=None, include_auto_created=False):
+def collect_model_comments(app_labels=None, include_auto_created=True):
     """收集模型表与字段的中文注释，返回 (table, table_comment, columns)。"""
     selected = set(app_labels or [])
     rows = []
@@ -143,6 +168,7 @@ def collect_model_comments(app_labels=None, include_auto_created=False):
             continue
         table_comment = str(
             getattr(meta, 'db_table_comment', '')
+            or (AUTO_CREATED_TABLE_COMMENTS.get(meta.db_table) if meta.auto_created else '')
             or meta.verbose_name
             or meta.verbose_name_plural
             or model.__name__
@@ -157,6 +183,7 @@ def collect_model_comments(app_labels=None, include_auto_created=False):
                 db_type = ''
             label = str(
                 getattr(field, 'db_comment', '')
+                or (AUTO_CREATED_FIELD_COMMENTS.get(field.column) if meta.auto_created else '')
                 or field.verbose_name
                 or field.help_text
                 or field.name
@@ -220,15 +247,19 @@ class Command(BaseCommand):
             '--no-columns', action='store_true', help='仅生成表注释，不生成字段注释',
         )
         parser.add_argument(
+            '--exclude-auto-created', action='store_true',
+            help='排除 Django 自动创建的中间模型；默认包含',
+        )
+        parser.add_argument(
             '--include-auto-created', action='store_true',
-            help='包含 Django 自动创建的中间模型',
+            help='兼容旧参数；自动中间模型现在默认已包含',
         )
 
     def handle(self, *args, **options):
         vendor = connection.vendor
         rows = collect_model_comments(
             app_labels=options['app_labels'],
-            include_auto_created=options['include_auto_created'],
+            include_auto_created=not options['exclude_auto_created'],
         )
         include_columns = not options['no_columns']
 

@@ -4230,9 +4230,19 @@ class RuntimeGovernanceTests(TestCase):
             meta.db_table_comment = old_table_comment
             name_field.db_comment = old_field_comment
 
+        all_rows = collect_model_comments(app_labels=['django_layuix_rbac'])
+        auto_row = next(row for row in all_rows if row[0] == 'sys_role_menus')
+        self.assertEqual(auto_row[1], '角色-菜单关联')
+        self.assertIn('角色ID', [column[1] for column in auto_row[2]])
+        without_auto = collect_model_comments(
+            app_labels=['django_layuix_rbac'], include_auto_created=False,
+        )
+        self.assertFalse(any(row[0] == 'sys_role_menus' for row in without_auto))
+
         output = StringIO()
         call_command('sync_db_comments', app_labels=['django_layuix_rbac'], stdout=output)
         self.assertIn('数据库中文注释对照表', output.getvalue())
+        self.assertIn('sys_role_menus', output.getvalue())
 
     def test_v112_candidate_features_are_available(self):
         import json
