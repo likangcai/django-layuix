@@ -3544,7 +3544,7 @@ class RuntimeGovernanceTests(TestCase):
             encoding='utf-8-sig'
         )
         self.assertIn('var menuTreeRows = [];', menu)
-        self.assertIn('menuTreeRows = flattenTree(treeData, 0);', menu)
+        self.assertIn('menuTreeRows = toSimpleMenuRows(treeData);', menu)
         self.assertIn('openMenuForm(fullRow || obj.data);', menu)
 
     def test_search_reset_refresh_buttons_are_text_only(self):
@@ -4052,10 +4052,17 @@ class RuntimeGovernanceTests(TestCase):
         source = (root / 'django_layuix/static/layui/pages/menu.html').read_text(
             encoding='utf-8-sig'
         )
-        self.assertIn('data[i].parent_name = parentName', source)
-        self.assertIn('parent_name: item.parent_name', source)
-        self.assertIn("field: 'parent_name', title: t('menu.parent')", source)
-        self.assertIn("field: 'name', title: t('menu.name'), minWidth: 200, fixed: 'left'", source)
+        self.assertIn("layui.use(['table', 'tree', 'treeTable', 'form', 'layer']", source)
+        self.assertIn("parent_id: parentId || 0", source)
+        self.assertIn('ancestors: path.slice(0, -1)', source)
+        self.assertIn('isParent: !!(item.children && item.children.length)', source)
+        self.assertIn("treeTable.render(options)", source)
+        self.assertIn("customName: {pid: 'parent_id'}", source)
+        self.assertIn('data: {isSimpleData: true, rootPid: 0}', source)
+        self.assertIn('view: {expandAllDefault: true, showIcon: false}', source)
+        self.assertIn("field: 'name', title: t('menu.name'), minWidth: 240, fixed: 'left'", source)
+        self.assertNotIn('flattenTree', source)
+        self.assertNotIn('parent_name', source)
 
     def test_sidebar_hides_permission_catalog_internal_nodes(self):
         root = Path(__file__).resolve().parents[2]

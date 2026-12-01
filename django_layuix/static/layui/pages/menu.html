@@ -6,8 +6,8 @@
     <title>菜单管理 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.11.15">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.11.15">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.13.0">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.13.0">
     <script>
         // 同步父页面主题
         function syncParentTheme() {
@@ -253,7 +253,7 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=1.11.15"></script>
+    <script src="/static/layui/js/common.js?v=1.13.0"></script>
     <script src="/static/layui/js/i18n.js"></script>
     <script>
 inheritTheme();
@@ -266,13 +266,15 @@ if (window.parent && window.parent.I18N) {
     I18N.getLang();
 }
 
-layui.use(['table', 'tree', 'form', 'layer'], function(){
+layui.use(['table', 'tree', 'treeTable', 'form', 'layer'], function(){
     var table = layui.table;
     var tree = layui.tree;
+    var treeTable = layui.treeTable;
     var form = layui.form;
     var layer = layui.layer;
     var $ = layui.$;
     var treeReady = false;
+    var menuTableReady = false;
     var menuTreeRows = [];
 
     // 初始化 data-i18n 和 {{ t() }} 占位符
@@ -287,13 +289,15 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
     var menuTypeMap = {1: t('menu.type.directory'), 2: t('menu.type.menu'), 3: t('menu.type.button')};
     var menuTypeColor = {1: '#FF9800', 2: '#1E9FFF', 3: '#5FB878'};
 
-    // 将树形数据扁平化
-    function flattenTree(data, level) {
-        level = level || 0;
-        var result = [];
-        for (var i = 0; i < data.length; i++) {
-            var item = data[i];
-            result.push({
+    // 将接口返回的菜单树转换为 treeTable 所需的 parent_id 简单数据
+    function toSimpleMenuRows(nodes, parentId, chain, rows) {
+        rows = rows || [];
+        chain = chain || [];
+        var items = nodes || [];
+        for (var i = 0; i < items.length; i++) {
+            var item = items[i];
+            var path = chain.concat([{id: item.id, name: item.name}]);
+            rows.push({
                 id: item.id,
                 name: item.name,
                 name_en: item.name_en || '',
@@ -308,29 +312,15 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
                 frontend_visible: item.frontend_visible !== undefined ? item.frontend_visible : true,
                 path: item.path,
                 component: item.component,
-                parent_id: item.parent_id || 0,
-                parent_name: item.parent_name || '',
+                parent_id: parentId || 0,
+                ancestors: path.slice(0, -1),
+                isParent: !!(item.children && item.children.length),
                 create_time: item.create_time || '',
-                update_time: item.update_time || '',
-                level: level
+                update_time: item.update_time || ''
             });
-            if (item.children && item.children.length > 0) {
-                result = result.concat(flattenTree(item.children, level + 1));
-            }
+            toSimpleMenuRows(item.children, item.id, path, rows);
         }
-        return result;
-    }
-
-    // 为树形数据添加 parent_id
-    function enrichTree(data, parentId, parentName) {
-        for (var i = 0; i < data.length; i++) {
-            data[i].parent_id = parentId || 0;
-            data[i].parent_name = parentName || '';
-            if (data[i].children && data[i].children.length > 0) {
-                enrichTree(data[i].children, data[i].id, data[i].name);
-            }
-        }
-        return data;
+        return rows;
     }
 
     // 构建下拉树选项
@@ -376,8 +366,8 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
         var search = keyword === undefined ? menuTreeKeyword() : keyword;
         getApi('/admin/api/rbac/menus/tree/?keyword=' + encodeURIComponent(search), function(res) {
             if (res.code === 200) {
-                var treeData = enrichTree(res.data || [], 0);
-                menuTreeRows = flattenTree(treeData, 0);
+                var treeData = res.data || [];
+                menuTreeRows = toSimpleMenuRows(treeData);
                 // layui tree 需要 title 字段
                 function formatTreeData(nodes) {
                     var result = [];
@@ -451,61 +441,69 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
         var panelHeight = $('.menu-table-panel').height() || 0;
         var searchHeight = $('.menu-table-search').outerHeight(true) || 0;
         var tableHeight = Math.max(240, panelHeight - searchHeight - 8);
-        LayuiUI.table({
+        var cols = [[
+            {field: 'name', title: t('menu.name'), minWidth: 240, fixed: 'left', templet: function(d) {
+                var icon = d.icon ? '<i class="layui-icon ' + escapeHtml(d.icon) + ' icon-preview"></i>' : '';
+                return icon + escapeHtml(d.name);
+            }},
+            {field: 'icon', title: t('menu.icon'), width: 80, align: 'center', templet: function(d) {
+                return d.icon ? '<i class="layui-icon ' + escapeHtml(d.icon) + '" style="font-size:20px;"></i>' : '';
+            }},
+            {field: 'menu_type', title: t('menu.type'), width: 90, align: 'center', templet: function(d) {
+                var color = menuTypeColor[d.menu_type] || '#999';
+                return '<span style="color:' + color + ';font-weight:bold;">' + (menuTypeMap[d.menu_type] || t('common.unknown')) + '</span>';
+            }},
+            {field: 'sort', title: t('menu.sort'), width: 80, align: 'center'},
+            {field: 'visible', title: t('menu.visible'), width: 80, align: 'center', templet: function(d) {
+                return d.visible
+                    ? '<span class="layui-badge layui-bg-green">' + (t('common.show') || '显示') + '</span>'
+                    : '<span class="layui-badge layui-bg-gray">' + (t('common.hide') || '隐藏') + '</span>';
+            }},
+            {field: 'status', title: t('menu.status'), width: 80, align: 'center', templet: function(d) {
+                return d.status
+                    ? '<span class="layui-badge layui-bg-green">' + t('common.enable') + '</span>'
+                    : '<span class="layui-badge layui-bg-gray">' + t('common.disable') + '</span>';
+            }},
+            {field: 'backend_visible', title: t('menu.backendVisible') || '后台可见', width: 100, align: 'center', templet: function(d) {
+                return d.backend_visible
+                    ? '<span class="layui-badge layui-bg-green">' + (t('common.show') || '显示') + '</span>'
+                    : '<span class="layui-badge layui-bg-gray">' + (t('common.hide') || '隐藏') + '</span>';
+            }},
+            {field: 'frontend_visible', title: t('menu.frontendVisible') || '前台可见', width: 100, align: 'center', templet: function(d) {
+                return d.frontend_visible
+                    ? '<span class="layui-badge layui-bg-green">' + (t('common.show') || '显示') + '</span>'
+                    : '<span class="layui-badge layui-bg-gray">' + (t('common.hide') || '隐藏') + '</span>';
+            }},
+            {field: 'permission', title: t('menu.permission'), width: 160},
+            {field: 'create_time', title: t('common.createTime'), width: 180, align: 'center'},
+            {field: 'update_time', title: t('common.updateTime'), width: 180, align: 'center'},
+            {title: t('common.operation'), width: 170, align: 'center', fixed: 'right', toolbar: '#operateTpl'}
+        ]];
+        var options = {
             elem: '#menuTable',
-            defaultToolbar: [],
+            id: 'menuTable',
             data: rows,
             page: false,
             height: tableHeight,
             even: true,
-            cols: [[
-                {field: 'name', title: t('menu.name'), minWidth: 200, fixed: 'left', templet: function(d) {
-                    var indent = '';
-                    for (var i = 0; i < d.level; i++) {
-                        indent += '&nbsp;&nbsp;&nbsp;&nbsp;';
-                    }
-                    var icon = d.icon ? '<i class="layui-icon ' + escapeHtml(d.icon) + ' icon-preview"></i>' : '';
-                    return indent + icon + escapeHtml(d.name);
-                }},
-                {field: 'parent_name', title: t('menu.parent'), width: 130, templet: function(d) {
-                    return d.parent_name
-                        ? '<span>' + escapeHtml(d.parent_name) + '</span>'
-                        : '<span style="color:var(--text-muted);">-</span>';
-                }},
-                {field: 'icon', title: t('menu.icon'), width: 80, align: 'center', templet: function(d) {
-                    return d.icon ? '<i class="layui-icon ' + escapeHtml(d.icon) + '" style="font-size:20px;"></i>' : '';
-                }},
-                {field: 'menu_type', title: t('menu.type'), width: 90, align: 'center', templet: function(d) {
-                    var color = menuTypeColor[d.menu_type] || '#999';
-                    return '<span style="color:' + color + ';font-weight:bold;">' + (menuTypeMap[d.menu_type] || t('common.unknown')) + '</span>';
-                }},
-                {field: 'sort', title: t('menu.sort'), width: 80, align: 'center'},
-                {field: 'visible', title: t('menu.visible'), width: 80, align: 'center', templet: function(d) {
-                    return d.visible
-                        ? '<span class="layui-badge layui-bg-green">' + (t('common.show') || '显示') + '</span>'
-                        : '<span class="layui-badge layui-bg-gray">' + (t('common.hide') || '隐藏') + '</span>';
-                }},
-                {field: 'status', title: t('menu.status'), width: 80, align: 'center', templet: function(d) {
-                    return d.status
-                        ? '<span class="layui-badge layui-bg-green">' + t('common.enable') + '</span>'
-                        : '<span class="layui-badge layui-bg-gray">' + t('common.disable') + '</span>';
-                }},
-                {field: 'backend_visible', title: t('menu.backendVisible') || '后台可见', width: 100, align: 'center', templet: function(d) {
-                    return d.backend_visible
-                        ? '<span class="layui-badge layui-bg-green">' + (t('common.show') || '显示') + '</span>'
-                        : '<span class="layui-badge layui-bg-gray">' + (t('common.hide') || '隐藏') + '</span>';
-                }},
-                {field: 'frontend_visible', title: t('menu.frontendVisible') || '前台可见', width: 100, align: 'center', templet: function(d) {
-                    return d.frontend_visible
-                        ? '<span class="layui-badge layui-bg-green">' + (t('common.show') || '显示') + '</span>'
-                        : '<span class="layui-badge layui-bg-gray">' + (t('common.hide') || '隐藏') + '</span>';
-                }},
-                {field: 'permission', title: t('menu.permission'), width: 160},
-                {field: 'create_time', title: t('common.createTime'), width: 180, align: 'center'},
-                {field: 'update_time', title: t('common.updateTime'), width: 180, align: 'center'},
-                {title: t('common.operation'), width: 170, align: 'center', fixed: 'right', toolbar: '#operateTpl'}
-            ]]
-        });
+            defaultToolbar: [],
+            tree: {
+                customName: {pid: 'parent_id'},
+                data: {isSimpleData: true, rootPid: 0},
+                view: {expandAllDefault: true, showIcon: false}
+            },
+            done: function() {
+                LayuiUI.stretchAllStandardTables();
+                LayuiUI.syncSwitchHints(document);
+            },
+            cols: cols
+        };
+        if (menuTableReady) {
+            treeTable.reload('menuTable', options);
+            return;
+        }
+        treeTable.render(options);
+        menuTableReady = true;
     }
 
     // 加载表格：关键词由后端过滤，前端仅展示返回结果
@@ -513,7 +511,7 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
         var search = keyword === undefined ? menuTableKeyword() : keyword;
         getApi('/admin/api/rbac/menus/tree/?keyword=' + encodeURIComponent(search), function(res) {
             if (res.code === 200) {
-                menuFlatRows = flattenTree(enrichTree(res.data || [], 0));
+                menuFlatRows = toSimpleMenuRows(res.data || []);
                 renderMenuTable(menuFlatRows);
             }
         });
@@ -545,7 +543,7 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
 
         getApi('/admin/api/rbac/menus/tree/', function(res) {
             if (res.code !== 200) return;
-            var treeData = enrichTree(res.data || [], 0);
+            var treeData = res.data || [];
 
             var layerIndex = LayuiUI.dialog({
                 type: 1,
