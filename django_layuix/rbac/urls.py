@@ -56,6 +56,9 @@ urlpatterns = [
     path('tenants/switch/', enterprise_views.tenant_switch, name='rbac_tenant_switch'),
     path('tenants/manage/', enterprise_views.tenant_manage, name='rbac_tenant_manage'),
 
+    # 任意颜色主题
+    path('theme/custom/', enterprise_views.custom_theme, name='rbac_custom_theme'),
+
     # OAuth2 / OIDC
     path('oauth2/authorize/', enterprise_views.oauth2_authorize, name='rbac_oauth2_authorize'),
     path('oauth2/token/', enterprise_views.oauth2_token, name='rbac_oauth2_token'),

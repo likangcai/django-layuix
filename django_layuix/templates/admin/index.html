@@ -287,6 +287,10 @@
                 currentTheme = themeAliasMap[rawTheme] || rawTheme;
                 if (['light', 'dark', 'high-contrast'].indexOf(currentTheme) < 0) currentTheme = 'light';
                 renderMenu(res.data.menus);
+                window.currentCustomTheme = res.data.custom_theme || {};
+                if (typeof window.applyCustomThemeVars === 'function') {
+                    window.applyCustomThemeVars(window.currentCustomTheme);
+                }
                 applyThemeMode(currentTheme);
                 updateUserInfo(res.data);
                 // Default open dashboard
@@ -415,6 +419,7 @@
             '/ops/ai-config': '/static/layui/pages/ai-config.html',
             '/ops/plugin-dependencies': '/static/layui/pages/plugin-dependencies.html',
             '/system/message': '/static/layui/pages/message.html',
+            '/system/theme-editor': '/static/layui/pages/theme-editor.html',
         };
 
         function renderMenuItem(menu) {
@@ -588,7 +593,10 @@
             $('iframe[id^="iframe_"]').each(function() {
                 var iframe = this;
                 try {
-                    iframe.contentWindow.postMessage({ type: 'themeChange', themeMode: currentTheme, theme: currentTheme }, '*');
+                    iframe.contentWindow.postMessage({
+                        type: 'themeChange', themeMode: currentTheme, theme: currentTheme,
+                        customTheme: window.currentCustomTheme || {}
+                    }, '*');
                 } catch(e) {}
             });
         }

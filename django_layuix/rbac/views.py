@@ -166,6 +166,7 @@ def user_info(request):
         'is_superuser': user.is_superuser,
         'is_active': user.is_active,
         'theme': getattr(user, 'theme', '默认浅色'),
+        'custom_theme': getattr(user, 'custom_theme', None) or {},
         'language': getattr(user, 'language', 'zh-hans'),
         'ip': get_client_ip(request),
     }

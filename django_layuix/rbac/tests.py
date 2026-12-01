@@ -1423,6 +1423,7 @@ class RbacFinalAuditTests(TestCase):
             (root / 'django_layuix/rbac/views.py').read_text(encoding='utf-8'),
             (root / 'django_layuix/rbac/dictionary_views.py').read_text(encoding='utf-8'),
             (root / 'django_layuix/rbac/data_admin_views.py').read_text(encoding='utf-8'),
+            (root / 'django_layuix/rbac/enterprise_views.py').read_text(encoding='utf-8'),
             (root / 'django_layuix/ops/views.py').read_text(encoding='utf-8'),
         ]
         from .menu_permissions import MENU_VIEW_PERMISSIONS
@@ -4590,6 +4591,60 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn("removeClass('layui-tree-spread')", source)
         self.assertIn("area: ['820px', '720px']", source)
 
+    def test_custom_theme_editor_api(self):
+        from django.contrib.auth import get_user_model
+
+        from .custom_theme import build_theme_css, normalize_theme
+
+        User = get_user_model()
+        user = User.objects.create_user(
+            username='theme_user', password='pass12345', is_superuser=True,
+        )
+        visitor = User.objects.create_user(
+            username='theme_visitor', password='pass12345',
+        )
+        force_login_with_token(self.client, visitor)
+        denied = self.client.get('/admin/api/rbac/theme/custom/')
+        self.assertEqual(denied.status_code, 403)
+
+        force_login_with_token(self.client, user)
+        current = self.client.get('/admin/api/rbac/theme/custom/')
+        self.assertEqual(current.status_code, 200)
+        self.assertEqual(current.json()['data']['variables']['primary'], '#1e9fff')
+
+        saved = self.client.post('/admin/api/rbac/theme/custom/', {
+            'variables': {'primary': '#ff0000', 'cardBg': '#123456'},
+        }, content_type='application/json')
+        self.assertEqual(saved.status_code, 200)
+        user.refresh_from_db()
+        self.assertEqual(user.custom_theme['primary'], '#ff0000')
+        self.assertIn('--primary-color: #ff0000', saved.json()['data']['css'])
+
+        normalized = normalize_theme({'primary': 'not-a-color', 'success': '#0f0'})
+        self.assertEqual(normalized['primary'], '#1e9fff')
+        self.assertEqual(normalized['success'], '#00ff00')
+        self.assertIn('--success-color: #00ff00', build_theme_css(normalized))
+
+        reset = self.client.post('/admin/api/rbac/theme/custom/', {
+            'action': 'reset',
+        }, content_type='application/json')
+        self.assertEqual(reset.status_code, 200)
+        user.refresh_from_db()
+        self.assertEqual(user.custom_theme['primary'], '#1e9fff')
+
+        root = Path(__file__).resolve().parents[2]
+        page = (root / 'django_layuix/static/layui/pages/theme-editor.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('id="themeSaveBtn"', page)
+        self.assertIn('id="themeExportBtn"', page)
+        common_js = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn(
+            "'/static/layui/pages/theme-editor.html': 'theme:view'", common_js
+        )
+
     def test_job_level_menu_uses_valid_icon(self):
         root = Path(__file__).resolve().parents[2]
         init_source = (
@@ -4632,8 +4687,10 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('ancestors: path.slice(0, -1)', source)
         self.assertIn('isParent: !!(item.children && item.children.length)', source)
         self.assertIn("treeTable.render(options)", source)
-        self.assertIn("customName: {pid: 'parent_id'}", source)
-        self.assertIn('data: {isSimpleData: true, rootPid: 0}', source)
+        self.assertIn(
+            "customName: {id: 'id', pid: 'parent_id', children: 'children'}", source
+        )
+        self.assertIn("data: {isSimpleData: true, rootPid: 0, cascade: 'all'}", source)
         self.assertIn('view: {expandAllDefault: true, showIcon: false}', source)
         self.assertIn("field: 'name', title: t('menu.name'), minWidth: 240, fixed: 'left'", source)
         self.assertNotIn('flattenTree', source)

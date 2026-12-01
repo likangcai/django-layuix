@@ -392,7 +392,39 @@ function openParentTab(title, url) {
     } catch(e) {}
 }
 
-// 子页面继承父页面主题：唯一协议是 data-theme-mode + themeChange{themeMode,theme}
+// 任意颜色主题：写入 CSS 变量并广播给所有 iframe
+function applyCustomThemeVars(variables) {
+    var data = variables || {};
+    window.currentCustomTheme = data;
+    var styleId = 'layuix-custom-theme-style';
+    var style = document.getElementById(styleId);
+    if (!style) {
+        style = document.createElement('style');
+        style.id = styleId;
+        document.head.appendChild(style);
+    }
+    var lines = [];
+    Object.keys(data).forEach(function(key) {
+        if (/^--[a-zA-Z0-9-]+$/.test(key) && data[key]) {
+            lines.push(key + ':' + data[key] + ';');
+        }
+    });
+    style.textContent = ':root{' + lines.join('') + '}';
+    if (window.parent === window) {
+        var mode = document.documentElement.getAttribute('data-theme-mode') || 'light';
+        $('iframe[id^="iframe_"]').each(function() {
+            try {
+                this.contentWindow.postMessage({
+                    type: 'themeChange', themeMode: mode, theme: mode,
+                    customTheme: data
+                }, '*');
+            } catch(e) {}
+        });
+    }
+}
+window.applyCustomThemeVars = applyCustomThemeVars;
+
+// 子页面继承父页面主题：唯一协议是 data-theme-mode + themeChange{themeMode,theme,customTheme}
 function inheritTheme() {
     var root = document.documentElement;
     try {
@@ -422,6 +454,9 @@ function inheritTheme() {
             if (['light', 'dark', 'high-contrast'].indexOf(mode) < 0) mode = 'light';
             document.documentElement.setAttribute('data-theme-mode', mode);
             document.documentElement.setAttribute('data-theme', e.data.theme || mode);
+            if (e.data.customTheme && typeof window.applyCustomThemeVars === 'function') {
+                window.applyCustomThemeVars(e.data.customTheme);
+            }
         });
     }
 }
@@ -1345,6 +1380,7 @@ var PAGE_PERMISSION_MAP = {
     '/static/layui/pages/position-change.html': 'position_change:view',
     '/static/layui/pages/plugin-dependencies.html': 'plugin:view',
     '/static/layui/pages/message.html': 'message:view',
+    '/static/layui/pages/theme-editor.html': 'theme:view',
     '/static/layui/pages/job-level.html': 'job_level:view',
     '/static/layui/pages/frontend.html': 'frontend:view',
     '/static/permission_demo/pages/order.html': 'permission_demo:view',

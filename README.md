@@ -4,7 +4,7 @@
 
 ## 功能特性
 
-- 🌗 现代化 Layui 后台管理界面（深色/浅色主题切换）
+- 🌗 现代化 Layui 后台管理界面（深色/浅色/高对比度 + 任意颜色在线编辑器）
 - 🌐 **完整国际化支持**（中文/英文），前端 JS + 后端 Django i18n 双层翻译，菜单多语言字段
 - 🔐 RBAC3 权限管理（菜单管理、角色管理、用户管理、按钮级权限控制、角色继承、SSD/DSD 约束、前置角色与人数限制）
 - 🛡️ 写接口强制 Token（后台 API 写操作默认要求显式 Bearer Token，登录/注册除外）
@@ -187,7 +187,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '1.21.4',       # 系统版本号（显示在侧边栏）
+    'system_version': '1.22.0',       # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -305,7 +305,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 1.21.4） |
+| `system_version` | 版本号 | 包版本（当前 1.22.0） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -836,7 +836,7 @@ django_layuix/templates/admin/change_form.html → 模型编辑页
 |------|------|------|
 | **Menu** | `sys_menu` | 树形结构菜单，支持目录/菜单/按钮三种类型，含图标、排序、可见性、权限标识 |
 | **Role** | `sys_role` | 角色管理，支持菜单权限绑定，系统内置角色保护 |
-| **UserProfile** | `sys_user` | 扩展用户模型，含昵称、手机号、头像、主题、语言偏好 |
+| **UserProfile** | `sys_user` | 扩展用户模型，含昵称、手机号、头像、主题、自定义主题变量、语言偏好 |
 | **OperationLog** | `sys_operation_log` | 自动记录用户操作日志 |
 | **SystemConfig** | `sys_config` | 系统配置键值对，支持多种值类型 |
 

@@ -250,6 +250,46 @@ def oauth2_revoke(request):
     return success_response({'revoked': ok})
 
 
+# ==================== 任意颜色主题 ====================
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('theme:view')
+def custom_theme(request):
+    """GET|POST /theme/custom/ - 读取、保存或重置当前用户自定义主题。"""
+    from .custom_theme import (
+        DEFAULT_THEME, build_theme_css, normalize_theme,
+        theme_variables_for_frontend,
+    )
+
+    user = request.user
+    if request.method == 'GET':
+        variables = normalize_theme(getattr(user, 'custom_theme', None))
+        return success_response({
+            'variables': variables,
+            'defaults': DEFAULT_THEME,
+            'cssVariables': theme_variables_for_frontend(variables),
+            'css': build_theme_css(variables),
+        })
+    if request.method == 'POST':
+        body = get_request_body(request)
+        if body.get('action') == 'reset':
+            variables = dict(DEFAULT_THEME)
+        else:
+            payload = body.get('variables')
+            if not isinstance(payload, dict):
+                payload = body
+            variables = normalize_theme(payload)
+        user.custom_theme = variables
+        user.save(update_fields=['custom_theme'])
+        return success_response({
+            'variables': variables,
+            'cssVariables': theme_variables_for_frontend(variables),
+            'css': build_theme_css(variables),
+        }, msg='主题已保存')
+    return error_response('Method not allowed', 405)
+
+
 # ==================== 插件工具链 ====================
 
 @csrf_exempt

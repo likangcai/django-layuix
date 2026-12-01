@@ -2,13 +2,13 @@
 
 作者：影子（Yingzi）　版本：v1.0　日期：2026-12-01
 
-适用版本：django-layuix 1.21.4+（原待确认能力落地）
+适用版本：django-layuix 1.22.0+（原待确认能力落地）
 
 ## 结论（TL;DR）
 
 【事实】1.17.0 起 `ASYNC_TASK_EXAMPLES.md` 已给出 django-Q 的业务侧提交、进度回调与前端轮询示例；1.20.0 的监控页仍标注为 PoC。
-【事实】1.21.4+ 原待确认的 django-Q 监控页落地：采用“只读代理视图 + RBAC 权限码”接入，不把 django-q 变成 django-layuix 的运行时依赖。
-【事实】1.21.4+ 提供 `/admin/api/rbac/batch-tasks/`，统一暴露批量任务进度；进度字段继续沿用 `percent / status / done / error`。
+【事实】1.22.0+ 原待确认的 django-Q 监控页落地：采用“只读代理视图 + RBAC 权限码”接入，不把 django-q 变成 django-layuix 的运行时依赖。
+【事实】1.22.0+ 提供 `/admin/api/rbac/batch-tasks/`，统一暴露批量任务进度；进度字段继续沿用 `percent / status / done / error`。
 【判断】任务提交与进度查询复用 Web 侧的 `api_login_required`、`api_permission_required`；worker 必须重新加载用户并用 `has_permission()` 复核，不能信任请求方传来的权限快照。
 【本期不做】不把 django-q 加入核心依赖、不提供任务热插拔、不修改核心 `urls.py`。
 
@@ -19,9 +19,9 @@
 | 版本 | 能力状态 |
 |---|---|
 | 1.17.0～1.20.0 | 仅业务侧示例；django-Q 监控页为待 PoC，不写入正式能力清单 |
-| 1.21.4+ | 监控入口与 `/batch-tasks/` 进度接口落地；本指南为权威说明 |
+| 1.22.0+ | 监控入口与 `/batch-tasks/` 进度接口落地；本指南为权威说明 |
 
-1.20.0 中 `ASYNC_TASK_EXAMPLES.md` 的 PoC 约束在该版本仍有效；升级到 1.21.4+ 后以本指南为准。
+1.20.0 中 `ASYNC_TASK_EXAMPLES.md` 的 PoC 约束在该版本仍有效；升级到 1.22.0+ 后以本指南为准。
 
 ## 1. 最小可运行配置
 
@@ -153,7 +153,7 @@ def export_orders_q(job_id, context, total):
     emit(100, '导出完成', done=True)
 ```
 
-## 3. 批量进度接口（1.21.4+ 新增）
+## 3. 批量进度接口（1.22.0+ 新增）
 
 完整路径：`/admin/api/rbac/batch-tasks/`（注册在 `/admin/api/rbac/` 前缀下）。
 
@@ -202,7 +202,7 @@ function watchBatchTask(taskId, token) {
 }
 ```
 
-## 4. django-Q 监控页（1.21.4+ 新增）
+## 4. django-Q 监控页（1.22.0+ 新增）
 
 【事实】1.20.0 的 PoC 已确认：iframe 直接嵌入 django-q 自带监控视图无法可靠携带 Bearer/X-Token。
 【判断】正式方案是业务侧只读代理视图：复用 `api_login_required` 与 `api_permission_required`，只向前端返回统计摘要；django-q 自带视图不直接暴露给浏览器。

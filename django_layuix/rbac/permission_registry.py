@@ -36,6 +36,7 @@ PAGE_PERMISSIONS = {
     '/static/layui/pages/job-level.html': 'job_level:view',
     '/static/layui/pages/frontend.html': 'frontend:view',
     '/static/layui/pages/plugin-dependencies.html': 'plugin:view',
+    '/static/layui/pages/theme-editor.html': 'theme:view',
     '/static/layui/pages/message.html': 'message:view',
     '/static/permission_demo/pages/order.html': 'permission_demo:view',
     '/static/store/pages/product.html': 'product:view',
@@ -96,6 +97,7 @@ PERMISSION_PREFIX_LABELS = {
     'position_change': ('调岗审批', 'Position Change'),
     'tenant': ('租户管理', 'Tenant'),
     'token': ('访问令牌', 'Access Token'),
+    'theme': ('主题编辑器', 'Theme Editor'),
 }
 
 PERMISSION_LABELS = {
@@ -142,7 +144,7 @@ ENFORCED_PERMISSION_CODES = frozenset({
     'region:add', 'region:delete', 'region:edit', 'region:view',
     'role:add', 'role:copy', 'role:delete', 'role:edit', 'role:view',
     'scope:add', 'scope:delete', 'scope:edit', 'scope:view',
-    'tenant:manage',
+    'tenant:manage', 'theme:view',
     'server:add', 'server:delete', 'server:edit', 'server:terminal',
     'server:view', 'server:view_log',
     'token:delete', 'token:view',

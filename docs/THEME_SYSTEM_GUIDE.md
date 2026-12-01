@@ -3,11 +3,29 @@
 ## 结论（TL;DR）
 【事实】系统内置深色、浅色、高对比度三套主题，用户偏好同时保存到数据库与 LocalStorage。
 【判断】主题切换覆盖 Header、Sidebar、Tab 与内容区，父窗口会广播给 iframe 子页面。
-【本期不做】任意颜色主题的在线编辑器。
+【事实】1.22.0 起提供“系统管理 → 主题编辑器”，支持任意颜色实时预览、保存到当前用户、恢复默认与 CSS 变量导出。
 【待确认】是否提供按角色限定可用主题。
-【待确认】是否提供主题 CSS 变量导出工具。
 
 ---
+
+## 🛠️ 任意颜色主题编辑器
+
+入口：`系统管理 → 主题编辑器`
+
+- 支持编辑 13 个核心 CSS 变量，包括主色、语义色、页面/卡片背景、文字和边框。
+- 调整颜色即时预览；点击“保存主题”后写入当前用户的 `custom_theme` 字段。
+- “恢复默认”清除当前账号自定义配色。
+- “导出 CSS”生成可覆盖 `admin.css` 的 `:root` 变量片段。
+- 自定义变量会随 `themeChange` 广播到 iframe 子页面；切换深/浅/高对比度模式时仍然生效。
+- 页面入口与 API 均强制 `theme:view` 权限；未授权用户无法读取或保存自定义变量。
+
+API:
+
+```http
+GET  /admin/api/rbac/theme/custom/
+POST /admin/api/rbac/theme/custom/          # {"variables":{"primary":"#ff0000"}}
+POST /admin/api/rbac/theme/custom/          # {"action":"reset"}
+```
 
 ## 🎨 概述
 

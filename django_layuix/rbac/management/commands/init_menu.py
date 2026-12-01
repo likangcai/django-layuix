@@ -539,6 +539,7 @@ class Command(BaseCommand):
             ('操作日志', 'Log', '操作日志', 'layui-icon-log', '/system/log', 2, 2, '系统管理'),
             ('系统配置', 'Config', '系统配置', 'layui-icon-set-sm', '/system/config', 2, 3, '系统管理'),
             ('消息推送', 'Message Push', '消息推送', 'layui-icon-email', '/system/message', 2, 5, '系统管理'),
+            ('主题编辑器', 'Theme Editor', '主题编辑器', 'layui-icon-theme', '/static/layui/pages/theme-editor.html', 2, 6, '系统管理'),
 
             # ---- 运维管理 ----
             ('运维管理', 'Operations', '运维管理', 'layui-icon-console', '', 1, 4, None),

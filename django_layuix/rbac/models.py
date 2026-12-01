@@ -332,6 +332,7 @@ class UserProfile(AbstractUser):
         ('默认深色', '默认深色'),
     ]
     theme = models.CharField(max_length=20, default='默认浅色', choices=THEME_CHOICES, verbose_name='主题')
+    custom_theme = models.JSONField(default=dict, blank=True, verbose_name='自定义主题变量')
     language = models.CharField(max_length=10, default='zh-hans', choices=(('zh-hans', '简体中文'), ('en', 'English')), verbose_name='语言')
     create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
     update_time = models.DateTimeField(auto_now=True, verbose_name='更新时间')

@@ -24,4 +24,5 @@ MENU_VIEW_PERMISSIONS = {
     '职级管理': 'job_level:view',
     '插件依赖': 'plugin:view',
     '消息推送': 'message:view',
+    '主题编辑器': 'theme:view',
 }
