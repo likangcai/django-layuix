@@ -2050,6 +2050,11 @@ def _position_change_payload(item, request=None):
         'status_label': dict(item.STATUS_CHOICES).get(item.status, ''),
         'applicant_name': getattr(item.applicant, 'username', ''),
         'approver_name': getattr(item.approver, 'username', ''),
+        'approver_username': getattr(item.approver, 'username', ''),
+        'approver_display': (
+            getattr(item.approver, 'nickname', '')
+            or getattr(item.approver, 'username', '')
+        ),
         'approved_at': fmt_time(item.approved_at),
         'reject_reason': item.reject_reason,
         'attachments': [{

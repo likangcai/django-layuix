@@ -3022,6 +3022,16 @@ class RuntimeGovernanceTests(TestCase):
             user=admin, position=target, is_primary=True
         ).exists())
 
+        approved_list = self.client.get(
+            '/admin/api/rbac/position-changes/list/?status=1'
+        ).json()['data']['list']
+        approved_row = next(
+            row for row in approved_list if row['id'] == request_id
+        )
+        self.assertEqual(approved_row['approver_username'], admin.username)
+        self.assertEqual(approved_row['approver_name'], admin.username)
+        self.assertEqual(approved_row['approver_display'], admin.username)
+
     def test_expired_token_cleanup_command(self):
         from io import StringIO
         from django.contrib.auth import get_user_model
@@ -3895,7 +3905,10 @@ class RuntimeGovernanceTests(TestCase):
             ),
             'region.html': ('searchRegionBtn', 'addRegionBtn', 'resetRegionBtn'),
             'permission.html': ('searchPermissionBtn', 'createButtonPermissionBtn', 'resetPermissionBtn'),
-            'position-change.html': ('positionChangeKeyword', 'createChangeBtn', 'resetChangesBtn'),
+            'position-change.html': (
+                'positionChangeKeyword', 'searchChangesBtn',
+                'createChangeBtn', 'resetChangesBtn',
+            ),
         }
         for page_name, button_ids in order_rules.items():
             source = (pages / page_name).read_text(encoding='utf-8-sig')
@@ -4077,7 +4090,10 @@ class RuntimeGovernanceTests(TestCase):
         for marker in (
             'pc-flow-card', 'pc-flow-steps', 'position-change-toolbar',
             'pc-toolbar-actions', 'pc-table-head', 'positionChangeCount',
-            'pc-form-grid', 'positionChangeReasonTpl', 'id="statusFilter"',
+            'pc-form-grid', 'positionChangeReasonTpl',
+            'positionChangeApproverTpl', "field: 'approver_username'",
+            'id="statusFilter"', 'id="searchChangesBtn"',
+            "id=\"createChangeBtn\" data-permission=\"position_change:add\">{{ t('common.add') }}",
         ):
             self.assertIn(marker, page)
         for marker in (
