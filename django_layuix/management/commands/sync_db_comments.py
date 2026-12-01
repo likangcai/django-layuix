@@ -10,6 +10,7 @@ Django 5.0+ 可在模型中原生声明 ``Meta.db_table_comment`` 与 ``Field.db
 本命令优先读取这些原生声明；未声明时回退到 ``verbose_name`` / ``help_text``，
 以便兼容尚未补充 db_comment 的历史模型。
 """
+import re
 from pathlib import Path
 
 from django.apps import apps
@@ -62,6 +63,74 @@ def _column_comment_sql(table, column, comment, db_type, null_allowed, vendor):
             quoted_table, quoted_column, column_type, null_sql, literal,
         )
     return '-- [SQLite 不支持字段注释] COLUMN %s.%s: %s' % (table, column, comment)
+
+
+_NUMERIC_COLUMN_TYPES = (
+    'tinyint', 'smallint', 'mediumint', 'int', 'integer', 'bigint',
+    'decimal', 'numeric', 'float', 'double', 'real', 'bit', 'year',
+)
+
+
+def _mysql_column_definition(cursor, table, column):
+    """从 information_schema 读取 MySQL 当前列定义，避免 MODIFY COLUMN 丢失属性。"""
+    cursor.execute(
+        'SELECT COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA, '
+        'CHARACTER_SET_NAME, COLLATION_NAME '
+        'FROM information_schema.COLUMNS '
+        'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s AND COLUMN_NAME = %s',
+        [table, column],
+    )
+    row = cursor.fetchone()
+    if not row:
+        return None
+    return {
+        'column_type': row[0],
+        'nullable': str(row[1]).upper() == 'YES',
+        'default': row[2],
+        'extra': str(row[3] or ''),
+        'charset': row[4],
+        'collation': row[5],
+    }
+
+
+def _mysql_modify_comment_sql(table, column, comment, definition):
+    """基于现有列定义生成仅追加 COMMENT 的 MODIFY COLUMN 语句。"""
+    parts = [str(definition.get('column_type') or 'VARCHAR(255)')]
+    if definition.get('charset'):
+        parts.append('CHARACTER SET %s' % definition['charset'])
+    if definition.get('collation'):
+        parts.append('COLLATE %s' % definition['collation'])
+    parts.append('NULL' if definition.get('nullable') else 'NOT NULL')
+
+    extra = str(definition.get('extra') or '')
+    default = definition.get('default')
+    if 'GENERATED' in extra.upper():
+        return ''
+    if default is not None:
+        normalized = str(default).strip()
+        lower = normalized.lower()
+        column_type = str(definition.get('column_type') or '').lower()
+        is_expression = (
+            lower == 'current_timestamp'
+            or lower.startswith('current_timestamp(')
+            or 'DEFAULT_GENERATED' in extra.upper()
+            or not column_type.startswith(_NUMERIC_COLUMN_TYPES)
+            and not re.match(r'^-?\d+(?:\.\d+)?$', normalized)
+        )
+        if is_expression:
+            parts.append('DEFAULT %s' % normalized)
+        else:
+            parts.append('DEFAULT %s' % normalized)
+    if 'on update current_timestamp' in extra.lower():
+        parts.append('ON UPDATE CURRENT_TIMESTAMP')
+    if 'auto_increment' in extra.lower():
+        parts.append('AUTO_INCREMENT')
+    parts.append('COMMENT %s' % _quote_literal(comment))
+    return 'ALTER TABLE %s MODIFY COLUMN %s %s;' % (
+        _quote_identifier(table, 'mysql'),
+        _quote_identifier(column, 'mysql'),
+        ' '.join(parts),
+    )
 
 
 def collect_model_comments(app_labels=None, include_auto_created=False):
@@ -145,7 +214,7 @@ class Command(BaseCommand):
         )
         parser.add_argument(
             '--apply', action='store_true',
-            help='直接执行注释 SQL；仅 PostgreSQL/Oracle 支持',
+            help='直接写入注释；MySQL/MariaDB 使用 information_schema 保留列定义',
         )
         parser.add_argument(
             '--no-columns', action='store_true', help='仅生成表注释，不生成字段注释',
@@ -174,7 +243,7 @@ class Command(BaseCommand):
             ]
             if vendor == 'mysql':
                 header.append(
-                    '-- WARNING: MySQL column comments require MODIFY COLUMN. Review before applying.'
+                    '-- TIP: 使用 --apply 可按 information_schema 保留列定义并写入注释。'
                 )
             content = '\n'.join(header + statements)
             extension_hint = 'SQL'
@@ -189,14 +258,48 @@ class Command(BaseCommand):
             self.stdout.write(content)
 
         if not options['apply']:
+            self.stdout.write(self.style.WARNING(
+                '当前仅生成 SQL/文档，未写入数据库。要实际写入请追加 --apply。'
+            ))
             return
 
         if vendor == 'sqlite':
             raise CommandError('SQLite 不支持原生注释，请使用 --output 导出 Markdown 对照表。')
+
         if vendor == 'mysql':
-            raise CommandError(
-                'MySQL/MariaDB 字段注释需要 MODIFY COLUMN，为避免改变列定义，请使用 --output 导出后人工审核执行。'
-            )
+            applied = 0
+            skipped = 0
+            with connection.cursor() as cursor:
+                for table, table_comment, columns in rows:
+                    cursor.execute(
+                        'SELECT COUNT(*) FROM information_schema.TABLES '
+                        'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s',
+                        [table],
+                    )
+                    if not cursor.fetchone()[0]:
+                        skipped += 1
+                        continue
+                    cursor.execute(_table_comment_sql(table, table_comment, vendor))
+                    applied += 1
+                    if not include_columns:
+                        continue
+                    for column, comment, _db_type, _null_allowed in columns:
+                        definition = _mysql_column_definition(cursor, table, column)
+                        if not definition:
+                            skipped += 1
+                            continue
+                        statement = _mysql_modify_comment_sql(table, column, comment, definition)
+                        if not statement:
+                            skipped += 1
+                            continue
+                        cursor.execute(statement)
+                        applied += 1
+            self.stdout.write(self.style.SUCCESS(
+                '已应用 %s 条 MySQL 注释语句，跳过 %s 个不存在或生成列（%s）'
+                % (applied, skipped, VENDOR_LABELS.get(vendor, vendor))
+            ))
+            return
+
         statements = build_statements(rows, vendor, include_columns=include_columns)
         with connection.cursor() as cursor:
             for statement in statements:

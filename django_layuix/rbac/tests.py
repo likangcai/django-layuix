@@ -4170,7 +4170,8 @@ class RuntimeGovernanceTests(TestCase):
         from io import StringIO
         from django.core.management import call_command
         from django_layuix.management.commands.sync_db_comments import (
-            build_sqlite_document, build_statements, collect_model_comments,
+            _mysql_modify_comment_sql, build_sqlite_document, build_statements,
+            collect_model_comments,
         )
         from .models import Menu
 
@@ -4185,6 +4186,25 @@ class RuntimeGovernanceTests(TestCase):
         mysql = build_statements(rows, 'mysql')
         self.assertIn('ALTER TABLE `sys_menu` COMMENT = \'菜单\';', mysql)
         self.assertIn('MODIFY COLUMN `name` varchar(50) NOT NULL COMMENT \'菜单名称\'', mysql[1])
+
+        mysql_definition = _mysql_modify_comment_sql(
+            'sys_menu', 'name', '菜单名称', {
+                'column_type': 'varchar(50)', 'nullable': False,
+                'default': None, 'extra': '',
+                'charset': 'utf8mb4', 'collation': 'utf8mb4_unicode_ci',
+            },
+        )
+        self.assertIn('CHARACTER SET utf8mb4', mysql_definition)
+        self.assertIn('COLLATE utf8mb4_unicode_ci', mysql_definition)
+        self.assertIn("COMMENT '菜单名称'", mysql_definition)
+        mysql_id = _mysql_modify_comment_sql(
+            'sys_menu', 'id', '主键', {
+                'column_type': 'int', 'nullable': False,
+                'default': None, 'extra': 'auto_increment',
+                'charset': None, 'collation': None,
+            },
+        )
+        self.assertIn('AUTO_INCREMENT', mysql_id)
 
         oracle = build_statements(rows, 'oracle')
         self.assertIn('COMMENT ON TABLE "SYS_MENU" IS \'菜单\';', oracle)
