@@ -35,7 +35,7 @@ PAGE_PERMISSIONS = {
     '/static/layui/pages/position-change.html': 'position_change:view',
     '/static/layui/pages/job-level.html': 'job_level:view',
     '/static/layui/pages/frontend.html': 'frontend:view',
-    '/static/layui/pages/plugin-dependencies.html': 'config:view',
+    '/static/layui/pages/plugin-dependencies.html': 'plugin:view',
     '/static/permission_demo/pages/order.html': 'permission_demo:view',
     '/static/store/pages/product.html': 'product:view',
     '/static/store/pages/category.html': 'category:view',
@@ -91,6 +91,7 @@ PERMISSION_LABELS = {
     'server:view_log': ('查看服务器日志', 'View Server Log'),
     'server:terminal': ('服务器终端', 'Server Terminal'),
     'position_change:approve': ('审批调岗申请', 'Approve Position Change'),
+    'plugin:view': ('插件依赖查看', 'View Plugin Dependencies'),
 }
 
 EXTRA_PERMISSION_CODES = {

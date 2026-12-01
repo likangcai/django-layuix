@@ -188,7 +188,7 @@ class Command(BaseCommand):
             ('职级管理', 'Job Levels', '职级管理', 'layui-icon-rank',
              '/static/layui/pages/job-level.html', 'job_level:view', 3, '组织人事'),
             ('访问令牌', 'Access Tokens', '访问令牌', 'layui-icon-key',
-             '/static/layui/pages/token.html', 'token:view', 2, '个人中心'),
+             '/static/layui/pages/token.html', 'token:view', 4, '系统管理'),
         ]
         admin_role = Role.objects.filter(code='admin').first()
         created_names = []
@@ -231,37 +231,62 @@ class Command(BaseCommand):
             ))
 
     def _ensure_1170_menus(self):
-        """为 1.17.0 之前创建的安装补齐插件依赖检查菜单。"""
-        parent = Menu.objects.filter(name='运维管理', parent__isnull=True).order_by('id').first()
-        if not parent:
-            return
-        menu = Menu.objects.filter(name='插件依赖').order_by('id').first()
-        if not menu:
-            menu = Menu.objects.create(
-                name='插件依赖', name_en='Plugin Dependencies',
-                name_zh_hans='插件依赖', icon='layui-icon-component',
-                path='/ops/plugin-dependencies', permission='config:view',
-                menu_type=2, sort=3, parent=parent,
-                status=True, visible=True,
-                backend_visible=True, frontend_visible=True,
-            )
-            self.stdout.write(self.style.SUCCESS('  创建菜单: 插件依赖'))
-        else:
+        """修复 1.17.1 发现的菜单可见性与插件依赖路径问题。"""
+        admin_role = Role.objects.filter(code='admin').first()
+
+        ops_parent = Menu.objects.filter(
+            name='运维管理', parent__isnull=True
+        ).order_by('id').first()
+        if ops_parent:
+            menu = Menu.objects.filter(name='插件依赖').order_by('id').first()
+            if not menu:
+                menu = Menu.objects.create(
+                    name='插件依赖', name_en='Plugin Dependencies',
+                    name_zh_hans='插件依赖', icon='layui-icon-component',
+                    path='/ops/plugin-dependencies', permission='plugin:view',
+                    menu_type=2, sort=3, parent=ops_parent,
+                    status=True, visible=True,
+                    backend_visible=True, frontend_visible=True,
+                )
+                self.stdout.write(self.style.SUCCESS('  创建菜单: 插件依赖'))
+            else:
+                updated = []
+                if menu.parent_id != ops_parent.pk:
+                    menu.parent = ops_parent
+                    updated.append('parent')
+                if menu.path != '/ops/plugin-dependencies':
+                    menu.path = '/ops/plugin-dependencies'
+                    updated.append('path')
+                if menu.permission != 'plugin:view':
+                    menu.permission = 'plugin:view'
+                    updated.append('permission')
+                if updated:
+                    menu.save(update_fields=updated)
+            if admin_role and not admin_role.menus.filter(pk=menu.pk).exists():
+                admin_role.menus.add(menu)
+
+        system_parent = Menu.objects.filter(
+            name='系统管理', parent__isnull=True
+        ).order_by('id').first()
+        token = Menu.objects.filter(name='访问令牌').order_by('id').first()
+        if system_parent and token:
             updated = []
-            if menu.parent_id != parent.pk:
-                menu.parent = parent
+            if token.parent_id != system_parent.pk:
+                token.parent = system_parent
                 updated.append('parent')
-            if not menu.path:
-                menu.path = '/ops/plugin-dependencies'
+            if token.sort != 4:
+                token.sort = 4
+                updated.append('sort')
+            if token.path != '/static/layui/pages/token.html':
+                token.path = '/static/layui/pages/token.html'
                 updated.append('path')
-            if not menu.permission:
-                menu.permission = 'config:view'
+            if token.permission != 'token:view':
+                token.permission = 'token:view'
                 updated.append('permission')
             if updated:
-                menu.save(update_fields=updated)
-        admin_role = Role.objects.filter(code='admin').first()
-        if admin_role and not admin_role.menus.filter(pk=menu.pk).exists():
-            admin_role.menus.add(menu)
+                token.save(update_fields=updated)
+            if admin_role and not admin_role.menus.filter(pk=token.pk).exists():
+                admin_role.menus.add(token)
 
     def _get_organization_group(self):
         """获取或创建组织人事分组，避免 Menu.name 无唯一约束时触发 MultipleObjectsReturned。"""
@@ -477,7 +502,7 @@ class Command(BaseCommand):
             # ---- 系统管理 ----
             ('系统管理', 'System', '系统管理', 'layui-icon-set', '', 1, 3, None),
             ('个人中心', 'Profile', '个人中心', 'layui-icon-user', '/static/layui/pages/profile.html', 2, 1, '系统管理'),
-            ('访问令牌', 'Access Tokens', '访问令牌', 'layui-icon-key', '/static/layui/pages/token.html', 2, 2, '个人中心'),
+            ('访问令牌', 'Access Tokens', '访问令牌', 'layui-icon-key', '/static/layui/pages/token.html', 2, 4, '系统管理'),
             ('操作日志', 'Log', '操作日志', 'layui-icon-log', '/system/log', 2, 2, '系统管理'),
             ('系统配置', 'Config', '系统配置', 'layui-icon-set-sm', '/system/config', 2, 3, '系统管理'),
 

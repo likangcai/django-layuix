@@ -4251,13 +4251,40 @@ class RuntimeGovernanceTests(TestCase):
             encoding='utf-8-sig'
         )
         self.assertIn('LayuiUI.batchProgress = function', common_js)
-        self.assertIn("'/static/layui/pages/plugin-dependencies.html': 'config:view'", common_js)
+        self.assertIn("'/static/layui/pages/plugin-dependencies.html': 'plugin:view'", common_js)
         self.assertIn(
             "menu.path = '/ops/plugin-dependencies'",
             (root / 'django_layuix/rbac/management/commands/init_menu.py').read_text(
                 encoding='utf-8-sig'
             ),
         )
+
+    def test_init_menu_keeps_token_and_plugin_pages_visible(self):
+        from io import StringIO
+        from .management.commands.init_menu import Command
+        from .models import Menu
+
+        system = Menu.objects.create(name='系统管理', menu_type=1, sort=3)
+        profile = Menu.objects.create(name='个人中心', parent=system, menu_type=2, sort=1)
+        ops = Menu.objects.create(name='运维管理', menu_type=1, sort=4)
+        token = Menu.objects.create(
+            name='访问令牌', parent=profile, menu_type=2, sort=2,
+            path='/static/layui/pages/token.html', permission='token:view',
+        )
+        plugin = Menu.objects.create(
+            name='插件依赖', parent=ops, menu_type=2, sort=3,
+            path='/static/layui/pages/config.html', permission='config:view',
+        )
+        command = Command()
+        command.stdout = StringIO()
+        command._ensure_1170_menus()
+        token.refresh_from_db()
+        plugin.refresh_from_db()
+        self.assertEqual(token.parent_id, system.pk)
+        self.assertEqual(token.sort, 4)
+        self.assertEqual(token.path, '/static/layui/pages/token.html')
+        self.assertEqual(plugin.path, '/ops/plugin-dependencies')
+        self.assertEqual(plugin.permission, 'plugin:view')
 
     def test_docs_index_tracks_roadmap_and_archive(self):
         root = Path(__file__).resolve().parents[2]
