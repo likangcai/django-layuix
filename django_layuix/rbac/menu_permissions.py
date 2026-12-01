@@ -23,4 +23,5 @@ MENU_VIEW_PERMISSIONS = {
     '调岗审批': 'position_change:view',
     '职级管理': 'job_level:view',
     '插件依赖': 'plugin:view',
+    '消息推送': 'message:view',
 }

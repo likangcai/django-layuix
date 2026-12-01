@@ -36,6 +36,7 @@ PAGE_PERMISSIONS = {
     '/static/layui/pages/job-level.html': 'job_level:view',
     '/static/layui/pages/frontend.html': 'frontend:view',
     '/static/layui/pages/plugin-dependencies.html': 'plugin:view',
+    '/static/layui/pages/message.html': 'message:view',
     '/static/permission_demo/pages/order.html': 'permission_demo:view',
     '/static/store/pages/product.html': 'product:view',
     '/static/store/pages/category.html': 'category:view',
@@ -59,6 +60,7 @@ BUTTON_ACTIONS = {
     'set_default': ('设为默认', 'Set default'),
     'view_log': ('查看日志', 'View log'),
     'terminal': ('终端连接', 'Terminal'),
+    'send': ('发送消息', 'Send'),
 }
 
 PERMISSION_PREFIX_LABELS = {
@@ -85,6 +87,7 @@ PERMISSION_PREFIX_LABELS = {
     'product': ('商品管理', 'Product'),
     'category': ('分类管理', 'Category'),
     'store_order': ('订单管理', 'Order'),
+    'message': ('消息推送', 'Message Push'),
 }
 
 PERMISSION_LABELS = {
@@ -96,6 +99,7 @@ PERMISSION_LABELS = {
 
 EXTRA_PERMISSION_CODES = {
     'position_change:approve',
+    'message:send',
 }
 
 
@@ -119,9 +123,14 @@ def page_path_for_permission(code):
     return ''
 
 
-def repair_permission_paths():
-    """为权限目录中的页面和按钮权限补齐所属页面路径。"""
-    from .models import Menu
+def repair_permission_paths(model=None):
+    """为权限目录中的页面和按钮权限补齐所属页面路径。
+
+    迁移期可传入历史模型，避免读取当前模型新增的字段。
+    """
+    if model is None:
+        from .models import Menu as model
+    Menu = model
 
     updated = 0
     rows = Menu.objects.filter(permission__gt='').select_related('parent')
@@ -142,7 +151,7 @@ def repair_permission_menu_names():
     from .models import Menu
 
     updated = 0
-    rows = Menu.objects.exclude(permission='').filter(
+    rows = Menu._base_manager.exclude(permission='').filter(
         Q(name__contains=':') | Q(name='')
     )
     for row in rows.iterator():
@@ -150,7 +159,7 @@ def repair_permission_menu_names():
         name_en = permission_label(row.permission, 'en')
         if row.name == name and row.name_en == name_en:
             continue
-        Menu.objects.filter(pk=row.pk).update(
+        Menu._base_manager.filter(pk=row.pk).update(
             name=name, name_zh_hans=name, name_en=name_en, update_time=timezone.now()
         )
         updated += 1

@@ -6,8 +6,8 @@
     <title data-i18n="token.title">访问令牌</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.17.2">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.17.2">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.18.0">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.18.0">
     <script>
         (function() {
             var themeMode = 'light';
@@ -20,15 +20,45 @@
             document.documentElement.setAttribute('data-theme-mode', themeMode);
         })();
     </script>
+    <style>
+        .token-toolbar {
+            display: flex; flex-wrap: wrap; align-items: center;
+            gap: 12px; padding: 16px 18px;
+        }
+        .token-toolbar > .layui-input,
+        .token-toolbar > .layui-form-select { flex: 1 1 280px; min-width: 220px; }
+        .token-toolbar > .layui-form-select { flex: 0 0 168px; width: 168px; }
+        .token-toolbar .layui-btn { margin-left: 0; height: 36px; line-height: 36px; }
+        .token-toolbar-actions { display: flex; gap: 8px; margin-left: auto; }
+        @media (max-width: 768px) {
+            .token-toolbar > .layui-input,
+            .token-toolbar > .layui-form-select { flex-basis: 100%; width: 100%; }
+            .token-toolbar-actions { margin-left: 0; width: 100%; }
+            .token-toolbar-actions .layui-btn { flex: 1; }
+        }
+    </style>
 </head>
 <body>
 <div class="page-container policy-console">
     <header class="pc-page-head">
-        <div>
-            <h1 data-i18n="token.title">访问令牌</h1>
-        </div>
-        <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="refreshTokens">{{ t('common.refresh') }}</button>
+        <h1 data-i18n="token.title">访问令牌</h1>
     </header>
+
+    <div class="search-card">
+        <form class="layui-form token-toolbar" lay-filter="tokenSearchForm">
+            <input type="text" id="tokenKeyword" class="layui-input" placeholder="{{ t('token.searchPlaceholder') }}" autocomplete="off">
+            <select id="tokenStatusFilter" aria-label="{{ t('token.status') }}">
+                <option value="">{{ t('token.allStatus') }}</option>
+                <option value="1">{{ t('token.active') }}</option>
+                <option value="0">{{ t('token.revoked') }}</option>
+            </select>
+            <div class="token-toolbar-actions">
+                <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="searchTokensBtn" data-ui-action="search">{{ t('common.search') }}</button>
+                <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="resetTokensBtn" data-ui-action="reset">{{ t('common.reset') }}</button>
+                <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="refreshTokens" data-ui-action="reset">{{ t('common.refresh') }}</button>
+            </div>
+        </form>
+    </div>
 
     <div class="table-card">
         <table id="tokenTable" lay-filter="tokenTable"></table>
@@ -50,21 +80,30 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=1.17.2"></script>
-<script src="/static/layui/js/i18n.js?v=1.17.2"></script>
+<script src="/static/layui/js/common.js?v=1.18.0"></script>
+<script src="/static/layui/js/i18n.js?v=1.18.0"></script>
 <script>
 I18N.getLang();
 renderI18n();
 document.title = t('token.title');
-layui.use(['table', 'layer'], function() {
+layui.use(['table', 'layer', 'form'], function() {
     var table = layui.table;
     var layer = layui.layer;
+    var form = layui.form;
     var $ = layui.$;
+
+    function queryParams() {
+        return {
+            keyword: $('#tokenKeyword').val().trim(),
+            status: $('#tokenStatusFilter').val() || ''
+        };
+    }
 
     var tableIns = LayuiUI.table({
         elem: '#tokenTable',
         id: 'tokenTable',
         url: '/admin/api/rbac/tokens/',
+        where: queryParams(),
         request: {pageName: 'page', limitName: 'page_size'},
         parseData: function(res) {
             return {
@@ -89,6 +128,13 @@ layui.use(['table', 'layer'], function() {
         ]]
     });
 
+    function reload() {
+        tableIns.reload({
+            where: queryParams(),
+            page: LayuiUI.standardPage({curr: 1})
+        });
+    }
+
     table.on('tool(tokenTable)', function(obj) {
         if (obj.event !== 'revoke') return;
         layer.confirm(t('token.confirmRevoke'), {icon: 3, title: t('common.confirm')}, function(index) {
@@ -101,6 +147,16 @@ layui.use(['table', 'layer'], function() {
         });
     });
 
+    $('#searchTokensBtn').on('click', reload);
+    $('#tokenKeyword').on('keydown', function(event) {
+        if (event.key === 'Enter') { event.preventDefault(); reload(); }
+    });
+    $('#resetTokensBtn').on('click', function() {
+        $('#tokenKeyword').val('');
+        $('#tokenStatusFilter').val('');
+        form.render('select');
+        reload();
+    });
     $('#refreshTokens').on('click', function() { tableIns.reload(); });
 });
 </script>

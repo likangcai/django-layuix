@@ -1255,6 +1255,7 @@ var PAGE_PERMISSION_MAP = {
     '/static/layui/pages/token.html': 'token:view',
     '/static/layui/pages/position-change.html': 'position_change:view',
     '/static/layui/pages/plugin-dependencies.html': 'plugin:view',
+    '/static/layui/pages/message.html': 'message:view',
     '/static/layui/pages/job-level.html': 'job_level:view',
     '/static/layui/pages/frontend.html': 'frontend:view',
     '/static/permission_demo/pages/order.html': 'permission_demo:view',

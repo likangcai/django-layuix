@@ -4304,6 +4304,86 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(plugin.path, '/ops/plugin-dependencies')
         self.assertEqual(plugin.permission, 'plugin:view')
 
+    def test_indexes_soft_delete_message_push_and_refresh_token(self):
+        import json
+        from django.contrib.auth import get_user_model
+        from .models import (
+            AuthToken, Menu, MessageChannel, MessageSendLog, OperationLog,
+        )
+        from .token_auth import verify_token
+
+        menu_indexes = {index.name for index in Menu._meta.indexes}
+        log_indexes = {index.name for index in OperationLog._meta.indexes}
+        self.assertIn('idx_menu_permission', menu_indexes)
+        self.assertIn('idx_menu_type_status_visible', menu_indexes)
+        self.assertIn('idx_oplog_create_time_status', log_indexes)
+        self.assertIn('idx_oplog_module_status', log_indexes)
+
+        menu = Menu.objects.create(name='临时软删除菜单', menu_type=2, sort=99)
+        menu.soft_delete()
+        self.assertFalse(Menu.objects.filter(pk=menu.pk).exists())
+        self.assertTrue(Menu.all_objects.filter(pk=menu.pk).exists())
+        Menu.all_objects.filter(pk=menu.pk).delete()
+
+        log = OperationLog.objects.create(action='临时日志')
+        log.soft_delete()
+        self.assertFalse(OperationLog.objects.filter(pk=log.pk).exists())
+        self.assertTrue(OperationLog.all_objects.filter(pk=log.pk).exists())
+        OperationLog.all_objects.filter(pk=log.pk).delete()
+
+        User = get_user_model()
+        user = User.objects.create_superuser(
+            username='push_admin', password='pass12345', email='push@example.com',
+        )
+        login = self.client.post('/admin/api/rbac/login/', {
+            'username': 'push_admin', 'password': 'pass12345',
+        }, content_type='application/json')
+        self.assertEqual(login.status_code, 200)
+        pair = login.json()['data']
+        self.assertTrue(pair.get('refresh_token'))
+        self.assertEqual(AuthToken.objects.filter(user=user).exclude(refresh_jti='').count(), 1)
+
+        refreshed = self.client.post('/admin/api/rbac/token/refresh/', {
+            'refresh_token': pair['refresh_token'],
+        }, content_type='application/json')
+        self.assertEqual(refreshed.status_code, 200)
+        new_pair = refreshed.json()['data']
+        self.assertNotEqual(new_pair['access_token'], pair['token'])
+        self.assertFalse(verify_token(pair['token'])['valid'])
+        self.assertTrue(verify_token(new_pair['access_token'])['valid'])
+
+        force_login_with_token(self.client, user)
+        created = self.client.post('/admin/api/rbac/message/channels/create/', {
+            'name': '测试 Webhook', 'code': 'test_webhook', 'channel_type': 'api',
+            'config': {'endpoint': 'https://example.com/hook', 'token': 'secret-value'},
+            'enabled': True,
+        }, content_type='application/json')
+        self.assertEqual(created.status_code, 200, created.content[:200])
+        channel_id = created.json()['data']['id']
+        listed = self.client.get('/admin/api/rbac/message/channels/')
+        self.assertEqual(listed.status_code, 200)
+        row = listed.json()['data']['list'][0]
+        self.assertEqual(row['config']['token'], '******')
+
+        tested = self.client.post(
+            '/admin/api/rbac/message/channels/%s/test/' % channel_id,
+            {}, content_type='application/json',
+        )
+        self.assertEqual(tested.status_code, 200)
+        sent = self.client.post('/admin/api/rbac/message/send/', {
+            'channel_id': channel_id, 'subject': '测试', 'content': '正文',
+            'dry_run': True,
+        }, content_type='application/json')
+        self.assertEqual(sent.status_code, 200)
+        self.assertGreaterEqual(MessageSendLog.objects.filter(channel_id=channel_id).count(), 2)
+
+        root = Path(__file__).resolve().parents[2]
+        page = (root / 'django_layuix/static/layui/pages/token.html').read_text(
+            encoding='utf-8-sig'
+        )
+        for marker in ('id="tokenKeyword"', 'id="searchTokensBtn"', 'id="tokenStatusFilter"'):
+            self.assertIn(marker, page)
+
     def test_docs_index_tracks_roadmap_and_archive(self):
         root = Path(__file__).resolve().parents[2]
         index = (root / 'docs/DOCS_INDEX.md').read_text(encoding='utf-8-sig')

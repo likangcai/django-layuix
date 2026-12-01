@@ -71,6 +71,7 @@ class Command(BaseCommand):
         self._ensure_data_menus()
         self._ensure_permission_menu()
         self._ensure_1170_menus()
+        self._ensure_1180_menus()
 
         # 无论菜单是否已存在，都继续执行角色和配置的初始化
         # 这确保了即使其他 app 抢跑了菜单注册，角色和配置也能正确创建
@@ -287,6 +288,38 @@ class Command(BaseCommand):
                 token.save(update_fields=updated)
             if admin_role and not admin_role.menus.filter(pk=token.pk).exists():
                 admin_role.menus.add(token)
+
+    def _ensure_1180_menus(self):
+        """为 1.18.0 新增的消息推送补齐菜单。"""
+        parent = Menu.objects.filter(name='系统管理', parent__isnull=True).order_by('id').first()
+        if not parent:
+            return
+        menu = Menu.objects.filter(name='消息推送').order_by('id').first()
+        if not menu:
+            menu = Menu.objects.create(
+                name='消息推送', name_en='Message Push', name_zh_hans='消息推送',
+                icon='layui-icon-email', path='/system/message',
+                permission='message:view', menu_type=2, sort=5, parent=parent,
+                status=True, visible=True,
+                backend_visible=True, frontend_visible=True,
+            )
+            self.stdout.write(self.style.SUCCESS('  创建菜单: 消息推送'))
+        else:
+            updated = []
+            if menu.parent_id != parent.pk:
+                menu.parent = parent
+                updated.append('parent')
+            if menu.path != '/system/message':
+                menu.path = '/system/message'
+                updated.append('path')
+            if menu.permission != 'message:view':
+                menu.permission = 'message:view'
+                updated.append('permission')
+            if updated:
+                menu.save(update_fields=updated)
+        admin_role = Role.objects.filter(code='admin').first()
+        if admin_role and not admin_role.menus.filter(pk=menu.pk).exists():
+            admin_role.menus.add(menu)
 
     def _get_organization_group(self):
         """获取或创建组织人事分组，避免 Menu.name 无唯一约束时触发 MultipleObjectsReturned。"""
@@ -505,6 +538,7 @@ class Command(BaseCommand):
             ('访问令牌', 'Access Tokens', '访问令牌', 'layui-icon-key', '/static/layui/pages/token.html', 2, 4, '系统管理'),
             ('操作日志', 'Log', '操作日志', 'layui-icon-log', '/system/log', 2, 2, '系统管理'),
             ('系统配置', 'Config', '系统配置', 'layui-icon-set-sm', '/system/config', 2, 3, '系统管理'),
+            ('消息推送', 'Message Push', '消息推送', 'layui-icon-email', '/system/message', 2, 5, '系统管理'),
 
             # ---- 运维管理 ----
             ('运维管理', 'Operations', '运维管理', 'layui-icon-console', '', 1, 4, None),

@@ -819,9 +819,18 @@ def api_token_list(request):
     if request.method != 'GET':
         return error_response('Method not allowed', 405)
 
+    from django.db.models import Q
     from .models import AuthToken
 
     queryset = AuthToken.objects.filter(user=request.user).order_by('-issued_at')
+    keyword = str(request.GET.get('keyword') or '').strip()
+    if keyword:
+        queryset = queryset.filter(
+            Q(device__icontains=keyword)
+            | Q(client_ip__icontains=keyword)
+            | Q(user_agent__icontains=keyword)
+            | Q(jti__icontains=keyword)
+        )
     status = request.GET.get('status')
     if status not in (None, ''):
         try:
@@ -829,21 +838,23 @@ def api_token_list(request):
         except (TypeError, ValueError):
             return error_response(_('状态值无效'), 400)
 
-    rows = [{
-        'id': row.pk,
-        'jti': row.jti,
-        'token_type': row.token_type,
-        'status': row.status,
-        'status_label': _('有效') if row.status == 1 else _('已撤销'),
-        'device': row.device or 'Unknown',
-        'client_ip': row.client_ip,
-        'user_agent': row.user_agent,
-        'issued_at': fmt_time(row.issued_at),
-        'expires_at': fmt_time(row.expires_at),
-        'last_used_at': fmt_time(row.last_used_at),
-        'revoked_at': fmt_time(row.revoked_at),
-    } for row in queryset]
-    return success_response({'list': rows, 'total': len(rows)})
+    def payload(row):
+        return {
+            'id': row.pk,
+            'jti': row.jti,
+            'token_type': row.token_type,
+            'status': row.status,
+            'status_label': _('有效') if row.status == 1 else _('已撤销'),
+            'device': row.device or 'Unknown',
+            'client_ip': row.client_ip,
+            'user_agent': row.user_agent,
+            'issued_at': fmt_time(row.issued_at),
+            'expires_at': fmt_time(row.expires_at),
+            'last_used_at': fmt_time(row.last_used_at),
+            'revoked_at': fmt_time(row.revoked_at),
+        }
+
+    return success_response(paginate_queryset(queryset, request, payload))
 
 
 @csrf_exempt
@@ -872,6 +883,229 @@ def api_token_revoke(request, pk):
         'status': 0, 'user_id': request.user.id, 'exp': int(token.expires_at.timestamp()),
     }, remaining)
     return success_response(msg=_('状态已更新'))
+
+
+def _message_channel_payload(row):
+    from .models import MessageChannel
+    return {
+        'id': row.pk,
+        'name': row.name,
+        'code': row.code,
+        'channel_type': row.channel_type,
+        'channel_type_label': dict(MessageChannel.CHANNEL_CHOICES).get(row.channel_type, row.channel_type),
+        'config': MessageChannel.mask_config(row.config),
+        'enabled': bool(row.enabled),
+        'description': row.description,
+        'sort': row.sort,
+        'update_time': fmt_time(row.update_time),
+    }
+
+
+def _message_log_payload(row):
+    return {
+        'id': row.pk,
+        'channel_name': row.channel.name if row.channel_id else '',
+        'channel_type': row.channel_type,
+        'subject': row.subject,
+        'content_preview': row.content_preview,
+        'recipients': row.recipients,
+        'status': row.status,
+        'error': row.error,
+        'request_id': row.request_id,
+        'cost_ms': row.cost_ms,
+        'create_time': fmt_time(row.create_time),
+    }
+
+
+def _record_message_log(channel, subject, content, recipients, result):
+    from .models import MessageSendLog
+    return MessageSendLog.objects.create(
+        channel=channel,
+        channel_type=channel.channel_type if channel else '',
+        subject=str(subject or '')[:200],
+        content_preview=str(content or '')[:500],
+        recipients=str(recipients or '')[:500],
+        status=result.get('status', 'failed'),
+        error=result.get('error', ''),
+        request_id=result.get('request_id', ''),
+        cost_ms=int(result.get('cost_ms') or 0),
+    )
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('message:view')
+def message_channel_list(request):
+    """GET /api/rbac/message/channels/ - 消息渠道列表。"""
+    if request.method != 'GET':
+        return error_response('Method not allowed', 405)
+    from django.db.models import Q
+    from .models import MessageChannel
+
+    queryset = MessageChannel.objects.all().order_by('sort', 'id')
+    keyword = str(request.GET.get('keyword') or '').strip()
+    if keyword:
+        queryset = queryset.filter(
+            Q(name__icontains=keyword) | Q(code__icontains=keyword)
+            | Q(description__icontains=keyword)
+        )
+    channel_type = request.GET.get('channel_type')
+    if channel_type:
+        queryset = queryset.filter(channel_type=channel_type)
+    enabled = request.GET.get('enabled')
+    if enabled in ('1', '0', 'true', 'false'):
+        queryset = queryset.filter(enabled=enabled in ('1', 'true'))
+    return success_response(paginate_queryset(queryset, request, _message_channel_payload))
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('message:edit')
+def message_channel_create(request):
+    """POST /api/rbac/message/channels/create/ - 新增消息渠道。"""
+    if request.method != 'POST':
+        return error_response('Method not allowed', 405)
+    from .models import MessageChannel
+    from .message_push import MessagePushError, validate_config
+
+    body = get_request_body(request)
+    name = str(body.get('name') or '').strip()
+    channel_type = str(body.get('channel_type') or '').strip()
+    if not name or not channel_type:
+        return error_response(_('渠道名称和类型不能为空'), 400)
+    code = str(body.get('code') or '').strip() or ('channel_%s' % int(time.time()))
+    if MessageChannel.all_objects.filter(code=code).exists():
+        return error_response(_('渠道编码已存在'), 400)
+    try:
+        config = validate_config(channel_type, body.get('config'))
+    except MessagePushError as exc:
+        return error_response(str(exc), 400)
+    row = MessageChannel.objects.create(
+        name=name, code=code, channel_type=channel_type, config=config,
+        enabled=body.get('enabled', True) not in (False, 0, '0', 'false'),
+        description=str(body.get('description') or '')[:500],
+        sort=int(body.get('sort') or 0),
+    )
+    return success_response(_message_channel_payload(row), msg=_('创建成功'))
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('message:edit')
+def message_channel_update(request, pk):
+    """POST /api/rbac/message/channels/<pk>/update/ - 更新消息渠道。"""
+    if request.method not in ('POST', 'PUT', 'PATCH'):
+        return error_response('Method not allowed', 405)
+    from .models import MessageChannel
+    from .message_push import MessagePushError, validate_config
+
+    row = MessageChannel.objects.filter(pk=pk).first()
+    if not row:
+        return error_response(_('记录不存在'), 404)
+    body = get_request_body(request)
+    updated = []
+    for field in ('name', 'description', 'sort'):
+        if field in body:
+            setattr(row, field, body[field])
+            updated.append(field)
+    if 'enabled' in body:
+        row.enabled = body['enabled'] not in (False, 0, '0', 'false')
+        updated.append('enabled')
+    if 'channel_type' in body:
+        row.channel_type = str(body['channel_type'] or '')
+        updated.append('channel_type')
+    if 'config' in body:
+        try:
+            row.config = validate_config(row.channel_type, body['config'])
+        except MessagePushError as exc:
+            return error_response(str(exc), 400)
+        updated.append('config')
+    if updated:
+        row.save(update_fields=set(updated) | {'update_time'})
+    return success_response(_message_channel_payload(row), msg=_('更新成功'))
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('message:edit')
+def message_channel_delete(request, pk):
+    """POST /api/rbac/message/channels/<pk>/delete/ - 软删除消息渠道。"""
+    if request.method != 'POST':
+        return error_response('Method not allowed', 405)
+    from .models import MessageChannel
+
+    row = MessageChannel.objects.filter(pk=pk).first()
+    if not row:
+        return error_response(_('记录不存在'), 404)
+    row.soft_delete()
+    return success_response(msg=_('删除成功'))
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('message:send')
+def message_channel_test(request, pk):
+    """POST /api/rbac/message/channels/<pk>/test/ - 渠道配置测试（不发出真实请求）。"""
+    if request.method != 'POST':
+        return error_response('Method not allowed', 405)
+    from .models import MessageChannel
+    from .message_push import send_message
+
+    row = MessageChannel.objects.filter(pk=pk).first()
+    if not row:
+        return error_response(_('记录不存在'), 404)
+    result = send_message(row, _('消息推送测试'), _('这是一条来自 django-layuix 的测试消息。'), dry_run=True)
+    _record_message_log(row, _('消息推送测试'), _('这是一条来自 django-layuix 的测试消息。'), '', result)
+    payload = _message_channel_payload(row)
+    payload['test'] = result
+    return success_response(payload, msg=_('测试完成') if result['ok'] else result['error'])
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('message:send')
+def message_send(request):
+    """POST /api/rbac/message/send/ - 向指定渠道发送消息。"""
+    if request.method != 'POST':
+        return error_response('Method not allowed', 405)
+    from .models import MessageChannel
+    from .message_push import send_message
+
+    body = get_request_body(request)
+    channel_id = body.get('channel_id')
+    channel_code = str(body.get('channel_code') or '').strip()
+    queryset = MessageChannel.objects.filter(enabled=True)
+    row = queryset.filter(pk=channel_id).first() if channel_id else queryset.filter(code=channel_code).first()
+    if not row:
+        return error_response(_('渠道不存在或未启用'), 404)
+    subject = str(body.get('subject') or '').strip() or _('系统通知')
+    content = str(body.get('content') or '').strip()
+    if not content:
+        return error_response(_('消息内容不能为空'), 400)
+    recipients = str(body.get('recipients') or '')
+    dry_run = body.get('dry_run') in (True, 1, '1', 'true')
+    result = send_message(row, subject, content, dry_run=dry_run)
+    _record_message_log(row, subject, content, recipients, result)
+    return success_response(result, msg=_('发送完成') if result['ok'] else result['error'])
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('message:view')
+def message_log_list(request):
+    """GET /api/rbac/message/logs/ - 消息发送记录。"""
+    if request.method != 'GET':
+        return error_response('Method not allowed', 405)
+    from .models import MessageSendLog
+
+    queryset = MessageSendLog.objects.select_related('channel').all()
+    channel_type = request.GET.get('channel_type')
+    if channel_type:
+        queryset = queryset.filter(channel_type=channel_type)
+    status = request.GET.get('status')
+    if status:
+        queryset = queryset.filter(status=status)
+    return success_response(paginate_queryset(queryset, request, _message_log_payload))
 
 
 @csrf_exempt
@@ -958,8 +1192,8 @@ def register(request):
 def api_login(request):
     """API login - 支持Session和Token双认证"""
     from django.contrib.auth import authenticate, login as django_login
-    from .token_auth import generate_token
-    
+    from .token_auth import generate_token_pair
+
     body = get_request_body(request)
     username = body.get('username', '').strip()
     password = body.get('password', '')
@@ -978,14 +1212,19 @@ def api_login(request):
     # Django Session登录（保持兼容）
     django_login(request, user)
     
-    # 生成标准 JWT（用于 SSE / 前后端分离客户端）
-    token = generate_token(user, request=request)
-    
+    # 生成标准 JWT 令牌对（用于 SSE / 前后端分离客户端）
+    pair = generate_token_pair(user, request=request)
+
     return success_response(
-        msg='登录成功', 
+        msg='登录成功',
         data={
             'next': next_url,
-            'token': token,  # 新增token
+            'token': pair['access_token'],
+            'access_token': pair['access_token'],
+            'refresh_token': pair['refresh_token'],
+            'token_type': pair['token_type'],
+            'expires_in': pair['expires_in'],
+            'refresh_expires_in': pair['refresh_expires_in'],
             'user': {
                 'id': user.id,
                 'username': user.username,
@@ -993,6 +1232,33 @@ def api_login(request):
             }
         }
     )
+
+
+@csrf_exempt
+def api_token_refresh(request):
+    """POST /api/rbac/token/refresh/ - 使用 refresh token 换取新的令牌对。"""
+    if request.method != 'POST':
+        return error_response('Method not allowed', 405)
+
+    body = get_request_body(request)
+    refresh_token = str(body.get('refresh_token') or '').strip()
+    if not refresh_token:
+        return error_response(_('刷新令牌不能为空'), 400)
+
+    from .token_auth import rotate_refresh_token
+
+    result = rotate_refresh_token(refresh_token, request=request)
+    if not result.get('valid'):
+        return error_response(_('刷新令牌无效或已过期'), 401)
+
+    return success_response(data={
+        'token': result['access_token'],
+        'access_token': result['access_token'],
+        'refresh_token': result['refresh_token'],
+        'token_type': result['token_type'],
+        'expires_in': result['expires_in'],
+        'refresh_expires_in': result['refresh_expires_in'],
+    })
 
 
 @csrf_exempt
@@ -2871,6 +3137,16 @@ def plugin_manifest(request):
             }),
         })
     return success_response(result)
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('plugin:view')
+def plugin_dependencies(request):
+    """GET /api/rbac/plugins/dependencies/ - 插件依赖可视化数据。"""
+    from .plugins import list_plugins
+
+    return success_response({'plugins': list_plugins()})
 
 
 # ==================== RBAC3 约束与激活角色 ====================

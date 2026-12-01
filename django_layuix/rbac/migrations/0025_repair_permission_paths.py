@@ -10,7 +10,8 @@ from django_layuix.rbac.permission_registry import repair_permission_paths
 
 
 def backfill_permission_paths(apps, schema_editor):
-    repair_permission_paths()
+    Menu = apps.get_model('django_layuix_rbac', 'Menu')
+    repair_permission_paths(model=Menu)
 
 
 def noop_reverse(apps, schema_editor):

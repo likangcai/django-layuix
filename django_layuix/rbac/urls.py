@@ -36,6 +36,7 @@ urlpatterns = [
 
     # 登录（CSRF 豁免回退）
     path('login/', views.api_login, name='rbac_api_login'),
+    path('token/refresh/', views.api_token_refresh, name='rbac_token_refresh'),
 
     # 登出
     path('logout/', views.logout, name='rbac_logout'),
@@ -44,6 +45,16 @@ urlpatterns = [
     path('token/issue/', views.api_token_issue, name='rbac_token_issue'),
     path('tokens/', views.api_token_list, name='rbac_token_list'),
     path('tokens/<int:pk>/revoke/', views.api_token_revoke, name='rbac_token_revoke'),
+    path('plugins/dependencies/', views.plugin_dependencies, name='rbac_plugin_dependencies'),
+
+    # 消息推送管理
+    path('message/channels/', views.message_channel_list, name='rbac_message_channel_list'),
+    path('message/channels/create/', views.message_channel_create, name='rbac_message_channel_create'),
+    path('message/channels/<int:pk>/update/', views.message_channel_update, name='rbac_message_channel_update'),
+    path('message/channels/<int:pk>/delete/', views.message_channel_delete, name='rbac_message_channel_delete'),
+    path('message/channels/<int:pk>/test/', views.message_channel_test, name='rbac_message_channel_test'),
+    path('message/send/', views.message_send, name='rbac_message_send'),
+    path('message/logs/', views.message_log_list, name='rbac_message_log_list'),
 
     # 统计
     path('stats/', views.stats_data, name='rbac_stats_data'),

@@ -11,6 +11,18 @@ from django.conf import settings
 from django.utils import timezone
 
 
+class SoftDeleteManager(models.Manager):
+    """默认排除软删除记录的模型管理器。"""
+    use_in_migrations = True
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        # 历史迁移使用旧模型状态，此时 deleted_at 字段尚未加入；自动降级为不过滤。
+        if any(field.name == 'deleted_at' for field in self.model._meta.get_fields()):
+            return queryset.filter(deleted_at__isnull=True)
+        return queryset
+
+
 class Menu(models.Model):
     """菜单模型"""
     parent = models.ForeignKey('self', null=True, blank=True, on_delete=models.SET_NULL, verbose_name='父级菜单')
@@ -41,15 +53,31 @@ class Menu(models.Model):
     frontend_visible = models.BooleanField(default=True, verbose_name='前台可见')
     create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
     update_time = models.DateTimeField(auto_now=True, verbose_name='更新时间')
+    deleted_at = models.DateTimeField(null=True, blank=True, verbose_name='删除时间')
+
+    objects = SoftDeleteManager()
+    all_objects = models.Manager()
 
     class Meta:
         db_table = 'sys_menu'
         verbose_name = '菜单管理'
         verbose_name_plural = verbose_name
         ordering = ['sort', 'id']
+        indexes = [
+            models.Index(fields=['permission'], name='idx_menu_permission'),
+            models.Index(fields=['menu_type', 'status', 'visible'], name='idx_menu_type_status_visible'),
+            models.Index(fields=['deleted_at'], name='idx_menu_deleted_at'),
+        ]
 
     def __str__(self):
         return self.name
+
+    def soft_delete(self, save=True):
+        """软删除菜单，默认同步写入数据库。"""
+        self.deleted_at = timezone.now()
+        if save:
+            self.save(update_fields=['deleted_at', 'update_time'])
+        return self
     
     def get_name_by_lang(self, lang_code='zh-hans'):
         """根据语言代码获取对应的菜单名称"""
@@ -223,6 +251,8 @@ class AuthToken(models.Model):
     device = models.CharField(max_length=150, blank=True, default='', verbose_name='设备')
     user_agent = models.CharField(max_length=255, blank=True, default='', verbose_name='User Agent')
     last_used_at = models.DateTimeField(null=True, blank=True, verbose_name='最后使用时间')
+    refresh_jti = models.CharField(max_length=64, blank=True, default='', verbose_name='刷新令牌 ID')
+    refresh_expires_at = models.DateTimeField(null=True, blank=True, verbose_name='刷新令牌过期时间')
     create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
     update_time = models.DateTimeField(auto_now=True, verbose_name='更新时间')
 
@@ -234,6 +264,7 @@ class AuthToken(models.Model):
         indexes = [
             models.Index(fields=['user', 'status', 'expires_at'], name='idx_auth_token_user_status_exp'),
             models.Index(fields=['expires_at'], name='idx_auth_token_expires_at'),
+            models.Index(fields=['refresh_jti'], name='idx_auth_token_refresh_jti'),
         ]
 
     def __str__(self):
@@ -345,15 +376,143 @@ class OperationLog(models.Model):
     url = models.CharField(max_length=500, blank=True, default='', verbose_name='请求URL')
     status = models.IntegerField(default=1, verbose_name='状态(1成功0失败)')
     create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
+    deleted_at = models.DateTimeField(null=True, blank=True, verbose_name='删除时间')
+
+    objects = SoftDeleteManager()
+    all_objects = models.Manager()
 
     class Meta:
         db_table = 'sys_operation_log'
         verbose_name = '操作日志'
         verbose_name_plural = verbose_name
         ordering = ['-create_time']
+        indexes = [
+            models.Index(fields=['create_time', 'status'], name='idx_oplog_create_time_status'),
+            models.Index(fields=['module', 'status'], name='idx_oplog_module_status'),
+            models.Index(fields=['deleted_at'], name='idx_oplog_deleted_at'),
+        ]
 
     def __str__(self):
         return f'{self.user} - {self.action}' if self.user else self.action
+
+    def soft_delete(self, save=True):
+        """软删除日志，默认同步写入数据库。"""
+        self.deleted_at = timezone.now()
+        if save:
+            self.save(update_fields=['deleted_at'])
+        return self
+
+
+class MessageChannel(models.Model):
+    """消息推送渠道配置。敏感字段由适配器在展示时脱敏。"""
+    CHANNEL_CHOICES = (
+        ('wecom', '企业微信'),
+        ('dingtalk', '钉钉'),
+        ('feishu', '飞书'),
+        ('email', '邮箱'),
+        ('webhook', '通用 Webhook'),
+        ('api', '对外 API'),
+    )
+    SENSITIVE_KEYS = ('token', 'secret', 'password', 'api_key', 'apikey', 'access_key')
+
+    name = models.CharField(max_length=100, verbose_name='渠道名称')
+    code = models.CharField(max_length=100, unique=True, verbose_name='渠道编码')
+    channel_type = models.CharField(max_length=20, choices=CHANNEL_CHOICES, verbose_name='渠道类型')
+    config = models.JSONField(default=dict, blank=True, verbose_name='渠道配置')
+    enabled = models.BooleanField(default=True, verbose_name='是否启用')
+    description = models.TextField(blank=True, default='', verbose_name='说明')
+    sort = models.IntegerField(default=0, verbose_name='排序')
+    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
+    update_time = models.DateTimeField(auto_now=True, verbose_name='更新时间')
+    deleted_at = models.DateTimeField(null=True, blank=True, verbose_name='删除时间')
+
+    objects = SoftDeleteManager()
+    all_objects = models.Manager()
+
+    class Meta:
+        db_table = 'sys_message_channel'
+        verbose_name = '消息推送渠道'
+        verbose_name_plural = verbose_name
+        ordering = ['sort', 'id']
+        indexes = [
+            models.Index(fields=['channel_type', 'enabled'], name='idx_msg_channel_type_enabled'),
+            models.Index(fields=['deleted_at'], name='idx_msg_channel_deleted_at'),
+        ]
+
+    def __str__(self):
+        return self.name
+
+    @classmethod
+    def _mask_value(cls, key, value):
+        lower = str(key).lower()
+        if any(word in lower for word in cls.SENSITIVE_KEYS):
+            return '******' if value else ''
+        if isinstance(value, dict):
+            return cls.mask_config(value)
+        if isinstance(value, list):
+            return [cls._mask_value(key, item) for item in value]
+        return value
+
+    @classmethod
+    def mask_config(cls, config):
+        """返回脱敏后的配置副本，供 API 输出使用。"""
+        if not isinstance(config, dict):
+            return {}
+        return {key: cls._mask_value(key, value) for key, value in config.items()}
+
+    def soft_delete(self, save=True):
+        self.deleted_at = timezone.now()
+        self.enabled = False
+        if save:
+            self.save(update_fields=['deleted_at', 'enabled', 'update_time'])
+        return self
+
+
+class MessageSendLog(models.Model):
+    """消息推送发送记录。"""
+    STATUS_CHOICES = (
+        ('success', '成功'),
+        ('failed', '失败'),
+        ('skipped', '跳过'),
+    )
+
+    channel = models.ForeignKey(
+        MessageChannel, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='send_logs', verbose_name='渠道',
+    )
+    channel_type = models.CharField(max_length=20, blank=True, default='', verbose_name='渠道类型')
+    subject = models.CharField(max_length=200, blank=True, default='', verbose_name='消息标题')
+    content_preview = models.CharField(max_length=500, blank=True, default='', verbose_name='内容摘要')
+    recipients = models.CharField(max_length=500, blank=True, default='', verbose_name='接收人')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='failed', verbose_name='发送状态')
+    error = models.TextField(blank=True, default='', verbose_name='错误信息')
+    request_id = models.CharField(max_length=100, blank=True, default='', verbose_name='请求标识')
+    cost_ms = models.PositiveIntegerField(default=0, verbose_name='耗时(ms)')
+    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
+    deleted_at = models.DateTimeField(null=True, blank=True, verbose_name='删除时间')
+
+    objects = SoftDeleteManager()
+    all_objects = models.Manager()
+
+    class Meta:
+        db_table = 'sys_message_send_log'
+        verbose_name = '消息发送记录'
+        verbose_name_plural = verbose_name
+        ordering = ['-create_time']
+        indexes = [
+            models.Index(fields=['channel', 'create_time'], name='idx_msg_log_channel_time'),
+            models.Index(fields=['status', 'create_time'], name='idx_msg_log_status_time'),
+            models.Index(fields=['deleted_at'], name='idx_msg_log_deleted_at'),
+        ]
+
+    def __str__(self):
+        return '%s %s' % (self.channel_type, self.status)
+
+    def soft_delete(self, save=True):
+        self.deleted_at = timezone.now()
+        if save:
+            self.save(update_fields=['deleted_at'])
+        return self
 
 
 class SystemConfig(models.Model):
