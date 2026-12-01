@@ -145,13 +145,13 @@ def list_projects(request):
 
 ## 8. Django + Vue3 前后端分离接入
 
-适用版本：django-layuix 1.21.0+（原待确认能力落地）　作者：影子（Yingzi）
+适用版本：django-layuix 1.21.1+（原待确认能力落地）　作者：影子（Yingzi）
 
-【事实】既有接口 `/admin/api/rbac/login/`、`/admin/api/rbac/userinfo/`、`/admin/api/rbac/menus/frontend/` 已覆盖登录、用户信息与菜单数据；1.21.0+ 新增 `/admin/api/rbac/current-user/routes/`，直接返回当前用户可访问的 SPA 路由。
+【事实】既有接口 `/admin/api/rbac/login/`、`/admin/api/rbac/userinfo/`、`/admin/api/rbac/menus/frontend/` 已覆盖登录、用户信息与菜单数据；1.21.1+ 新增 `/admin/api/rbac/current-user/routes/`，直接返回当前用户可访问的 SPA 路由。
 【判断】服务端生成路由只用于入口可见性与体验；所有业务 API 仍必须由 `api_permission_required()` 或等价鉴权兜底。
 【事实】后台写请求默认要求显式 Token（`ApiOriginGuardMiddleware`），跨域 SPA 应使用 Bearer Token，不依赖会话 Cookie 的 SameSite 行为。
 
-### 8.1 新增路由接口契约（1.21.0+）
+### 8.1 新增路由接口契约（1.21.1+）
 
 `GET /admin/api/rbac/current-user/routes/` 响应沿用 `{code: 200, msg: "success", data: ...}`：
 
@@ -240,9 +240,9 @@ export default router
 
 ## 9. django-Q 监控页接入
 
-适用版本：django-layuix 1.21.0+（原待确认能力落地）　作者：影子（Yingzi）
+适用版本：django-layuix 1.21.1+（原待确认能力落地）　作者：影子（Yingzi）
 
-【事实】1.17.0～1.21.0 中 django-Q 监控页仅为 PoC，未进入正式菜单与权限体系；1.21.0+ 原待确认能力落地，采用“业务侧只读代理 + 权限码”的方式接入。
+【事实】1.17.0～1.21.1 中 django-Q 监控页仅为 PoC，未进入正式菜单与权限体系；1.21.1+ 原待确认能力落地，采用“业务侧只读代理 + 权限码”的方式接入。
 【判断】iframe 直接嵌入 django-q 自带视图无法可靠携带 Bearer/X-Token；代理视图复用 `api_login_required` 与 `api_permission_required('task:q_monitor:view')`，只返回统计摘要。
 【处理】权限码 `task:q_monitor:view` 需先注册到权限目录并授权；菜单指向业务侧代理地址（如 `/admin/api/demo/q-monitor/summary/`），不要把 django-q 管理视图直接挂到 admin site。
 【边界】监控页只读，不提供任务重试、删除或调度编辑；完整配置、任务提交、进度接口与验收清单见 `DJANGO_Q_INTEGRATION.md`。

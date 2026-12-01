@@ -4557,6 +4557,17 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(task.status_code, 200)
         self.assertEqual(BatchTask.objects.get(task_key='unit-test').percent, 50)
 
+    def test_role_grant_dialog_uses_layui_tree_pack(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/static/layui/pages/role.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('.layui-tree-pack', source)
+        self.assertNotIn('.layui-tree-child', source)
+        self.assertIn("addClass('layui-tree-spread')", source)
+        self.assertIn("removeClass('layui-tree-spread')", source)
+        self.assertIn("area: ['820px', '720px']", source)
+
     def test_docs_index_tracks_roadmap_and_archive(self):
         root = Path(__file__).resolve().parents[2]
         index = (root / 'docs/DOCS_INDEX.md').read_text(encoding='utf-8-sig')

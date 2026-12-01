@@ -59,7 +59,7 @@ Content-Type: application/json
 
 成功响应返回新的 `access_token` 与 `refresh_token`。刷新采用轮换策略：旧 access token 会被撤销，旧 refresh token 立即失效；`active_roles` 从旧 refresh token 继承。刷新接口无需携带 Bearer Token，但会验签、校验 `token_use=refresh`、检查数据库状态与过期时间。轮换使用数据库条件原子更新，避免并发重放。
 
-【事实】1.21.0 起内置后台会保存 `refresh_token`；API 返回 401 时自动刷新令牌对并重试原请求。退出登录会携带当前 access token 调用后端撤销，并清除本地访问/刷新令牌。
+【事实】1.21.1 起内置后台会保存 `refresh_token`；API 返回 401 时自动刷新令牌对并重试原请求。退出登录会携带当前 access token 调用后端撤销，并清除本地访问/刷新令牌。
 
 `cleanup_expired_tokens` 仅在 access token 与 refresh token 均已过期后清理记录，避免提前删除仍可刷新的会话。
 
