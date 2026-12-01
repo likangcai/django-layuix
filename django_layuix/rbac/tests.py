@@ -4166,6 +4166,36 @@ class RuntimeGovernanceTests(TestCase):
             self.assertNotIn('pc-eyebrow', source, page.name)
             self.assertNotIn('pc-subtitle', source, page.name)
 
+    def test_sync_db_comments_generates_vendor_specific_sql(self):
+        from io import StringIO
+        from django.core.management import call_command
+        from django_layuix.management.commands.sync_db_comments import (
+            build_sqlite_document, build_statements,
+        )
+
+        rows = [(
+            'sys_menu', '菜单',
+            [('name', '菜单名称', 'varchar(50)', False)],
+        )]
+        postgres = build_statements(rows, 'postgresql')
+        self.assertIn('COMMENT ON TABLE "sys_menu" IS \'菜单\';', postgres)
+        self.assertIn('COMMENT ON COLUMN "sys_menu"."name" IS \'菜单名称\';', postgres)
+
+        mysql = build_statements(rows, 'mysql')
+        self.assertIn('ALTER TABLE `sys_menu` COMMENT = \'菜单\';', mysql)
+        self.assertIn('MODIFY COLUMN `name` varchar(50) NOT NULL COMMENT \'菜单名称\'', mysql[1])
+
+        oracle = build_statements(rows, 'oracle')
+        self.assertIn('COMMENT ON TABLE "SYS_MENU" IS \'菜单\';', oracle)
+
+        sqlite_doc = build_sqlite_document(rows)
+        self.assertIn('SQLite 不支持原生表/字段注释', sqlite_doc)
+        self.assertIn('| `name` | 菜单名称 |', sqlite_doc)
+
+        output = StringIO()
+        call_command('sync_db_comments', app_labels=['django_layuix_rbac'], stdout=output)
+        self.assertIn('数据库中文注释对照表', output.getvalue())
+
     def test_docs_index_tracks_roadmap_and_archive(self):
         root = Path(__file__).resolve().parents[2]
         index = (root / 'docs/DOCS_INDEX.md').read_text(encoding='utf-8-sig')

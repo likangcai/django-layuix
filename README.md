@@ -179,7 +179,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '1.15.4',       # 系统版本号（显示在侧边栏）
+    'system_version': '1.16.0',       # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -297,7 +297,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 1.15.4） |
+| `system_version` | 版本号 | 包版本（当前 1.16.0） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -910,6 +910,7 @@ LAYUIX_SCOPE_TREE = {
 | `python manage.py init_demo_data` | 初始化演示应用的分类/商品/订单示例数据 |
 | `python manage.py init_permission_demo` | 一键初始化角色继承、SSD、Scope、组织节点、ABAC 与 demo app 示例数据 |
 | `python manage.py rename_app_labels` | 升级旧库：把 `django_layui_rbac/ops` 应用标签迁移为 `django_layuix_rbac/ops` |
+| `python manage.py sync_db_comments` | 生成数据库表/字段中文注释 SQL；PostgreSQL/Oracle 可直接 `--apply` |
 
 ### init_data 命令详解
 
