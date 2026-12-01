@@ -4196,6 +4196,69 @@ class RuntimeGovernanceTests(TestCase):
         call_command('sync_db_comments', app_labels=['django_layuix_rbac'], stdout=output)
         self.assertIn('数据库中文注释对照表', output.getvalue())
 
+    def test_v112_candidate_features_are_available(self):
+        import json
+        import tempfile
+        from pathlib import Path
+
+        from django.db.models import Q
+        from django_layuix.i18n_registry import (
+            clear_plugin_messages, get_plugin_messages, register_plugin_messages,
+        )
+        from django_layuix.rbac import abac
+        from django_layuix.rbac.menu_declarative import (
+            load_declarative_menus, register_declarative_menus,
+        )
+
+        clear_plugin_messages()
+        register_plugin_messages('demo', 'zh-hans', {'title': '插件中心'})
+        register_plugin_messages('demo', 'zh-hans', {'subtitle': '示例'})
+        self.assertEqual(
+            get_plugin_messages('zh-hans')['demo'],
+            {'title': '插件中心', 'subtitle': '示例'},
+        )
+        clear_plugin_messages('demo')
+
+        declaration = {
+            'menus': [{
+                'name': '插件中心', 'menu_type': 1, 'sort': 1,
+                'children': [{'name': '插件依赖', 'path': '/ops/plugin-dependencies'}],
+            }],
+            'buttons': [],
+            'messages': {'zh-hans': {'plugin.title': '插件中心'}},
+        }
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = Path(tmp_dir) / 'menus.json'
+            path.write_text(json.dumps(declaration), encoding='utf-8')
+            loaded = load_declarative_menus(path)
+            self.assertEqual(len(loaded['menus']), 2)
+            dry_run = register_declarative_menus(str(path), dry_run=True)
+            self.assertEqual(dry_run, loaded)
+
+        q = abac.expression_to_q("resource.status == 'enabled'")
+        self.assertIsInstance(q, Q)
+        result = abac.simulate_policy(
+            "resource.owner_id == user.id",
+            {'user': {'id': 7}, 'resource': {'owner_id': 7}},
+        )
+        self.assertTrue(result['allowed'])
+        self.assertGreaterEqual(len(abac.get_abac_hit_log()), 1)
+        abac.clear_abac_hit_log()
+        self.assertGreaterEqual(len(abac.load_abac_templates()), 5)
+
+        root = Path(__file__).resolve().parents[2]
+        common_js = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('LayuiUI.batchProgress = function', common_js)
+        self.assertIn("'/static/layui/pages/plugin-dependencies.html': 'config:view'", common_js)
+        self.assertIn(
+            "menu.path = '/ops/plugin-dependencies'",
+            (root / 'django_layuix/rbac/management/commands/init_menu.py').read_text(
+                encoding='utf-8-sig'
+            ),
+        )
+
     def test_docs_index_tracks_roadmap_and_archive(self):
         root = Path(__file__).resolve().parents[2]
         index = (root / 'docs/DOCS_INDEX.md').read_text(encoding='utf-8-sig')

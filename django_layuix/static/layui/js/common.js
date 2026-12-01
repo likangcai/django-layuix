@@ -1253,7 +1253,8 @@ var PAGE_PERMISSION_MAP = {
     '/static/layui/pages/constraints.html': 'constraint:view',
     '/static/layui/pages/profile.html': 'profile:view',
     '/static/layui/pages/token.html': 'token:view',
-    '/static/layuix/pages/position-change.html': 'position_change:view',
+    '/static/layui/pages/position-change.html': 'position_change:view',
+    '/static/layui/pages/plugin-dependencies.html': 'config:view',
     '/static/layui/pages/job-level.html': 'job_level:view',
     '/static/layui/pages/frontend.html': 'frontend:view',
     '/static/permission_demo/pages/order.html': 'permission_demo:view',
@@ -1682,3 +1683,223 @@ var SSEManager = {
 };
 
 window.LayuiUI.realtime = SSEManager;
+
+/**
+ * 批量任务顶层进度条。
+ * 作者：影子（Yingzi）
+ */
+(function () {
+    'use strict';
+
+    var STATES = {};
+    var DEFAULT_CLOSE_DELAY = 1200;
+
+    function rootDocument() {
+        try {
+            if (window.top && window.top.document && window.top.document.body) {
+                return window.top.document;
+            }
+        } catch (e) {}
+        return document;
+    }
+
+    function asText(value) {
+        return value === undefined || value === null ? '' : String(value);
+    }
+
+    function clampPercent(value) {
+        var raw = typeof value === 'string' ? value.replace('%', '').trim() : value;
+        var number = parseFloat(raw);
+        if (!isFinite(number)) return 0;
+        return Math.max(0, Math.min(100, number));
+    }
+
+    function normalizeAutoClose(value) {
+        if (value === false || value === 0 || value === '0' || value === 'false') return false;
+        if (value === true || value === undefined || value === null || value === '') {
+            return DEFAULT_CLOSE_DELAY;
+        }
+        var number = parseFloat(value);
+        return isFinite(number) && number > 0 ? number : DEFAULT_CLOSE_DELAY;
+    }
+
+    function safeKey(value) {
+        var key = asText(value);
+        return (key || 'default').replace(/[^A-Za-z0-9_-]/g, '_');
+    }
+
+    function stateFor(options) {
+        var key = safeKey(options && (options.id || options.key));
+        if (!STATES[key]) {
+            STATES[key] = {
+                key: key,
+                title: '批量任务',
+                percent: 0,
+                status: '',
+                autoClose: DEFAULT_CLOSE_DELAY,
+                finished: false,
+                timer: null,
+                element: null,
+                refs: null
+            };
+        }
+        return STATES[key];
+    }
+
+    function applyPatch(state, patch) {
+        if (!patch || typeof patch !== 'object') return state;
+        if (patch.title !== undefined) state.title = asText(patch.title);
+        if (patch.percent !== undefined) state.percent = clampPercent(patch.percent);
+        if (patch.status !== undefined) state.status = asText(patch.status);
+        if (patch.autoClose !== undefined) state.autoClose = normalizeAutoClose(patch.autoClose);
+        return state;
+    }
+
+    function ensureElement(state) {
+        var doc = rootDocument();
+        if (!doc || !doc.body) return null;
+
+        var element = state.element;
+        if (!element || !element.parentNode) {
+            element = doc.getElementById('layui-ui-batch-progress-' + state.key);
+        }
+        if (!element) {
+            element = doc.createElement('div');
+            element.id = 'layui-ui-batch-progress-' + state.key;
+            element.setAttribute('role', 'status');
+            element.setAttribute('aria-live', 'polite');
+            element.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:999999;box-sizing:border-box;'
+                + 'padding:10px 16px;pointer-events:none;background:var(--card-bg,var(--bg-primary,#ffffff));'
+                + 'border-bottom:1px solid var(--card-border,var(--border-color,#dee0e3));'
+                + 'box-shadow:var(--shadow-sm,0 1px 2px rgba(0,0,0,.06));font-size:13px;'
+                + 'color:var(--text-primary,#1f2329);';
+
+            var meta = doc.createElement('div');
+            meta.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px;';
+            var title = doc.createElement('span');
+            title.setAttribute('data-batch-role', 'title');
+            title.style.cssText = 'font-weight:600;';
+            var percent = doc.createElement('span');
+            percent.setAttribute('data-batch-role', 'percent');
+            percent.style.cssText = 'color:var(--text-secondary,#646a73);font-variant-numeric:tabular-nums;';
+            meta.appendChild(title);
+            meta.appendChild(percent);
+
+            var track = doc.createElement('div');
+            track.style.cssText = 'height:6px;border-radius:999px;overflow:hidden;background:var(--bg-tertiary,#e8e8e8);';
+            var bar = doc.createElement('div');
+            bar.setAttribute('data-batch-role', 'bar');
+            bar.style.cssText = 'height:100%;width:0;background:var(--primary-color,#1e9fff);transition:width .2s ease;';
+            track.appendChild(bar);
+
+            var status = doc.createElement('div');
+            status.setAttribute('data-batch-role', 'status');
+            status.style.cssText = 'margin-top:5px;min-height:16px;color:var(--text-secondary,#646a73);';
+
+            element.appendChild(meta);
+            element.appendChild(track);
+            element.appendChild(status);
+            doc.body.appendChild(element);
+        }
+
+        state.element = element;
+        if (!state.refs || !state.refs.title || !state.refs.percent || !state.refs.bar || !state.refs.status) {
+            state.refs = {
+                title: element.querySelector('[data-batch-role="title"]'),
+                percent: element.querySelector('[data-batch-role="percent"]'),
+                bar: element.querySelector('[data-batch-role="bar"]'),
+                status: element.querySelector('[data-batch-role="status"]')
+            };
+        }
+        return {doc: doc, element: element, refs: state.refs};
+    }
+
+    if (window.LayuiUI && typeof window.LayuiUI.batchProgress !== 'function') {
+        window.LayuiUI.batchProgress = function (options) {
+            var state = stateFor(options);
+            var api = {key: state.key};
+            applyPatch(state, options && typeof options === 'object' ? options : null);
+
+            function close() {
+                if (state.timer) {
+                    clearTimeout(state.timer);
+                    state.timer = null;
+                }
+                var element = state.element;
+                if (element && element.parentNode) element.parentNode.removeChild(element);
+                state.element = null;
+                state.refs = null;
+                state.started = false;
+                state.finished = false;
+                return api;
+            }
+
+            function render(patch) {
+                applyPatch(state, patch);
+                var view = ensureElement(state);
+                if (!view) return api;
+                var refs = view.refs;
+                refs.title.textContent = state.title || '批量任务';
+                refs.percent.textContent = Math.round(state.percent) + '%';
+                refs.bar.style.width = state.percent + '%';
+                refs.status.textContent = state.status;
+                refs.status.style.display = state.status ? '' : 'none';
+                return api;
+            }
+
+            function start(patch) {
+                if (state.timer) {
+                    clearTimeout(state.timer);
+                    state.timer = null;
+                }
+                state.finished = false;
+                applyPatch(state, patch || options);
+                return render();
+            }
+
+            function update(value, statusText) {
+                var patch = {};
+                if (value && typeof value === 'object') {
+                    patch = value;
+                } else {
+                    if (value !== undefined && value !== null && value !== '') patch.percent = value;
+                    if (statusText !== undefined) patch.status = statusText;
+                }
+                return render(patch);
+            }
+
+            function finish(value, statusText) {
+                var patch = {};
+                if (value && typeof value === 'object') {
+                    patch = value;
+                } else {
+                    if (value !== undefined && value !== null && value !== '') {
+                        if (typeof value === 'number' || /^\d+(\.\d+)?%?$/.test(String(value))) {
+                            patch.percent = value;
+                        } else {
+                            patch.status = value;
+                        }
+                    }
+                    if (statusText !== undefined) patch.status = statusText;
+                }
+                if (patch.percent === undefined) patch.percent = 100;
+                if (!patch.status && !state.status) patch.status = '已完成';
+                applyPatch(state, patch);
+                state.finished = true;
+                render();
+                if (state.timer) clearTimeout(state.timer);
+                if (state.autoClose !== false) {
+                    state.timer = setTimeout(close, state.autoClose);
+                }
+                return api;
+            }
+
+            api.start = start;
+            api.update = update;
+            api.finish = finish;
+            api.render = render;
+            api.close = close;
+            return api;
+        };
+    }
+})();

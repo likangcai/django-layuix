@@ -70,6 +70,7 @@ class Command(BaseCommand):
         self._ensure_111_menus()
         self._ensure_data_menus()
         self._ensure_permission_menu()
+        self._ensure_1170_menus()
 
         # 无论菜单是否已存在，都继续执行角色和配置的初始化
         # 这确保了即使其他 app 抢跑了菜单注册，角色和配置也能正确创建
@@ -228,6 +229,39 @@ class Command(BaseCommand):
             self.stdout.write(self.style.SUCCESS(
                 '  创建菜单: %s' % ' / '.join(created_names)
             ))
+
+    def _ensure_1170_menus(self):
+        """为 1.17.0 之前创建的安装补齐插件依赖检查菜单。"""
+        parent = Menu.objects.filter(name='运维管理', parent__isnull=True).order_by('id').first()
+        if not parent:
+            return
+        menu = Menu.objects.filter(name='插件依赖').order_by('id').first()
+        if not menu:
+            menu = Menu.objects.create(
+                name='插件依赖', name_en='Plugin Dependencies',
+                name_zh_hans='插件依赖', icon='layui-icon-component',
+                path='/ops/plugin-dependencies', permission='config:view',
+                menu_type=2, sort=3, parent=parent,
+                status=True, visible=True,
+                backend_visible=True, frontend_visible=True,
+            )
+            self.stdout.write(self.style.SUCCESS('  创建菜单: 插件依赖'))
+        else:
+            updated = []
+            if menu.parent_id != parent.pk:
+                menu.parent = parent
+                updated.append('parent')
+            if not menu.path:
+                menu.path = '/ops/plugin-dependencies'
+                updated.append('path')
+            if not menu.permission:
+                menu.permission = 'config:view'
+                updated.append('permission')
+            if updated:
+                menu.save(update_fields=updated)
+        admin_role = Role.objects.filter(code='admin').first()
+        if admin_role and not admin_role.menus.filter(pk=menu.pk).exists():
+            admin_role.menus.add(menu)
 
     def _get_organization_group(self):
         """获取或创建组织人事分组，避免 Menu.name 无唯一约束时触发 MultipleObjectsReturned。"""
@@ -451,6 +485,7 @@ class Command(BaseCommand):
             ('运维管理', 'Operations', '运维管理', 'layui-icon-console', '', 1, 4, None),
             ('服务器管理', 'Server', '服务器管理', 'layui-icon-console', '/ops/server', 2, 1, '运维管理'),
             ('AI 配置', 'AI Config', 'AI 配置', 'layui-icon-light', '/ops/ai-config', 2, 2, '运维管理'),
+            ('插件依赖', 'Plugin Dependencies', '插件依赖', 'layui-icon-component', '/ops/plugin-dependencies', 2, 3, '运维管理'),
 
             # ---- 数据管理 ----
             ('数据管理', 'Data', '数据管理', 'layui-icon-table', '', 1, 5, None),

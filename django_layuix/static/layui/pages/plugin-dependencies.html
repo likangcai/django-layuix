@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<!-- 作者：影子（Yingzi） -->
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>插件依赖</title>
+    <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
+    <link rel="stylesheet" href="/static/layui/lib/layui.css">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.17.0">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.17.0">
+    <script>
+        function syncParentTheme() {
+            var themeMode = 'light';
+            try {
+                if (window.parent && window.parent.document) {
+                    themeMode = window.parent.document.documentElement.getAttribute('data-theme-mode') || 'light';
+                }
+            } catch (e) {}
+            document.documentElement.setAttribute('data-theme-mode', themeMode);
+        }
+        syncParentTheme();
+        window.addEventListener('message', function (e) {
+            if (e.data && e.data.type === 'themeChange') {
+                document.documentElement.setAttribute('data-theme-mode', e.data.themeMode || 'light');
+            }
+        });
+    </script>
+    <style>
+        body { padding: 0; margin: 0; background: var(--bg-primary); }
+        .page-container { background: var(--bg-primary); padding: 20px 24px; min-height: 100%; }
+        .table-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            box-shadow: var(--shadow-sm);
+            padding: 16px;
+        }
+        .plugin-toolbar {
+            display: flex; align-items: center; justify-content: space-between;
+            gap: 12px; flex-wrap: wrap; margin-bottom: 12px;
+        }
+        .plugin-toolbar h2 { margin: 0; font-size: 16px; color: var(--text-primary); font-weight: 600; }
+        .plugin-hint { margin: 0 0 14px; color: var(--text-secondary); font-size: 12px; line-height: 1.6; }
+        .plugin-hint code { color: var(--primary-color); }
+        .plugin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+        .plugin-card {
+            border: 1px solid var(--card-border); background: var(--bg-primary);
+            border-radius: 8px; padding: 16px; box-shadow: var(--shadow-sm);
+        }
+        .plugin-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+        .plugin-name { margin: 0; font-size: 15px; font-weight: 600; color: var(--text-primary); }
+        .plugin-key { margin-top: 4px; font-size: 12px; color: var(--text-muted); word-break: break-all; }
+        .plugin-status {
+            flex: none; padding: 2px 9px; border-radius: 12px; font-size: 12px; font-weight: 500;
+        }
+        .plugin-status.on { background: rgba(95, 184, 120, .12); color: var(--success-color); }
+        .plugin-status.off { background: rgba(255, 184, 0, .12); color: var(--warning-color); }
+        .plugin-kv { margin-top: 14px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+        .plugin-kv-item { min-width: 0; }
+        .plugin-kv-label { display: block; font-size: 12px; color: var(--text-muted); }
+        .plugin-kv-value { display: block; margin-top: 2px; font-size: 13px; color: var(--text-primary); word-break: break-all; }
+        .plugin-section { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-color); }
+        .plugin-section h4 { margin: 0 0 8px; font-size: 13px; color: var(--text-secondary); font-weight: 600; }
+        .plugin-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+        .plugin-tag {
+            display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px;
+            background: var(--bg-secondary); color: var(--text-secondary); border: 1px solid var(--card-border);
+        }
+        .plugin-tag.permission { background: rgba(30, 159, 255, .1); color: var(--primary-color); }
+        .plugin-menu-list { margin: 0; padding-left: 18px; color: var(--text-secondary); font-size: 12px; line-height: 1.8; }
+        .plugin-error {
+            margin-top: 12px; padding: 8px 10px; border-radius: 6px; font-size: 12px;
+            background: rgba(255, 87, 34, .08); color: var(--danger-color); line-height: 1.6;
+        }
+        .plugin-empty { padding: 48px 16px; text-align: center; color: var(--text-secondary); }
+        .plugin-empty strong { display: block; margin-bottom: 8px; color: var(--text-primary); font-size: 15px; }
+        .plugin-empty.error { color: var(--danger-color); }
+        .muted { color: var(--text-muted); }
+    </style>
+</head>
+<body>
+<div class="page-container">
+    <div class="table-card">
+        <div class="plugin-toolbar">
+            <h2>插件注册表与依赖</h2>
+            <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="reloadPlugins">刷新</button>
+        </div>
+        <p class="plugin-hint">
+            数据源：<code>/admin/api/rbac/plugins/</code> 与 <code>/admin/api/rbac/plugins/manifest/</code>。
+            当前版本没有单插件详情接口，明细按插件 key 从清单接口归并；接口要求 <code>config:view</code> 权限。
+        </p>
+        <div class="plugin-grid" id="pluginGrid"></div>
+        <div class="plugin-empty" id="pluginEmpty" hidden></div>
+    </div>
+</div>
+
+<script src="/static/layui/lib/layui.js"></script>
+<script>
+(function () {
+    'use strict';
+
+    var LIST_URL = '/admin/api/rbac/plugins/';
+    var MANIFEST_URL = '/admin/api/rbac/plugins/manifest/';
+    var grid = document.getElementById('pluginGrid');
+    var empty = document.getElementById('pluginEmpty');
+
+    function escapeHtml(value) {
+        return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
+            return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch];
+        });
+    }
+
+    function text(value) {
+        return value == null ? '' : String(value);
+    }
+
+    function apiGet(url) {
+        var headers = {'Accept': 'application/json'};
+        try {
+            var token = sessionStorage.getItem('admin_token') || localStorage.getItem('admin_token') || '';
+            if (token) headers.Authorization = 'Bearer ' + token;
+        } catch (e) {}
+        return fetch(url, {method: 'GET', credentials: 'same-origin', headers: headers}).then(function (response) {
+            if (response.status === 401) throw new Error('登录状态已过期，请重新登录。');
+            if (response.status === 403) throw new Error('当前账号缺少 config:view 权限，无法查看插件注册信息。');
+            if (!response.ok) throw new Error('请求失败（HTTP ' + response.status + '）。');
+            return response.json();
+        }).then(function (res) {
+            if (!res || res.code !== 200) throw new Error((res && res.msg) || '接口返回异常。');
+            return Array.isArray(res.data) ? res.data : [];
+        });
+    }
+
+    function parseDependencies(value) {
+        if (Array.isArray(value)) return value.map(text).filter(Boolean);
+        return text(value).split(/[\n,;]+/).map(function (item) {
+            return item.trim();
+        }).filter(Boolean);
+    }
+
+    function isActive(value) {
+        return value === true || value === 1 || value === '1' || String(value).toLowerCase() === 'true';
+    }
+
+    function sourceLabel(value) {
+        if (value === 'entry_point') return 'entry point';
+        if (value === 'app') return '项目内 App';
+        return text(value) || '未知';
+    }
+
+    function tagList(values, className, emptyText) {
+        var items = (values || []).map(text).filter(Boolean);
+        if (!items.length) return '<span class="muted">' + escapeHtml(emptyText) + '</span>';
+        return '<div class="plugin-tags">' + items.map(function (item) {
+            return '<span class="plugin-tag ' + className + '">' + escapeHtml(item) + '</span>';
+        }).join('') + '</div>';
+    }
+
+    function collectMenuNames(menus, result) {
+        (menus || []).forEach(function (menu) {
+            if (!menu || !menu.name) return;
+            result.push(menu.name);
+            collectMenuNames(menu.children, result);
+        });
+        return result;
+    }
+
+    function menuSection(menus) {
+        var names = collectMenuNames(menus, []);
+        if (!names.length) return '<p class="muted">该插件没有声明前端菜单</p>';
+        var shown = names.slice(0, 8).map(function (name) {
+            return '<li>' + escapeHtml(name) + '</li>';
+        }).join('');
+        var more = names.length > 8 ? '<li class="muted">另有 ' + (names.length - 8) + ' 个菜单</li>' : '';
+        return '<ul class="plugin-menu-list">' + shown + more + '</ul>';
+    }
+
+    function cardHtml(plugin, detail) {
+        var active = isActive(plugin.is_active);
+        var deps = parseDependencies(plugin.dependencies);
+        var validation = text(plugin.validation_error || '').trim();
+        var validationHtml = validation
+            ? '<div class="plugin-error">校验错误：' + escapeHtml(validation).replace(/\n/g, '<br>') + '</div>'
+            : '';
+        var permissions = detail.permissions || [];
+        var menus = detail.menus || [];
+        var detailHint = detail.found
+            ? ''
+            : '<p class="muted">清单接口未返回该插件的前端明细。</p>';
+
+        return '<article class="plugin-card">'
+            + '<div class="plugin-card-head">'
+            + '<div><h3 class="plugin-name">' + escapeHtml(plugin.name || plugin.key) + '</h3>'
+            + '<div class="plugin-key">key：' + escapeHtml(plugin.key) + '</div></div>'
+            + '<span class="plugin-status ' + (active ? 'on' : 'off') + '">'
+            + (active ? '已启用' : '未启用') + '</span>'
+            + '</div>'
+            + '<div class="plugin-kv">'
+            + '<div class="plugin-kv-item"><span class="plugin-kv-label">版本</span><span class="plugin-kv-value">' + escapeHtml(plugin.version || '-') + '</span></div>'
+            + '<div class="plugin-kv-item"><span class="plugin-kv-label">来源</span><span class="plugin-kv-value">' + escapeHtml(sourceLabel(plugin.source)) + '</span></div>'
+            + '<div class="plugin-kv-item"><span class="plugin-kv-label">API 前缀</span><span class="plugin-kv-value">' + escapeHtml(plugin.api_prefix || '-') + '</span></div>'
+            + '<div class="plugin-kv-item"><span class="plugin-kv-label">菜单路径</span><span class="plugin-kv-value">' + escapeHtml(plugin.menu_path || '-') + '</span></div>'
+            + '<div class="plugin-kv-item"><span class="plugin-kv-label">App 标签</span><span class="plugin-kv-value">' + escapeHtml(plugin.app_label || '-') + '</span></div>'
+            + '<div class="plugin-kv-item"><span class="plugin-kv-label">期望状态</span><span class="plugin-kv-value">' + (isActive(plugin.desired_active) ? '启用' : '停用') + '</span></div>'
+            + '</div>'
+            + validationHtml
+            + '<div class="plugin-section"><h4>依赖（' + deps.length + '）</h4>'
+            + tagList(deps, '', '无依赖声明') + '</div>'
+            + '<div class="plugin-section"><h4>前端清单明细</h4>'
+            + '<p class="muted">权限码 ' + permissions.length + ' 个，菜单 ' + menus.length + ' 个</p>'
+            + detailHint
+            + tagList(permissions, 'permission', '未声明权限码')
+            + menuSection(menus)
+            + '</div>'
+            + '</article>';
+    }
+
+    function showEmpty(message, isError) {
+        grid.innerHTML = '';
+        empty.hidden = false;
+        empty.className = 'plugin-empty' + (isError ? ' error' : '');
+        empty.innerHTML = '<strong>' + (isError ? '加载失败' : '暂无插件') + '</strong>' + escapeHtml(message);
+    }
+
+    function render(plugins, manifests) {
+        if (!plugins.length) {
+            showEmpty('当前没有可用的插件注册记录。列表接口只返回已启用且校验通过的插件；停用插件请到 Django Admin「插件注册」查看。', false);
+            return;
+        }
+        var manifestMap = {};
+        manifests.forEach(function (item) {
+            if (item && item.key) manifestMap[item.key] = item;
+        });
+        var cards = plugins.map(function (plugin) {
+            var detail = manifestMap[plugin.key] || {};
+            detail.found = !!manifestMap[plugin.key];
+            return cardHtml(plugin, detail);
+        });
+        empty.hidden = true;
+        grid.innerHTML = cards.join('');
+    }
+
+    function load() {
+        grid.innerHTML = '';
+        empty.hidden = true;
+        Promise.all([
+            apiGet(LIST_URL),
+            apiGet(MANIFEST_URL).catch(function () { return []; })
+        ]).then(function (results) {
+            render(results[0] || [], results[1] || []);
+        }).catch(function (error) {
+            showEmpty((error && error.message) || '插件信息读取失败。', true);
+        });
+    }
+
+    document.getElementById('reloadPlugins').addEventListener('click', load);
+    load();
+})();
+</script>
+</body>
+</html>

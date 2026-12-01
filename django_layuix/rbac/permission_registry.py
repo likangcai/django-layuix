@@ -35,6 +35,7 @@ PAGE_PERMISSIONS = {
     '/static/layui/pages/position-change.html': 'position_change:view',
     '/static/layui/pages/job-level.html': 'job_level:view',
     '/static/layui/pages/frontend.html': 'frontend:view',
+    '/static/layui/pages/plugin-dependencies.html': 'config:view',
     '/static/permission_demo/pages/order.html': 'permission_demo:view',
     '/static/store/pages/product.html': 'product:view',
     '/static/store/pages/category.html': 'category:view',

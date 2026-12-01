@@ -22,4 +22,5 @@ MENU_VIEW_PERMISSIONS = {
     '访问令牌': 'token:view',
     '调岗审批': 'position_change:view',
     '职级管理': 'job_level:view',
+    '插件依赖': 'config:view',
 }
