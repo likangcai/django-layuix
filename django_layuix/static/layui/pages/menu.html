@@ -6,8 +6,8 @@
     <title>菜单管理 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.11.11">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.11.11">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.11.12">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.11.12">
     <script>
         // 同步父页面主题
         function syncParentTheme() {
@@ -253,7 +253,7 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=1.11.11"></script>
+    <script src="/static/layui/js/common.js?v=1.11.12"></script>
     <script src="/static/layui/js/i18n.js"></script>
     <script>
 inheritTheme();
@@ -446,12 +446,15 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
     }
 
     function renderMenuTable(rows) {
+        var panelHeight = $('.menu-table-panel').height() || 0;
+        var searchHeight = $('.menu-table-search').outerHeight(true) || 0;
+        var tableHeight = Math.max(240, panelHeight - searchHeight - 8);
         LayuiUI.table({
             elem: '#menuTable',
             defaultToolbar: [],
             data: rows,
             page: false,
-            height: LayuiUI.listHeight(),
+            height: tableHeight,
             even: true,
             cols: [[
                 {field: 'name', title: t('menu.name'), minWidth: 200, templet: function(d) {

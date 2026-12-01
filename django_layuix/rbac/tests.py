@@ -3991,3 +3991,33 @@ class RuntimeGovernanceTests(TestCase):
         self.assertTrue(rows)
         self.assertIn('create_time', rows[0])
         self.assertIn('update_time', rows[0])
+
+    def test_position_history_export_controls_match_height(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/static/layui/pages/user.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn(
+            'id="positionHistoryExportFormat" class="layui-select" style="width:100px;height:36px;"',
+            source,
+        )
+        self.assertIn(
+            'id="exportPositionHistoryBtn" style="height:36px;line-height:34px;padding:0 14px;"',
+            source,
+        )
+        self.assertNotIn(
+            'class="layui-btn layui-btn-sm layui-btn-primary" id="exportPositionHistoryBtn"',
+            source,
+        )
+
+    def test_menu_table_height_keeps_scrollbars_visible(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/static/layui/pages/menu.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("elem: '#menuTable'", source)
+        self.assertIn('var panelHeight = $(\'.menu-table-panel\').height()', source)
+        self.assertIn('var searchHeight = $(\'.menu-table-search\').outerHeight(true)', source)
+        self.assertIn('var tableHeight = Math.max(240, panelHeight - searchHeight - 8)', source)
+        self.assertIn('height: tableHeight', source)
+        self.assertNotIn("'full-", source)
