@@ -6,8 +6,8 @@
     <title data-i18n="positionChange.title">调岗审批</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.14.0">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.14.0">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.14.1">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.14.1">
     <script>
         (function() {
             var themeMode = 'light';
@@ -21,15 +21,7 @@
         })();
     </script>
     <style>
-        .policy-console .pc-page-head { margin-bottom: 20px; padding: 4px 2px 0; }
-        .policy-console .pc-flow-note {
-            display: inline-flex; align-items: center; gap: 6px;
-            margin-top: 10px; padding: 4px 10px;
-            border: 1px solid var(--card-border); border-radius: 999px;
-            color: var(--text-secondary); font-size: 12px;
-            background: var(--card-bg);
-        }
-        .policy-console .pc-flow-note i { color: var(--primary-color); }
+        .policy-console .pc-page-head { margin-bottom: 16px; padding: 0 2px; }
         .position-change-toolbar {
             display: flex; flex-wrap: wrap; align-items: center;
             gap: 12px; padding: 16px 18px;
@@ -52,7 +44,7 @@
             color: #fff; font-weight: 600;
             background: var(--primary-color);
         }
-        .pc-status-select { display: none; }
+        .pc-status-select-wrap { display: none; }
         .pc-toolbar-actions { display: flex; gap: 8px; margin-left: auto; }
         .pc-table-head {
             display: flex; align-items: flex-end; justify-content: space-between;
@@ -88,12 +80,7 @@
 <body>
 <div class="page-container policy-console">
     <header class="pc-page-head">
-        <div>
-            <p class="pc-eyebrow">POSITION CHANGE</p>
-            <h1 data-i18n="positionChange.title">调岗审批</h1>
-            <p class="pc-subtitle" data-i18n="positionChange.subtitle">提交调岗申请并跟踪审批状态</p>
-            <span class="pc-flow-note"><i class="layui-icon layui-icon-form"></i><span data-i18n="positionChange.flowNote">申请 → 审批 → 归档，状态全程可追溯</span></span>
-        </div>
+        <h1 data-i18n="positionChange.title">调岗审批</h1>
     </header>
 
     <div class="search-card">
@@ -105,12 +92,14 @@
                 <button type="button" class="pc-status-tab" data-status="1">{{ t('positionChange.approved') }}</button>
                 <button type="button" class="pc-status-tab" data-status="2">{{ t('positionChange.rejected') }}</button>
             </div>
-            <select id="statusFilter" class="pc-status-select" aria-label="{{ t('positionChange.status') }}">
-                <option value="">{{ t('positionChange.all') }} {{ t('positionChange.status') }}</option>
-                <option value="0">{{ t('positionChange.pending') }}</option>
-                <option value="1">{{ t('positionChange.approved') }}</option>
-                <option value="2">{{ t('positionChange.rejected') }}</option>
-            </select>
+            <div class="pc-status-select-wrap">
+                <select id="statusFilter" aria-label="{{ t('positionChange.status') }}">
+                    <option value="">{{ t('positionChange.all') }} {{ t('positionChange.status') }}</option>
+                    <option value="0">{{ t('positionChange.pending') }}</option>
+                    <option value="1">{{ t('positionChange.approved') }}</option>
+                    <option value="2">{{ t('positionChange.rejected') }}</option>
+                </select>
+            </div>
             <div class="pc-toolbar-actions">
                 <button type="button" class="layui-btn layui-btn-sm" id="createChangeBtn" data-permission="position_change:add">{{ t('positionChange.create') }}</button>
                 <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="resetChangesBtn">{{ t('common.reset') }}</button>
@@ -185,16 +174,12 @@
                 <div class="layui-input-block"><textarea name="reason" class="layui-textarea"></textarea></div>
             </div>
         </div>
-        <div class="layui-form-item layui-dialog-actions">
-            <button type="button" class="layui-btn layui-btn-sm" lay-submit lay-filter="positionChangeSubmit">{{ t('common.save') }}</button>
-            <button type="button" data-dialog-cancel class="layui-btn layui-btn-sm layui-btn-primary">{{ t('common.cancel') }}</button>
-        </div>
     </form>
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=1.14.0"></script>
-<script src="/static/layui/js/i18n.js?v=1.14.0"></script>
+<script src="/static/layui/js/common.js?v=1.14.1"></script>
+<script src="/static/layui/js/i18n.js?v=1.14.1"></script>
 <script>
 I18N.getLang();
 renderI18n();

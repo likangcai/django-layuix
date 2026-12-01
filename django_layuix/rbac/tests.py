@@ -4077,9 +4077,14 @@ class RuntimeGovernanceTests(TestCase):
         for marker in (
             'position-change-toolbar', 'pc-status-tabs', 'pc-toolbar-actions',
             'pc-table-head', 'positionChangeCount', 'pc-form-grid',
-            'positionChangeReasonTpl', 'syncStatusTab',
+            'positionChangeReasonTpl', 'syncStatusTab', 'pc-status-select-wrap',
         ):
             self.assertIn(marker, page)
+        for marker in (
+            'pc-eyebrow', 'pc-subtitle', 'pc-flow-note',
+            'data-dialog-cancel', 'lay-submit lay-filter="positionChangeSubmit"',
+        ):
+            self.assertNotIn(marker, page)
         i18n = (root / 'django_layuix/static/layui/js/i18n.js').read_text(
             encoding='utf-8-sig'
         )
