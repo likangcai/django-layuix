@@ -4,7 +4,7 @@
 # @Date      : 2026-12-01
 # @FileName  : enterprise.py
 # -----------------------------
-"""企业版能力辅助函数：多租户上下文与 OAuth2/OIDC 令牌。"""
+"""企业版能力辅助函数：多租户上下文与 OAuth2 最小服务端令牌。"""
 import base64
 import hashlib
 import hmac

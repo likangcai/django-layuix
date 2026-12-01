@@ -595,7 +595,7 @@ class TenantMembership(models.Model):
 
 
 class OAuth2Client(models.Model):
-    """OAuth2/OIDC 客户端。"""
+    """OAuth2 客户端（最小服务端实现）。"""
     GRANT_CHOICES = (
         ('authorization_code', '授权码'),
         ('client_credentials', '客户端凭证'),

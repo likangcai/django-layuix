@@ -118,7 +118,7 @@ def tenant_manage(request):
     return success_response(_tenant_payload(tenant))
 
 
-# ==================== OAuth2 / OIDC ====================
+# ==================== OAuth2 最小服务端 ====================
 
 @csrf_exempt
 @api_login_required
@@ -339,7 +339,7 @@ def plugin_config_save(request, plugin_key):
 @api_login_required
 @api_permission_required('plugin:edit')
 def plugin_reload(request, plugin_key):
-    """POST /plugins/<key>/reload/ - 运行时重载插件（禁用后启用）。"""
+    """POST /plugins/<key>/reload/ - 注册表级重载插件（禁用后启用，不替换模块代码）。"""
     if request.method != 'POST':
         return error_response('Method not allowed', 405)
     from .plugins import set_plugin_active
@@ -355,7 +355,7 @@ def plugin_reload(request, plugin_key):
 @api_login_required
 @api_permission_required('plugin:edit')
 def plugin_unload(request, plugin_key):
-    """POST /plugins/<key>/unload/ - 运行时卸载插件。"""
+    """POST /plugins/<key>/unload/ - 注册表级卸载插件（不替换 Python 模块代码）。"""
     if request.method != 'POST':
         return error_response('Method not allowed', 405)
     from .plugins import set_plugin_active, unregister_plugin

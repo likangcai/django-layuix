@@ -59,7 +59,7 @@ urlpatterns = [
     # 任意颜色主题
     path('theme/custom/', enterprise_views.custom_theme, name='rbac_custom_theme'),
 
-    # OAuth2 / OIDC
+    # OAuth2 最小服务端
     path('oauth2/authorize/', enterprise_views.oauth2_authorize, name='rbac_oauth2_authorize'),
     path('oauth2/token/', enterprise_views.oauth2_token, name='rbac_oauth2_token'),
     path('oauth2/userinfo/', enterprise_views.oauth2_userinfo, name='rbac_oauth2_userinfo'),
