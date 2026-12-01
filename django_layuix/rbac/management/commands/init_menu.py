@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 # -----------------------------
 # @Author    : 影子
 # @Date      : 2026-11-26 22:19
@@ -186,7 +186,7 @@ class Command(BaseCommand):
         specs = [
             ('调岗审批', 'Position Changes', '调岗审批', 'layui-icon-form',
              '/static/layui/pages/position-change.html', 'position_change:view', 4, '组织人事'),
-            ('职级管理', 'Job Levels', '职级管理', 'layui-icon-rank',
+            ('职级管理', 'Job Levels', '职级管理', 'layui-icon-senior',
              '/static/layui/pages/job-level.html', 'job_level:view', 3, '组织人事'),
             ('访问令牌', 'Access Tokens', '访问令牌', 'layui-icon-key',
              '/static/layui/pages/token.html', 'token:view', 4, '系统管理'),
@@ -463,7 +463,7 @@ class Command(BaseCommand):
              '/data/department', 'dept:view', 1),
             ('岗位管理', 'Positions', '岗位管理', 'layui-icon-user',
              '/data/position', 'position:view', 2),
-            ('职级管理', 'Job Levels', '职级管理', 'layui-icon-rank',
+            ('职级管理', 'Job Levels', '职级管理', 'layui-icon-senior',
              '/static/layui/pages/job-level.html', 'job_level:view', 3),
             ('调岗审批', 'Position Changes', '调岗审批', 'layui-icon-form',
              '/static/layui/pages/position-change.html', 'position_change:view', 4),
@@ -529,7 +529,7 @@ class Command(BaseCommand):
             ('组织人事', 'Organization', '组织人事', 'layui-icon-group', '', 1, 2, None),
             ('部门管理', 'Departments', '部门管理', 'layui-icon-group', '/data/department', 2, 1, '组织人事'),
             ('岗位管理', 'Positions', '岗位管理', 'layui-icon-user', '/data/position', 2, 2, '组织人事'),
-            ('职级管理', 'Job Levels', '职级管理', 'layui-icon-rank', '/static/layui/pages/job-level.html', 2, 3, '组织人事'),
+            ('职级管理', 'Job Levels', '职级管理', 'layui-icon-senior', '/static/layui/pages/job-level.html', 2, 3, '组织人事'),
             ('调岗审批', 'Position Changes', '调岗审批', 'layui-icon-form', '/static/layui/pages/position-change.html', 2, 4, '组织人事'),
 
             # ---- 系统管理 ----
@@ -1028,6 +1028,7 @@ class Command(BaseCommand):
             'layui-icon-website': 'layui-icon-console',    # 服务器(init_data.py错误)
             'layui-icon-brain': 'layui-icon-light',         # AI/大脑 -> 太阳/智能
             'layui-icon-checkin': 'layui-icon-form',        # 签到 -> 表单
+            'layui-icon-rank': 'layui-icon-senior',         # 职级 -> 高级/资历
         }
         self.stdout.write(self.style.MIGRATE_HEADING('\n修复 Layui 图标:'))
         updated_count = 0

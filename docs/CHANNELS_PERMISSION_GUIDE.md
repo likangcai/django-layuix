@@ -2,12 +2,12 @@
 
 作者：影子（Yingzi）　版本：v1.0　日期：2026-12-01
 
-适用版本：django-layuix 1.21.3+（原待确认能力落地）
+适用版本：django-layuix 1.21.4+（原待确认能力落地）
 
 ## 结论（TL;DR）
 
 【事实】项目已有统一认证桥接 `django_layuix.integrations.auth.authenticate_request()`、统一权限判定 `has_permission()`，以及用于 URL 短期票据的 `generate_stream_ticket()` / `verify_stream_ticket()`。
-【事实】1.20.0 中 Channels 权限校验示例属于待确认项；1.21.3+ 原待确认能力落地，给出文档化接入范式，核心包仍不绑定 channels 依赖。
+【事实】1.20.0 中 Channels 权限校验示例属于待确认项；1.21.4+ 原待确认能力落地，给出文档化接入范式，核心包仍不绑定 channels 依赖。
 【判断】WebSocket 必须在握手阶段完成认证与权限校验；连接建立后权限快照不能长期有效，敏感推送前应重新判定。
 【本期不做】不新增 `django_layuix.channels` 模块、不把 channels/daphne 加入核心依赖、不提供内置 Consumer。
 

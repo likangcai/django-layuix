@@ -4590,6 +4590,18 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn("removeClass('layui-tree-spread')", source)
         self.assertIn("area: ['820px', '720px']", source)
 
+    def test_job_level_menu_uses_valid_icon(self):
+        root = Path(__file__).resolve().parents[2]
+        init_source = (
+            root / 'django_layuix/rbac/management/commands/init_menu.py'
+        ).read_text(encoding='utf-8-sig')
+        self.assertEqual(init_source.count('layui-icon-rank'), 1)
+        self.assertIn("'layui-icon-rank': 'layui-icon-senior'", init_source)
+        menu_page = (root / 'django_layuix/static/layui/pages/menu.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("'layui-icon-senior'", menu_page)
+
     def test_tree_table_options_include_async_defaults(self):
         root = Path(__file__).resolve().parents[2]
         for page_name in ('menu.html', 'region.html'):
