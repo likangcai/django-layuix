@@ -539,8 +539,8 @@ t('user.greeting', [username]);
 | 数据库菜单 | `zh-hans` / `en` | `name_zh_hans` / `name_en`，缺失回退 `name` |
 | 用户偏好 | `zh-hans` / `en` | 个人中心 → 基本信息 → 语言设置 |
 
-> 【事实】当前版本**不支持繁体中文 `zh-hant`**，Menu 模型没有 `name_zh_hant` 字段。旧文档中的相关描述已移除。
-- 【待确认】是否扩展繁体中文或日语，需要同时设计数据库菜单字段与前端字典。
+> 【事实】当前版本**不支持繁体中文 `zh-hant`**，Menu 模型没有 `name_zh_hant` 字段；繁体中文已明确不做。
+- 【判断】日语仍未实现，需要同时设计数据库菜单字段与前端字典。
 - 【待确认】是否为第三方插件提供独立 i18n 字典注册接口，避免插件文案侵入核心 `i18n.js`。
 
 ### 已验证链路
@@ -548,7 +548,7 @@ t('user.greeting', [username]);
 1. **Django 模板翻译**
    - `login.html`、`base.html` 使用 `{% load i18n %}` 与 `{% trans %}`。
    - `django_layuix/locale/zh_Hans/LC_MESSAGES/django.po` 已补齐后台模板 msgid（保存、删除、错误页、历史、摘要等），`django.mo` 已同步编译。
-   - Python API 的中文文案目前仍以字面量返回，尚未进入 `django.po`；后续若需英文化，应先用 `gettext_lazy` 包裹并重新提取。
+   - Python API 文案已使用 `gettext_lazy` 包裹，`locale/en/LC_MESSAGES/django.po` 与 `django.mo` 已提供英文翻译。
 
 2. **前端 i18n key 覆盖**
    - 扫描所有 HTML/JS 中的 `t('key')` 与 `data-i18n="key"`。

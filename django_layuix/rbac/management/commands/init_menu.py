@@ -66,6 +66,7 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.WARNING('使用 --force 模式，将更新现有 rbac 菜单数据（保留角色权限关联）'))
             self._init_menus(force)
 
+        self._ensure_111_menus()
         self._ensure_data_menus()
         self._ensure_permission_menu()
 
@@ -170,6 +171,59 @@ class Command(BaseCommand):
                 admin_role = Role.objects.filter(code='admin').first()
                 if admin_role:
                     admin_role.menus.add(menu)
+
+    def _ensure_111_menus(self):
+        """为 1.11.0 之前创建的安装补齐新增功能菜单与页面权限。"""
+        parent_names = ['权限管理', '系统管理']
+        parents = {name: Menu.objects.filter(name=name).first() for name in parent_names}
+        self_profile = Menu.objects.filter(name='个人中心').first()
+        if self_profile and '个人中心' not in parents:
+            parents['个人中心'] = self_profile
+
+        specs = [
+            ('调岗审批', 'Position Changes', '调岗审批', 'layui-icon-form',
+             '/static/layui/pages/position-change.html', 'position_change:view', 4, '权限管理'),
+            ('职级管理', 'Job Levels', '职级管理', 'layui-icon-rank',
+             '/static/layui/pages/job-level.html', 'job_level:view', 5, '权限管理'),
+            ('访问令牌', 'Access Tokens', '访问令牌', 'layui-icon-key',
+             '/static/layui/pages/token.html', 'token:view', 2, '个人中心'),
+        ]
+        admin_role = Role.objects.filter(code='admin').first()
+        created_names = []
+        for name, name_en, name_zh, icon, path, permission, sort, parent_name in specs:
+            parent = parents.get(parent_name)
+            if not parent:
+                continue
+            menu, created = Menu.objects.get_or_create(
+                name=name,
+                defaults={
+                    'name_en': name_en, 'name_zh_hans': name_zh, 'icon': icon,
+                    'path': path, 'permission': permission, 'menu_type': 2,
+                    'sort': sort, 'parent': parent,
+                    'status': True, 'visible': True,
+                    'backend_visible': True, 'frontend_visible': True,
+                },
+            )
+            updated = []
+            if menu.path != path:
+                menu.path = path
+                updated.append('path')
+            if menu.permission != permission:
+                menu.permission = permission
+                updated.append('permission')
+            if menu.sort != sort:
+                menu.sort = sort
+                updated.append('sort')
+            if updated:
+                menu.save(update_fields=updated)
+            if admin_role and not admin_role.menus.filter(pk=menu.pk).exists():
+                admin_role.menus.add(menu)
+            if created:
+                created_names.append(name)
+        if created_names:
+            self.stdout.write(self.style.SUCCESS(
+                '  创建菜单: %s' % ' / '.join(created_names)
+            ))
 
     def _ensure_data_menus(self):
         """为已有安装补齐数据管理菜单。"""

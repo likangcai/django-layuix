@@ -3160,11 +3160,11 @@ class RuntimeGovernanceTests(TestCase):
             encoding='utf-8'
         )
         self.assertIn('已纳入统一数据管理模块', dictionary)
-        audit = (root / 'docs/PROJECT_AUDIT_2026_11_27.md').read_text(
+        audit = (root / 'docs/archive/PROJECT_AUDIT_2026_11_27.md').read_text(
             encoding='utf-8'
         )
         self.assertIn('历史文档', audit)
-        release = (root / 'docs/RELEASE_1_9_0_REVIEW.md').read_text(
+        release = (root / 'docs/archive/RELEASE_1_9_0_REVIEW.md').read_text(
             encoding='utf-8'
         )
         self.assertIn('历史文档', release)
@@ -4021,3 +4021,28 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('var tableHeight = Math.max(240, panelHeight - searchHeight - 8)', source)
         self.assertIn('height: tableHeight', source)
         self.assertNotIn("'full-", source)
+
+    def test_init_menu_registers_v111_features(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/rbac/management/commands/init_menu.py').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('def _ensure_111_menus(self):', source)
+        self.assertIn('self._ensure_111_menus()', source)
+        for name in ('调岗审批', '职级管理', '访问令牌'):
+            self.assertIn("'%s'" % name, source)
+        for code in (
+            'position_change:view', 'job_level:view', 'token:view',
+            'position_change:add', 'job_level:add', 'token:delete',
+        ):
+            self.assertIn("'%s'" % code, source)
+
+    def test_docs_index_tracks_roadmap_and_archive(self):
+        root = Path(__file__).resolve().parents[2]
+        index = (root / 'docs/DOCS_INDEX.md').read_text(encoding='utf-8-sig')
+        self.assertIn('## 4. 1.11.0 路线图落地状态', index)
+        self.assertIn('docs/archive/', index)
+        self.assertIn('archive/RELEASE_1_9_0_REVIEW.md', index)
+        self.assertIn('普通 `init_menu`', index)
+        self.assertNotIn('【待确认】是否为任职历史增加批量导出', index)
+        self.assertNotIn('【待确认】是否扩展到网格/小区级数据', index)
