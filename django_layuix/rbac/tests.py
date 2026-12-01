@@ -2984,6 +2984,8 @@ class RuntimeGovernanceTests(TestCase):
         admin = get_user_model().objects.create_superuser(
             username='position_change_admin', password='pass12345'
         )
+        admin.nickname = '审批管理员'
+        admin.save(update_fields=['nickname'])
         target = Position.objects.create(name='测试主管', code='TEST-MGR')
         force_login_with_token(self.client, admin)
 
@@ -3035,7 +3037,7 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(approved_row['creator_name'], admin.username)
         self.assertEqual(approved_row['approver_username'], admin.username)
         self.assertEqual(approved_row['approver_name'], admin.username)
-        self.assertEqual(approved_row['approver_display'], admin.username)
+        self.assertEqual(approved_row['approver_display'], '审批管理员')
 
     def test_expired_token_cleanup_command(self):
         from io import StringIO
@@ -4102,7 +4104,8 @@ class RuntimeGovernanceTests(TestCase):
             'id="statusFilter"', 'id="searchChangesBtn"',
             'id="createChangeBtn"', 'data-permission="position_change:add"',
             ">{{ t('common.add') }}</button>",
-            'title="{{ escapeHtml(account) }}"', '{{ escapeHtml(account) }}',
+            'title="{{ escapeHtml(display) }}"', '{{ escapeHtml(account) }}',
+            '{{# var display = d.approver_display || account; }}',
             'safeAttachmentUrl(d.attachments[i].url)',
             'rel="noopener noreferrer"',
         ):
