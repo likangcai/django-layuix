@@ -29,10 +29,41 @@ function clearToken() {
     } catch(e) {}
 }
 
+// 获取存储的 refresh token
+function getRefreshToken() {
+    try {
+        return sessionStorage.getItem('admin_refresh_token') || localStorage.getItem('admin_refresh_token') || '';
+    } catch(e) {
+        return '';
+    }
+}
+
+// 保存 refresh token
+function setRefreshToken(refreshToken) {
+    try {
+        sessionStorage.setItem('admin_refresh_token', refreshToken);
+        localStorage.setItem('admin_refresh_token', refreshToken);
+    } catch(e) {}
+}
+
+// 清除 refresh token
+function clearRefreshToken() {
+    try {
+        sessionStorage.removeItem('admin_refresh_token');
+        localStorage.removeItem('admin_refresh_token');
+    } catch(e) {}
+}
+
+// 退出时同时清除本地令牌对，避免下次请求继续携带旧凭据
+function clearLocalTokens() {
+    clearToken();
+    clearRefreshToken();
+}
+
 // ==================== API请求封装 ====================
 
 function handleLoginExpired(payload, callback) {
-    clearToken();
+    clearLocalTokens();
     if (window.LayuiUI && typeof window.LayuiUI.realtime === 'object') {
         window.LayuiUI.realtime.disconnect();
     }
@@ -168,13 +199,69 @@ function issueApiToken() {
     return tokenIssuePromise;
 }
 
+/**
+ * 使用 refresh token 换取新的令牌对；并发 401 共用同一次刷新，避免重复轮换导致 refresh token 失效。
+ * @returns {Promise<boolean>}
+ */
+var refreshTokenPromise = null;
+function refreshApiToken() {
+    var refreshToken = getRefreshToken();
+    if (!refreshToken) return Promise.resolve(false);
+    if (refreshTokenPromise) return refreshTokenPromise;
+    refreshTokenPromise = fetch('/admin/api/rbac/token/refresh/', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({refresh_token: refreshToken})
+    }).then(function(response) {
+        if (!response.ok) return null;
+        return response.json();
+    }).then(function(res) {
+        var data = res && res.code === 200 ? res.data : null;
+        var accessToken = data && (data.access_token || data.token);
+        if (!accessToken) return false;
+        setToken(accessToken);
+        // 后端轮换 refresh token；未返回新值时保留原值，避免误清除可用凭据。
+        if (data.refresh_token) setRefreshToken(data.refresh_token);
+        return true;
+    }).catch(function() {
+        return false;
+    }).then(function(result) {
+        refreshTokenPromise = null;
+        return result;
+    });
+    return refreshTokenPromise;
+}
+
 function handleApiUnauthorized(options, url, payload, callback) {
-    // 本地已有 Token 但被拒绝：按既有逻辑视为过期，直接跳转登录页。
-    if (options.__hadToken || options.__tokenRetried || String(url).indexOf('/rbac/token/issue/') > -1) {
+    var _layui = _getLayui();
+    var $ = _layui ? _layui.$ : (window.jQuery || window.$);
+    var path = String(url || '');
+    // 刷新/退出/换取令牌接口自身不再尝试刷新，避免死循环。
+    var excluded = path.indexOf('/rbac/token/refresh/') > -1
+        || path.indexOf('/rbac/logout/') > -1
+        || path.indexOf('/rbac/token/issue/') > -1;
+    if (excluded || options.__tokenRetried) {
         handleLoginExpired(payload, callback);
         return;
     }
-    // 仅处理旧版本升级后本地没有 Token、但会话仍有效的恢复场景。
+    // 有 refresh token：先换新令牌对，再重试原请求（只重试一次）。
+    if (getRefreshToken()) {
+        refreshApiToken().then(function(ok) {
+            if (ok) {
+                options.__tokenRetried = true;
+                $.ajax(options);
+                return;
+            }
+            handleLoginExpired(payload, callback);
+        });
+        return;
+    }
+    // 没有 refresh token：保留旧版本升级后本地无 Token、但会话仍有效的恢复场景。
+    if (options.__hadToken) {
+        handleLoginExpired(payload, callback);
+        return;
+    }
     issueApiToken().then(function(ok) {
         if (ok) {
             options.__tokenRetried = true;
@@ -617,6 +704,7 @@ function renderStandardTable(options) {
     settings.done = function() {
         if (typeof originalDone === 'function') originalDone.apply(this, arguments);
         syncSwitchHints(document);
+        applyDataPermissions(document);
         setTimeout(stretchAllStandardTables, 0);
     };
     return api.table.render(settings);
@@ -789,6 +877,7 @@ function openStandardDialog(options) {
                 layer.close(idx);
             });
             if (typeof renderI18n === 'function') renderI18n();
+            applyDataPermissions(layero[0] || layero);
             if (typeof originalSuccess === 'function') originalSuccess(layero, idx);
         },
         cancel: function(idx) {
@@ -1306,6 +1395,38 @@ function ensureCurrentUser(callback) {
     currentUserFetch.then(done);
 }
 
+/**
+ * 统一处理 [data-permission] 元素：等当前用户信息就绪后，无权限的直接隐藏。
+ * 页面无需再各自写一遍权限按钮过滤逻辑。
+ */
+function applyDataPermissions(root) {
+    var scope = root || document;
+    var nodes = scope.querySelectorAll ? scope.querySelectorAll('[data-permission]') : [];
+    if (!nodes.length) return;
+    ensureCurrentUser(function() {
+        var hasPerm = (window.LayuiUI && window.LayuiUI.hasPerm) || hasPagePermission;
+        Array.prototype.forEach.call(nodes, function(el) {
+            var code = el.getAttribute('data-permission');
+            if (!code || hasPerm(code)) {
+                el.classList.remove('permission-hidden');
+                // 只恢复由本函数隐藏过的元素，避免覆盖页面自身的样式。
+                if (el.__permissionHiddenByCommon) {
+                    el.style.display = el.__permissionPrevDisplay || '';
+                    delete el.__permissionHiddenByCommon;
+                    delete el.__permissionPrevDisplay;
+                }
+                return;
+            }
+            if (!el.__permissionHiddenByCommon) {
+                el.__permissionPrevDisplay = el.style.display;
+                el.__permissionHiddenByCommon = true;
+            }
+            el.classList.add('permission-hidden');
+            el.style.display = 'none';
+        });
+    });
+}
+
 function requiredPagePermission(path) {
     var clean = String(path || location.pathname).split('?')[0].split('#')[0];
     var map = PAGE_PERMISSION_MAP;
@@ -1373,14 +1494,34 @@ window.LayuiUI = {
     dialog: openStandardDialog,
     enforcePagePermission: enforcePagePermission,
     requiredPagePermission: requiredPagePermission,
-    ensureCurrentUser: ensureCurrentUser
+    ensureCurrentUser: ensureCurrentUser,
+    applyDataPermissions: applyDataPermissions
 };
 
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', enforcePagePermission);
-} else {
+function initPageGuards() {
     enforcePagePermission();
+    applyDataPermissions(document);
 }
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initPageGuards);
+} else {
+    initPageGuards();
+}
+
+// 退出前清除本地令牌：兼容 base.html 动态构造后直接 submit() 的退出表单
+function isLogoutTarget(el) {
+    if (!el || !el.getAttribute) return false;
+    var raw = el.getAttribute('data-logout-url') || el.action || '';
+    return /\/logout(?:\/|$)/.test(String(raw));
+}
+document.addEventListener('submit', function(e) {
+    if (isLogoutTarget(e.target)) clearLocalTokens();
+}, true);
+document.addEventListener('click', function(e) {
+    var target = e.target.closest && e.target.closest('[data-logout-url]');
+    if (isLogoutTarget(target)) clearLocalTokens();
+}, true);
 
 /**
  * 渲染页面中所有 {{ t(...) }} 占位符。

@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 # -----------------------------
 # @Author    : 影子
 # @Date      : 2026-11-26 22:19
@@ -3107,7 +3107,8 @@ class RuntimeGovernanceTests(TestCase):
             encoding='utf-8-sig'
         )
         self.assertIn("url: '/admin/api/rbac/tokens/'", page)
-        self.assertIn("LayuiUI.hasPerm('token:delete')", page)
+        self.assertIn('lay-event="revoke"', page)
+        self.assertIn('is_current', page)
         common_js = (root / 'django_layuix/static/layui/js/common.js').read_text(
             encoding='utf-8-sig'
         )
@@ -4345,9 +4346,10 @@ class RuntimeGovernanceTests(TestCase):
         menu_indexes = {index.name for index in Menu._meta.indexes}
         log_indexes = {index.name for index in OperationLog._meta.indexes}
         self.assertIn('idx_menu_permission', menu_indexes)
-        self.assertIn('idx_menu_type_status_visible', menu_indexes)
-        self.assertIn('idx_oplog_create_time_status', log_indexes)
-        self.assertIn('idx_oplog_module_status', log_indexes)
+        self.assertIn('idx_menu_del_type_status', menu_indexes)
+        self.assertIn('idx_menu_status_permission', menu_indexes)
+        self.assertIn('idx_oplog_deleted_status_time', log_indexes)
+        self.assertIn('idx_oplog_del_module_status', log_indexes)
 
         menu = Menu.objects.create(name='临时软删除菜单', menu_type=2, sort=99)
         menu.soft_delete()
@@ -4371,7 +4373,9 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(login.status_code, 200)
         pair = login.json()['data']
         self.assertTrue(pair.get('refresh_token'))
-        self.assertEqual(AuthToken.objects.filter(user=user).exclude(refresh_jti='').count(), 1)
+        self.assertEqual(
+            AuthToken.objects.filter(user=user).exclude(refresh_jti__isnull=True).count(), 1,
+        )
 
         refreshed = self.client.post('/admin/api/rbac/token/refresh/', {
             'refresh_token': pair['refresh_token'],
@@ -4394,6 +4398,7 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(listed.status_code, 200)
         row = listed.json()['data']['list'][0]
         self.assertEqual(row['config']['token'], '******')
+        self.assertEqual(row['config']['endpoint'], '******')
 
         tested = self.client.post(
             '/admin/api/rbac/message/channels/%s/test/' % channel_id,
@@ -4413,6 +4418,59 @@ class RuntimeGovernanceTests(TestCase):
         )
         for marker in ('id="tokenKeyword"', 'id="searchTokensBtn"', 'id="tokenStatusFilter"'):
             self.assertIn(marker, page)
+
+    def test_review_security_and_data_fixes(self):
+        from pathlib import Path
+
+        from django_layuix.management.commands.sync_db_comments import (
+            _mysql_modify_comment_sql,
+        )
+        from .message_push import MessagePushError, _validate_webhook_url
+        from .models import AuthToken, MessageChannel
+        from .views import _merge_masked_config
+
+        merged = _merge_masked_config(
+            {'token': 'real-secret', 'headers': {'Authorization': 'Bearer real'}},
+            {'token': '******', 'headers': {'Authorization': '******'}},
+        )
+        self.assertEqual(merged['token'], 'real-secret')
+        self.assertEqual(merged['headers']['Authorization'], 'Bearer real')
+
+        masked = MessageChannel.mask_config({
+            'webhook': 'https://example.com/hook?key=abc',
+            'endpoint': 'https://example.com/api',
+        })
+        self.assertEqual(masked['webhook'], '******')
+        self.assertEqual(masked['endpoint'], '******')
+
+        with self.assertRaises(MessagePushError):
+            _validate_webhook_url('http://127.0.0.1/hook')
+        with self.assertRaises(MessagePushError):
+            _validate_webhook_url('file:///etc/passwd')
+
+        string_default_sql = _mysql_modify_comment_sql(
+            'sys_menu', 'name', '菜单名称', {
+                'column_type': 'varchar(50)', 'nullable': False,
+                'default': '', 'extra': '',
+                'charset': 'utf8mb4', 'collation': 'utf8mb4_unicode_ci',
+            },
+        )
+        self.assertIn("DEFAULT ''", string_default_sql)
+        self.assertIn("COMMENT '菜单名称'", string_default_sql)
+
+        self.assertTrue(AuthToken._meta.get_field('refresh_jti').unique)
+        self.assertTrue(AuthToken._meta.get_field('refresh_jti').null)
+        self.assertEqual(AuthToken._meta.get_field('user_agent').max_length, 512)
+
+        root = Path(__file__).resolve().parents[2]
+        common_js = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8-sig'
+        )
+        for marker in (
+            'function getRefreshToken', 'function refreshApiToken',
+            'applyDataPermissions',
+        ):
+            self.assertIn(marker, common_js)
 
     def test_docs_index_tracks_roadmap_and_archive(self):
         root = Path(__file__).resolve().parents[2]

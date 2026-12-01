@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 # -----------------------------
 # @Author    : 影子
 # @Date      : 2026-12-01
@@ -7,7 +7,9 @@
 """消息推送渠道适配器。仅使用标准库与 Django 内置邮件能力，不新增第三方依赖。"""
 import hashlib
 import hmac
+import ipaddress
 import json
+import socket
 import time
 import urllib.parse
 import urllib.request
@@ -38,6 +40,30 @@ REQUIRED_CONFIG = {
 
 class MessagePushError(Exception):
     """消息推送配置或发送失败。"""
+
+
+def _validate_webhook_url(url):
+    """校验外发 URL，拒绝内网地址，防止 SSRF。"""
+    parsed = urllib.parse.urlparse(str(url or ''))
+    if parsed.scheme not in ('http', 'https') or not parsed.hostname:
+        raise MessagePushError('消息推送地址必须使用 http 或 https')
+    hostname = parsed.hostname
+    allowed = getattr(settings, 'LAYUIX_MESSAGE_ALLOWED_HOSTS', None)
+    if allowed and hostname not in set(allowed):
+        raise MessagePushError('消息推送地址不在允许主机列表中')
+    try:
+        infos = socket.getaddrinfo(hostname, parsed.port or None)
+    except OSError as exc:
+        raise MessagePushError('消息推送地址无法解析：%s' % exc) from exc
+    for info in infos:
+        try:
+            address = ipaddress.ip_address(info[4][0])
+        except ValueError:
+            raise MessagePushError('消息推送地址解析失败')
+        if address.is_private or address.is_loopback or address.is_link_local \
+                or address.is_reserved or address.is_unspecified or address.is_multicast:
+            raise MessagePushError('消息推送地址不允许指向内网或保留地址')
+    return str(url)
 
 
 def validate_config(channel_type, config):
@@ -74,6 +100,7 @@ def _dingtalk_sign(secret):
 
 
 def _send_wecom(config, subject, content, dry_run):
+    _validate_webhook_url(config['webhook'])
     if dry_run:
         return {'preview': {'msgtype': 'text', 'text': {'content': '%s\n%s' % (subject, content)}}}
     payload = {'msgtype': 'text', 'text': {'content': '%s\n%s' % (subject, content)}}
@@ -83,18 +110,19 @@ def _send_wecom(config, subject, content, dry_run):
 
 def _send_dingtalk(config, subject, content, dry_run):
     payload = {'msgtype': 'text', 'text': {'content': '%s\n%s' % (subject, content)}}
-    url = config['webhook']
+    url = _validate_webhook_url(config['webhook'])
     if config.get('secret'):
         timestamp, sign = _dingtalk_sign(str(config['secret']))
         url = '%s%s timestamp=%s&sign=%s' % (
             url, '&' if '?' in url else '?', timestamp, sign,
         )
     if dry_run:
-        return {'preview': payload, 'url': url.split('&sign=')[0] + '&sign=***'}
+        return {'preview': payload, 'url': url.split('?')[0]}
     return {'response': _http_post(url, payload, timeout=int(config.get('timeout') or 10))[:500]}
 
 
 def _send_feishu(config, subject, content, dry_run):
+    _validate_webhook_url(config['webhook'])
     payload = {
         'msg_type': 'text',
         'content': {'text': '%s\n%s' % (subject, content)},
@@ -125,9 +153,9 @@ def _send_webhook(config, subject, content, dry_run):
         'timestamp': int(time.time()),
     }
     headers = dict(config.get('headers') or {})
-    url = config['url']
+    url = _validate_webhook_url(config['url'])
     if dry_run:
-        return {'preview': payload, 'url': url}
+        return {'preview': payload, 'url': url.split('?')[0]}
     return {'response': _http_post(
         url, payload, headers=headers, timeout=int(config.get('timeout') or 10),
     )[:500]}
@@ -143,9 +171,9 @@ def _send_api(config, subject, content, dry_run):
     headers = dict(config.get('headers') or {})
     if config.get('token'):
         headers['Authorization'] = 'Bearer %s' % config['token']
-    endpoint = config['endpoint']
+    endpoint = _validate_webhook_url(config['endpoint'])
     if dry_run:
-        return {'preview': payload, 'endpoint': endpoint, 'headers': list(headers)}
+        return {'preview': payload, 'endpoint': endpoint.split('?')[0], 'headers': list(headers)}
     return {'response': _http_post(
         endpoint, payload, headers=headers, timeout=int(config.get('timeout') or 10),
     )[:500]}

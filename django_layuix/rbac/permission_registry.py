@@ -136,14 +136,15 @@ def _table_columns(table_name):
         }
 
 
-def repair_permission_paths():
+def repair_permission_paths(model=None):
     """为权限目录中的页面和按钮权限补齐所属页面路径。
 
-    历史迁移 0025 执行时 `deleted_at` 尚未加入，因此该场景使用原始 SQL，
-    避免当前 ORM 模型读取尚不存在的列。
+    历史迁移可传入旧模型状态；当前历史表结构缺少 `deleted_at` 时走原始 SQL。
     """
     from django.db import connection
-    from .models import Menu
+    from .models import Menu as CurrentMenu
+
+    Menu = model or CurrentMenu
 
     columns = _table_columns('sys_menu')
     if 'deleted_at' in columns:
@@ -159,6 +160,8 @@ def repair_permission_paths():
                 path=path, update_time=timezone.now()
             )
             updated += 1
+        if updated:
+            clear_permission_registry_cache()
         return updated
 
     quote = connection.ops.quote_name
@@ -185,6 +188,8 @@ def repair_permission_paths():
                 [path, timezone.now(), row['id']],
             )
             updated += 1
+    if updated:
+        clear_permission_registry_cache()
     return updated
 
 
@@ -210,6 +215,8 @@ def repair_permission_menu_names():
                 update_time=timezone.now(),
             )
             updated += 1
+        if updated:
+            clear_permission_registry_cache()
         return updated
 
     quote = connection.ops.quote_name
@@ -247,6 +254,8 @@ def repair_permission_menu_names():
                 [name, name, name_en, timezone.now(), row['id']],
             )
             updated += 1
+    if updated:
+        clear_permission_registry_cache()
     return updated
 
 
@@ -500,4 +509,5 @@ def register_page_permissions():
             admin_role.menus.add(menu)
     repair_permission_menu_names()
     repair_permission_paths()
+    clear_permission_registry_cache()
     return created

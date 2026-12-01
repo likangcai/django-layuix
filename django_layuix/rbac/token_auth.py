@@ -16,6 +16,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
@@ -367,20 +368,29 @@ def rotate_refresh_token(refresh_token, request=None):
         return {'valid': False, 'error': 'Refresh token revoked or unknown'}
 
     revoked_at = timezone.now()
-    AuthToken.objects.filter(pk=record.pk).update(
-        status=0, revoked_at=revoked_at, revoke_reason='refresh_rotation',
-        refresh_jti='', update_time=revoked_at,
-    )
+    try:
+        with transaction.atomic():
+            # 条件更新保证同一 refresh token 并发刷新时只有一个请求能成功。
+            updated = AuthToken.objects.filter(
+                pk=record.pk, status=1, refresh_jti=old_jti,
+            ).update(
+                status=0, revoked_at=revoked_at, revoke_reason='refresh_rotation',
+                refresh_jti=None, update_time=revoked_at,
+            )
+            if updated != 1:
+                return {'valid': False, 'error': 'Refresh token revoked or unknown'}
+            roles = payload.get('active_roles')
+            pair = generate_token_pair(
+                user, active_roles=roles, request=request,
+            )
+    except Exception as exc:
+        return {'valid': False, 'error': 'Refresh token rotation failed: %s' % exc}
+
     _safe_cache_set(_token_cache_key(record.jti), {
         'status': 0, 'user_id': user.id,
         'exp': int(record.expires_at.timestamp()) if record.expires_at else 0,
     }, max(1, int(_token_expire_seconds())))
     _safe_cache_delete(_token_cache_key(old_jti))
-
-    roles = payload.get('active_roles')
-    pair = generate_token_pair(
-        user, active_roles=roles, request=request,
-    )
     pair['valid'] = True
     return pair
 

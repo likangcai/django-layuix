@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 # -----------------------------
 # @Author    : 影子
 # @Date      : 2026-11-26 22:19
@@ -16,7 +16,11 @@ class SoftDeleteManager(models.Manager):
     use_in_migrations = True
 
     def get_queryset(self):
-        return super().get_queryset().filter(deleted_at__isnull=True)
+        queryset = super().get_queryset()
+        # 历史模型状态可能尚未包含 deleted_at，查询时自动降级为不过滤。
+        if any(field.name == 'deleted_at' for field in self.model._meta.get_fields()):
+            return queryset.filter(deleted_at__isnull=True)
+        return queryset
 
 
 class AllObjectsManager(models.Manager):
@@ -67,8 +71,8 @@ class Menu(models.Model):
         ordering = ['sort', 'id']
         indexes = [
             models.Index(fields=['permission'], name='idx_menu_permission'),
-            models.Index(fields=['menu_type', 'status', 'visible'], name='idx_menu_type_status_visible'),
-            models.Index(fields=['deleted_at'], name='idx_menu_deleted_at'),
+            models.Index(fields=['deleted_at', 'menu_type', 'status', 'visible'], name='idx_menu_del_type_status'),
+            models.Index(fields=['status', 'permission'], name='idx_menu_status_permission'),
         ]
 
     def __str__(self):
@@ -251,9 +255,9 @@ class AuthToken(models.Model):
     revoke_reason = models.CharField(max_length=64, blank=True, default='', verbose_name='撤销原因')
     client_ip = models.CharField(max_length=64, blank=True, default='', verbose_name='客户端 IP')
     device = models.CharField(max_length=150, blank=True, default='', verbose_name='设备')
-    user_agent = models.CharField(max_length=255, blank=True, default='', verbose_name='User Agent')
+    user_agent = models.CharField(max_length=512, blank=True, default='', verbose_name='User Agent')
     last_used_at = models.DateTimeField(null=True, blank=True, verbose_name='最后使用时间')
-    refresh_jti = models.CharField(max_length=64, blank=True, default='', verbose_name='刷新令牌 ID')
+    refresh_jti = models.CharField(max_length=64, null=True, blank=True, unique=True, verbose_name='刷新令牌 ID')
     refresh_expires_at = models.DateTimeField(null=True, blank=True, verbose_name='刷新令牌过期时间')
     create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
     update_time = models.DateTimeField(auto_now=True, verbose_name='更新时间')
@@ -266,7 +270,7 @@ class AuthToken(models.Model):
         indexes = [
             models.Index(fields=['user', 'status', 'expires_at'], name='idx_auth_token_user_status_exp'),
             models.Index(fields=['expires_at'], name='idx_auth_token_expires_at'),
-            models.Index(fields=['refresh_jti'], name='idx_auth_token_refresh_jti'),
+            models.Index(fields=['refresh_expires_at'], name='idx_auth_token_refresh_exp'),
         ]
 
     def __str__(self):
@@ -390,9 +394,8 @@ class OperationLog(models.Model):
         base_manager_name = 'all_objects'
         ordering = ['-create_time']
         indexes = [
-            models.Index(fields=['create_time', 'status'], name='idx_oplog_create_time_status'),
-            models.Index(fields=['module', 'status'], name='idx_oplog_module_status'),
-            models.Index(fields=['deleted_at'], name='idx_oplog_deleted_at'),
+            models.Index(fields=['deleted_at', 'status', 'create_time'], name='idx_oplog_deleted_status_time'),
+            models.Index(fields=['deleted_at', 'module', 'status'], name='idx_oplog_del_module_status'),
         ]
 
     def __str__(self):
@@ -416,7 +419,10 @@ class MessageChannel(models.Model):
         ('webhook', '通用 Webhook'),
         ('api', '对外 API'),
     )
-    SENSITIVE_KEYS = ('token', 'secret', 'password', 'api_key', 'apikey', 'access_key')
+    SENSITIVE_KEYS = (
+        'token', 'secret', 'password', 'api_key', 'apikey', 'access_key',
+        'webhook', 'url', 'endpoint', 'headers', 'authorization',
+    )
 
     name = models.CharField(max_length=100, verbose_name='渠道名称')
     code = models.CharField(max_length=100, unique=True, verbose_name='渠道编码')
@@ -439,8 +445,7 @@ class MessageChannel(models.Model):
         base_manager_name = 'all_objects'
         ordering = ['sort', 'id']
         indexes = [
-            models.Index(fields=['channel_type', 'enabled'], name='idx_msg_channel_type_enabled'),
-            models.Index(fields=['deleted_at'], name='idx_msg_channel_deleted_at'),
+            models.Index(fields=['deleted_at', 'channel_type', 'enabled'], name='idx_msg_ch_deleted_type'),
         ]
 
     def __str__(self):
@@ -449,12 +454,12 @@ class MessageChannel(models.Model):
     @classmethod
     def _mask_value(cls, key, value):
         lower = str(key).lower()
-        if any(word in lower for word in cls.SENSITIVE_KEYS):
-            return '******' if value else ''
         if isinstance(value, dict):
             return cls.mask_config(value)
         if isinstance(value, list):
             return [cls._mask_value(key, item) for item in value]
+        if any(word in lower for word in cls.SENSITIVE_KEYS):
+            return '******' if value else ''
         return value
 
     @classmethod
@@ -505,9 +510,9 @@ class MessageSendLog(models.Model):
         base_manager_name = 'all_objects'
         ordering = ['-create_time']
         indexes = [
-            models.Index(fields=['channel', 'create_time'], name='idx_msg_log_channel_time'),
-            models.Index(fields=['status', 'create_time'], name='idx_msg_log_status_time'),
-            models.Index(fields=['deleted_at'], name='idx_msg_log_deleted_at'),
+            models.Index(fields=['deleted_at', 'channel', 'create_time'], name='idx_msg_log_del_channel'),
+            models.Index(fields=['deleted_at', 'status', 'create_time'], name='idx_msg_log_del_status'),
+            models.Index(fields=['deleted_at', 'channel_type', 'create_time'], name='idx_msg_log_deleted_type_time'),
         ]
 
     def __str__(self):
@@ -617,7 +622,7 @@ class Department(models.Model):
     type = models.IntegerField(choices=TYPE_CHOICES, default=3, verbose_name='部门类型')
     parent = models.ForeignKey(
         'self', null=True, blank=True, related_name='children',
-        on_delete=models.CASCADE, verbose_name='上级部门',
+        on_delete=models.SET_NULL, verbose_name='上级部门',
     )
     leader = models.CharField(max_length=50, blank=True, default='', verbose_name='负责人')
     phone = models.CharField(max_length=30, blank=True, default='', verbose_name='联系电话')
@@ -794,7 +799,7 @@ class Region(models.Model):
     level = models.IntegerField(choices=LEVEL_CHOICES, default=1, verbose_name='层级')
     parent = models.ForeignKey(
         'self', null=True, blank=True, related_name='children',
-        on_delete=models.CASCADE, verbose_name='上级地区',
+        on_delete=models.SET_NULL, verbose_name='上级地区',
     )
     sort = models.BigIntegerField(default=0, verbose_name='排序')
     status = models.BooleanField(default=True, verbose_name='状态')
@@ -809,6 +814,7 @@ class Region(models.Model):
         ordering = ['sort', 'id']
         indexes = [
             models.Index(fields=['level', 'sort'], name='idx_region_level_sort'),
+            models.Index(fields=['level', 'code'], name='idx_region_level_code'),
         ]
 
     def __str__(self):

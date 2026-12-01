@@ -11,6 +11,7 @@ Django 5.0+ 可在模型中原生声明 ``Meta.db_table_comment`` 与 ``Field.db
 以便兼容尚未补充 db_comment 的历史模型。
 """
 import re
+from contextlib import nullcontext
 from pathlib import Path
 
 from django.apps import apps
@@ -61,13 +62,21 @@ def _quote_identifier(name, vendor):
     return '"%s"' % value.replace('"', '""')
 
 
-def _quote_literal(value):
-    return "'%s'" % str(value or '').replace("'", "''")
+def _quote_literal(value, vendor='mysql'):
+    """按方言转义字符串字面量；MySQL 的反斜杠本身是转义符，需要加倍。"""
+    text = '' if value is None else str(value)
+    text = text.replace("'", "''")
+    if vendor not in ('postgresql', 'oracle'):
+        text = text.replace('\\', '\\\\')
+    return "'%s'" % text
 
 
 def _table_comment_sql(table, comment, vendor):
+    # 空注释会覆盖数据库中已有的注释，直接跳过。
+    if not comment:
+        return ''
     quoted = _quote_identifier(table, vendor)
-    literal = _quote_literal(comment)
+    literal = _quote_literal(comment, vendor)
     if vendor in ('postgresql', 'oracle'):
         return 'COMMENT ON TABLE %s IS %s;' % (quoted, literal)
     if vendor == 'mysql':
@@ -76,9 +85,11 @@ def _table_comment_sql(table, comment, vendor):
 
 
 def _column_comment_sql(table, column, comment, db_type, null_allowed, vendor):
+    if not comment:
+        return ''
     quoted_table = _quote_identifier(table, vendor)
     quoted_column = _quote_identifier(column, vendor)
-    literal = _quote_literal(comment)
+    literal = _quote_literal(comment, vendor)
     if vendor in ('postgresql', 'oracle'):
         return 'COMMENT ON COLUMN %s.%s IS %s;' % (quoted_table, quoted_column, literal)
     if vendor == 'mysql':
@@ -120,6 +131,15 @@ def _mysql_column_definition(cursor, table, column):
 
 def _mysql_modify_comment_sql(table, column, comment, definition):
     """基于现有列定义生成仅追加 COMMENT 的 MODIFY COLUMN 语句。"""
+    if not comment:
+        return ''
+    extra = str(definition.get('extra') or '')
+    extra_upper = extra.upper()
+    # 生成列不能通过 MODIFY COLUMN 写注释；DEFAULT_GENERATED 只是表达式默认值，
+    # 属于普通列，不能一并跳过。
+    if 'VIRTUAL GENERATED' in extra_upper or 'STORED GENERATED' in extra_upper:
+        return ''
+
     parts = [str(definition.get('column_type') or 'VARCHAR(255)')]
     if definition.get('charset'):
         parts.append('CHARACTER SET %s' % definition['charset'])
@@ -127,30 +147,30 @@ def _mysql_modify_comment_sql(table, column, comment, definition):
         parts.append('COLLATE %s' % definition['collation'])
     parts.append('NULL' if definition.get('nullable') else 'NOT NULL')
 
-    extra = str(definition.get('extra') or '')
     default = definition.get('default')
-    if 'GENERATED' in extra.upper():
-        return ''
     if default is not None:
         normalized = str(default).strip()
         lower = normalized.lower()
-        column_type = str(definition.get('column_type') or '').lower()
+        is_numeric = bool(re.match(
+            r'^-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$', normalized
+        ))
         is_expression = (
             lower == 'current_timestamp'
             or lower.startswith('current_timestamp(')
-            or 'DEFAULT_GENERATED' in extra.upper()
-            or not column_type.startswith(_NUMERIC_COLUMN_TYPES)
-            and not re.match(r'^-?\d+(?:\.\d+)?$', normalized)
+            or lower == 'null'
+            or normalized.startswith('(')
+            or bool(re.match(r"^[bx]'[0-9a-fA-F]*'$", normalized))
+            or 'DEFAULT_GENERATED' in extra_upper
         )
-        if is_expression:
+        if is_numeric or is_expression:
             parts.append('DEFAULT %s' % normalized)
         else:
-            parts.append('DEFAULT %s' % normalized)
+            parts.append('DEFAULT %s' % _quote_literal(normalized, 'mysql'))
     if 'on update current_timestamp' in extra.lower():
         parts.append('ON UPDATE CURRENT_TIMESTAMP')
     if 'auto_increment' in extra.lower():
         parts.append('AUTO_INCREMENT')
-    parts.append('COMMENT %s' % _quote_literal(comment))
+    parts.append('COMMENT %s' % _quote_literal(comment, 'mysql'))
     return 'ALTER TABLE %s MODIFY COLUMN %s %s;' % (
         _quote_identifier(table, 'mysql'),
         _quote_identifier(column, 'mysql'),
@@ -198,16 +218,55 @@ def build_statements(rows, vendor, include_columns=True):
     """根据注释数据生成目标数据库方言的 SQL/说明。"""
     statements = []
     for table, table_comment, columns in rows:
-        statements.append(_table_comment_sql(table, table_comment, vendor))
+        statement = _table_comment_sql(table, table_comment, vendor)
+        if statement:
+            statements.append(statement)
         if not include_columns:
             continue
         for column, comment, db_type, null_allowed in columns:
-            statements.append(
-                _column_comment_sql(
-                    table, column, comment, db_type, null_allowed, vendor
-                )
+            statement = _column_comment_sql(
+                table, column, comment, db_type, null_allowed, vendor
             )
+            if statement:
+                statements.append(statement)
     return statements
+
+
+def build_mysql_statements(rows, cursor, include_columns=True):
+    """用 information_schema 生成安全的 MySQL 注释语句，返回 (语句列表, 跳过数)。
+
+    与 ``--apply`` 共用同一套列定义读取逻辑；cursor 由调用方提供并复用，
+    每条查询都完整消费结果集，便于随后在同一 cursor 上执行 DDL。
+    """
+    statements = []
+    skipped = 0
+    for table, table_comment, columns in rows:
+        cursor.execute(
+            'SELECT COUNT(*) FROM information_schema.TABLES '
+            'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s',
+            [table],
+        )
+        if not cursor.fetchone()[0]:
+            skipped += 1
+            continue
+        statement = _table_comment_sql(table, table_comment, 'mysql')
+        if statement:
+            statements.append(statement)
+        if not include_columns:
+            continue
+        for column, comment, _db_type, _null_allowed in columns:
+            if not comment:
+                continue
+            definition = _mysql_column_definition(cursor, table, column)
+            if not definition:
+                skipped += 1
+                continue
+            statement = _mysql_modify_comment_sql(table, column, comment, definition)
+            if not statement:
+                skipped += 1
+                continue
+            statements.append(statement)
+    return statements, skipped
 
 
 def build_sqlite_document(rows):
@@ -252,7 +311,7 @@ class Command(BaseCommand):
         )
         parser.add_argument(
             '--include-auto-created', action='store_true',
-            help='兼容旧参数；自动中间模型现在默认已包含',
+            help='兼容旧参数；自动中间模型默认已包含，无需传入',
         )
 
     def handle(self, *args, **options):
@@ -263,78 +322,67 @@ class Command(BaseCommand):
         )
         include_columns = not options['no_columns']
 
-        if vendor == 'sqlite':
-            content = build_sqlite_document(rows)
-            extension_hint = 'Markdown'
-        else:
-            statements = build_statements(rows, vendor, include_columns=include_columns)
-            header = [
-                '-- Generated by django-layuix sync_db_comments',
-                '-- Target: %s' % VENDOR_LABELS.get(vendor, vendor),
-            ]
+        header = [
+            '-- Generated by django-layuix sync_db_comments',
+            '-- Target: %s' % VENDOR_LABELS.get(vendor, vendor),
+        ]
+        statements = []
+        mysql_skipped = 0
+
+        # MySQL 的导出与写入共用 information_schema：同一个 cursor 先读完列定义，
+        # 再在同一 cursor 上执行 DDL，避免用 field.db_type 拼出不安全的 MODIFY COLUMN。
+        cursor_context = connection.cursor() if vendor == 'mysql' else nullcontext(None)
+        with cursor_context as cursor:
             if vendor == 'mysql':
-                header.append(
-                    '-- TIP: 使用 --apply 可按 information_schema 保留列定义并写入注释。'
+                statements, mysql_skipped = build_mysql_statements(
+                    rows, cursor, include_columns=include_columns,
                 )
-            content = '\n'.join(header + statements)
-            extension_hint = 'SQL'
+                header.append(
+                    '-- TIP: 已按 information_schema 保留列定义；追加 --apply 可直接写入。'
+                )
 
-        if options['output']:
-            output_path = Path(options['output'])
-            output_path.write_text(content + '\n', encoding='utf-8')
-            self.stdout.write(self.style.SUCCESS(
-                '已写入 %s（%s，%d 个模型）' % (output_path, extension_hint, len(rows))
-            ))
-        else:
-            self.stdout.write(content)
-
-        if not options['apply']:
-            self.stdout.write(self.style.WARNING(
-                '当前仅生成 SQL/文档，未写入数据库。要实际写入请追加 --apply。'
-            ))
-            return
-
-        if vendor == 'sqlite':
-            raise CommandError('SQLite 不支持原生注释，请使用 --output 导出 Markdown 对照表。')
-
-        if vendor == 'mysql':
-            applied = 0
-            skipped = 0
-            with connection.cursor() as cursor:
-                for table, table_comment, columns in rows:
-                    cursor.execute(
-                        'SELECT COUNT(*) FROM information_schema.TABLES '
-                        'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s',
-                        [table],
+            if vendor == 'sqlite':
+                content = build_sqlite_document(rows)
+                extension_hint = 'Markdown'
+            else:
+                if vendor != 'mysql':
+                    statements = build_statements(
+                        rows, vendor, include_columns=include_columns,
                     )
-                    if not cursor.fetchone()[0]:
-                        skipped += 1
-                        continue
-                    cursor.execute(_table_comment_sql(table, table_comment, vendor))
-                    applied += 1
-                    if not include_columns:
-                        continue
-                    for column, comment, _db_type, _null_allowed in columns:
-                        definition = _mysql_column_definition(cursor, table, column)
-                        if not definition:
-                            skipped += 1
-                            continue
-                        statement = _mysql_modify_comment_sql(table, column, comment, definition)
-                        if not statement:
-                            skipped += 1
-                            continue
-                        cursor.execute(statement)
-                        applied += 1
-            self.stdout.write(self.style.SUCCESS(
-                '已应用 %s 条 MySQL 注释语句，跳过 %s 个不存在或生成列（%s）'
-                % (applied, skipped, VENDOR_LABELS.get(vendor, vendor))
-            ))
-            return
+                content = '\n'.join(header + statements)
+                extension_hint = 'SQL'
 
-        statements = build_statements(rows, vendor, include_columns=include_columns)
-        with connection.cursor() as cursor:
-            for statement in statements:
-                cursor.execute(statement)
-        self.stdout.write(self.style.SUCCESS(
-            '已应用 %s 条注释语句（%s）' % (len(statements), VENDOR_LABELS.get(vendor, vendor))
-        ))
+            if options['output']:
+                output_path = Path(options['output'])
+                output_path.write_text(content + '\n', encoding='utf-8')
+                self.stdout.write(self.style.SUCCESS(
+                    '已写入 %s（%s，%d 个模型）' % (output_path, extension_hint, len(rows))
+                ))
+            else:
+                self.stdout.write(content)
+
+            if not options['apply']:
+                self.stdout.write(self.style.WARNING(
+                    '当前仅生成 SQL/文档，未写入数据库。要实际写入请追加 --apply。'
+                ))
+                return
+
+            if vendor == 'sqlite':
+                raise CommandError('SQLite 不支持原生注释，请使用 --output 导出 Markdown 对照表。')
+
+            if vendor == 'mysql':
+                for statement in statements:
+                    cursor.execute(statement)
+                self.stdout.write(self.style.SUCCESS(
+                    '已应用 %s 条 MySQL 注释语句，跳过 %s 个不存在或生成列（%s）'
+                    % (len(statements), mysql_skipped, VENDOR_LABELS.get(vendor, vendor))
+                ))
+                return
+
+            with connection.cursor() as apply_cursor:
+                for statement in statements:
+                    apply_cursor.execute(statement)
+            self.stdout.write(self.style.SUCCESS(
+                '已应用 %s 条注释语句（%s）'
+                % (len(statements), VENDOR_LABELS.get(vendor, vendor))
+            ))

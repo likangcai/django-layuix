@@ -765,16 +765,21 @@
                 btn: [t('common.confirm'), t('common.cancel')]
             }, function(index) {
                 layer.close(index);
+                // 无论退出请求成功或失败，结束后都清除本地令牌对
+                var finishLogout = function() {
+                    clearToken();
+                    clearRefreshToken();
+                    window.location.href = '/admin/login/';
+                };
                 var xhr = new XMLHttpRequest();
                 xhr.open('POST', '/admin/api/rbac/logout/', true);
                 xhr.setRequestHeader('Content-Type', 'application/json');
+                // 后端会撤销 Authorization 中的当前令牌，退出请求必须显式携带
+                var token = getToken();
+                if (token) xhr.setRequestHeader('Authorization', 'Bearer ' + token);
                 xhr.withCredentials = true;
-                xhr.onload = function() {
-                    window.location.href = '/admin/login/';
-                };
-                xhr.onerror = function() {
-                    window.location.href = '/admin/login/';
-                };
+                xhr.onload = finishLogout;
+                xhr.onerror = finishLogout;
                 xhr.send(JSON.stringify({}));
             });
         });

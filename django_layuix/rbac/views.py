@@ -811,6 +811,21 @@ def available_themes(request):
     return success_response(data)
 
 
+def _current_request_token_jti(request):
+    """解析当前请求携带的 access token jti，用于标记当前设备。"""
+    from .token_auth import verify_token
+
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    token = auth_header[7:].strip() if auth_header.lower().startswith('bearer ') else ''
+    token = token or request.META.get('HTTP_X_TOKEN') or ''
+    if not token:
+        return ''
+    result = verify_token(token)
+    if not result.get('valid'):
+        return ''
+    return str(result.get('payload', {}).get('jti') or '')
+
+
 @csrf_exempt
 @api_login_required
 @api_permission_required('token:view')
@@ -838,10 +853,13 @@ def api_token_list(request):
         except (TypeError, ValueError):
             return error_response(_('状态值无效'), 400)
 
+    current_jti = _current_request_token_jti(request)
+
     def payload(row):
         return {
             'id': row.pk,
             'jti': row.jti,
+            'is_current': bool(current_jti and row.jti == current_jti),
             'token_type': row.token_type,
             'status': row.status,
             'status_label': _('有效') if row.status == 1 else _('已撤销'),
@@ -875,14 +893,40 @@ def api_token_revoke(request, pk):
         return success_response(msg=_('状态已更新'))
 
     remaining = max(1, int((token.expires_at - timezone.now()).total_seconds()))
+    refresh_jti = token.refresh_jti
     token.status = 0
     token.revoked_at = timezone.now()
     token.revoke_reason = 'user_revoke'
-    token.save(update_fields=['status', 'revoked_at', 'revoke_reason', 'update_time'])
+    token.refresh_jti = None
+    token.save(update_fields=[
+        'status', 'revoked_at', 'revoke_reason', 'refresh_jti', 'update_time',
+    ])
     _safe_cache_set(_token_cache_key(token.jti), {
         'status': 0, 'user_id': request.user.id, 'exp': int(token.expires_at.timestamp()),
     }, remaining)
+    if refresh_jti:
+        _safe_cache_set(_token_cache_key(refresh_jti), {
+            'status': 0, 'user_id': request.user.id,
+            'exp': int(token.expires_at.timestamp()),
+        }, remaining)
     return success_response(msg=_('状态已更新'))
+
+
+def _merge_masked_config(old_config, new_config):
+    """前端回传的脱敏占位符不覆盖数据库中已有的真实配置。"""
+    if not isinstance(new_config, dict):
+        return dict(old_config or {})
+    if not isinstance(old_config, dict):
+        old_config = {}
+
+    def merge(old, new):
+        if isinstance(new, dict) and isinstance(old, dict):
+            return {key: merge(old.get(key), value) for key, value in new.items()}
+        if new == '******' and old not in (None, ''):
+            return old
+        return new
+
+    return {key: merge(old_config.get(key), value) for key, value in new_config.items()}
 
 
 def _message_channel_payload(row):
@@ -971,20 +1015,24 @@ def message_channel_create(request):
     body = get_request_body(request)
     name = str(body.get('name') or '').strip()
     channel_type = str(body.get('channel_type') or '').strip()
-    if not name or not channel_type:
-        return error_response(_('渠道名称和类型不能为空'), 400)
+    valid_types = {key for key, _label in MessageChannel.CHANNEL_CHOICES}
+    if not name or channel_type not in valid_types:
+        return error_response(_('渠道名称或类型无效'), 400)
     code = str(body.get('code') or '').strip() or ('channel_%s' % int(time.time()))
     if MessageChannel.all_objects.filter(code=code).exists():
         return error_response(_('渠道编码已存在'), 400)
     try:
         config = validate_config(channel_type, body.get('config'))
+        sort_value = int(body.get('sort') or 0)
     except MessagePushError as exc:
         return error_response(str(exc), 400)
+    except (TypeError, ValueError):
+        return error_response(_('排序必须是整数'), 400)
     row = MessageChannel.objects.create(
         name=name, code=code, channel_type=channel_type, config=config,
         enabled=body.get('enabled', True) not in (False, 0, '0', 'false'),
         description=str(body.get('description') or '')[:500],
-        sort=int(body.get('sort') or 0),
+        sort=sort_value,
     )
     return success_response(_message_channel_payload(row), msg=_('创建成功'))
 
@@ -1004,19 +1052,33 @@ def message_channel_update(request, pk):
         return error_response(_('记录不存在'), 404)
     body = get_request_body(request)
     updated = []
-    for field in ('name', 'description', 'sort'):
+    valid_types = {key for key, _label in MessageChannel.CHANNEL_CHOICES}
+    old_channel_type = row.channel_type
+    for field in ('name', 'description'):
         if field in body:
-            setattr(row, field, body[field])
+            setattr(row, field, str(body[field] or '')[:500])
             updated.append(field)
+    if 'sort' in body:
+        try:
+            row.sort = int(body.get('sort') or 0)
+        except (TypeError, ValueError):
+            return error_response(_('排序必须是整数'), 400)
+        updated.append('sort')
     if 'enabled' in body:
         row.enabled = body['enabled'] not in (False, 0, '0', 'false')
         updated.append('enabled')
     if 'channel_type' in body:
-        row.channel_type = str(body['channel_type'] or '')
+        channel_type = str(body['channel_type'] or '')
+        if channel_type not in valid_types:
+            return error_response(_('渠道类型无效'), 400)
+        row.channel_type = channel_type
         updated.append('channel_type')
+    if row.channel_type != old_channel_type and 'config' not in body:
+        return error_response(_('切换渠道类型时必须重新填写配置'), 400)
     if 'config' in body:
         try:
-            row.config = validate_config(row.channel_type, body['config'])
+            merged = _merge_masked_config(row.config, body['config'])
+            row.config = validate_config(row.channel_type, merged)
         except MessagePushError as exc:
             return error_response(str(exc), 400)
         updated.append('config')
@@ -1075,7 +1137,10 @@ def message_send(request):
     channel_id = body.get('channel_id')
     channel_code = str(body.get('channel_code') or '').strip()
     queryset = MessageChannel.objects.filter(enabled=True)
-    row = queryset.filter(pk=channel_id).first() if channel_id else queryset.filter(code=channel_code).first()
+    try:
+        row = queryset.filter(pk=int(channel_id)).first() if channel_id else queryset.filter(code=channel_code).first()
+    except (TypeError, ValueError):
+        return error_response(_('渠道 ID 无效'), 400)
     if not row:
         return error_response(_('渠道不存在或未启用'), 404)
     subject = str(body.get('subject') or '').strip() or _('系统通知')
@@ -1291,10 +1356,17 @@ def api_token_issue(request):
     """
     if request.method != 'POST':
         return error_response('Method not allowed', 405)
-    from .token_auth import generate_token
+    from .token_auth import generate_token_pair
 
-    token = generate_token(request.user, request=request)
-    return success_response({'token': token}, msg=_('Token 已刷新'))
+    pair = generate_token_pair(request.user, request=request)
+    return success_response({
+        'token': pair['access_token'],
+        'access_token': pair['access_token'],
+        'refresh_token': pair['refresh_token'],
+        'token_type': pair['token_type'],
+        'expires_in': pair['expires_in'],
+        'refresh_expires_in': pair['refresh_expires_in'],
+    }, msg=_('Token 已刷新'))
 
 
 @csrf_exempt

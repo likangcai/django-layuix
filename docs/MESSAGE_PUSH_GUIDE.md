@@ -34,7 +34,7 @@
 
 `recipients` 支持字符串逗号分隔或 JSON 数组。`headers` 使用 JSON 对象字符串。
 
-【安全】API 返回渠道配置时会对 `token`、`secret`、`password`、`api_key`、`access_key` 等字段脱敏为 `******`。保存时若值仍为 `******`，服务端保留原值。生产环境建议通过环境变量注入配置，不要把敏感值提交到代码库。
+【安全】API 返回渠道配置时会对 `token`、`secret`、`password`、`api_key`、`access_key`、`webhook`、`url`、`endpoint`、`headers`、`authorization` 等字段脱敏为 `******`。保存时若值仍为 `******`，服务端保留原值。外发 URL 仅允许 http/https，并拒绝私网、回环、链路本地与保留地址；可通过 `LAYUIX_MESSAGE_ALLOWED_HOSTS` 设置主机白名单。生产环境建议通过环境变量注入配置，不要把敏感值提交到代码库。
 
 ## API
 
