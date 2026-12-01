@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 # -----------------------------
 # @Author    : 影子
 # @Date      : 2026-11-26 22:19
@@ -20,6 +20,7 @@ from django.views.decorators.http import require_http_methods
 from django.conf import settings
 from django.contrib.auth import update_session_auth_hash
 from django.utils.timezone import localtime
+from .enterprise import get_active_tenant_id
 from .pagination import paginate_queryset
 from .permissions import (
     api_login_required, api_permission_by_method, api_permission_required,
@@ -961,10 +962,11 @@ def _message_log_payload(row):
     }
 
 
-def _record_message_log(channel, subject, content, recipients, result):
+def _record_message_log(channel, subject, content, recipients, result, tenant_id=None):
     from .models import MessageSendLog
     return MessageSendLog.objects.create(
         channel=channel,
+        tenant_id=tenant_id,
         channel_type=channel.channel_type if channel else '',
         subject=str(subject or '')[:200],
         content_preview=str(content or '')[:500],
@@ -987,6 +989,9 @@ def message_channel_list(request):
     from .models import MessageChannel
 
     queryset = MessageChannel.objects.all().order_by('sort', 'id')
+    tenant_id = get_active_tenant_id(request=request, user=request.user)
+    if tenant_id:
+        queryset = queryset.filter(tenant_id=tenant_id)
     keyword = str(request.GET.get('keyword') or '').strip()
     if keyword:
         queryset = queryset.filter(
@@ -1030,6 +1035,7 @@ def message_channel_create(request):
         return error_response(_('排序必须是整数'), 400)
     row = MessageChannel.objects.create(
         name=name, code=code, channel_type=channel_type, config=config,
+        tenant_id=get_active_tenant_id(request=request, user=request.user),
         enabled=body.get('enabled', True) not in (False, 0, '0', 'false'),
         description=str(body.get('description') or '')[:500],
         sort=sort_value,
@@ -1047,7 +1053,11 @@ def message_channel_update(request, pk):
     from .models import MessageChannel
     from .message_push import MessagePushError, validate_config
 
-    row = MessageChannel.objects.filter(pk=pk).first()
+    queryset = MessageChannel.objects.filter(pk=pk)
+    tenant_id = get_active_tenant_id(request=request, user=request.user)
+    if tenant_id:
+        queryset = queryset.filter(tenant_id=tenant_id)
+    row = queryset.first()
     if not row:
         return error_response(_('记录不存在'), 404)
     body = get_request_body(request)
@@ -1136,7 +1146,10 @@ def message_send(request):
     body = get_request_body(request)
     channel_id = body.get('channel_id')
     channel_code = str(body.get('channel_code') or '').strip()
+    tenant_id = get_active_tenant_id(request=request, user=request.user)
     queryset = MessageChannel.objects.filter(enabled=True)
+    if tenant_id:
+        queryset = queryset.filter(tenant_id=tenant_id)
     try:
         row = queryset.filter(pk=int(channel_id)).first() if channel_id else queryset.filter(code=channel_code).first()
     except (TypeError, ValueError):
@@ -1150,7 +1163,7 @@ def message_send(request):
     recipients = str(body.get('recipients') or '')
     dry_run = body.get('dry_run') in (True, 1, '1', 'true')
     result = send_message(row, subject, content, dry_run=dry_run)
-    _record_message_log(row, subject, content, recipients, result)
+    _record_message_log(row, subject, content, recipients, result, tenant_id=tenant_id)
     return success_response(result, msg=_('发送完成') if result['ok'] else result['error'])
 
 
@@ -1164,6 +1177,9 @@ def message_log_list(request):
     from .models import MessageSendLog
 
     queryset = MessageSendLog.objects.select_related('channel').all()
+    tenant_id = get_active_tenant_id(request=request, user=request.user)
+    if tenant_id:
+        queryset = queryset.filter(tenant_id=tenant_id)
     channel_type = request.GET.get('channel_type')
     if channel_type:
         queryset = queryset.filter(channel_type=channel_type)

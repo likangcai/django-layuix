@@ -20,6 +20,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from .enterprise import get_active_tenant_id
 from .models import AuthToken
 
 
@@ -155,6 +156,7 @@ def generate_token_pair(user, extra_data=None, active_roles=None, request=None):
     jti = secrets.token_hex(32)
     refresh_jti = secrets.token_hex(32)
     roles = _active_roles_payload(user, active_roles)
+    tenant_id = get_active_tenant_id(request=request, user=user)
 
     payload = {
         'sub': str(user.id),
@@ -168,6 +170,8 @@ def generate_token_pair(user, extra_data=None, active_roles=None, request=None):
     }
     if roles is not None:
         payload['active_roles'] = roles
+    if tenant_id:
+        payload['tenant_id'] = int(tenant_id)
     if extra_data:
         payload.update({
             key: value for key, value in extra_data.items()
@@ -185,6 +189,8 @@ def generate_token_pair(user, extra_data=None, active_roles=None, request=None):
     }
     if roles is not None:
         refresh_payload['active_roles'] = roles
+    if tenant_id:
+        refresh_payload['tenant_id'] = int(tenant_id)
 
     token = _issue_signed_token(user, payload)
     refresh_token = _issue_signed_token(user, refresh_payload)
@@ -195,6 +201,7 @@ def generate_token_pair(user, extra_data=None, active_roles=None, request=None):
     now = timezone.now()
     AuthToken.objects.create(
         user=user,
+        tenant_id=tenant_id,
         jti=jti,
         issued_at=now,
         expires_at=now + timedelta(seconds=ttl),
@@ -293,6 +300,8 @@ def _verify_standard_token(token, expected_use='access'):
 
     if 'active_roles' in payload:
         user._layui_active_role_ids = list(payload['active_roles'])
+    if 'tenant_id' in payload:
+        user._layui_tenant_id = payload['tenant_id']
     return {'valid': True, 'user': user, 'payload': payload}
 
 
@@ -333,6 +342,8 @@ def _verify_legacy_token(token):
         return {'valid': False, 'error': 'Username mismatch'}
     if 'active_roles' in payload:
         user._layui_active_role_ids = list(payload['active_roles'])
+    if 'tenant_id' in payload:
+        user._layui_tenant_id = payload['tenant_id']
     return {'valid': True, 'user': user, 'payload': payload}
 
 

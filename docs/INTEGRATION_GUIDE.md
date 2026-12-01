@@ -140,3 +140,109 @@ def list_projects(request):
 - 统一的是认证和权限协议，不是 Web 框架。
 
 只有当你的项目本身已经重度依赖 DRF 的 Serializer、ViewSet、Router 和 OpenAPI 时，才需要安装 DRF；django-layuix 不要求也不强制。
+
+---
+
+## 8. Django + Vue3 前后端分离接入
+
+适用版本：django-layuix 1.21.0+（原待确认能力落地）　作者：影子（Yingzi）
+
+【事实】既有接口 `/admin/api/rbac/login/`、`/admin/api/rbac/userinfo/`、`/admin/api/rbac/menus/frontend/` 已覆盖登录、用户信息与菜单数据；1.21.0+ 新增 `/admin/api/rbac/current-user/routes/`，直接返回当前用户可访问的 SPA 路由。
+【判断】服务端生成路由只用于入口可见性与体验；所有业务 API 仍必须由 `api_permission_required()` 或等价鉴权兜底。
+【事实】后台写请求默认要求显式 Token（`ApiOriginGuardMiddleware`），跨域 SPA 应使用 Bearer Token，不依赖会话 Cookie 的 SameSite 行为。
+
+### 8.1 新增路由接口契约（1.21.0+）
+
+`GET /admin/api/rbac/current-user/routes/` 响应沿用 `{code: 200, msg: "success", data: ...}`：
+
+| 字段 | 说明 |
+|---|---|
+| `data.routes` | 当前用户可访问路由数组，节点含 `name`、`path`、`component`、`meta` |
+| `data.permissions` | 当前用户生效权限码，与 `/userinfo/` 一致 |
+
+【判断】`component` 是前端组件标识字符串，不是可执行的 import 路径；必须在 SPA 侧白名单映射，避免任意动态导入。
+
+### 8.2 最小可运行示例
+
+```js
+// src/api/layuix.js
+const TOKEN_KEY = 'layuix_access_token';
+
+export async function login(username, password) {
+  const res = await fetch('/admin/api/rbac/login/', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({username: username, password: password})
+  }).then(function (r) { return r.json(); });
+  if (!res || res.code !== 200) throw new Error((res && res.msg) || '登录失败');
+  const token = res.data.access_token;
+  sessionStorage.setItem(TOKEN_KEY, token);
+  return token;
+}
+
+export function authHeaders() {
+  const token = sessionStorage.getItem(TOKEN_KEY);
+  return token ? {'Authorization': 'Bearer ' + token} : {};
+}
+
+export async function loadCurrentUserRoutes() {
+  const res = await fetch('/admin/api/rbac/current-user/routes/', {
+    headers: authHeaders()
+  }).then(function (r) { return r.json(); });
+  if (!res || res.code !== 200) throw new Error((res && res.msg) || '路由读取失败');
+  return res.data || {routes: [], permissions: []};
+}
+```
+
+```js
+// src/router/index.js
+import { createRouter, createWebHistory } from 'vue-router'
+import { loadCurrentUserRoutes } from '@/api/layuix'
+
+const COMPONENTS = {
+  '/dashboard': () => import('@/views/Dashboard.vue'),
+  '/system/user': () => import('@/views/system/UserView.vue')
+}
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    {path: '/login', name: 'login', component: () => import('@/views/Login.vue')}
+  ]
+})
+
+let mountedRoutes = []
+
+export async function applyLayuixRoutes() {
+  const data = await loadCurrentUserRoutes()
+  mountedRoutes.forEach(function (route) {
+    if (router.hasRoute(route.name)) router.removeRoute(route.name)
+  })
+  mountedRoutes = (data.routes || []).map(function (item) {
+    return {
+      name: item.name,
+      path: item.path,
+      component: COMPONENTS[item.component || item.path] ||
+        (() => import('@/views/NotFound.vue')),
+      meta: item.meta || {}
+    }
+  })
+  mountedRoutes.forEach(function (route) { router.addRoute(route) })
+  return mountedRoutes
+}
+
+export default router
+```
+
+【边界】前端隐藏入口不代表接口安全；切换账号或租户后先 `removeRoute` 再 `addRoute`，并重新拉取 `/userinfo/` 与 `/current-user/routes/`（多租户见 `MULTI_TENANT_GUIDE.md`）。
+
+---
+
+## 9. django-Q 监控页接入
+
+适用版本：django-layuix 1.21.0+（原待确认能力落地）　作者：影子（Yingzi）
+
+【事实】1.17.0～1.21.0 中 django-Q 监控页仅为 PoC，未进入正式菜单与权限体系；1.21.0+ 原待确认能力落地，采用“业务侧只读代理 + 权限码”的方式接入。
+【判断】iframe 直接嵌入 django-q 自带视图无法可靠携带 Bearer/X-Token；代理视图复用 `api_login_required` 与 `api_permission_required('task:q_monitor:view')`，只返回统计摘要。
+【处理】权限码 `task:q_monitor:view` 需先注册到权限目录并授权；菜单指向业务侧代理地址（如 `/admin/api/demo/q-monitor/summary/`），不要把 django-q 管理视图直接挂到 admin site。
+【边界】监控页只读，不提供任务重试、删除或调度编辑；完整配置、任务提交、进度接口与验收清单见 `DJANGO_Q_INTEGRATION.md`。

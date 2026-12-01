@@ -4485,6 +4485,78 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn("t('message.config.webhook')", message_page)
         self.assertNotIn('企业微信', message_page)
 
+    def test_enterprise_capabilities_are_available(self):
+        from django.contrib.auth import get_user_model
+
+        from .enterprise import hash_client_secret
+        from .models import (
+            BatchTask, OAuth2Client, PluginConfig, Tenant, TenantMembership,
+        )
+
+        User = get_user_model()
+        user = User.objects.create_superuser(
+            username='enterprise_admin', password='pass12345',
+            email='enterprise@example.com',
+        )
+        force_login_with_token(self.client, user)
+
+        tenant = Tenant.objects.create(name='默认租户', code='default')
+        TenantMembership.objects.create(
+            tenant=tenant, user=user, is_default=True,
+        )
+        current = self.client.get('/admin/api/rbac/tenants/current/')
+        self.assertEqual(current.status_code, 200)
+        self.assertEqual(current.json()['data']['tenant']['code'], 'default')
+        switched = self.client.post('/admin/api/rbac/tenants/switch/', {
+            'tenant_id': tenant.pk,
+        }, content_type='application/json')
+        self.assertEqual(switched.status_code, 200)
+
+        client_row = OAuth2Client.objects.create(
+            client_id='test-client',
+            client_secret_hash=hash_client_secret('test-secret'),
+            name='测试客户端',
+            redirect_uris=['https://example.com/callback'],
+            grant_types=['authorization_code', 'client_credentials', 'refresh_token'],
+            scopes=['read'],
+        )
+        token = self.client.post('/admin/api/rbac/oauth2/token/', {
+            'grant_type': 'client_credentials', 'client_id': client_row.client_id,
+            'client_secret': 'test-secret', 'scope': 'read',
+        }, content_type='application/json')
+        self.assertEqual(token.status_code, 200)
+        access_token = token.json()['data']['access_token']
+        userinfo = self.client.get(
+            '/admin/api/rbac/oauth2/userinfo/',
+            HTTP_AUTHORIZATION='Bearer ' + access_token,
+        )
+        self.assertEqual(userinfo.status_code, 200)
+        self.assertEqual(userinfo.json()['data']['client_id'], 'test-client')
+
+        config = self.client.post('/admin/api/rbac/plugins/demo/config/', {
+            'config': {'enabled_feature': True},
+        }, content_type='application/json')
+        self.assertEqual(config.status_code, 200)
+        self.assertTrue(PluginConfig.objects.filter(plugin_key='demo').exists())
+
+        debug = self.client.post('/admin/api/rbac/abac/debug/', {
+            'expression': "resource.owner_id == user.id",
+            'context': {'user': {'id': 1}, 'resource': {'owner_id': 1}},
+        }, content_type='application/json')
+        self.assertEqual(debug.status_code, 200)
+        self.assertTrue(debug.json()['data']['result']['allowed'])
+
+        routes = self.client.get('/admin/api/rbac/current-user/routes/')
+        self.assertEqual(routes.status_code, 200)
+        self.assertIn('routes', routes.json()['data'])
+
+        task = self.client.post('/admin/api/rbac/batch-tasks/update/', {
+            'task_key': 'unit-test', 'name': '单测任务',
+            'status': 'running', 'total': 10, 'completed': 5,
+        }, content_type='application/json')
+        self.assertEqual(task.status_code, 200)
+        self.assertEqual(BatchTask.objects.get(task_key='unit-test').percent, 50)
+
     def test_docs_index_tracks_roadmap_and_archive(self):
         root = Path(__file__).resolve().parents[2]
         index = (root / 'docs/DOCS_INDEX.md').read_text(encoding='utf-8-sig')

@@ -246,6 +246,10 @@ class AuthToken(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
         related_name='auth_tokens', verbose_name='用户',
     )
+    tenant = models.ForeignKey(
+        'django_layuix_rbac.Tenant', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='auth_tokens', verbose_name='租户',
+    )
     jti = models.CharField(max_length=64, unique=True, verbose_name='Token ID')
     token_type = models.CharField(max_length=20, default='access', verbose_name='Token 类型')
     status = models.PositiveSmallIntegerField(default=1, verbose_name='状态')
@@ -426,6 +430,10 @@ class MessageChannel(models.Model):
 
     name = models.CharField(max_length=100, verbose_name='渠道名称')
     code = models.CharField(max_length=100, unique=True, verbose_name='渠道编码')
+    tenant = models.ForeignKey(
+        'django_layuix_rbac.Tenant', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='message_channels', verbose_name='租户',
+    )
     channel_type = models.CharField(max_length=20, choices=CHANNEL_CHOICES, verbose_name='渠道类型')
     config = models.JSONField(default=dict, blank=True, verbose_name='渠道配置')
     enabled = models.BooleanField(default=True, verbose_name='是否启用')
@@ -489,6 +497,10 @@ class MessageSendLog(models.Model):
         MessageChannel, null=True, blank=True, on_delete=models.SET_NULL,
         related_name='send_logs', verbose_name='渠道',
     )
+    tenant = models.ForeignKey(
+        'django_layuix_rbac.Tenant', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='message_send_logs', verbose_name='租户',
+    )
     channel_type = models.CharField(max_length=20, blank=True, default='', verbose_name='渠道类型')
     subject = models.CharField(max_length=200, blank=True, default='', verbose_name='消息标题')
     content_preview = models.CharField(max_length=500, blank=True, default='', verbose_name='内容摘要')
@@ -523,6 +535,205 @@ class MessageSendLog(models.Model):
         if save:
             self.save(update_fields=['deleted_at'])
         return self
+
+
+class Tenant(models.Model):
+    """租户。多租户关闭时默认租户仍可存在，避免业务代码分支膨胀。"""
+    name = models.CharField(max_length=150, verbose_name='租户名称')
+    code = models.CharField(max_length=100, unique=True, verbose_name='租户编码')
+    description = models.TextField(blank=True, default='', verbose_name='说明')
+    status = models.BooleanField(default=True, verbose_name='状态')
+    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
+    update_time = models.DateTimeField(auto_now=True, verbose_name='更新时间')
+    deleted_at = models.DateTimeField(null=True, blank=True, verbose_name='删除时间')
+
+    objects = SoftDeleteManager()
+    all_objects = AllObjectsManager()
+
+    class Meta:
+        db_table = 'sys_tenant'
+        verbose_name = '租户'
+        verbose_name_plural = verbose_name
+        base_manager_name = 'all_objects'
+        ordering = ['id']
+        indexes = [
+            models.Index(fields=['deleted_at', 'status'], name='idx_tenant_deleted_status'),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class TenantMembership(models.Model):
+    """用户与租户的关联。"""
+    tenant = models.ForeignKey(
+        Tenant, on_delete=models.CASCADE,
+        related_name='memberships', verbose_name='租户',
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name='tenant_memberships', verbose_name='用户',
+    )
+    is_default = models.BooleanField(default=False, verbose_name='默认租户')
+    status = models.BooleanField(default=True, verbose_name='状态')
+    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
+
+    class Meta:
+        db_table = 'sys_tenant_membership'
+        verbose_name = '租户成员'
+        verbose_name_plural = verbose_name
+        ordering = ['-is_default', 'id']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['tenant', 'user'], name='uk_tenant_membership_tenant_user'
+            ),
+        ]
+
+    def __str__(self):
+        return '%s @ %s' % (self.user_id, self.tenant_id)
+
+
+class OAuth2Client(models.Model):
+    """OAuth2/OIDC 客户端。"""
+    GRANT_CHOICES = (
+        ('authorization_code', '授权码'),
+        ('client_credentials', '客户端凭证'),
+        ('refresh_token', '刷新令牌'),
+    )
+    client_id = models.CharField(max_length=100, unique=True, verbose_name='Client ID')
+    client_secret_hash = models.CharField(max_length=128, blank=True, default='', verbose_name='Client Secret 哈希')
+    name = models.CharField(max_length=150, verbose_name='客户端名称')
+    redirect_uris = models.JSONField(default=list, blank=True, verbose_name='回调地址')
+    grant_types = models.JSONField(default=list, blank=True, verbose_name='授权类型')
+    scopes = models.JSONField(default=list, blank=True, verbose_name='权限范围')
+    status = models.BooleanField(default=True, verbose_name='状态')
+    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
+    update_time = models.DateTimeField(auto_now=True, verbose_name='更新时间')
+
+    class Meta:
+        db_table = 'sys_oauth2_client'
+        verbose_name = 'OAuth2 客户端'
+        verbose_name_plural = verbose_name
+        ordering = ['id']
+
+    def __str__(self):
+        return self.name
+
+
+class OAuth2AuthorizationCode(models.Model):
+    """OAuth2 授权码。"""
+    code = models.CharField(max_length=128, unique=True, verbose_name='授权码')
+    client = models.ForeignKey(
+        OAuth2Client, on_delete=models.CASCADE,
+        related_name='authorization_codes', verbose_name='客户端',
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name='oauth2_codes', verbose_name='用户',
+    )
+    redirect_uri = models.CharField(max_length=500, blank=True, default='', verbose_name='回调地址')
+    scopes = models.JSONField(default=list, blank=True, verbose_name='权限范围')
+    code_challenge = models.CharField(max_length=128, blank=True, default='', verbose_name='PKCE 挑战')
+    code_challenge_method = models.CharField(max_length=20, blank=True, default='', verbose_name='PKCE 方法')
+    expires_at = models.DateTimeField(verbose_name='过期时间')
+    used_at = models.DateTimeField(null=True, blank=True, verbose_name='使用时间')
+    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
+
+    class Meta:
+        db_table = 'sys_oauth2_code'
+        verbose_name = 'OAuth2 授权码'
+        verbose_name_plural = verbose_name
+        ordering = ['-create_time']
+        indexes = [
+            models.Index(fields=['client', 'expires_at'], name='idx_oauth_code_client_exp'),
+        ]
+
+    def __str__(self):
+        return self.code[:12]
+
+
+class OAuth2Token(models.Model):
+    """OAuth2 访问/刷新令牌。"""
+    access_jti = models.CharField(max_length=64, unique=True, verbose_name='访问令牌 ID')
+    refresh_jti = models.CharField(max_length=64, null=True, blank=True, unique=True, verbose_name='刷新令牌 ID')
+    client = models.ForeignKey(
+        OAuth2Client, on_delete=models.CASCADE,
+        related_name='tokens', verbose_name='客户端',
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='oauth2_tokens', verbose_name='用户',
+    )
+    scopes = models.JSONField(default=list, blank=True, verbose_name='权限范围')
+    expires_at = models.DateTimeField(verbose_name='访问令牌过期时间')
+    refresh_expires_at = models.DateTimeField(null=True, blank=True, verbose_name='刷新令牌过期时间')
+    revoked_at = models.DateTimeField(null=True, blank=True, verbose_name='撤销时间')
+    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
+
+    class Meta:
+        db_table = 'sys_oauth2_token'
+        verbose_name = 'OAuth2 令牌'
+        verbose_name_plural = verbose_name
+        ordering = ['-create_time']
+        indexes = [
+            models.Index(fields=['client', 'revoked_at'], name='idx_oauth_token_client_revoked'),
+        ]
+
+    def __str__(self):
+        return self.access_jti[:12]
+
+
+class PluginConfig(models.Model):
+    """插件级配置。"""
+    plugin_key = models.CharField(max_length=100, unique=True, verbose_name='插件标识')
+    config = models.JSONField(default=dict, blank=True, verbose_name='配置')
+    enabled = models.BooleanField(default=True, verbose_name='启用')
+    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
+    update_time = models.DateTimeField(auto_now=True, verbose_name='更新时间')
+
+    class Meta:
+        db_table = 'sys_plugin_config'
+        verbose_name = '插件配置'
+        verbose_name_plural = verbose_name
+        ordering = ['plugin_key']
+
+    def __str__(self):
+        return self.plugin_key
+
+
+class BatchTask(models.Model):
+    """批量任务进度记录。"""
+    STATUS_CHOICES = (
+        ('pending', '等待中'),
+        ('running', '进行中'),
+        ('success', '成功'),
+        ('failed', '失败'),
+    )
+    task_key = models.CharField(max_length=100, unique=True, verbose_name='任务标识')
+    name = models.CharField(max_length=200, verbose_name='任务名称')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending', verbose_name='状态')
+    total = models.PositiveIntegerField(default=0, verbose_name='总数')
+    completed = models.PositiveIntegerField(default=0, verbose_name='已完成')
+    percent = models.PositiveSmallIntegerField(default=0, verbose_name='进度')
+    message = models.CharField(max_length=500, blank=True, default='', verbose_name='说明')
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='batch_tasks', verbose_name='创建人',
+    )
+    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
+    update_time = models.DateTimeField(auto_now=True, verbose_name='更新时间')
+
+    class Meta:
+        db_table = 'sys_batch_task'
+        verbose_name = '批量任务'
+        verbose_name_plural = verbose_name
+        ordering = ['-create_time']
+        indexes = [
+            models.Index(fields=['status', 'create_time'], name='idx_batch_task_status_time'),
+        ]
+
+    def __str__(self):
+        return self.name
 
 
 class SystemConfig(models.Model):

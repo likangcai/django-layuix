@@ -5,7 +5,10 @@
 # @FileName  : urls.py
 # -----------------------------
 from django.urls import path
-from . import data_admin_views, dictionary_views, permission_catalog_views, views
+from . import (
+    data_admin_views, dictionary_views, enterprise_views,
+    permission_catalog_views, views,
+)
 
 urlpatterns = [
     # 用户信息与菜单
@@ -46,6 +49,29 @@ urlpatterns = [
     path('tokens/', views.api_token_list, name='rbac_token_list'),
     path('tokens/<int:pk>/revoke/', views.api_token_revoke, name='rbac_token_revoke'),
     path('plugins/dependencies/', views.plugin_dependencies, name='rbac_plugin_dependencies'),
+
+    # 多租户
+    path('tenants/', enterprise_views.tenant_list, name='rbac_tenant_list'),
+    path('tenants/current/', enterprise_views.tenant_current, name='rbac_tenant_current'),
+    path('tenants/switch/', enterprise_views.tenant_switch, name='rbac_tenant_switch'),
+    path('tenants/manage/', enterprise_views.tenant_manage, name='rbac_tenant_manage'),
+
+    # OAuth2 / OIDC
+    path('oauth2/authorize/', enterprise_views.oauth2_authorize, name='rbac_oauth2_authorize'),
+    path('oauth2/token/', enterprise_views.oauth2_token, name='rbac_oauth2_token'),
+    path('oauth2/userinfo/', enterprise_views.oauth2_userinfo, name='rbac_oauth2_userinfo'),
+    path('oauth2/revoke/', enterprise_views.oauth2_revoke, name='rbac_oauth2_revoke'),
+
+    # 插件工具链
+    path('plugins/<str:plugin_key>/config/', enterprise_views.plugin_config_save, name='rbac_plugin_config_save'),
+    path('plugins/<str:plugin_key>/reload/', enterprise_views.plugin_reload, name='rbac_plugin_reload'),
+    path('plugins/<str:plugin_key>/unload/', enterprise_views.plugin_unload, name='rbac_plugin_unload'),
+
+    # 高级能力
+    path('abac/debug/', enterprise_views.abac_debug, name='rbac_abac_debug'),
+    path('current-user/routes/', enterprise_views.current_user_routes, name='rbac_current_user_routes'),
+    path('batch-tasks/', enterprise_views.batch_task_list, name='rbac_batch_task_list'),
+    path('batch-tasks/update/', enterprise_views.batch_task_update, name='rbac_batch_task_update'),
 
     # 消息推送管理
     path('message/channels/', views.message_channel_list, name='rbac_message_channel_list'),

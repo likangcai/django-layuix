@@ -1,0 +1,177 @@
+# 多租户接入指南
+
+作者：影子（Yingzi）　版本：v1.0　日期：2026-12-01
+
+适用版本：django-layuix 1.21.0+（原待确认能力落地）
+
+## 结论（TL;DR）
+
+【事实】1.20.0 的权限系统指南与 RBAC3 指南均注明“多租户隔离明确不做”；1.21.0+ 原待确认能力落地，提供 `Tenant` / `TenantMembership` 模型与 `/tenants/current/`、`/tenants/switch/` 两个接口。
+【事实】新增接口注册在 `/admin/api/rbac/` 前缀下，完整路径为 `/admin/api/rbac/tenants/current/` 与 `/admin/api/rbac/tenants/switch/`。
+【判断】租户是数据隔离维度，不替代 RBAC 角色与权限：身份与权限仍走 `has_permission()`，业务查询必须额外带租户过滤。
+【本期不做】跨租户数据共享、租户级角色继承重写、按租户分库、租户自助注册。
+
+---
+
+## 0. 版本口径
+
+| 版本 | 能力状态 |
+|---|---|
+| 1.20.0 及以前 | 多租户明确不做；不要按本指南实现 |
+| 1.21.0+ | 提供 Tenant / TenantMembership 与租户切换接口，本指南为权威说明 |
+
+【判断】已有的 ABAC 行级策略与数据范围（见 `ABAC_GUIDE.md`）可与租户过滤叠加，但不能互相替代：ABAC 管“能不能看”，租户管“属于哪个租户”。
+
+## 1. 模型口径（1.21.0+ 新增）
+
+以下为接入方需要知道的最小字段口径。模型类由 1.21.0+ 的 RBAC App 提供并完成迁移，业务项目不要重复建表。
+
+```python
+class Tenant(models.Model):
+    name = models.CharField(max_length=128)
+    slug = models.SlugField(max_length=64, unique=True)
+    status = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class TenantMembership(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE)
+    status = models.BooleanField(default=True)
+    is_default = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user', 'tenant'], name='uniq_tenant_membership'
+            )
+        ]
+```
+
+【事实】一个用户通过 `TenantMembership` 关联多个租户；切换租户只改变会话中的当前租户，不改变用户的角色或权限码。
+
+## 2. 接口（1.21.0+ 新增）
+
+| 方法 | 完整路径 | 说明 |
+|---|---|---|
+| GET | `/admin/api/rbac/tenants/current/` | 返回当前租户与可切换租户列表 |
+| POST | `/admin/api/rbac/tenants/switch/` | 切换当前租户，写入会话 |
+
+响应沿用统一包装 `{code: 200, msg: "success", data: ...}`：
+
+```json
+{
+  "code": 200,
+  "msg": "success",
+  "data": {
+    "current": {"id": 1, "name": "示例租户", "slug": "demo"},
+    "tenants": [
+      {"id": 1, "name": "示例租户", "slug": "demo"},
+      {"id": 2, "name": "另一个租户", "slug": "other"}
+    ]
+  }
+}
+```
+
+```bash
+TOKEN='<项目自带 Bearer Token>'
+
+# 读取当前租户
+curl -H "Authorization: Bearer $TOKEN" \
+  'http://127.0.0.1:8000/admin/api/rbac/tenants/current/'
+
+# 切换租户
+curl -X POST -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"tenant_id": 2}' \
+  'http://127.0.0.1:8000/admin/api/rbac/tenants/switch/'
+```
+
+【安全】`tenant_id` 只能取当前用户已加入且 `status=True` 的租户；服务端必须重新校验成员关系，不能相信前端传来的租户快照。切换写请求同样受写接口 Token 规则约束。
+
+## 3. 业务侧租户过滤最小示例
+
+```python
+# demo/tenant_middleware.py
+# 1.21.0+：TenantMembership 由 RBAC App 提供，按该版本实际导入路径引入
+from django_layuix.rbac.models import TenantMembership
+
+
+class TenantMiddleware:
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        request.tenant = None
+        request.tenant_membership = None
+        user = getattr(request, 'user', None)
+        session = getattr(request, 'session', None)
+        tenant_id = session.get('current_tenant_id') if session is not None else None
+
+        if tenant_id and user is not None and getattr(user, 'is_authenticated', False):
+            membership = TenantMembership.objects.filter(
+                user=user, tenant_id=tenant_id, status=True,
+            ).select_related('tenant').first()
+            if membership is not None:
+                request.tenant_membership = membership
+                request.tenant = membership.tenant
+
+        return self.get_response(request)
+```
+
+```python
+# demo/views.py
+from django.http import JsonResponse
+from django_layuix.rbac.permissions import api_login_required, has_permission
+from demo.models import Order
+
+PERMISSION = 'order:view'  # 业务自定义权限码，需先注册
+
+
+@api_login_required
+def list_orders(request):
+    if not has_permission(request.user, PERMISSION, request):
+        return JsonResponse({'code': 403, 'msg': '无权限'}, status=403)
+    tenant = getattr(request, 'tenant', None)
+    if tenant is None:
+        return JsonResponse({'code': 400, 'msg': '未选择租户'}, status=400)
+    rows = Order.objects.filter(tenant=tenant).values('id', 'name')
+    return JsonResponse({'code': 200, 'msg': 'success', 'data': list(rows)})
+```
+
+把中间件加入 `MIDDLEWARE` 时，应放在 Django `AuthenticationMiddleware` 与 `SessionMiddleware` 之后。所有业务列表、详情、导出接口都要带 `tenant=request.tenant`，不能只在菜单层做隔离。
+
+## 4. 前端切换后刷新上下文
+
+```js
+async function switchTenant(tenantId, token) {
+  const res = await fetch('/admin/api/rbac/tenants/switch/', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ' + token
+    },
+    body: JSON.stringify({tenant_id: tenantId})
+  }).then(function (r) { return r.json(); });
+
+  if (!res || res.code !== 200) throw new Error((res && res.msg) || '切换失败');
+
+  // 切换后重新拉取用户信息与动态路由，避免沿用旧租户的菜单缓存
+  await fetch('/admin/api/rbac/userinfo/', {
+    headers: {'Authorization': 'Bearer ' + token}
+  }).then(function (r) { return r.json(); });
+  await fetch('/admin/api/rbac/current-user/routes/', {
+    headers: {'Authorization': 'Bearer ' + token}
+  }).then(function (r) { return r.json(); });
+}
+```
+
+`/current-user/routes/` 是 1.21.0+ 新增的 SPA 路由接口，详见 `INTEGRATION_GUIDE.md` 第 8 节。
+
+## 5. 验收清单
+
+- [ ] 用户只能切换到自己已加入的有效租户；越权 `tenant_id` 返回 403。
+- [ ] 未选择租户时业务接口拒绝返回数据，而不是退化为全表查询。
+- [ ] 所有列表/详情/导出 SQL 均带租户条件，ABAC 行级策略仍独立生效。
+- [ ] 切换租户后 `/userinfo/` 与 `/current-user/routes/` 重新加载，无旧租户菜单残留。
+- [ ] 超级用户不自动获得租户成员关系；需要隔离时同样走 `TenantMembership`。

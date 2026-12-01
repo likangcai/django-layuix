@@ -106,6 +106,7 @@ EXTRA_PERMISSION_CODES = {
 # 目录只注册真实权限，避免“前缀 × 动作”笛卡尔积产生幽灵权限。
 ENFORCED_PERMISSION_CODES = frozenset({
     'abac:add', 'abac:delete', 'abac:edit', 'abac:view',
+    'batch:edit', 'batch:view',
     'ai_config:add', 'ai_config:delete', 'ai_config:edit',
     'ai_config:set_default', 'ai_config:test', 'ai_config:view',
     'config:add', 'config:delete', 'config:edit', 'config:view',
@@ -119,12 +120,13 @@ ENFORCED_PERMISSION_CODES = frozenset({
     'menu:add', 'menu:delete', 'menu:edit', 'menu:view',
     'message:edit', 'message:send', 'message:view',
     'permission:edit', 'permission:view',
-    'plugin:view',
+    'plugin:view', 'plugin:edit',
     'position:add', 'position:delete', 'position:edit', 'position:view',
     'position_change:add', 'position_change:approve', 'position_change:view',
     'region:add', 'region:delete', 'region:edit', 'region:view',
     'role:add', 'role:copy', 'role:delete', 'role:edit', 'role:view',
     'scope:add', 'scope:delete', 'scope:edit', 'scope:view',
+    'tenant:manage',
     'server:add', 'server:delete', 'server:edit', 'server:terminal',
     'server:view', 'server:view_log',
     'token:delete', 'token:view',

@@ -7,8 +7,8 @@
     <title>插件依赖</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.20.0">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.20.0">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.21.0">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.21.0">
     <script>
         function syncParentTheme() {
             var themeMode = 'light';
@@ -76,6 +76,8 @@
         .plugin-empty { padding: 48px 16px; text-align: center; color: var(--text-secondary); }
         .plugin-empty strong { display: block; margin-bottom: 8px; color: var(--text-primary); font-size: 15px; }
         .plugin-empty.error { color: var(--danger-color); }
+        .plugin-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; padding-top:12px; border-top:1px solid var(--border-color); }
+        .plugin-actions button { margin-left:0; }
         .muted { color: var(--text-muted); }
     </style>
 </head>
@@ -130,6 +132,18 @@
             if (!res || res.code !== 200) throw new Error((res && res.msg) || '接口返回异常。');
             return Array.isArray(res.data) ? res.data : [];
         });
+    }
+
+    function apiPost(url, data) {
+        var headers = {'Accept': 'application/json', 'Content-Type': 'application/json'};
+        try {
+            var token = sessionStorage.getItem('admin_token') || localStorage.getItem('admin_token') || '';
+            if (token) headers.Authorization = 'Bearer ' + token;
+        } catch (e) {}
+        return fetch(url, {
+            method: 'POST', credentials: 'same-origin', headers: headers,
+            body: JSON.stringify(data || {})
+        }).then(function (response) { return response.json(); });
     }
 
     function parseDependencies(value) {
@@ -213,6 +227,11 @@
             + tagList(permissions, 'permission', '未声明权限码')
             + menuSection(menus)
             + '</div>'
+            + '<div class="plugin-actions">'
+            + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-plugin-action="config" data-key="' + escapeHtml(plugin.key) + '">配置</button>'
+            + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-plugin-action="reload" data-key="' + escapeHtml(plugin.key) + '">重载</button>'
+            + '<button type="button" class="layui-btn layui-btn-xs layui-btn-danger" data-plugin-action="unload" data-key="' + escapeHtml(plugin.key) + '">卸载</button>'
+            + '</div>'
             + '</article>';
     }
 
@@ -253,6 +272,33 @@
             showEmpty((error && error.message) || '插件信息读取失败。', true);
         });
     }
+
+    grid.addEventListener('click', function (event) {
+        var button = event.target.closest('[data-plugin-action]');
+        if (!button) return;
+        var key = button.getAttribute('data-key');
+        var action = button.getAttribute('data-plugin-action');
+        if (action === 'config') {
+            apiGet('/admin/api/rbac/plugins/' + encodeURIComponent(key) + '/config/').then(function (res) {
+                var current = JSON.stringify((res && res.data && res.data.config) || {}, null, 2);
+                var value = window.prompt('插件配置（JSON）', current);
+                if (value === null) return;
+                try {
+                    var config = JSON.parse(value || '{}');
+                    return apiPost('/admin/api/rbac/plugins/' + encodeURIComponent(key) + '/config/', {config: config});
+                } catch (e) {
+                    window.alert('配置必须是合法 JSON');
+                }
+            }).catch(function (error) { window.alert(error.message || '读取配置失败'); });
+            return;
+        }
+        var url = '/admin/api/rbac/plugins/' + encodeURIComponent(key) + '/' + action + '/';
+        if (!window.confirm((action === 'unload' ? '确认卸载插件 ' : '确认重载插件 ') + key + '？')) return;
+        apiPost(url, {}).then(function (res) {
+            window.alert((res && res.msg) || '操作完成');
+            load();
+        }).catch(function (error) { window.alert(error.message || '操作失败'); });
+    });
 
     document.getElementById('reloadPlugins').addEventListener('click', load);
     load();
