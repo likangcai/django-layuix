@@ -3541,3 +3541,51 @@ textarea:not(.control-exempt):not([data-control-exempt]):focus-visible {
     white-space: nowrap;
 }
 .ui-row-more-menu a:hover { background: var(--dropdown-hover, var(--bg-hover)); color: var(--primary-color); }
+
+/* ==================== 工具栏按钮语义规范 ==================== */
+/* 搜索：弱主色描边；新增：实心主色；重置：中性描边；危险操作：实心警示色 */
+.layui-btn[data-ui-action="search"]:not(.control-exempt):not([data-control-exempt]) {
+    background: var(--bg-secondary);
+    color: var(--primary-color);
+    border: 1px solid var(--primary-color);
+}
+.layui-btn[data-ui-action="search"]:not(.control-exempt):not([data-control-exempt]):hover {
+    background: var(--primary-color);
+    color: #fff;
+    border-color: var(--primary-color);
+}
+.layui-btn[data-ui-action="add"]:not(.control-exempt):not([data-control-exempt]) {
+    background: var(--primary-color);
+    color: #fff;
+    border: 1px solid var(--primary-color);
+}
+.layui-btn[data-ui-action="add"]:not(.control-exempt):not([data-control-exempt]):hover {
+    background: var(--primary-hover);
+    color: #fff;
+    border-color: var(--primary-hover);
+}
+.layui-btn[data-ui-action="reset"]:not(.control-exempt):not([data-control-exempt]) {
+    background: transparent;
+    color: var(--text-secondary);
+    border: 1px solid var(--card-border);
+}
+.layui-btn[data-ui-action="reset"]:not(.control-exempt):not([data-control-exempt]):hover {
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    border-color: var(--primary-color);
+}
+.layui-btn[data-ui-action="danger"]:not(.control-exempt):not([data-control-exempt]) {
+    background: var(--danger-color);
+    color: #fff;
+    border: 1px solid var(--danger-color);
+}
+.layui-btn[data-ui-action="danger"]:not(.control-exempt):not([data-control-exempt]):hover {
+    background: var(--danger-color);
+    color: #fff;
+    border-color: var(--danger-color);
+    filter: brightness(0.92);
+}
+.layui-btn[data-ui-action]:disabled:not(.control-exempt):not([data-control-exempt]) {
+    opacity: 0.5;
+    cursor: not-allowed;
+}

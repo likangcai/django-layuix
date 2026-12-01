@@ -4093,7 +4093,8 @@ class RuntimeGovernanceTests(TestCase):
             'pc-form-grid', 'positionChangeReasonTpl',
             'positionChangeApproverTpl', "field: 'approver_username'",
             'id="statusFilter"', 'id="searchChangesBtn"',
-            "id=\"createChangeBtn\" data-permission=\"position_change:add\">{{ t('common.add') }}",
+            'id="createChangeBtn"', 'data-permission="position_change:add"',
+            ">{{ t('common.add') }}</button>",
         ):
             self.assertIn(marker, page)
         for marker in (
@@ -4113,6 +4114,41 @@ class RuntimeGovernanceTests(TestCase):
             'positionChange.totalRecords',
         ):
             self.assertIn("'%s'" % key, i18n)
+
+    def test_toolbar_buttons_and_page_headers_follow_design_tokens(self):
+        root = Path(__file__).resolve().parents[2]
+        pages = root / 'django_layuix/static/layui/pages'
+        expected = {
+            'user.html': {
+                'searchBtn': 'search', 'toolbarAddBtn': 'add',
+                'batchDeleteBtn': 'danger', 'resetBtn': 'reset',
+            },
+            'server.html': {
+                'searchServerBtn': 'search', 'addServerBtn': 'add',
+                'resetServerBtn': 'reset',
+            },
+            'position-change.html': {
+                'searchChangesBtn': 'search', 'createChangeBtn': 'add',
+                'resetChangesBtn': 'reset',
+            },
+        }
+        for page_name, actions in expected.items():
+            source = (pages / page_name).read_text(encoding='utf-8-sig')
+            for button_id, action in actions.items():
+                self.assertIn(
+                    'id="%s" data-ui-action="%s"' % (button_id, action),
+                    source,
+                    page_name,
+                )
+        css = (root / 'django_layuix/static/layui/css/admin.css').read_text(
+            encoding='utf-8-sig'
+        )
+        for action in ('search', 'add', 'reset', 'danger'):
+            self.assertIn('[data-ui-action="%s"]' % action, css)
+        for page in pages.glob('*.html'):
+            source = page.read_text(encoding='utf-8-sig')
+            self.assertNotIn('pc-eyebrow', source, page.name)
+            self.assertNotIn('pc-subtitle', source, page.name)
 
     def test_docs_index_tracks_roadmap_and_archive(self):
         root = Path(__file__).resolve().parents[2]

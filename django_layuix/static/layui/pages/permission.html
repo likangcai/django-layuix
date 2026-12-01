@@ -6,8 +6,8 @@
     <title data-i18n="permission.title">权限总览</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.15.0">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.15.0">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.15.1">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.15.1">
     <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=5">
     <script>
         function syncParentTheme() {
@@ -65,9 +65,9 @@
                     <option value="1" data-i18n="data.enabled">启用</option>
                     <option value="0" data-i18n="data.disabled">停用</option>
                 </select>
-                <button type="button" class="layui-btn layui-btn-sm" id="searchPermissionBtn">{{ t('common.search') }}</button>
-                <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="createButtonPermissionBtn" data-perm="permission:edit">{{ t('common.add') }}</button>
-                <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="resetPermissionBtn">{{ t('common.reset') }}</button>
+                <button type="button" class="layui-btn layui-btn-sm" id="searchPermissionBtn" data-ui-action="search">{{ t('common.search') }}</button>
+                <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="createButtonPermissionBtn" data-ui-action="add" data-perm="permission:edit">{{ t('common.add') }}</button>
+                <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="resetPermissionBtn" data-ui-action="reset">{{ t('common.reset') }}</button>
             </div>
             <div class="data-table-host" id="permissionTableHost">
                 <table id="permissionTable" lay-filter="permissionTable"></table>
@@ -106,8 +106,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=1.15.0"></script>
-<script src="/static/layui/js/i18n.js?v=1.15.0"></script>
+<script src="/static/layui/js/common.js?v=1.15.1"></script>
+<script src="/static/layui/js/i18n.js?v=1.15.1"></script>
 <script src="/static/layui/js/data-admin.js?v=3"></script>
 <script>
 inheritTheme();
