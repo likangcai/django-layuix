@@ -123,46 +123,130 @@ def page_path_for_permission(code):
     return ''
 
 
-def repair_permission_paths(model=None):
+def _table_columns(table_name):
+    """返回当前数据库中指定表的列名集合。"""
+    from django.db import connection
+
+    with connection.cursor() as cursor:
+        if table_name not in connection.introspection.table_names(cursor):
+            return set()
+        return {
+            column.name
+            for column in connection.introspection.get_table_description(cursor, table_name)
+        }
+
+
+def repair_permission_paths():
     """为权限目录中的页面和按钮权限补齐所属页面路径。
 
-    迁移期可传入历史模型，避免读取当前模型新增的字段。
+    历史迁移 0025 执行时 `deleted_at` 尚未加入，因此该场景使用原始 SQL，
+    避免当前 ORM 模型读取尚不存在的列。
     """
-    if model is None:
-        from .models import Menu as model
-    Menu = model
+    from django.db import connection
+    from .models import Menu
 
-    updated = 0
-    rows = Menu.objects.filter(permission__gt='').select_related('parent')
-    for row in rows.iterator():
-        path = page_path_for_permission(row.permission)
-        if not path and row.parent_id and row.parent.path:
-            path = row.parent.path
-        if not path or row.path == path:
-            continue
-        Menu.objects.filter(pk=row.pk).update(path=path, update_time=timezone.now())
-        updated += 1
+    columns = _table_columns('sys_menu')
+    if 'deleted_at' in columns:
+        updated = 0
+        rows = Menu._base_manager.filter(permission__gt='').select_related('parent')
+        for row in rows.iterator():
+            path = page_path_for_permission(row.permission)
+            if not path and row.parent_id and row.parent.path:
+                path = row.parent.path
+            if not path or row.path == path:
+                continue
+            Menu._base_manager.filter(pk=row.pk).update(
+                path=path, update_time=timezone.now()
+            )
+            updated += 1
+        return updated
+
+    quote = connection.ops.quote_name
+    with connection.cursor() as cursor:
+        cursor.execute(
+            'SELECT %s, %s, %s, %s FROM %s'
+            % (quote('id'), quote('permission'), quote('path'), quote('parent_id'), quote('sys_menu'))
+        )
+        rows = [
+            {'id': item[0], 'permission': item[1] or '', 'path': item[2] or '', 'parent_id': item[3]}
+            for item in cursor.fetchall()
+        ]
+        parent_paths = {row['id']: row['path'] for row in rows}
+        updated = 0
+        for row in rows:
+            path = page_path_for_permission(row['permission'])
+            if not path and row['parent_id']:
+                path = parent_paths.get(row['parent_id'], '')
+            if not path or row['path'] == path:
+                continue
+            cursor.execute(
+                'UPDATE %s SET %s = %%s, %s = %%s WHERE %s = %%s'
+                % (quote('sys_menu'), quote('path'), quote('update_time'), quote('id')),
+                [path, timezone.now(), row['id']],
+            )
+            updated += 1
     return updated
 
 
 def repair_permission_menu_names():
     """把历史数据库中以权限码作为名称的菜单改为可读名称。"""
+    from django.db import connection
     from django.db.models import Q
     from .models import Menu
 
-    updated = 0
-    rows = Menu._base_manager.exclude(permission='').filter(
-        Q(name__contains=':') | Q(name='')
-    )
-    for row in rows.iterator():
-        name = permission_label(row.permission, 'zh-hans')
-        name_en = permission_label(row.permission, 'en')
-        if row.name == name and row.name_en == name_en:
-            continue
-        Menu._base_manager.filter(pk=row.pk).update(
-            name=name, name_zh_hans=name, name_en=name_en, update_time=timezone.now()
+    columns = _table_columns('sys_menu')
+    if 'deleted_at' in columns:
+        updated = 0
+        rows = Menu._base_manager.exclude(permission='').filter(
+            Q(name__contains=':') | Q(name='')
         )
-        updated += 1
+        for row in rows.iterator():
+            name = permission_label(row.permission, 'zh-hans')
+            name_en = permission_label(row.permission, 'en')
+            if row.name == name and row.name_en == name_en:
+                continue
+            Menu._base_manager.filter(pk=row.pk).update(
+                name=name, name_zh_hans=name, name_en=name_en,
+                update_time=timezone.now(),
+            )
+            updated += 1
+        return updated
+
+    quote = connection.ops.quote_name
+    with connection.cursor() as cursor:
+        cursor.execute(
+            'SELECT %s, %s, %s, %s, %s FROM %s WHERE %s <> %%s'
+            % (
+                quote('id'), quote('permission'), quote('name'),
+                quote('name_zh_hans'), quote('name_en'), quote('sys_menu'),
+                quote('permission'),
+            ),
+            [''],
+        )
+        rows = [
+            {
+                'id': item[0], 'permission': item[1] or '', 'name': item[2] or '',
+                'name_zh_hans': item[3] or '', 'name_en': item[4] or '',
+            }
+            for item in cursor.fetchall()
+        ]
+        updated = 0
+        for row in rows:
+            if ':' not in row['name'] and row['name']:
+                continue
+            name = permission_label(row['permission'], 'zh-hans')
+            name_en = permission_label(row['permission'], 'en')
+            if row['name'] == name and row['name_en'] == name_en:
+                continue
+            cursor.execute(
+                'UPDATE %s SET %s = %%s, %s = %%s, %s = %%s, %s = %%s WHERE %s = %%s'
+                % (
+                    quote('sys_menu'), quote('name'), quote('name_zh_hans'),
+                    quote('name_en'), quote('update_time'), quote('id'),
+                ),
+                [name, name, name_en, timezone.now(), row['id']],
+            )
+            updated += 1
     return updated
 
 

@@ -16,11 +16,12 @@ class SoftDeleteManager(models.Manager):
     use_in_migrations = True
 
     def get_queryset(self):
-        queryset = super().get_queryset()
-        # 历史迁移使用旧模型状态，此时 deleted_at 字段尚未加入；自动降级为不过滤。
-        if any(field.name == 'deleted_at' for field in self.model._meta.get_fields()):
-            return queryset.filter(deleted_at__isnull=True)
-        return queryset
+        return super().get_queryset().filter(deleted_at__isnull=True)
+
+
+class AllObjectsManager(models.Manager):
+    """包含软删除记录的全量管理器，用于迁移和审计场景。"""
+    use_in_migrations = True
 
 
 class Menu(models.Model):
@@ -56,12 +57,13 @@ class Menu(models.Model):
     deleted_at = models.DateTimeField(null=True, blank=True, verbose_name='删除时间')
 
     objects = SoftDeleteManager()
-    all_objects = models.Manager()
+    all_objects = AllObjectsManager()
 
     class Meta:
         db_table = 'sys_menu'
         verbose_name = '菜单管理'
         verbose_name_plural = verbose_name
+        base_manager_name = 'all_objects'
         ordering = ['sort', 'id']
         indexes = [
             models.Index(fields=['permission'], name='idx_menu_permission'),
@@ -379,12 +381,13 @@ class OperationLog(models.Model):
     deleted_at = models.DateTimeField(null=True, blank=True, verbose_name='删除时间')
 
     objects = SoftDeleteManager()
-    all_objects = models.Manager()
+    all_objects = AllObjectsManager()
 
     class Meta:
         db_table = 'sys_operation_log'
         verbose_name = '操作日志'
         verbose_name_plural = verbose_name
+        base_manager_name = 'all_objects'
         ordering = ['-create_time']
         indexes = [
             models.Index(fields=['create_time', 'status'], name='idx_oplog_create_time_status'),
@@ -427,12 +430,13 @@ class MessageChannel(models.Model):
     deleted_at = models.DateTimeField(null=True, blank=True, verbose_name='删除时间')
 
     objects = SoftDeleteManager()
-    all_objects = models.Manager()
+    all_objects = AllObjectsManager()
 
     class Meta:
         db_table = 'sys_message_channel'
         verbose_name = '消息推送渠道'
         verbose_name_plural = verbose_name
+        base_manager_name = 'all_objects'
         ordering = ['sort', 'id']
         indexes = [
             models.Index(fields=['channel_type', 'enabled'], name='idx_msg_channel_type_enabled'),
@@ -492,12 +496,13 @@ class MessageSendLog(models.Model):
     deleted_at = models.DateTimeField(null=True, blank=True, verbose_name='删除时间')
 
     objects = SoftDeleteManager()
-    all_objects = models.Manager()
+    all_objects = AllObjectsManager()
 
     class Meta:
         db_table = 'sys_message_send_log'
         verbose_name = '消息发送记录'
         verbose_name_plural = verbose_name
+        base_manager_name = 'all_objects'
         ordering = ['-create_time']
         indexes = [
             models.Index(fields=['channel', 'create_time'], name='idx_msg_log_channel_time'),

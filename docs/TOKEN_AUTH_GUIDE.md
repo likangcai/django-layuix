@@ -1,6 +1,6 @@
 # 纯跨域 Token 认证接入指南
 
-版本：v4.80　适用版本：django-layuix 1.18.0+
+版本：v4.80　适用版本：django-layuix 1.18.1+
 
 ## 结论（TL;DR）
 【事实】1.9.0 起，后台 API 的写请求默认必须使用显式 Token，登录/注册除外。
@@ -8,7 +8,7 @@
 【事实】1.4.4 起签发标准 HS256 JWT，包含 `jti`，状态写入 `sys_auth_token` 与 Django cache（可配置为 Redis）。
 【判断】跨域前端推荐使用 Bearer Token，避免依赖会话 Cookie 的 SameSite 行为。
 【本期不做】OAuth2 / OpenID Connect 服务端能力。
-【事实】1.18.0 起登录签发 access/refresh 令牌对，支持刷新 Token 轮换。
+【事实】1.18.1 起登录签发 access/refresh 令牌对，支持刷新 Token 轮换。
 【事实】后台提供设备维度的 Token 管理页，用户可查看当前账户的令牌、设备、IP、User-Agent 并撤销指定令牌。
 【事实】过期 Token 可通过 management command、cron 或 Celery Beat 定期清理。
 【待确认】是否增加 `aud`/`nbf` 声明。
