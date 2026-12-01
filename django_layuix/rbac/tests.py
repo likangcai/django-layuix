@@ -4037,6 +4037,58 @@ class RuntimeGovernanceTests(TestCase):
         ):
             self.assertIn("'%s'" % code, source)
 
+    def test_init_menu_registers_v140_organization_group(self):
+        from io import StringIO
+        from .management.commands.init_menu import Command
+        from .models import Menu
+
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/rbac/management/commands/init_menu.py').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('def _ensure_140_menus(self):', source)
+        self.assertIn('self._ensure_140_menus()', source)
+        for name in ('组织人事', '部门管理', '岗位管理', '职级管理', '调岗审批'):
+            self.assertIn("'%s'" % name, source)
+
+        permission = Menu.objects.create(name='权限管理', menu_type=1, sort=1)
+        Menu.objects.create(name='组织人事', menu_type=1, sort=9)
+        change = Menu.objects.create(
+            name='调岗审批', parent=permission, menu_type=2, sort=4,
+        )
+        job = Menu.objects.create(
+            name='职级管理', parent=permission, menu_type=2, sort=5,
+        )
+        command = Command()
+        command.stdout = StringIO()
+        command._ensure_140_menus()
+        change.refresh_from_db()
+        job.refresh_from_db()
+        org = Menu.objects.get(name='组织人事')
+        self.assertEqual(change.parent_id, org.pk)
+        self.assertEqual(job.parent_id, org.pk)
+        self.assertEqual(org.sort, 2)
+
+    def test_position_change_page_layout_is_optimized(self):
+        root = Path(__file__).resolve().parents[2]
+        page = (root / 'django_layuix/static/layui/pages/position-change.html').read_text(
+            encoding='utf-8-sig'
+        )
+        for marker in (
+            'position-change-toolbar', 'pc-status-tabs', 'pc-toolbar-actions',
+            'pc-table-head', 'positionChangeCount', 'pc-form-grid',
+            'positionChangeReasonTpl', 'syncStatusTab',
+        ):
+            self.assertIn(marker, page)
+        i18n = (root / 'django_layuix/static/layui/js/i18n.js').read_text(
+            encoding='utf-8-sig'
+        )
+        for key in (
+            'positionChange.flowNote', 'positionChange.recordList',
+            'positionChange.recordHint', 'positionChange.totalRecords',
+        ):
+            self.assertIn("'%s'" % key, i18n)
+
     def test_docs_index_tracks_roadmap_and_archive(self):
         root = Path(__file__).resolve().parents[2]
         index = (root / 'docs/DOCS_INDEX.md').read_text(encoding='utf-8-sig')

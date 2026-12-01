@@ -69,6 +69,7 @@ class Command(BaseCommand):
         self._ensure_111_menus()
         self._ensure_data_menus()
         self._ensure_permission_menu()
+        self._ensure_140_menus()
 
         # 无论菜单是否已存在，都继续执行角色和配置的初始化
         # 这确保了即使其他 app 抢跑了菜单注册，角色和配置也能正确创建
@@ -174,7 +175,7 @@ class Command(BaseCommand):
 
     def _ensure_111_menus(self):
         """为 1.11.0 之前创建的安装补齐新增功能菜单与页面权限。"""
-        parent_names = ['权限管理', '系统管理']
+        parent_names = ['权限管理', '组织人事', '系统管理']
         parents = {name: Menu.objects.filter(name=name).first() for name in parent_names}
         self_profile = Menu.objects.filter(name='个人中心').first()
         if self_profile and '个人中心' not in parents:
@@ -182,9 +183,9 @@ class Command(BaseCommand):
 
         specs = [
             ('调岗审批', 'Position Changes', '调岗审批', 'layui-icon-form',
-             '/static/layui/pages/position-change.html', 'position_change:view', 4, '权限管理'),
+             '/static/layui/pages/position-change.html', 'position_change:view', 4, '组织人事'),
             ('职级管理', 'Job Levels', '职级管理', 'layui-icon-rank',
-             '/static/layui/pages/job-level.html', 'job_level:view', 5, '权限管理'),
+             '/static/layui/pages/job-level.html', 'job_level:view', 3, '组织人事'),
             ('访问令牌', 'Access Tokens', '访问令牌', 'layui-icon-key',
              '/static/layui/pages/token.html', 'token:view', 2, '个人中心'),
         ]
@@ -245,17 +246,26 @@ class Command(BaseCommand):
                 'backend_visible': True, 'frontend_visible': True,
             },
         )
+        org_group, _ = Menu.objects.get_or_create(
+            name='组织人事',
+            defaults={
+                'name_en': 'Organization', 'name_zh_hans': '组织人事',
+                'icon': 'layui-icon-group', 'path': '', 'menu_type': 1,
+                'sort': 2, 'parent': None, 'status': True, 'visible': True,
+                'backend_visible': True, 'frontend_visible': True,
+            },
+        )
         specs = [
             ('字典管理', 'Dictionary', '字典管理', 'layui-icon-read',
              '/data/dictionary', 'dict:view', 1, group),
             ('部门管理', 'Departments', '部门管理', 'layui-icon-group',
-             '/data/department', 'dept:view', 4, permission_group),
+             '/data/department', 'dept:view', 1, org_group),
             ('岗位管理', 'Positions', '岗位管理', 'layui-icon-user',
-             '/data/position', 'position:view', 5, permission_group),
+             '/data/position', 'position:view', 2, org_group),
             ('地区管理', 'Regions', '地区管理', 'layui-icon-location',
-             '/data/region', 'region:view', 4, group),
+             '/data/region', 'region:view', 2, group),
             ('会员等级', 'Member Levels', '会员等级', 'layui-icon-diamond',
-             '/data/member-level', 'member_level:view', 5, group),
+             '/data/member-level', 'member_level:view', 3, group),
         ]
         admin_role = Role.objects.filter(code='admin').first()
         created_any = False
@@ -291,8 +301,9 @@ class Command(BaseCommand):
         if admin_role:
             admin_role.menus.add(group)
             admin_role.menus.add(permission_group)
+            admin_role.menus.add(org_group)
         if created_any or group_created:
-            self.stdout.write(self.style.SUCCESS('  创建菜单: 数据管理 / 部门 / 岗位 / 地区 / 会员等级'))
+            self.stdout.write(self.style.SUCCESS('  创建菜单: 数据管理 / 组织人事 / 部门 / 岗位 / 地区 / 会员等级'))
 
     def _ensure_permission_menu(self):
         parent = Menu.objects.filter(name='权限管理').first()
@@ -333,6 +344,76 @@ class Command(BaseCommand):
                 admin_role.menus.add(menu)
             self.stdout.write(self.style.SUCCESS('  创建菜单: 权限目录'))
 
+    def _ensure_140_menus(self):
+        """为 1.14.0 之前创建的安装补齐组织人事菜单分组。"""
+        group, group_created = Menu.objects.get_or_create(
+            name='组织人事',
+            defaults={
+                'name_en': 'Organization', 'name_zh_hans': '组织人事',
+                'icon': 'layui-icon-group', 'path': '', 'menu_type': 1,
+                'sort': 2, 'parent': None, 'status': True, 'visible': True,
+                'backend_visible': True, 'frontend_visible': True,
+            },
+        )
+        top_level_sorts = {
+            '权限管理': 1, '组织人事': 2, '系统管理': 3,
+            '运维管理': 4, '数据管理': 5,
+        }
+        for name, sort in top_level_sorts.items():
+            menu = Menu.objects.filter(name=name, parent__isnull=True).first()
+            if menu and menu.sort != sort:
+                menu.sort = sort
+                menu.save(update_fields=['sort'])
+
+        specs = [
+            ('部门管理', 'Departments', '部门管理', 'layui-icon-group',
+             '/data/department', 'dept:view', 1),
+            ('岗位管理', 'Positions', '岗位管理', 'layui-icon-user',
+             '/data/position', 'position:view', 2),
+            ('职级管理', 'Job Levels', '职级管理', 'layui-icon-rank',
+             '/static/layui/pages/job-level.html', 'job_level:view', 3),
+            ('调岗审批', 'Position Changes', '调岗审批', 'layui-icon-form',
+             '/static/layui/pages/position-change.html', 'position_change:view', 4),
+        ]
+        admin_role = Role.objects.filter(code='admin').first()
+        changed = []
+        for name, name_en, name_zh, icon, path, permission, sort in specs:
+            menu = Menu.objects.filter(name=name).first()
+            if not menu:
+                menu = Menu.objects.create(
+                    name=name, name_en=name_en, name_zh_hans=name_zh,
+                    icon=icon, path=path, permission=permission,
+                    menu_type=2, sort=sort, parent=group,
+                    status=True, visible=True,
+                    backend_visible=True, frontend_visible=True,
+                )
+                changed.append(name)
+            else:
+                updated = []
+                if menu.parent_id != group.pk:
+                    menu.parent = group
+                    updated.append('parent')
+                if menu.sort != sort:
+                    menu.sort = sort
+                    updated.append('sort')
+                if menu.path != path:
+                    menu.path = path
+                    updated.append('path')
+                if menu.permission != permission:
+                    menu.permission = permission
+                    updated.append('permission')
+                if updated:
+                    menu.save(update_fields=updated)
+                    changed.append(name)
+            if admin_role and not admin_role.menus.filter(pk=menu.pk).exists():
+                admin_role.menus.add(menu)
+        if admin_role and not admin_role.menus.filter(pk=group.pk).exists():
+            admin_role.menus.add(group)
+        if group_created or changed:
+            self.stdout.write(self.style.SUCCESS(
+                '  调整菜单: 组织人事 / %s' % (' / '.join(changed) if changed else '新建分组')
+            ))
+
     def _init_menus(self, force=False):
         """初始化菜单数据"""
         # 创建菜单
@@ -345,28 +426,33 @@ class Command(BaseCommand):
             # ---- 权限管理 ----
             ('权限管理', 'Permission', '权限管理', 'layui-icon-auz', '', 1, 1, None),
             ('用户管理', 'User', '用户管理', 'layui-icon-username', '/permission/user', 2, 1, '权限管理'),
-            ('调岗审批', 'Position Changes', '调岗审批', 'layui-icon-form', '/static/layui/pages/position-change.html', 2, 4, '权限管理'),
-            ('职级管理', 'Job Levels', '职级管理', 'layui-icon-rank', '/static/layui/pages/job-level.html', 2, 5, '权限管理'),
             ('角色管理', 'Role', '角色管理', 'layui-icon-group', '/permission/role', 2, 2, '权限管理'),
             ('菜单管理', 'Menu', '菜单管理', 'layui-icon-menu-fill', '/permission/menu', 2, 3, '权限管理'),
             ('约束管理', 'Constraints', '约束管理', 'layui-icon-auz', '/system/rbac-constraints', 2, 6, '权限管理'),
             ('ABAC 策略', 'ABAC Policies', 'ABAC 策略', 'layui-icon-auz', '/permission/abac', 2, 7, '权限管理'),
+            ('数据范围', 'Data Scope', '数据范围', 'layui-icon-tree', '/permission/data-scope', 2, 8, '权限管理'),
+
+            # ---- 组织人事 ----
+            ('组织人事', 'Organization', '组织人事', 'layui-icon-group', '', 1, 2, None),
+            ('部门管理', 'Departments', '部门管理', 'layui-icon-group', '/data/department', 2, 1, '组织人事'),
+            ('岗位管理', 'Positions', '岗位管理', 'layui-icon-user', '/data/position', 2, 2, '组织人事'),
+            ('职级管理', 'Job Levels', '职级管理', 'layui-icon-rank', '/static/layui/pages/job-level.html', 2, 3, '组织人事'),
+            ('调岗审批', 'Position Changes', '调岗审批', 'layui-icon-form', '/static/layui/pages/position-change.html', 2, 4, '组织人事'),
 
             # ---- 系统管理 ----
-            ('系统管理', 'System', '系统管理', 'layui-icon-set', '', 1, 2, None),
+            ('系统管理', 'System', '系统管理', 'layui-icon-set', '', 1, 3, None),
             ('个人中心', 'Profile', '个人中心', 'layui-icon-user', '/static/layui/pages/profile.html', 2, 1, '系统管理'),
             ('访问令牌', 'Access Tokens', '访问令牌', 'layui-icon-key', '/static/layui/pages/token.html', 2, 2, '个人中心'),
             ('操作日志', 'Log', '操作日志', 'layui-icon-log', '/system/log', 2, 2, '系统管理'),
             ('系统配置', 'Config', '系统配置', 'layui-icon-set-sm', '/system/config', 2, 3, '系统管理'),
-            ('数据范围', 'Data Scope', '数据范围', 'layui-icon-tree', '/permission/data-scope', 2, 8, '权限管理'),
 
             # ---- 运维管理 ----
-            ('运维管理', 'Operations', '运维管理', 'layui-icon-console', '', 1, 3, None),
+            ('运维管理', 'Operations', '运维管理', 'layui-icon-console', '', 1, 4, None),
             ('服务器管理', 'Server', '服务器管理', 'layui-icon-console', '/ops/server', 2, 1, '运维管理'),
             ('AI 配置', 'AI Config', 'AI 配置', 'layui-icon-light', '/ops/ai-config', 2, 2, '运维管理'),
 
             # ---- 数据管理 ----
-            ('数据管理', 'Data', '数据管理', 'layui-icon-table', '', 1, 4, None),
+            ('数据管理', 'Data', '数据管理', 'layui-icon-table', '', 1, 5, None),
             ('字典管理', 'Dictionary', '字典管理', 'layui-icon-read', '/data/dictionary', 2, 1, '数据管理'),
         ]
 

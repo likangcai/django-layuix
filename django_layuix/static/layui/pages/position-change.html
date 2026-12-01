@@ -6,8 +6,8 @@
     <title data-i18n="positionChange.title">调岗审批</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.13.0">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.13.0">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.14.0">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.14.0">
     <script>
         (function() {
             var themeMode = 'light';
@@ -20,6 +20,70 @@
             document.documentElement.setAttribute('data-theme-mode', themeMode);
         })();
     </script>
+    <style>
+        .policy-console .pc-page-head { margin-bottom: 20px; padding: 4px 2px 0; }
+        .policy-console .pc-flow-note {
+            display: inline-flex; align-items: center; gap: 6px;
+            margin-top: 10px; padding: 4px 10px;
+            border: 1px solid var(--card-border); border-radius: 999px;
+            color: var(--text-secondary); font-size: 12px;
+            background: var(--card-bg);
+        }
+        .policy-console .pc-flow-note i { color: var(--primary-color); }
+        .position-change-toolbar {
+            display: flex; flex-wrap: wrap; align-items: center;
+            gap: 12px; padding: 16px 18px;
+        }
+        .position-change-toolbar > .layui-input { flex: 1 1 280px; min-width: 220px; }
+        .position-change-toolbar .layui-btn { margin-left: 0; height: 36px; line-height: 36px; }
+        .pc-status-tabs {
+            display: flex; gap: 4px; padding: 3px;
+            border: 1px solid var(--card-border); border-radius: 8px;
+            background: var(--bg-secondary);
+        }
+        .pc-status-tab {
+            min-width: 64px; height: 30px; padding: 0 10px;
+            border: 0; border-radius: 6px; cursor: pointer;
+            color: var(--text-secondary); font-size: 13px;
+            background: transparent; transition: background-color .15s ease, color .15s ease;
+        }
+        .pc-status-tab:hover { color: var(--primary-color); }
+        .pc-status-tab.active {
+            color: #fff; font-weight: 600;
+            background: var(--primary-color);
+        }
+        .pc-status-select { display: none; }
+        .pc-toolbar-actions { display: flex; gap: 8px; margin-left: auto; }
+        .pc-table-head {
+            display: flex; align-items: flex-end; justify-content: space-between;
+            gap: 16px; padding: 16px 18px 4px;
+        }
+        .pc-table-head h2 {
+            margin: 0 0 4px; font-size: 18px; font-weight: 600;
+            color: var(--text-primary);
+        }
+        .pc-table-head p { margin: 0; font-size: 13px; color: var(--text-secondary); }
+        .pc-record-count {
+            padding: 4px 10px; border-radius: 999px;
+            color: var(--text-secondary); font-size: 12px;
+            background: var(--bg-secondary); white-space: nowrap;
+        }
+        .pc-form-grid {
+            display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0 18px;
+        }
+        .pc-form-full { grid-column: 1 / -1; }
+        .pc-reason { display: block; line-height: 1.5; color: var(--text-secondary); }
+        @media (max-width: 768px) {
+            .position-change-toolbar { align-items: stretch; }
+            .position-change-toolbar > .layui-input { flex-basis: 100%; }
+            .pc-status-tabs { width: 100%; }
+            .pc-status-tab { flex: 1; }
+            .pc-toolbar-actions { margin-left: 0; width: 100%; }
+            .pc-toolbar-actions .layui-btn { flex: 1; }
+            .pc-form-grid { grid-template-columns: 1fr; }
+        }
+    </style>
 </head>
 <body>
 <div class="page-container policy-console">
@@ -28,24 +92,40 @@
             <p class="pc-eyebrow">POSITION CHANGE</p>
             <h1 data-i18n="positionChange.title">调岗审批</h1>
             <p class="pc-subtitle" data-i18n="positionChange.subtitle">提交调岗申请并跟踪审批状态</p>
+            <span class="pc-flow-note"><i class="layui-icon layui-icon-form"></i><span data-i18n="positionChange.flowNote">申请 → 审批 → 归档，状态全程可追溯</span></span>
         </div>
     </header>
 
     <div class="search-card">
-        <form class="layui-form" lay-filter="positionChangeSearchForm">
+        <form class="layui-form position-change-toolbar" lay-filter="positionChangeSearchForm">
             <input type="text" id="positionChangeKeyword" class="layui-input" placeholder="{{ t('positionChange.searchPlaceholder') }}" autocomplete="off">
-            <select id="statusFilter">
+            <div class="pc-status-tabs" role="group" aria-label="{{ t('positionChange.status') }}">
+                <button type="button" class="pc-status-tab active" data-status="">{{ t('positionChange.all') }}</button>
+                <button type="button" class="pc-status-tab" data-status="0">{{ t('positionChange.pending') }}</button>
+                <button type="button" class="pc-status-tab" data-status="1">{{ t('positionChange.approved') }}</button>
+                <button type="button" class="pc-status-tab" data-status="2">{{ t('positionChange.rejected') }}</button>
+            </div>
+            <select id="statusFilter" class="pc-status-select" aria-label="{{ t('positionChange.status') }}">
                 <option value="">{{ t('positionChange.all') }} {{ t('positionChange.status') }}</option>
                 <option value="0">{{ t('positionChange.pending') }}</option>
                 <option value="1">{{ t('positionChange.approved') }}</option>
                 <option value="2">{{ t('positionChange.rejected') }}</option>
             </select>
-            <button type="button" class="layui-btn layui-btn-sm" id="createChangeBtn" data-permission="position_change:add">{{ t('positionChange.create') }}</button>
-            <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="resetChangesBtn">{{ t('common.reset') }}</button>
+            <div class="pc-toolbar-actions">
+                <button type="button" class="layui-btn layui-btn-sm" id="createChangeBtn" data-permission="position_change:add">{{ t('positionChange.create') }}</button>
+                <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="resetChangesBtn">{{ t('common.reset') }}</button>
+            </div>
         </form>
     </div>
 
     <div class="table-card">
+        <div class="pc-table-head">
+            <div>
+                <h2 data-i18n="positionChange.recordList">申请记录</h2>
+                <p data-i18n="positionChange.recordHint">查看调岗申请与审批进度</p>
+            </div>
+            <span id="positionChangeCount" class="pc-record-count">-</span>
+        </div>
         <table id="positionChangeTable" lay-filter="positionChangeTable"></table>
     </div>
 </div>
@@ -58,6 +138,10 @@
     {{# } else { }}
     <span class="layui-badge layui-bg-gray">{{ t('positionChange.rejected') }}</span>
     {{# } }}
+</script>
+
+<script type="text/html" id="positionChangeReasonTpl">
+    <span class="pc-reason" title="{{ escapeHtml(d.reason || '') }}">{{ d.reason ? escapeHtml(d.reason) : '-' }}</span>
 </script>
 
 <script type="text/html" id="positionChangeAttachTpl">
@@ -79,25 +163,27 @@
 
 <script type="text/html" id="positionChangeFormTpl">
     <form class="layui-form" lay-filter="positionChangeForm" style="padding:20px 30px 0;">
-        <div class="layui-form-item">
-            <label class="layui-form-label">{{ t('positionChange.user') }}</label>
-            <div class="layui-input-block"><select name="user_id" id="changeUserId" lay-verify="required"></select></div>
-        </div>
-        <div class="layui-form-item">
-            <label class="layui-form-label">{{ t('positionChange.targetPosition') }}</label>
-            <div class="layui-input-block"><select name="target_position_id" id="changePositionId" lay-verify="required"></select></div>
-        </div>
-        <div class="layui-form-item">
-            <label class="layui-form-label">{{ t('positionChange.effectiveDate') }}</label>
-            <div class="layui-input-block"><input type="text" name="effective_date" id="changeEffectiveDate" class="layui-input" lay-verify="required" autocomplete="off"></div>
-        </div>
-        <div class="layui-form-item">
-            <label class="layui-form-label">{{ t('positionChange.reason') }}</label>
-            <div class="layui-input-block"><textarea name="reason" class="layui-textarea"></textarea></div>
-        </div>
-        <div class="layui-form-item">
-            <label class="layui-form-label">{{ t('positionChange.attachments') }}</label>
-            <div class="layui-input-block"><input type="file" id="changeAttachment"></div>
+        <div class="pc-form-grid">
+            <div class="layui-form-item">
+                <label class="layui-form-label">{{ t('positionChange.user') }}</label>
+                <div class="layui-input-block"><select name="user_id" id="changeUserId" lay-verify="required"></select></div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">{{ t('positionChange.targetPosition') }}</label>
+                <div class="layui-input-block"><select name="target_position_id" id="changePositionId" lay-verify="required"></select></div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">{{ t('positionChange.effectiveDate') }}</label>
+                <div class="layui-input-block"><input type="text" name="effective_date" id="changeEffectiveDate" class="layui-input" lay-verify="required" autocomplete="off"></div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">{{ t('positionChange.attachments') }}</label>
+                <div class="layui-input-block"><input type="file" id="changeAttachment"></div>
+            </div>
+            <div class="layui-form-item pc-form-full">
+                <label class="layui-form-label">{{ t('positionChange.reason') }}</label>
+                <div class="layui-input-block"><textarea name="reason" class="layui-textarea"></textarea></div>
+            </div>
         </div>
         <div class="layui-form-item layui-dialog-actions">
             <button type="button" class="layui-btn layui-btn-sm" lay-submit lay-filter="positionChangeSubmit">{{ t('common.save') }}</button>
@@ -107,8 +193,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=1.13.0"></script>
-<script src="/static/layui/js/i18n.js?v=1.13.0"></script>
+<script src="/static/layui/js/common.js?v=1.14.0"></script>
+<script src="/static/layui/js/i18n.js?v=1.14.0"></script>
 <script>
 I18N.getLang();
 renderI18n();
@@ -140,12 +226,16 @@ layui.use(['table', 'layer', 'form', 'laydate'], function() {
         page: LayuiUI.standardPage(),
         height: LayuiUI.listHeight(),
         defaultToolbar: [],
+        done: function(res, curr, count) {
+            var total = typeof count === 'number' ? count : ((res && res.count) || 0);
+            $('#positionChangeCount').text(t('positionChange.totalRecords', [total]));
+        },
         cols: [[
             {field: 'user_name', title: t('positionChange.user'), width: 140},
             {field: 'target_position_name', title: t('positionChange.targetPosition'), width: 160},
             {field: 'effective_date', title: t('positionChange.effectiveDate'), width: 130},
             {field: 'status', title: t('positionChange.status'), width: 100, align: 'center', templet: '#positionChangeStatusTpl'},
-            {field: 'reason', title: t('positionChange.reason'), minWidth: 180},
+            {field: 'reason', title: t('positionChange.reason'), minWidth: 220, templet: '#positionChangeReasonTpl'},
             {field: 'attachments', title: t('positionChange.attachments'), minWidth: 180, templet: '#positionChangeAttachTpl'},
             {field: 'applicant_name', title: t('positionChange.applicant'), width: 120},
             {field: 'approver_name', title: t('positionChange.approver'), width: 120},
@@ -164,11 +254,27 @@ layui.use(['table', 'layer', 'form', 'laydate'], function() {
         });
     }
 
-    $('#statusFilter').on('change', reload);
+    function syncStatusTab() {
+        var status = $('#statusFilter').val() || '';
+        $('.pc-status-tab').removeClass('active').filter('[data-status="' + status + '"]').addClass('active');
+    }
+
+    $('#statusFilter').on('change', function() {
+        syncStatusTab();
+        reload();
+    });
+    $('.pc-status-tab').on('click', function() {
+        var status = $(this).data('status') || '';
+        $('#statusFilter').val(status);
+        form.render('select');
+        syncStatusTab();
+        reload();
+    });
     $('#resetChangesBtn').on('click', function() {
         $('#positionChangeKeyword').val('');
         $('#statusFilter').val('');
         form.render('select');
+        syncStatusTab();
         reload();
     });
     $('#positionChangeKeyword').on('keydown', function(event) {
