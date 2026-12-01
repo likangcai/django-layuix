@@ -4075,13 +4075,15 @@ class RuntimeGovernanceTests(TestCase):
             encoding='utf-8-sig'
         )
         for marker in (
-            'position-change-toolbar', 'pc-status-tabs', 'pc-toolbar-actions',
-            'pc-table-head', 'positionChangeCount', 'pc-form-grid',
-            'positionChangeReasonTpl', 'syncStatusTab', 'pc-status-select-wrap',
+            'pc-flow-card', 'pc-flow-steps', 'position-change-toolbar',
+            'pc-toolbar-actions', 'pc-table-head', 'positionChangeCount',
+            'pc-form-grid', 'positionChangeReasonTpl', 'id="statusFilter"',
         ):
             self.assertIn(marker, page)
         for marker in (
-            'pc-eyebrow', 'pc-subtitle', 'pc-flow-note',
+            'pc-eyebrow', 'pc-subtitle', 'pc-flow-note', 'pc-status-tabs',
+            'pc-status-select-wrap', 'syncStatusTab',
+            '<h1 data-i18n="positionChange.title">调岗审批</h1>',
             'data-dialog-cancel', 'lay-submit lay-filter="positionChangeSubmit"',
         ):
             self.assertNotIn(marker, page)
@@ -4089,8 +4091,10 @@ class RuntimeGovernanceTests(TestCase):
             encoding='utf-8-sig'
         )
         for key in (
-            'positionChange.flowNote', 'positionChange.recordList',
-            'positionChange.recordHint', 'positionChange.totalRecords',
+            'positionChange.flowTitle', 'positionChange.flowSubmit',
+            'positionChange.flowApprove', 'positionChange.flowArchive',
+            'positionChange.recordList', 'positionChange.recordHint',
+            'positionChange.totalRecords',
         ):
             self.assertIn("'%s'" % key, i18n)
 
