@@ -2,7 +2,7 @@
 
 作者：影子（Yingzi）　版本：v1.0　日期：2026-12-01
 
-适用版本：django-layuix 1.12.0 候选；Vue Router 4.x
+适用版本：django-layuix 1.17.0+（原 1.12.0 候选池能力）；Vue Router 4.x
 
 ## 结论（TL;DR）
 

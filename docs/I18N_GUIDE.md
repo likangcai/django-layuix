@@ -3,7 +3,7 @@
 ## 结论（TL;DR）
 【事实】当前支持 `zh-hans` 与 `en` 两种语言，覆盖 Django 模板、前端 JS、数据库菜单、用户偏好与后端 API 响应文案。
 【判断】新增文案必须同时补齐两种语言的翻译键；后端 API 文案统一使用 `gettext_lazy` 包裹并维护英文翻译目录。
-【待确认】是否后续扩展繁体中文；当前 Menu 模型没有 `name_zh_hant` 字段，不支持 `zh-hant`。
+【明确不做】不扩展繁体中文；当前 Menu 模型没有 `name_zh_hant` 字段，不支持 `zh-hant`。
 
 ---
 
@@ -541,7 +541,7 @@ t('user.greeting', [username]);
 
 > 【事实】当前版本**不支持繁体中文 `zh-hant`**，Menu 模型没有 `name_zh_hant` 字段；繁体中文已明确不做。
 - 【判断】日语仍未实现，需要同时设计数据库菜单字段与前端字典。
-- 【待确认】是否为第三方插件提供独立 i18n 字典注册接口，避免插件文案侵入核心 `i18n.js`。
+- 【已实现】第三方插件可通过 `django_layuix.i18n_registry.register_plugin_messages()` 注册独立文案。
 
 ### 已验证链路
 

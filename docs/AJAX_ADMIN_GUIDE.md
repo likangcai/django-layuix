@@ -4,9 +4,9 @@
 【事实】`LayuiAjaxAdmin` 为 Django Admin 增加 AJAX 批量操作与异步交互能力。
 【判断】增强功能默认不改变原生 Admin 的读写语义，适合逐步接入。
 【本期不做】自动改写所有第三方 ModelAdmin。
-【待确认】是否补充批量操作的进度反馈。
+【已实现】批量进度条 `LayuiUI.batchProgress()` 已提供。
 【待确认】是否提供前端确认模板的定制 API。
-【待确认】是否补充异步任务队列集成示例。
+【已实现】异步任务示例见 `ASYNC_TASK_EXAMPLES.md`。
 
 ---
 

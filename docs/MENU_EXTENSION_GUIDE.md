@@ -4,9 +4,9 @@
 【事实】外部 App 可通过 `register_menus()` 注册菜单与按钮权限，无需修改库源码。
 【判断】菜单注册是幂等操作，适合插件与业务应用自包含接入。
 【本期不做】自动为所有新菜单分配角色权限。
-【待确认】是否提供菜单注册的命令式 dry-run。
-【待确认】是否支持从 YAML/JSON 声明菜单。
-【待确认】是否补充前端动态路由生成工具。
+【已实现】菜单注册 dry-run 见 `menu_dry_run` 命令。
+【已实现】YAML/JSON 声明菜单见 `rbac/menu_declarative.py`。
+【已实现】SPA 动态路由示例见 `SPA_ROUTE_GENERATION.md`。
 
 ---
 

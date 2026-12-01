@@ -5,9 +5,9 @@
 ## 结论（TL;DR）
 【事实】1.4.2 提供 `AbacPolicy` 与无外部依赖的安全表达式引擎，支持行级和字段级控制。
 【判断】未配置任何策略时全部放行；命中 deny 时拒绝；超级管理员默认豁免。
-【待确认】是否后续把表达式下推为 ORM `Q` 对象，以提升大数据量过滤性能。
-【待确认】是否增加策略模拟回放与命中日志。
-【待确认】是否提供策略模板市场或更多内置模板。
+【已实现】`expression_to_q()` 可将简单表达式下推为 ORM `Q` 对象。
+【已实现】`simulate_policy()` 提供模拟回放，并写入内存命中日志。
+【部分实现】已提供 5 个内置策略模板；在线模板市场仍未实现。
 
 ---
 
@@ -118,7 +118,7 @@ def order_list(request):
     return JsonResponse({'data': list(queryset.values())})
 ```
 
-当前实现为 Python 层逐行评估，并按主键生成过滤后的 QuerySet。内部使用 `iterator(chunk_size=1000)` 分批读取，可通过 `chunk_size` 参数调整；数据量大时仍建议先按业务条件缩小 QuerySet，再调用 `filter_queryset()`。
+`filter_queryset()` 当前为 Python 层逐行评估，并按主键生成过滤后的 QuerySet；另有 `expression_to_q()` 可将简单表达式下推为 ORM `Q` 对象。内部使用 `iterator(chunk_size=1000)` 分批读取，可通过 `chunk_size` 参数调整；数据量大时仍建议先按业务条件缩小 QuerySet，再调用 `filter_queryset()`。
 
 ## 6. 字段级权限示例
 
