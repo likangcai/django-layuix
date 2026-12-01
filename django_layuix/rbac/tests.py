@@ -4046,3 +4046,13 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('普通 `init_menu`', index)
         self.assertNotIn('【待确认】是否为任职历史增加批量导出', index)
         self.assertNotIn('【待确认】是否扩展到网格/小区级数据', index)
+
+    def test_menu_table_keeps_hierarchy_visible(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/static/layui/pages/menu.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('data[i].parent_name = parentName', source)
+        self.assertIn('parent_name: item.parent_name', source)
+        self.assertIn("field: 'parent_name', title: t('menu.parent')", source)
+        self.assertIn("field: 'name', title: t('menu.name'), minWidth: 200, fixed: 'left'", source)

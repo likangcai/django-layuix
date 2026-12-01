@@ -6,8 +6,8 @@
     <title>菜单管理 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.11.13">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.11.13">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.11.14">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.11.14">
     <script>
         // 同步父页面主题
         function syncParentTheme() {
@@ -253,7 +253,7 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=1.11.13"></script>
+    <script src="/static/layui/js/common.js?v=1.11.14"></script>
     <script src="/static/layui/js/i18n.js"></script>
     <script>
 inheritTheme();
@@ -309,6 +309,7 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
                 path: item.path,
                 component: item.component,
                 parent_id: item.parent_id || 0,
+                parent_name: item.parent_name || '',
                 create_time: item.create_time || '',
                 update_time: item.update_time || '',
                 level: level
@@ -321,11 +322,12 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
     }
 
     // 为树形数据添加 parent_id
-    function enrichTree(data, parentId) {
+    function enrichTree(data, parentId, parentName) {
         for (var i = 0; i < data.length; i++) {
             data[i].parent_id = parentId || 0;
+            data[i].parent_name = parentName || '';
             if (data[i].children && data[i].children.length > 0) {
-                enrichTree(data[i].children, data[i].id);
+                enrichTree(data[i].children, data[i].id, data[i].name);
             }
         }
         return data;
@@ -457,13 +459,18 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
             height: tableHeight,
             even: true,
             cols: [[
-                {field: 'name', title: t('menu.name'), minWidth: 200, templet: function(d) {
+                {field: 'name', title: t('menu.name'), minWidth: 200, fixed: 'left', templet: function(d) {
                     var indent = '';
                     for (var i = 0; i < d.level; i++) {
                         indent += '&nbsp;&nbsp;&nbsp;&nbsp;';
                     }
                     var icon = d.icon ? '<i class="layui-icon ' + escapeHtml(d.icon) + ' icon-preview"></i>' : '';
                     return indent + icon + escapeHtml(d.name);
+                }},
+                {field: 'parent_name', title: t('menu.parent'), width: 130, templet: function(d) {
+                    return d.parent_name
+                        ? '<span>' + escapeHtml(d.parent_name) + '</span>'
+                        : '<span style="color:var(--text-muted);">-</span>';
                 }},
                 {field: 'icon', title: t('menu.icon'), width: 80, align: 'center', templet: function(d) {
                     return d.icon ? '<i class="layui-icon ' + escapeHtml(d.icon) + '" style="font-size:20px;"></i>' : '';
