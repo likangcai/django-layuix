@@ -12,7 +12,7 @@
 - 📝 操作日志（自动记录用户操作，支持自定义路径前缀，可记录前端 API）
 - ⚙️ 系统配置（键值对配置，数据库动态管理，实时生效）
 - 🧩 数据管理（字典、部门、岗位、地区、会员等级；统一树/表格布局、CSV/Excel 导入导出与批量操作）
-- 🗺️ 完整地区数据（657848 条省/市/县/街道/村社区，支持官方数据与街道、村庄独立更新脚本）
+- 🗺️ 地区数据（默认导入 44056 条省/市/县/街道；`--include-villages` 可补全至 657848 条村/社区，支持官方数据与街道、村庄独立更新脚本）
 - 👥 用户多岗位（主岗 + 兼任岗位多选，任职有效期、主岗变更历史与结束任职）
 - 🔐 权限总览（322 项页面/按钮权限、授权角色数、启停控制、业务按钮集中管理与目录唯一键）
 - 🧾 角色授权（数据范围并入授权弹窗、行内状态切换、批量删除与系统角色保护）
@@ -179,7 +179,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '1.18.5',       # 系统版本号（显示在侧边栏）
+    'system_version': '1.18.6',       # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -297,7 +297,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 1.18.5） |
+| `system_version` | 版本号 | 包版本（当前 1.18.6） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -1006,7 +1006,15 @@ python manage.py init_demo_data
 
 #### load_regions
 
-加载内置中国地区数据。
+加载内置中国地区数据。默认导入 **44056** 条（省 34 + 地 333 + 县 2847 + 街道/乡镇 40842）；追加 `--include-villages` 才会加载 613792 条村/社区，总数达到 **657848**。`init_menu` 默认使用 44056 条，避免新安装一次性导入 61 万行。
+
+| 参数 | 说明 |
+|------|------|
+| `--file` | 指定自定义地区种子 JSON |
+| `--truncate` | 先清空地区表再导入，属于破坏性操作 |
+| `--dry-run` | 仅统计，不写库 |
+| `--skip-streets` | 只导入省/市/县 3214 条 |
+| `--include-villages` | 包含村/社区，总计 657848 条 |
 
 ```bash
 python manage.py load_regions --dry-run
