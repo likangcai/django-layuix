@@ -7,8 +7,8 @@
     <title>插件依赖</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.22.1">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.22.1">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.0.0">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.0.0">
     <script>
         function syncParentTheme() {
             var themeMode = 'light';
@@ -78,6 +78,14 @@
         .plugin-empty.error { color: var(--danger-color); }
         .plugin-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; padding-top:12px; border-top:1px solid var(--border-color); }
         .plugin-actions button { margin-left:0; }
+        .plugin-install-panel { margin-bottom: 14px; padding: 12px; border: 1px solid var(--card-border); border-radius: 6px; background: var(--bg-secondary); }
+        .plugin-install-panel[hidden] { display: none; }
+        .plugin-install-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+        .plugin-install-field { display: flex; flex-direction: column; gap: 4px; min-width: 200px; flex: 1; }
+        .plugin-install-field label { font-size: 12px; color: var(--text-secondary); }
+        .plugin-install-field input { padding: 6px 8px; border: 1px solid var(--card-border); border-radius: 4px; background: var(--card-bg); color: var(--text-primary); }
+        .plugin-install-actions { display: flex; gap: 8px; margin-top: 10px; }
+        .plugin-badge-restart { margin-left: 6px; padding: 1px 6px; border-radius: 8px; font-size: 11px; background: rgba(255,184,0,.15); color: var(--warning-color); }
         .muted { color: var(--text-muted); }
     </style>
 </head>
@@ -86,12 +94,27 @@
     <div class="table-card">
         <div class="plugin-toolbar">
             <h2>插件注册表与依赖</h2>
-            <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="reloadPlugins">刷新</button>
+            <div>
+                <button type="button" class="layui-btn layui-btn-sm" id="toggleInstallPanel">安装插件</button>
+                <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="reloadPlugins">刷新</button>
+            </div>
         </div>
         <p class="plugin-hint">
-            数据源：<code>/admin/api/rbac/plugins/</code> 与 <code>/admin/api/rbac/plugins/manifest/</code>。
-            当前版本没有单插件详情接口，明细按插件 key 从清单接口归并；接口要求 <code>config:view</code> 权限。
+            数据源：<code>/admin/api/rbac/plugins/install-status/</code>（含停用/失败项）与
+            <code>/admin/api/rbac/plugins/manifest/</code>。纯 Python 插件可运行时安装、代码级重载与完整卸载；
+            带 Django 模型或 INSTALLED_APPS 变更的插件会提示迁移/重启后生效。接口分别要求 <code>plugin:view</code> / <code>plugin:edit</code> 权限。
         </p>
+        <div class="plugin-install-panel" id="installPanel" hidden>
+            <div class="plugin-install-row">
+                <div class="plugin-install-field"><label for="installKey">插件 key</label><input type="text" id="installKey" placeholder="例如 my_crm"></div>
+                <div class="plugin-install-field"><label for="installModule">Python 模块路径</label><input type="text" id="installModule" placeholder="例如 my_crm.apps"></div>
+                <div class="plugin-install-field"><label for="installPackage">pip 包（可选）</label><input type="text" id="installPackage" placeholder="例如 my-crm==1.0.0"></div>
+            </div>
+            <div class="plugin-install-actions">
+                <button type="button" class="layui-btn layui-btn-sm" id="installSubmit">安装并热加载</button>
+                <span class="muted">可选 pip 包会用当前 Python 解释器安装，失败时自动回滚。</span>
+            </div>
+        </div>
         <div class="plugin-grid" id="pluginGrid"></div>
         <div class="plugin-empty" id="pluginEmpty" hidden></div>
     </div>
@@ -103,9 +126,11 @@
     'use strict';
 
     var LIST_URL = '/admin/api/rbac/plugins/';
+    var INSTALL_STATUS_URL = '/admin/api/rbac/plugins/install-status/';
     var MANIFEST_URL = '/admin/api/rbac/plugins/manifest/';
     var grid = document.getElementById('pluginGrid');
     var empty = document.getElementById('pluginEmpty');
+    var installPanel = document.getElementById('installPanel');
 
     function escapeHtml(value) {
         return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
@@ -117,7 +142,7 @@
         return value == null ? '' : String(value);
     }
 
-    function apiGet(url) {
+    function apiGet(url, raw) {
         var headers = {'Accept': 'application/json'};
         try {
             var token = sessionStorage.getItem('admin_token') || localStorage.getItem('admin_token') || '';
@@ -125,11 +150,12 @@
         } catch (e) {}
         return fetch(url, {method: 'GET', credentials: 'same-origin', headers: headers}).then(function (response) {
             if (response.status === 401) throw new Error('登录状态已过期，请重新登录。');
-            if (response.status === 403) throw new Error('当前账号缺少 config:view 权限，无法查看插件注册信息。');
+            if (response.status === 403) throw new Error('当前账号缺少 plugin:view 权限，无法查看插件注册信息。');
             if (!response.ok) throw new Error('请求失败（HTTP ' + response.status + '）。');
             return response.json();
         }).then(function (res) {
             if (!res || res.code !== 200) throw new Error((res && res.msg) || '接口返回异常。');
+            if (raw) return res.data;
             return Array.isArray(res.data) ? res.data : [];
         });
     }
@@ -160,6 +186,14 @@
     function sourceLabel(value) {
         if (value === 'entry_point') return 'entry point';
         if (value === 'app') return '项目内 App';
+        return text(value) || '未知';
+    }
+
+    function statusLabel(value) {
+        if (value === 'installed') return '已安装（代码已加载）';
+        if (value === 'pending_restart') return '待迁移/重启';
+        if (value === 'failed') return '安装失败';
+        if (value === 'registered') return '已注册';
         return text(value) || '未知';
     }
 
@@ -217,6 +251,10 @@
             + '<div class="plugin-kv-item"><span class="plugin-kv-label">菜单路径</span><span class="plugin-kv-value">' + escapeHtml(plugin.menu_path || '-') + '</span></div>'
             + '<div class="plugin-kv-item"><span class="plugin-kv-label">App 标签</span><span class="plugin-kv-value">' + escapeHtml(plugin.app_label || '-') + '</span></div>'
             + '<div class="plugin-kv-item"><span class="plugin-kv-label">期望状态</span><span class="plugin-kv-value">' + (isActive(plugin.desired_active) ? '启用' : '停用') + '</span></div>'
+            + '<div class="plugin-kv-item"><span class="plugin-kv-label">安装状态</span><span class="plugin-kv-value">' + escapeHtml(statusLabel(plugin.install_status)) + '</span></div>'
+            + '<div class="plugin-kv-item"><span class="plugin-kv-label">已安装版本</span><span class="plugin-kv-value">' + escapeHtml(plugin.installed_version || '-') + '</span></div>'
+            + '<div class="plugin-kv-item"><span class="plugin-kv-label">模块路径</span><span class="plugin-kv-value">' + escapeHtml(plugin.module_path || '-') + '</span></div>'
+            + '<div class="plugin-kv-item"><span class="plugin-kv-label">需迁移/重启</span><span class="plugin-kv-value">' + (isActive(plugin.requires_restart) ? '是<span class="plugin-badge-restart">待处理</span>' : '否') + '</span></div>'
             + '</div>'
             + validationHtml
             + '<div class="plugin-section"><h4>依赖（' + deps.length + '）</h4>'
@@ -229,8 +267,8 @@
             + '</div>'
             + '<div class="plugin-actions">'
             + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-plugin-action="config" data-key="' + escapeHtml(plugin.key) + '">配置</button>'
-            + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-plugin-action="reload" data-key="' + escapeHtml(plugin.key) + '">重载</button>'
-            + '<button type="button" class="layui-btn layui-btn-xs layui-btn-danger" data-plugin-action="unload" data-key="' + escapeHtml(plugin.key) + '">卸载</button>'
+            + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-plugin-action="reload" data-key="' + escapeHtml(plugin.key) + '" data-module-path="' + escapeHtml(plugin.module_path || '') + '">' + (plugin.module_path ? '代码重载' : '重载') + '</button>'
+            + '<button type="button" class="layui-btn layui-btn-xs layui-btn-danger" data-plugin-action="unload" data-key="' + escapeHtml(plugin.key) + '" data-module-path="' + escapeHtml(plugin.module_path || '') + '">' + (plugin.module_path ? '完整卸载' : '卸载') + '</button>'
             + '</div>'
             + '</article>';
     }
@@ -244,7 +282,7 @@
 
     function render(plugins, manifests) {
         if (!plugins.length) {
-            showEmpty('当前没有可用的插件注册记录。列表接口只返回已启用且校验通过的插件；停用插件请到 Django Admin「插件注册」查看。', false);
+            showEmpty('当前没有插件注册记录。安装纯 Python 插件后即可在这里看到代码级状态；停用/失败项也会列出。', false);
             return;
         }
         var manifestMap = {};
@@ -264,7 +302,9 @@
         grid.innerHTML = '';
         empty.hidden = true;
         Promise.all([
-            apiGet(LIST_URL),
+            apiGet(INSTALL_STATUS_URL, true)
+                .then(function (res) { return (res && res.plugins) || []; })
+                .catch(function () { return apiGet(LIST_URL); }),
             apiGet(MANIFEST_URL).catch(function () { return []; })
         ]).then(function (results) {
             render(results[0] || [], results[1] || []);
@@ -293,11 +333,68 @@
             return;
         }
         var url = '/admin/api/rbac/plugins/' + encodeURIComponent(key) + '/' + action + '/';
-        if (!window.confirm((action === 'unload' ? '确认卸载插件 ' : '确认重载插件 ') + key + '？')) return;
+        var modulePath = button.getAttribute('data-module-path') || '';
+        var confirmText = action === 'unload'
+            ? (modulePath ? '确认完整卸载插件 ' + key + '（同时移除 Python 代码、URL、菜单与注册行）？'
+                          : '确认卸载插件 ' + key + '？')
+            : (modulePath ? '确认代码级重载插件 ' + key + '？' : '确认重载插件 ' + key + '？');
+        if (!window.confirm(confirmText)) return;
         apiPost(url, {}).then(function (res) {
-            window.alert((res && res.msg) || '操作完成');
+            if (!res || res.code !== 200) {
+                var message = (res && res.msg) || '操作失败';
+                var dependents = res && res.data && res.data.dependents;
+                if (dependents && dependents.length) {
+                    message += '\n依赖方：' + dependents.join(', ');
+                }
+                window.alert(message);
+                return;
+            }
+            var data = res.data || {};
+            if (action === 'unload') {
+                window.alert('卸载完成：代码已卸载=' + (data.code_unloaded ? '是' : '否')
+                    + '，菜单移除=' + (data.menus_removed || 0) + ' 个'
+                    + (data.requires_restart ? '，请执行迁移并重启。' : ''));
+            } else {
+                window.alert((res.msg || '重载完成')
+                    + (data.code_reloaded ? '（已替换 Python 模块代码）' : '（旧插件启停重载）'));
+            }
             load();
         }).catch(function (error) { window.alert(error.message || '操作失败'); });
+    });
+
+    document.getElementById('toggleInstallPanel').addEventListener('click', function () {
+        installPanel.hidden = !installPanel.hidden;
+        if (!installPanel.hidden) document.getElementById('installKey').focus();
+    });
+
+    document.getElementById('installSubmit').addEventListener('click', function () {
+        var key = (document.getElementById('installKey').value || '').trim();
+        var modulePath = (document.getElementById('installModule').value || '').trim();
+        var packageName = (document.getElementById('installPackage').value || '').trim();
+        if (!key || !modulePath) {
+            window.alert('请填写插件 key 与 Python 模块路径。');
+            return;
+        }
+        if (!window.confirm('确认安装并热加载插件 ' + key + '？')) return;
+        apiPost('/admin/api/rbac/plugins/install/', {
+            key: key, module_path: modulePath, package: packageName || null
+        }).then(function (res) {
+            if (!res || res.code !== 200) {
+                window.alert((res && res.msg) || '安装失败');
+                return;
+            }
+            var data = res.data || {};
+            window.alert((res.msg || '安装完成')
+                + '\n安装状态：' + statusLabel(data.install_status)
+                + '\n已装版本：' + (data.installed_version || '-')
+                + '\n代码加载：' + (data.code_loaded ? '是' : '否')
+                + (data.requires_restart ? '\n请执行迁移并重启服务后生效。' : ''));
+            installPanel.hidden = true;
+            document.getElementById('installKey').value = '';
+            document.getElementById('installModule').value = '';
+            document.getElementById('installPackage').value = '';
+            load();
+        }).catch(function (error) { window.alert(error.message || '安装失败'); });
     });
 
     document.getElementById('reloadPlugins').addEventListener('click', load);

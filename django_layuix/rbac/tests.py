@@ -5,12 +5,14 @@
 # @FileName  : tests.py
 # -----------------------------
 """RBAC3 回归测试：继承、约束和服务端强制校验。"""
+import base64
 import hashlib
 import importlib.util
 import re
 import time
 from pathlib import Path
 from unittest import mock, skipUnless
+from urllib.parse import parse_qs, urlparse
 
 from django.contrib.auth import get_user_model
 from django.test import Client, RequestFactory, SimpleTestCase, TestCase, override_settings
@@ -21,6 +23,7 @@ from django_layuix.integrations.auth import (
 )
 from django_layuix.plugins import PluginConfig
 
+from .enterprise import hash_client_secret
 from .engine import (
     RbacConstraintError,
     validate_active_roles,
@@ -28,7 +31,10 @@ from .engine import (
     validate_prerequisite,
     validate_role_parents,
 )
-from .models import Department, Menu, PluginRegistry, Role, RoleMutex, RolePrerequisite, SystemConfig
+from .models import (
+    Department, Menu, OAuth2Client, PluginRegistry, Role, RoleMutex,
+    RolePrerequisite, SystemConfig,
+)
 from .permissions import api_permission_required, has_permission
 from .plugins import (
     discover_entry_point_plugins, list_plugins, register_plugin,
@@ -4526,13 +4532,13 @@ class RuntimeGovernanceTests(TestCase):
             'client_secret': 'test-secret', 'scope': 'read',
         }, content_type='application/json')
         self.assertEqual(token.status_code, 200)
-        access_token = token.json()['data']['access_token']
+        access_token = token.json()['access_token']
         userinfo = self.client.get(
             '/admin/api/rbac/oauth2/userinfo/',
             HTTP_AUTHORIZATION='Bearer ' + access_token,
         )
         self.assertEqual(userinfo.status_code, 200)
-        self.assertEqual(userinfo.json()['data']['client_id'], 'test-client')
+        self.assertEqual(userinfo.json()['client_id'], 'test-client')
 
         config = self.client.post('/admin/api/rbac/plugins/demo/config/', {
             'config': {'enabled_feature': True},
@@ -4725,3 +4731,682 @@ class RuntimeGovernanceTests(TestCase):
         )
         self.assertIn('<title data-i18n="permission.title">权限总览</title>', page)
         self.assertIn('<div class="data-title" data-i18n="permission.title">权限总览</div>', page)
+
+
+class OAuth2CompleteServerTests(TestCase):
+    """完整 OAuth2 服务端：授权码/PKCE、隐式、密码、刷新、自省、设备码与撤销。"""
+    REDIRECT_URI = 'https://client.example/callback'
+    AUTHORIZE_URL = '/admin/api/rbac/oauth2/authorize/'
+    TOKEN_URL = '/admin/api/rbac/oauth2/token/'
+    USERINFO_URL = '/admin/api/rbac/oauth2/userinfo/'
+    INTROSPECT_URL = '/admin/api/rbac/oauth2/introspect/'
+    REVOKE_URL = '/admin/api/rbac/oauth2/revoke/'
+    DEVICE_AUTHORIZE_URL = '/admin/api/rbac/oauth2/device_authorize/'
+    DEVICE_CONFIRM_URL = '/admin/api/rbac/oauth2/device/confirm/'
+    DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code'
+
+    def setUp(self):
+        User = get_user_model()
+        self.user = User.objects.create_user(
+            username='oauth-user', password='pass12345',
+        )
+        self.oauth_client = self._create_client(
+            'demo-spa',
+            ['authorization_code', 'client_credentials', 'password', 'refresh_token'],
+            ['read', 'write'],
+        )
+
+    def _create_client(self, client_id, grants, scopes, secret='client-secret'):
+        return OAuth2Client.objects.create(
+            client_id=client_id,
+            client_secret_hash=hash_client_secret(secret),
+            name=client_id,
+            redirect_uris=[self.REDIRECT_URI],
+            grant_types=list(grants),
+            scopes=list(scopes),
+        )
+
+    def _post_token(self, **params):
+        return self.client.post(
+            self.TOKEN_URL, params, content_type='application/json'
+        )
+
+    def _basic_header(self, client_id, secret):
+        raw = ('%s:%s' % (client_id, secret)).encode()
+        return 'Basic ' + base64.b64encode(raw).decode()
+
+    def _pkce_s256(self, verifier):
+        digest = hashlib.sha256(verifier.encode()).digest()
+        return base64.urlsafe_b64encode(digest).decode().rstrip('=')
+
+    def test_authorization_code_pkce_s256_full_flow(self):
+        """授权码 + PKCE S256：302 回调、换 token、userinfo、自省与一次性。"""
+        self.client.force_login(self.user)
+        verifier = 's256-verifier-' + 'x' * 32
+        response = self.client.get(self.AUTHORIZE_URL, {
+            'response_type': 'code',
+            'client_id': self.oauth_client.client_id,
+            'redirect_uri': self.REDIRECT_URI,
+            'scope': 'read',
+            'state': 's256-state',
+            'code_challenge': self._pkce_s256(verifier),
+            'code_challenge_method': 'S256',
+        })
+        self.assertEqual(response.status_code, 302)
+        parsed = urlparse(response['Location'])
+        self.assertEqual('%s://%s%s' % (parsed.scheme, parsed.netloc, parsed.path), self.REDIRECT_URI)
+        query = parse_qs(parsed.query)
+        self.assertEqual(query['state'], ['s256-state'])
+        self.assertTrue(query['code'][0])
+
+        token = self._post_token(
+            grant_type='authorization_code', code=query['code'][0],
+            redirect_uri=self.REDIRECT_URI, client_id=self.oauth_client.client_id,
+            client_secret='client-secret', code_verifier=verifier,
+        )
+        self.assertEqual(token.status_code, 200)
+        payload = token.json()
+        self.assertNotIn('data', payload)
+        self.assertTrue(payload['access_token'])
+        self.assertTrue(payload['refresh_token'])
+        self.assertEqual(payload['token_type'], 'Bearer')
+        self.assertEqual(payload['scope'], 'read')
+        self.assertEqual(token['Cache-Control'], 'no-store')
+        self.assertEqual(token['Pragma'], 'no-cache')
+
+        userinfo = self.client.get(
+            self.USERINFO_URL, HTTP_AUTHORIZATION='Bearer ' + payload['access_token']
+        )
+        self.assertEqual(userinfo.status_code, 200)
+        self.assertEqual(userinfo.json()['sub'], str(self.user.pk))
+        self.assertEqual(userinfo.json()['client_id'], self.oauth_client.client_id)
+
+        introspect = self.client.post(self.INTROSPECT_URL, {
+            'token': payload['access_token'], 'token_type_hint': 'access_token',
+            'client_id': self.oauth_client.client_id, 'client_secret': 'client-secret',
+        }, content_type='application/json')
+        self.assertEqual(introspect.status_code, 200)
+        self.assertTrue(introspect.json()['active'])
+        self.assertEqual(introspect.json()['scope'], 'read')
+
+        replay = self._post_token(
+            grant_type='authorization_code', code=query['code'][0],
+            redirect_uri=self.REDIRECT_URI, client_id=self.oauth_client.client_id,
+            client_secret='client-secret', code_verifier=verifier,
+        )
+        self.assertEqual(replay.status_code, 400)
+        self.assertEqual(replay.json()['error'], 'invalid_grant')
+
+    def test_plain_pkce_post_json_compatibility(self):
+        """POST JSON 授权保留旧调用方式，plain PKCE 可换取令牌。"""
+        self.client.force_login(self.user)
+        verifier = 'plain-verifier-1234567890'
+        authorize = self.client.post(self.AUTHORIZE_URL, {
+            'response_type': 'code', 'client_id': self.oauth_client.client_id,
+            'redirect_uri': self.REDIRECT_URI, 'scope': 'write',
+            'state': 'plain-state', 'code_challenge': verifier,
+            'code_challenge_method': 'plain',
+        }, content_type='application/json')
+        self.assertEqual(authorize.status_code, 200)
+        self.assertEqual(authorize.json()['state'], 'plain-state')
+        token = self._post_token(
+            grant_type='authorization_code', code=authorize.json()['code'],
+            redirect_uri=self.REDIRECT_URI, client_id=self.oauth_client.client_id,
+            client_secret='client-secret', code_verifier=verifier,
+        )
+        self.assertEqual(token.status_code, 200)
+        self.assertEqual(token.json()['scope'], 'write')
+
+    def test_implicit_flow_uses_url_fragment(self):
+        """implicit 通过 URL fragment 返回 access_token 且不下发 refresh_token。"""
+        client_row = self._create_client('implicit-spa', ['implicit'], ['read'])
+        self.client.force_login(self.user)
+        response = self.client.get(self.AUTHORIZE_URL, {
+            'response_type': 'token', 'client_id': client_row.client_id,
+            'redirect_uri': self.REDIRECT_URI, 'scope': 'read', 'state': 'implicit-state',
+        })
+        self.assertEqual(response.status_code, 302)
+        parsed = urlparse(response['Location'])
+        fragment = parse_qs(parsed.fragment)
+        self.assertEqual(fragment['state'], ['implicit-state'])
+        self.assertEqual(fragment['token_type'], ['Bearer'])
+        self.assertTrue(fragment['access_token'][0])
+        self.assertTrue(int(fragment['expires_in'][0]) > 0)
+        self.assertNotIn('code', fragment)
+        self.assertNotIn('refresh_token', fragment)
+
+        userinfo = self.client.get(
+            self.USERINFO_URL, HTTP_AUTHORIZATION='Bearer ' + fragment['access_token'][0]
+        )
+        self.assertEqual(userinfo.status_code, 200)
+        self.assertEqual(userinfo.json()['sub'], str(self.user.pk))
+
+    def test_password_grant_with_http_basic_client_auth(self):
+        """password grant 使用 Django authenticate，客户端可用 HTTP Basic 认证。"""
+        client_row = self._create_client(
+            'password-app', ['password', 'refresh_token'], ['read'],
+        )
+        response = self.client.post(self.TOKEN_URL, {
+            'grant_type': 'password', 'username': self.user.username,
+            'password': 'pass12345', 'scope': 'read',
+        }, content_type='application/json',
+            HTTP_AUTHORIZATION=self._basic_header(client_row.client_id, 'client-secret'))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['scope'], 'read')
+        userinfo = self.client.get(
+            self.USERINFO_URL, HTTP_AUTHORIZATION='Bearer ' + response.json()['access_token']
+        )
+        self.assertEqual(userinfo.status_code, 200)
+        self.assertEqual(userinfo.json()['username'], self.user.username)
+
+        bad = self.client.post(self.TOKEN_URL, {
+            'grant_type': 'password', 'username': self.user.username,
+            'password': 'pass12345',
+        }, content_type='application/json',
+            HTTP_AUTHORIZATION=self._basic_header(client_row.client_id, 'wrong-secret'))
+        self.assertEqual(bad.status_code, 401)
+        self.assertEqual(bad.json()['error'], 'invalid_client')
+        self.assertIn('Basic', bad['WWW-Authenticate'])
+
+    def test_refresh_token_signature_is_verified_and_rotated(self):
+        """refresh token 必须验签；合法刷新轮换令牌，旧令牌不可重放。"""
+        first = self._post_token(
+            grant_type='password', client_id=self.oauth_client.client_id,
+            client_secret='client-secret', username=self.user.username,
+            password='pass12345', scope='read',
+        )
+        self.assertEqual(first.status_code, 200)
+        refresh_token = first.json()['refresh_token']
+        parts = refresh_token.split('.')
+        tampered_signature = (
+            ('A' if parts[2][0] != 'A' else 'B') + parts[2][1:]
+        )
+        tampered = '%s.%s.%s' % (parts[0], parts[1], tampered_signature)
+        bad = self._post_token(
+            grant_type='refresh_token', client_id=self.oauth_client.client_id,
+            client_secret='client-secret', refresh_token=tampered,
+        )
+        self.assertEqual(bad.status_code, 400)
+        self.assertEqual(bad.json()['error'], 'invalid_grant')
+
+        rotated = self._post_token(
+            grant_type='refresh_token', client_id=self.oauth_client.client_id,
+            client_secret='client-secret', refresh_token=refresh_token,
+        )
+        self.assertEqual(rotated.status_code, 200)
+        self.assertNotEqual(rotated.json()['access_token'], first.json()['access_token'])
+        self.assertNotEqual(rotated.json()['refresh_token'], refresh_token)
+
+        replay = self._post_token(
+            grant_type='refresh_token', client_id=self.oauth_client.client_id,
+            client_secret='client-secret', refresh_token=refresh_token,
+        )
+        self.assertEqual(replay.status_code, 400)
+        self.assertEqual(replay.json()['error'], 'invalid_grant')
+
+    def test_introspect_active_and_inactive(self):
+        """RFC 7662 自省：有效令牌返回标准字段，撤销后只返回 active=false。"""
+        token = self._post_token(
+            grant_type='client_credentials', client_id=self.oauth_client.client_id,
+            client_secret='client-secret', scope='read',
+        )
+        self.assertEqual(token.status_code, 200)
+        access_token = token.json()['access_token']
+        data = {
+            'token': access_token, 'token_type_hint': 'access_token',
+            'client_id': self.oauth_client.client_id, 'client_secret': 'client-secret',
+        }
+        active = self.client.post(
+            self.INTROSPECT_URL, data, content_type='application/json'
+        )
+        self.assertEqual(active.status_code, 200)
+        self.assertTrue(active.json()['active'])
+        self.assertEqual(active.json()['client_id'], self.oauth_client.client_id)
+        self.assertTrue(active.json()['exp'] > active.json()['iat'])
+
+        revoke = self.client.post(
+            self.REVOKE_URL, data, content_type='application/json'
+        )
+        self.assertEqual(revoke.status_code, 200)
+        self.assertEqual(revoke.content, b'')
+        inactive = self.client.post(
+            self.INTROSPECT_URL, data, content_type='application/json'
+        )
+        self.assertEqual(inactive.json(), {'active': False})
+
+    def test_device_flow_pending_confirm_success(self):
+        """RFC 8628：pending 轮询、登录确认后换取令牌。"""
+        client_row = self._create_client(
+            'device-app', [self.DEVICE_GRANT], ['read'],
+        )
+        authorization = self.client.post(self.DEVICE_AUTHORIZE_URL, {
+            'client_id': client_row.client_id, 'client_secret': 'client-secret',
+            'scope': 'read', 'interval': 0,
+        }, content_type='application/json')
+        self.assertEqual(authorization.status_code, 200)
+        payload = authorization.json()
+        self.assertTrue(payload['device_code'])
+        self.assertTrue(payload['user_code'])
+        self.assertIn('/oauth2/device/confirm/', payload['verification_uri'])
+        self.assertEqual(payload['interval'], 0)
+
+        pending = self._post_token(
+            grant_type=self.DEVICE_GRANT, client_id=client_row.client_id,
+            client_secret='client-secret', device_code=payload['device_code'],
+        )
+        self.assertEqual(pending.status_code, 400)
+        self.assertEqual(pending.json()['error'], 'authorization_pending')
+
+        self.client.force_login(self.user)
+        confirm = self.client.post(self.DEVICE_CONFIRM_URL, {
+            'user_code': payload['user_code'], 'action': 'approve',
+        }, content_type='application/json')
+        self.assertEqual(confirm.status_code, 200)
+        self.assertEqual(confirm.json()['status'], 'approved')
+
+        success = self._post_token(
+            grant_type=self.DEVICE_GRANT, client_id=client_row.client_id,
+            client_secret='client-secret', device_code=payload['device_code'],
+        )
+        self.assertEqual(success.status_code, 200)
+        self.assertTrue(success.json()['access_token'])
+        userinfo = self.client.get(
+            self.USERINFO_URL,
+            HTTP_AUTHORIZATION='Bearer ' + success.json()['access_token'],
+        )
+        self.assertEqual(userinfo.status_code, 200)
+        self.assertEqual(userinfo.json()['sub'], str(self.user.pk))
+
+    def test_revoke_refresh_token_cascades_to_access_token(self):
+        """撤销 refresh 时同族 access 立即失效，userinfo 返回 401。"""
+        token = self._post_token(
+            grant_type='password', client_id=self.oauth_client.client_id,
+            client_secret='client-secret', username=self.user.username,
+            password='pass12345', scope='read',
+        )
+        self.assertEqual(token.status_code, 200)
+        access_token = token.json()['access_token']
+        userinfo = self.client.get(
+            self.USERINFO_URL, HTTP_AUTHORIZATION='Bearer ' + access_token
+        )
+        self.assertEqual(userinfo.status_code, 200)
+
+        revoke = self.client.post(self.REVOKE_URL, {
+            'token': token.json()['refresh_token'],
+            'token_type_hint': 'refresh_token',
+            'client_id': self.oauth_client.client_id,
+            'client_secret': 'client-secret',
+        }, content_type='application/json')
+        self.assertEqual(revoke.status_code, 200)
+        self.assertEqual(revoke.content, b'')
+
+        userinfo = self.client.get(
+            self.USERINFO_URL, HTTP_AUTHORIZATION='Bearer ' + access_token
+        )
+        self.assertEqual(userinfo.status_code, 401)
+        self.assertEqual(userinfo.json()['error'], 'invalid_token')
+        introspect = self.client.post(self.INTROSPECT_URL, {
+            'token': access_token, 'token_type_hint': 'access_token',
+            'client_id': self.oauth_client.client_id,
+            'client_secret': 'client-secret',
+        }, content_type='application/json')
+        self.assertEqual(introspect.json(), {'active': False})
+
+    def test_standard_errors_and_scope_grant_limits(self):
+        """标准 error/error_description；scope 与 grant_types 越界均拒绝。"""
+        bad_client = self._post_token(
+            grant_type='client_credentials', client_id='missing', client_secret='x',
+        )
+        self.assertEqual(bad_client.status_code, 401)
+        self.assertEqual(bad_client.json()['error'], 'invalid_client')
+        self.assertTrue(bad_client.json()['error_description'])
+        self.assertNotIn('code', bad_client.json())
+        self.assertIn('Basic', bad_client['WWW-Authenticate'])
+
+        scope_app = self._create_client('scope-app', ['client_credentials'], ['read'])
+        invalid_scope = self._post_token(
+            grant_type='client_credentials', client_id=scope_app.client_id,
+            client_secret='client-secret', scope='read write',
+        )
+        self.assertEqual(invalid_scope.json()['error'], 'invalid_scope')
+
+        code_app = self._create_client('code-app', ['authorization_code'], ['read'])
+        invalid_grant = self._post_token(
+            grant_type='client_credentials', client_id=code_app.client_id,
+            client_secret='client-secret', scope='read',
+        )
+        self.assertEqual(invalid_grant.json()['error'], 'unauthorized_client')
+
+        self.client.force_login(self.user)
+        response = self.client.get(self.AUTHORIZE_URL, {
+            'response_type': 'code', 'client_id': self.oauth_client.client_id,
+            'redirect_uri': self.REDIRECT_URI, 'scope': 'read admin',
+        })
+        self.assertEqual(response.status_code, 302)
+        query = parse_qs(urlparse(response['Location']).query)
+        self.assertEqual(query['error'], ['invalid_scope'])
+
+        bad_pkce = self.client.get(self.AUTHORIZE_URL, {
+            'response_type': 'code', 'client_id': self.oauth_client.client_id,
+            'redirect_uri': self.REDIRECT_URI, 'scope': 'read',
+            'code_challenge': 'abc', 'code_challenge_method': 'S512',
+        })
+        self.assertEqual(
+            parse_qs(urlparse(bad_pkce['Location']).query)['error'], ['invalid_request']
+        )
+        bad_type = self.client.get(self.AUTHORIZE_URL, {
+            'response_type': 'id_token', 'client_id': self.oauth_client.client_id,
+            'redirect_uri': self.REDIRECT_URI, 'scope': 'read',
+        })
+        self.assertEqual(
+            parse_qs(urlparse(bad_type['Location']).query)['error'],
+            ['unsupported_response_type'],
+        )
+
+    def test_oauth2_token_cannot_call_rbac_api(self):
+        """OAuth2 token 的 token_use 与项目 AuthToken 隔离，不能调用 RBAC API。"""
+        token = self._post_token(
+            grant_type='client_credentials', client_id=self.oauth_client.client_id,
+            client_secret='client-secret', scope='read',
+        )
+        self.assertEqual(token.status_code, 200)
+        rbac_userinfo = self.client.get(
+            '/admin/api/rbac/userinfo/',
+            HTTP_AUTHORIZATION='Bearer ' + token.json()['access_token'],
+        )
+        self.assertEqual(rbac_userinfo.status_code, 401)
+
+
+class PluginHotSwapTests(TestCase):
+    """插件完整热插拔：代码级加载/重载/卸载、URL 注册表、安装 API 与依赖环。"""
+
+    PLUGIN_KEY = 'hotswap_demo'
+    PACKAGE = 'hotswap_demo_plugin'
+
+    def setUp(self):
+        import json
+        import os
+        import shutil
+        import sys
+        import tempfile
+
+        self._json = json
+        self._os = os
+        self._shutil = shutil
+        self._sys = sys
+        User = get_user_model()
+        self.admin = User.objects.create_superuser(
+            username='hotswap_admin', email='hotswap@example.com', password='pass12345'
+        )
+        self.temp_dir = tempfile.mkdtemp(prefix='layuix_hotswap_')
+        sys.path.insert(0, self.temp_dir)
+        self._write_plugin('1.0.0')
+
+    def tearDown(self):
+        from django_layuix.rbac import plugins as plugin_module
+        from .plugin_loader import is_code_loaded, unload_plugin_code
+
+        for key in (self.PLUGIN_KEY, 'bad_plugin_xyz', 'cycle_alpha', 'legacy_plugin'):
+            try:
+                if is_code_loaded(key):
+                    unload_plugin_code(key)
+            except Exception:
+                pass
+            plugin_module.unregister_plugin_urls(key)
+            try:
+                unregister_plugin(key)
+            except Exception:
+                pass
+            plugin_module._PLUGIN_CLASSES.pop(key, None)
+            plugin_module._PLUGINS.pop(key, None)
+            plugin_module._PLUGIN_MODULE_PATHS.pop(key, None)
+        for name in list(self._sys.modules):
+            if name.startswith(self.PACKAGE):
+                self._sys.modules.pop(name, None)
+        if self.temp_dir in self._sys.path:
+            self._sys.path.remove(self.temp_dir)
+        self._shutil.rmtree(self.temp_dir, ignore_errors=True)
+
+    def _plugin_dir(self):
+        return self._os.path.join(self.temp_dir, self.PACKAGE)
+
+    def _write_plugin(self, version, dependencies='()'):
+        """写入一个临时 PluginConfig 包，返回其导入路径。"""
+        package_dir = self._plugin_dir()
+        self._os.makedirs(package_dir, exist_ok=True)
+        with open(self._os.path.join(package_dir, '__init__.py'), 'w', encoding='utf-8') as fh:
+            fh.write('# -*- coding: utf-8 -*-\n')
+        apps_file = self._os.path.join(package_dir, 'apps.py')
+        with open(apps_file, 'w', encoding='utf-8') as fh:
+            fh.write(
+                '# -*- coding: utf-8 -*-\n'
+                'from django_layuix.plugins import PluginConfig\n\n\n'
+                'class DemoHotSwapConfig(PluginConfig):\n'
+                "    name = 'hotswap_demo'\n"
+                "    label = 'hotswap_demo'\n"
+                "    plugin_key = 'hotswap_demo'\n"
+                "    plugin_name = '热插拔演示'\n"
+                "    plugin_version = '%s'\n"
+                "    plugin_api_prefix = '/admin/api/hotswap/'\n"
+                '    plugin_dependencies = %s\n'
+                '    plugin_menus = [\n'
+                "        ('热插拔演示', 'layui-icon-app', '/hotswap/demo', 2, 1, None),\n"
+                '    ]\n'
+                '    plugin_urls = []\n'
+                % (version, dependencies)
+            )
+        # 保证 mtime 变化并清理 pyc，避免重载时复用旧字节码。
+        future = time.time() + 5
+        self._os.utime(apps_file, (future, future))
+        self._shutil.rmtree(self._os.path.join(package_dir, '__pycache__'), ignore_errors=True)
+        return '%s.apps' % self.PACKAGE
+
+    def _post_install(self, key, module_path, package=None):
+        body = {'key': key, 'module_path': module_path}
+        if package:
+            body['package'] = package
+        return self.client.post(
+            '/admin/api/rbac/plugins/install/',
+            data=self._json.dumps(body), content_type='application/json',
+        )
+
+    def test_code_load_reload_unload_updates_class(self):
+        """模块加载/重载/卸载后类对象与缓存同步更新。"""
+        from .plugin_loader import (
+            get_plugin_meta, is_code_loaded, load_plugin_code,
+            reload_plugin_code, unload_plugin_code,
+        )
+        from .plugins import get_plugin_class
+
+        module_path = '%s.apps' % self.PACKAGE
+        cls_v1 = load_plugin_code(self.PLUGIN_KEY, module_path)
+        self.assertEqual(cls_v1.plugin_version, '1.0.0')
+        self.assertIs(get_plugin_class(self.PLUGIN_KEY), cls_v1)
+        self.assertTrue(is_code_loaded(self.PLUGIN_KEY))
+        self.assertEqual(get_plugin_meta(self.PLUGIN_KEY)['module_path'], module_path)
+
+        self._write_plugin('2.0.0')
+        cls_v2 = reload_plugin_code(self.PLUGIN_KEY)
+        self.assertEqual(cls_v2.plugin_version, '2.0.0')
+        self.assertIsNot(cls_v2, cls_v1)
+        self.assertIs(get_plugin_class(self.PLUGIN_KEY), cls_v2)
+
+        self.assertTrue(unload_plugin_code(self.PLUGIN_KEY))
+        self.assertFalse(is_code_loaded(self.PLUGIN_KEY))
+        self.assertIsNone(get_plugin_class(self.PLUGIN_KEY))
+
+    def test_reload_failure_restores_old_class(self):
+        """重载失败时恢复旧类对象与模块缓存。"""
+        from .plugin_loader import is_code_loaded, load_plugin_code, reload_plugin_code
+        from .plugins import get_plugin_class
+
+        module_path = '%s.apps' % self.PACKAGE
+        cls_v1 = load_plugin_code(self.PLUGIN_KEY, module_path)
+        with open(self._os.path.join(self._plugin_dir(), 'apps.py'), 'w', encoding='utf-8') as fh:
+            fh.write('this is not valid python !!!\n')
+        future = time.time() + 8
+        self._os.utime(self._os.path.join(self._plugin_dir(), 'apps.py'), (future, future))
+        self._shutil.rmtree(self._os.path.join(self._plugin_dir(), '__pycache__'), ignore_errors=True)
+
+        with self.assertRaises(Exception):
+            reload_plugin_code(self.PLUGIN_KEY)
+        self.assertIs(get_plugin_class(self.PLUGIN_KEY), cls_v1)
+        self.assertTrue(is_code_loaded(self.PLUGIN_KEY))
+
+    def test_url_registry_add_remove_clears_cache(self):
+        """插件 URL 注册表增删会刷新 Django URL 缓存。"""
+        from django.urls import path
+        from django_layuix.rbac import plugins as plugin_module
+
+        def dummy_view(request):
+            return None
+
+        with mock.patch.object(plugin_module, 'clear_url_caches') as mocked:
+            plugin_module.register_plugin_urls(
+                self.PLUGIN_KEY, [path('api/hotswap/', dummy_view, name='hotswap')]
+            )
+            self.assertEqual(len(plugin_module.get_plugin_urlpatterns()), 1)
+            self.assertTrue(mocked.called)
+            mocked.reset_mock()
+            self.assertTrue(plugin_module.unregister_plugin_urls(self.PLUGIN_KEY))
+            self.assertEqual(plugin_module.get_plugin_urlpatterns(), [])
+            self.assertTrue(mocked.called)
+
+    def test_install_api_success_and_state_fields(self):
+        """安装 API 成功返回明确的安装状态字段并写入注册表。"""
+        from .plugin_loader import is_code_loaded
+
+        force_login_with_token(self.client, self.admin)
+        module_path = self._write_plugin('1.0.0')
+        response = self._post_install(self.PLUGIN_KEY, module_path)
+        self.assertEqual(response.status_code, 200)
+        data = response.json()['data']
+        self.assertEqual(data['install_status'], 'installed')
+        self.assertTrue(data['code_loaded'])
+        self.assertFalse(data['requires_restart'])
+        self.assertEqual(data['module_path'], module_path)
+        self.assertEqual(data['installed_version'], '1.0.0')
+        self.assertTrue(is_code_loaded(self.PLUGIN_KEY))
+
+        record = PluginRegistry.objects.get(key=self.PLUGIN_KEY)
+        self.assertEqual(record.module_path, module_path)
+        self.assertEqual(record.installed_version, '1.0.0')
+        self.assertFalse(record.requires_restart)
+        self.assertIsNotNone(record.code_loaded_at)
+
+    def test_install_api_failure_rolls_back(self):
+        """安装失败不残留注册表、类缓存或 URL。"""
+        from .plugin_loader import is_code_loaded
+        from .plugins import get_plugin_class, get_plugin_urlpatterns
+
+        force_login_with_token(self.client, self.admin)
+        response = self._post_install('bad_plugin_xyz', 'no_such_module_for_hotswap')
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(PluginRegistry.objects.filter(key='bad_plugin_xyz').exists())
+        self.assertIsNone(get_plugin_class('bad_plugin_xyz'))
+        self.assertFalse(is_code_loaded('bad_plugin_xyz'))
+        self.assertEqual(get_plugin_urlpatterns(), [])
+
+    def test_dependency_cycle_detection(self):
+        """依赖图环检测覆盖相互依赖与无环场景。"""
+        from .plugins import detect_dependency_cycles, find_dependents
+
+        cycles = detect_dependency_cycles([
+            {'key': 'alpha', 'dependencies': 'plugin:beta'},
+            {'key': 'beta', 'dependencies': 'plugin:alpha'},
+            {'key': 'gamma', 'dependencies': 'plugin:alpha'},
+        ])
+        self.assertTrue(cycles)
+        self.assertTrue(any('alpha' in cycle and 'beta' in cycle for cycle in cycles))
+        self.assertEqual(detect_dependency_cycles([
+            {'key': 'alpha', 'dependencies': 'plugin:gamma'},
+            {'key': 'gamma', 'dependencies': ''},
+        ]), [])
+        self.assertEqual(find_dependents('alpha', [
+            {'key': 'alpha', 'dependencies': ''},
+            {'key': 'beta', 'dependencies': 'plugin:alpha'},
+            {'key': 'gamma', 'dependencies': 'plugin:beta'},
+        ]), ['beta'])
+
+    def test_install_rejects_dependency_cycle(self):
+        """安装形成依赖环的插件应失败并回滚。"""
+        from .plugin_loader import is_code_loaded
+        from .plugins import install_plugin
+
+        register_plugin(
+            key='cycle_alpha', name='循环依赖方',
+            dependencies='plugin:%s' % self.PLUGIN_KEY,
+        )
+        module_path = self._write_plugin(
+            '1.0.0', dependencies="('plugin:cycle_alpha',)"
+        )
+        data, error = install_plugin(self.PLUGIN_KEY, module_path)
+        self.assertIsNone(data)
+        self.assertIn('环', error)
+        self.assertFalse(PluginRegistry.objects.filter(key=self.PLUGIN_KEY).exists())
+        self.assertFalse(is_code_loaded(self.PLUGIN_KEY))
+
+    def test_unload_api_returns_hotswap_fields(self):
+        """完整卸载返回 code_unloaded/menus_removed 并清除注册行。"""
+        from .plugin_loader import is_code_loaded
+        from .plugins import install_plugin
+
+        force_login_with_token(self.client, self.admin)
+        module_path = self._write_plugin('1.0.0')
+        data, error = install_plugin(self.PLUGIN_KEY, module_path)
+        self.assertIsNone(error)
+        self.assertIsNotNone(data)
+
+        response = self.client.post('/admin/api/rbac/plugins/%s/unload/' % self.PLUGIN_KEY)
+        self.assertEqual(response.status_code, 200)
+        result = response.json()['data']
+        self.assertTrue(result['unloaded'])
+        self.assertTrue(result['code_unloaded'])
+        self.assertGreaterEqual(result['menus_removed'], 1)
+        self.assertFalse(result['requires_restart'])
+        self.assertFalse(PluginRegistry.objects.filter(key=self.PLUGIN_KEY).exists())
+        self.assertFalse(Menu.objects.filter(plugin_key=self.PLUGIN_KEY).exists())
+        self.assertFalse(is_code_loaded(self.PLUGIN_KEY))
+
+    def test_unload_refuses_when_dependents_exist(self):
+        """存在依赖方时拒绝卸载并返回依赖列表。"""
+        from .plugins import full_unload_plugin
+
+        register_plugin(key=self.PLUGIN_KEY, name='被依赖插件')
+        register_plugin(
+            key='cycle_alpha', name='依赖方',
+            dependencies='plugin:%s' % self.PLUGIN_KEY,
+        )
+        result, error = full_unload_plugin(self.PLUGIN_KEY)
+        self.assertIsNotNone(error)
+        self.assertIn('cycle_alpha', error)
+        self.assertEqual(result['dependents'], ['cycle_alpha'])
+        self.assertTrue(result['requires_restart'])
+        self.assertFalse(result['code_unloaded'])
+        self.assertTrue(PluginRegistry.objects.filter(key=self.PLUGIN_KEY).exists())
+
+    def test_reload_api_uses_code_reload_when_loaded(self):
+        """代码已加载时 reload API 执行代码级重载。"""
+        from .plugins import get_plugin_class, install_plugin
+
+        force_login_with_token(self.client, self.admin)
+        module_path = self._write_plugin('1.0.0')
+        data, error = install_plugin(self.PLUGIN_KEY, module_path)
+        self.assertIsNone(error)
+
+        self._write_plugin('3.0.0')
+        response = self.client.post('/admin/api/rbac/plugins/%s/reload/' % self.PLUGIN_KEY)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()['data']['code_reloaded'])
+        self.assertEqual(get_plugin_class(self.PLUGIN_KEY).plugin_version, '3.0.0')
+
+    def test_reload_api_falls_back_for_legacy_plugin(self):
+        """无 module_path 的旧插件回退到启停重载。"""
+        force_login_with_token(self.client, self.admin)
+        register_plugin(key='legacy_plugin', name='旧插件')
+        PluginRegistry.objects.filter(key='legacy_plugin').update(validation_error='')
+        set_plugin_active('legacy_plugin', True)
+
+        response = self.client.post('/admin/api/rbac/plugins/legacy_plugin/reload/')
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()['data']['code_reloaded'])

@@ -4,7 +4,7 @@
 # @Date      : 2026-12-01
 # @FileName  : enterprise.py
 # -----------------------------
-"""企业版能力辅助函数：多租户上下文与 OAuth2 最小服务端令牌。"""
+"""企业版能力辅助函数：多租户上下文与完整 OAuth2 服务端令牌能力。"""
 import base64
 import hashlib
 import hmac
@@ -12,18 +12,37 @@ import json
 import secrets
 import time
 from datetime import timedelta
+from urllib.parse import unquote
 
 from django.conf import settings
+from django.contrib.auth import authenticate, get_user_model
 from django.core.cache import cache
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from .models import (
-    OAuth2AuthorizationCode, OAuth2Client, OAuth2Token,
+    OAuth2AuthorizationCode, OAuth2Client, OAuth2DeviceCode, OAuth2Token,
     Tenant, TenantMembership,
 )
 
 TENANT_SESSION_KEY = 'layuix_active_tenant_id'
+
+OAUTH2_GRANT_AUTHORIZATION_CODE = 'authorization_code'
+OAUTH2_GRANT_IMPLICIT = 'implicit'
+OAUTH2_GRANT_CLIENT_CREDENTIALS = 'client_credentials'
+OAUTH2_GRANT_PASSWORD = 'password'
+OAUTH2_GRANT_REFRESH_TOKEN = 'refresh_token'
+OAUTH2_GRANT_DEVICE_CODE = 'urn:ietf:params:oauth:grant-type:device_code'
+OAUTH2_SUPPORTED_GRANTS = (
+    OAUTH2_GRANT_AUTHORIZATION_CODE, OAUTH2_GRANT_IMPLICIT,
+    OAUTH2_GRANT_CLIENT_CREDENTIALS, OAUTH2_GRANT_PASSWORD,
+    OAUTH2_GRANT_REFRESH_TOKEN, OAUTH2_GRANT_DEVICE_CODE,
+)
+OAUTH2_PKCE_PLAIN = 'plain'
+OAUTH2_PKCE_S256 = 'S256'
+OAUTH2_SUPPORTED_PKCE_METHODS = (OAUTH2_PKCE_PLAIN, OAUTH2_PKCE_S256)
+OAUTH2_SUPPORTED_RESPONSE_TYPES = ('code', 'token')
 
 
 def multi_tenant_enabled():
@@ -103,6 +122,107 @@ def verify_client_secret(client, secret):
     return hmac.compare_digest(client.client_secret_hash, hash_client_secret(secret))
 
 
+def oauth2_param(body, key, default=''):
+    """读取 JSON/表单请求参数，表单解析结果可能是单元素列表。"""
+    value = (body or {}).get(key, default)
+    if isinstance(value, (list, tuple)):
+        value = value[0] if value else default
+    return '' if value is None else str(value)
+
+
+def normalize_oauth2_scope(value):
+    """规范化 scope：支持字符串与列表，去重且保持顺序。"""
+    if isinstance(value, str):
+        scopes = value.split()
+    elif isinstance(value, (list, tuple, set)):
+        scopes = [part for item in value for part in str(item).split()]
+    else:
+        scopes = []
+    result = []
+    for scope in scopes:
+        if scope and scope not in result:
+            result.append(scope)
+    return result
+
+
+def validate_oauth2_scope(client, scopes):
+    """请求的 scope 必须是客户端已注册 scope 的子集。"""
+    allowed = set(client.scopes or [])
+    requested = normalize_oauth2_scope(scopes)
+    return all(scope in allowed for scope in requested)
+
+
+def validate_oauth2_redirect_uri(client, redirect_uri):
+    """redirect_uri 必须精确命中客户端白名单。"""
+    redirect_uri = oauth2_param({'redirect_uri': redirect_uri}, 'redirect_uri')
+    return bool(redirect_uri and redirect_uri in (client.redirect_uris or []))
+
+
+def validate_oauth2_grant(client, grant_type):
+    """校验客户端是否允许使用指定 grant_type。"""
+    return grant_type in (client.grant_types or [])
+
+
+def validate_oauth2_response_type(client, response_type):
+    """校验 response_type 及对应授权类型。"""
+    if response_type == 'code':
+        grant_type = OAUTH2_GRANT_AUTHORIZATION_CODE
+    elif response_type == 'token':
+        grant_type = OAUTH2_GRANT_IMPLICIT
+    else:
+        return False
+    return validate_oauth2_grant(client, grant_type)
+
+
+def normalize_oauth2_pkce(challenge, method):
+    """校验 PKCE 方法，空方法按 RFC 默认 plain 处理。"""
+    challenge = str(challenge or '')
+    method = str(method or '')
+    if method and method not in OAUTH2_SUPPORTED_PKCE_METHODS:
+        return None
+    if challenge and not method:
+        method = OAUTH2_PKCE_PLAIN
+    if challenge and method not in OAUTH2_SUPPORTED_PKCE_METHODS:
+        return None
+    return method
+
+
+def verify_oauth2_pkce(challenge, method, verifier):
+    """校验 PKCE plain/S256 挑战。"""
+    if not challenge:
+        return True
+    verifier = str(verifier or '')
+    method = method or OAUTH2_PKCE_PLAIN
+    if method == OAUTH2_PKCE_PLAIN:
+        return hmac.compare_digest(verifier, challenge)
+    if method == OAUTH2_PKCE_S256:
+        digest = hashlib.sha256(verifier.encode('utf-8')).digest()
+        computed = base64.urlsafe_b64encode(digest).decode().rstrip('=')
+        return hmac.compare_digest(computed, challenge)
+    return False
+
+
+def authenticate_oauth2_client(request, body):
+    """客户端认证：支持 HTTP Basic 与请求体，返回 (client, 错误描述)。"""
+    client_id = oauth2_param(body, 'client_id')
+    client_secret = oauth2_param(body, 'client_secret')
+    auth = request.META.get('HTTP_AUTHORIZATION', '') if request is not None else ''
+    if auth.lower().startswith('basic '):
+        try:
+            decoded = base64.b64decode(auth.split(None, 1)[1]).decode('utf-8')
+            basic_id, _, basic_secret = decoded.partition(':')
+            client_id = unquote(basic_id)
+            client_secret = unquote(basic_secret)
+        except Exception:
+            return None, 'Invalid Basic authentication header'
+    if not client_id:
+        return None, 'Missing client_id'
+    client = OAuth2Client.objects.filter(client_id=client_id, status=True).first()
+    if not client or not verify_client_secret(client, client_secret):
+        return None, 'Client authentication failed'
+    return client, None
+
+
 def _b64url(value):
     if isinstance(value, str):
         value = value.encode()
@@ -115,6 +235,7 @@ def _b64url_decode(value):
 
 
 def issue_oauth2_jwt(payload, signing_key):
+    """签发 HS256 JWT，仅用于 OAuth2 自有令牌。"""
     header = {'alg': 'HS256', 'typ': 'JWT'}
     header_b64 = _b64url(json.dumps(header, sort_keys=True, separators=(',', ':')))
     payload_b64 = _b64url(json.dumps(payload, sort_keys=True, separators=(',', ':')))
@@ -123,7 +244,8 @@ def issue_oauth2_jwt(payload, signing_key):
     return '%s.%s.%s' % (header_b64, payload_b64, _b64url(signature))
 
 
-def verify_oauth2_jwt(token, signing_key, expected_use='access'):
+def verify_oauth2_jwt(token, signing_key, expected_use='oauth2_access'):
+    """校验 HS256 JWT；token_use 与 RBAC AuthToken 严格隔离。"""
     parts = str(token or '').split('.')
     if len(parts) != 3:
         return None
@@ -133,6 +255,8 @@ def verify_oauth2_jwt(token, signing_key, expected_use='access'):
     except Exception:
         return None
     if header.get('alg') != 'HS256' or header.get('typ') != 'JWT':
+        return None
+    if payload.get('iss') != getattr(settings, 'LAYUI_JWT_ISSUER', 'django-layuix'):
         return None
     if payload.get('token_use') != expected_use:
         return None
@@ -149,6 +273,18 @@ def verify_oauth2_jwt(token, signing_key, expected_use='access'):
     return payload
 
 
+def _unverified_oauth2_payload(token):
+    """只读取未验签声明，用于定位客户端/用户后再验签。"""
+    parts = str(token or '').split('.')
+    if len(parts) != 3:
+        return None
+    try:
+        payload = json.loads(_b64url_decode(parts[1]).decode())
+    except Exception:
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
 def _signing_key_for_token(client, user=None):
     if user is not None:
         return '%s.%s' % (settings.SECRET_KEY, getattr(user, 'password', ''))
@@ -156,22 +292,35 @@ def _signing_key_for_token(client, user=None):
 
 
 def _scopes_to_payload(scopes):
-    return list(scopes or [])
+    return normalize_oauth2_scope(scopes)
 
 
-def issue_oauth2_token_pair(client, user=None, scopes=None, tenant_id=None):
-    """签发 OAuth2 令牌对并持久化。"""
+def _new_jti(family_id):
+    return '%s.%s' % (family_id, secrets.token_hex(16))
+
+
+def _jti_family(jti):
+    return str(jti or '').split('.', 1)[0]
+
+
+def issue_oauth2_token_pair(client, user=None, scopes=None, tenant_id=None,
+                            family_id=None, include_refresh=True, grant_type=''):
+    """签发 OAuth2 令牌对并持久化；family_id 用于 refresh 同族级联撤销。"""
     now = timezone.now()
+    now_ts = int(time.time())
     access_ttl = int(getattr(settings, 'OAUTH2_ACCESS_TOKEN_EXPIRE_SECONDS', 3600))
     refresh_ttl = int(getattr(settings, 'OAUTH2_REFRESH_TOKEN_EXPIRE_SECONDS', 30 * 24 * 3600))
-    access_jti = secrets.token_hex(32)
-    refresh_jti = secrets.token_hex(32)
+    family_id = family_id or secrets.token_hex(8)
+    access_jti = _new_jti(family_id)
+    refresh_jti = _new_jti(family_id) if include_refresh else None
     signing_key = _signing_key_for_token(client, user)
     base_payload = {
         'iss': getattr(settings, 'LAYUI_JWT_ISSUER', 'django-layuix'),
         'client_id': client.client_id,
         'scope': ' '.join(_scopes_to_payload(scopes)),
-        'iat': int(time.time()),
+        'family_id': family_id,
+        'grant_type': grant_type,
+        'iat': now_ts,
     }
     if user is not None:
         base_payload['sub'] = str(user.pk)
@@ -181,71 +330,319 @@ def issue_oauth2_token_pair(client, user=None, scopes=None, tenant_id=None):
         base_payload['tenant_id'] = int(tenant_id)
 
     access_payload = dict(base_payload, jti=access_jti,
-                          exp=int(time.time()) + access_ttl, token_use='oauth2_access')
-    refresh_payload = dict(base_payload, jti=refresh_jti,
-                           exp=int(time.time()) + refresh_ttl, token_use='oauth2_refresh')
+                          exp=now_ts + access_ttl, token_use='oauth2_access')
     access_token = issue_oauth2_jwt(access_payload, signing_key)
-    refresh_token = issue_oauth2_jwt(refresh_payload, signing_key)
+    result = {
+        'access_token': access_token,
+        'token_type': 'Bearer',
+        'expires_in': access_ttl,
+        'refresh_expires_in': refresh_ttl,
+        'scope': base_payload['scope'],
+    }
+    refresh_token = None
+    if include_refresh:
+        refresh_payload = dict(base_payload, jti=refresh_jti,
+                               exp=now_ts + refresh_ttl, token_use='oauth2_refresh')
+        refresh_token = issue_oauth2_jwt(refresh_payload, signing_key)
+        result.update({
+            'refresh_token': refresh_token,
+            'refresh_expires_in': refresh_ttl,
+        })
 
     with transaction.atomic():
         OAuth2Token.objects.create(
             access_jti=access_jti, refresh_jti=refresh_jti, client=client,
             user=user, scopes=_scopes_to_payload(scopes),
             expires_at=now + timedelta(seconds=access_ttl),
-            refresh_expires_at=now + timedelta(seconds=refresh_ttl),
+            refresh_expires_at=now + timedelta(seconds=refresh_ttl) if include_refresh else None,
         )
-    return {
-        'access_token': access_token,
-        'refresh_token': refresh_token,
-        'token_type': 'Bearer',
-        'expires_in': access_ttl,
-        'refresh_expires_in': refresh_ttl,
-        'scope': base_payload['scope'],
-    }
+    return result
 
 
 def resolve_oauth2_access_token(token):
     """校验 OAuth2 access token，返回 (token_record, payload)。"""
-    parts = str(token or '').split('.')
-    if len(parts) != 3:
-        return None, None
-    try:
-        unverified = json.loads(_b64url_decode(parts[1]).decode())
-    except Exception:
-        return None, None
-    client_id = unverified.get('client_id')
-    client = OAuth2Client.objects.filter(client_id=client_id, status=True).first()
-    if not client:
-        return None, None
-    from django.contrib.auth import get_user_model as _get_user_model
-    user = None
-    if unverified.get('user_id'):
-        user = _get_user_model().objects.filter(pk=unverified['user_id']).first()
-    payload = verify_oauth2_jwt(
-        token, _signing_key_for_token(client, user), expected_use='oauth2_access'
-    )
+    payload = _unverified_oauth2_payload(token)
     if not payload:
         return None, None
+    client = OAuth2Client.objects.filter(client_id=payload.get('client_id'), status=True).first()
+    if not client:
+        return None, None
+    user = None
+    if payload.get('user_id'):
+        user = get_user_model().objects.filter(pk=payload['user_id']).first()
+    verified = verify_oauth2_jwt(
+        token, _signing_key_for_token(client, user), expected_use='oauth2_access'
+    )
+    if not verified:
+        return None, None
     record = OAuth2Token.objects.filter(
-        access_jti=payload.get('jti'), revoked_at__isnull=True
+        access_jti=verified.get('jti'), client=client, revoked_at__isnull=True
     ).first()
     if not record or record.expires_at < timezone.now():
         return None, None
-    return record, payload
+    return record, verified
 
 
-def revoke_oauth2_token(token):
-    record, _payload = resolve_oauth2_access_token(token)
+def resolve_oauth2_refresh_token(token, client=None):
+    """校验 refresh token 签名与状态，用于 refresh 与撤销流程。"""
+    payload = _unverified_oauth2_payload(token)
+    if not payload:
+        return None, None
+    if client is not None and payload.get('client_id') != client.client_id:
+        return None, None
+    client = client or OAuth2Client.objects.filter(
+        client_id=payload.get('client_id'), status=True
+    ).first()
+    if not client:
+        return None, None
+    user = None
+    if payload.get('user_id'):
+        user = get_user_model().objects.filter(pk=payload['user_id']).first()
+    verified = verify_oauth2_jwt(
+        token, _signing_key_for_token(client, user), expected_use='oauth2_refresh'
+    )
+    if not verified:
+        return None, None
+    record = OAuth2Token.objects.filter(
+        refresh_jti=verified.get('jti'), client=client, revoked_at__isnull=True
+    ).first()
+    if not record or not record.refresh_expires_at or record.refresh_expires_at < timezone.now():
+        return None, None
+    return record, verified
+
+
+def _resolve_oauth2_record(token, expected_use, client=None, include_revoked=False):
+    """按 token_use 定位令牌记录；include_revoked 用于 introspect/revoke。"""
+    payload = _unverified_oauth2_payload(token)
+    if not payload:
+        return None, None
+    if client is not None and payload.get('client_id') != client.client_id:
+        return None, None
+    owner = client or OAuth2Client.objects.filter(
+        client_id=payload.get('client_id'), status=True
+    ).first()
+    if not owner:
+        return None, None
+    user = None
+    if payload.get('user_id'):
+        user = get_user_model().objects.filter(pk=payload['user_id']).first()
+    verified = verify_oauth2_jwt(
+        token, _signing_key_for_token(owner, user), expected_use=expected_use
+    )
+    if not verified:
+        return None, None
+    lookup = {'access_jti': verified.get('jti')} if expected_use == 'oauth2_access' else {
+        'refresh_jti': verified.get('jti'),
+    }
+    queryset = OAuth2Token.objects.filter(client=owner, **lookup)
+    if not include_revoked:
+        queryset = queryset.filter(revoked_at__isnull=True)
+    return queryset.first(), verified
+
+
+def introspect_oauth2_token(token, client=None, token_type_hint=None):
+    """RFC 7662 令牌自省：未激活令牌只返回 active=false。"""
+    if token_type_hint == 'access_token':
+        expected_uses = ('oauth2_access',)
+    elif token_type_hint == 'refresh_token':
+        expected_uses = ('oauth2_refresh',)
+    else:
+        expected_uses = ('oauth2_access', 'oauth2_refresh')
+    record = None
+    payload = None
+    for expected_use in expected_uses:
+        record, payload = _resolve_oauth2_record(
+            token, expected_use, client=client, include_revoked=True
+        )
+        if record:
+            break
+    if not record or record.revoked_at is not None:
+        return {'active': False}
+    now = timezone.now()
+    if expected_use == 'oauth2_access':
+        if not record.expires_at or record.expires_at < now:
+            return {'active': False}
+    elif not record.refresh_expires_at or record.refresh_expires_at < now:
+        return {'active': False}
+    data = {
+        'active': True,
+        'scope': payload.get('scope', ''),
+        'client_id': payload.get('client_id', ''),
+        'token_type': 'Bearer' if expected_use == 'oauth2_access' else 'refresh_token',
+        'exp': payload.get('exp'),
+        'iat': payload.get('iat'),
+        'nbf': payload.get('iat'),
+        'sub': payload.get('sub') or payload.get('client_id', ''),
+        'jti': payload.get('jti'),
+        'grant_type': payload.get('grant_type', ''),
+        'tenant_id': payload.get('tenant_id'),
+    }
+    if record.user_id:
+        data['user_id'] = record.user_id
+        data['username'] = record.user.username
+    return data
+
+
+def revoke_oauth2_token(token, client=None, token_type_hint=None):
+    """RFC 7009 撤销；refresh 撤销时级联同族 access/refresh。"""
+    if token_type_hint == 'access_token':
+        expected_uses = ('oauth2_access',)
+    elif token_type_hint == 'refresh_token':
+        expected_uses = ('oauth2_refresh',)
+    else:
+        expected_uses = ('oauth2_access', 'oauth2_refresh')
+    record = None
+    payload = None
+    expected_use = None
+    for candidate_use in expected_uses:
+        record, payload = _resolve_oauth2_record(
+            token, candidate_use, client=client, include_revoked=True
+        )
+        if record:
+            expected_use = candidate_use
+            break
     if not record:
-        # 刷新令牌也允许撤销
-        parts = str(token or '').split('.')
-        try:
-            payload = json.loads(_b64url_decode(parts[1]).decode())
-        except Exception:
+        return False
+    if record.revoked_at:
+        return True
+    now = timezone.now()
+    if expected_use == 'oauth2_refresh':
+        family = _jti_family(payload.get('jti'))
+        if not family:
             return False
-        record = OAuth2Token.objects.filter(refresh_jti=payload.get('jti')).first()
-        if not record:
-            return False
-    record.revoked_at = timezone.now()
-    record.save(update_fields=['revoked_at'])
+        prefix = family + '.'
+        queryset = OAuth2Token.objects.filter(
+            Q(access_jti__startswith=prefix) | Q(refresh_jti__startswith=prefix)
+        ).filter(revoked_at__isnull=True)
+        if client is not None:
+            queryset = queryset.filter(client=client)
+        queryset.update(revoked_at=now)
+    else:
+        OAuth2Token.objects.filter(pk=record.pk, revoked_at__isnull=True).update(revoked_at=now)
     return True
+
+
+def create_oauth2_authorization_code(client, user, redirect_uri, scopes,
+                                     code_challenge='', code_challenge_method=''):
+    """创建一次性授权码，默认有效期 10 分钟。"""
+    code = secrets.token_urlsafe(32)
+    code_challenge_method = normalize_oauth2_pkce(code_challenge, code_challenge_method) or ''
+    return OAuth2AuthorizationCode.objects.create(
+        code=code, client=client, user=user,
+        redirect_uri=redirect_uri,
+        scopes=normalize_oauth2_scope(scopes),
+        code_challenge=str(code_challenge or ''),
+        code_challenge_method=code_challenge_method,
+        expires_at=timezone.now() + timedelta(minutes=10),
+    )
+
+
+def consume_oauth2_authorization_code(code, client, redirect_uri, code_verifier=''):
+    """原子消费授权码，校验重定向地址、有效期与 PKCE。"""
+    with transaction.atomic():
+        row = OAuth2AuthorizationCode.objects.select_for_update().filter(
+            code=str(code or ''), client=client, used_at__isnull=True
+        ).first()
+        if not row:
+            return None, 'invalid_grant'
+        if row.expires_at < timezone.now():
+            return None, 'invalid_grant'
+        if row.redirect_uri != str(redirect_uri or ''):
+            return None, 'invalid_grant'
+        if not verify_oauth2_pkce(
+            row.code_challenge, row.code_challenge_method, code_verifier
+        ):
+            return None, 'invalid_grant'
+        row.used_at = timezone.now()
+        row.save(update_fields=['used_at'])
+        return row, None
+
+
+def authenticate_oauth2_password(request, username, password):
+    """使用 Django authenticate 校验 password grant 凭证。"""
+    user = authenticate(request, username=username, password=password)
+    if not user or not getattr(user, 'is_active', False):
+        return None
+    return user
+
+
+def create_oauth2_device_code(client, scopes, verification_uri, interval=5, expires_in=600):
+    """创建 RFC 8628 设备码与用户码。"""
+    alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+    scopes = normalize_oauth2_scope(scopes)
+    verification_uri = str(verification_uri or '')
+    interval = 5 if interval is None else int(interval)
+    interval = max(0, min(interval, 60))
+    for _attempt in range(10):
+        device_code = secrets.token_urlsafe(32)
+        user_code = '%s-%s' % (
+            ''.join(secrets.choice(alphabet) for _index in range(4)),
+            ''.join(secrets.choice(alphabet) for _index in range(4)),
+        )
+        if not OAuth2DeviceCode.objects.filter(
+            Q(device_code=device_code) | Q(user_code=user_code)
+        ).exists():
+            return OAuth2DeviceCode.objects.create(
+                device_code=device_code, user_code=user_code, client=client,
+                scopes=scopes, verification_uri=verification_uri,
+                expires_at=timezone.now() + timedelta(seconds=int(expires_in)),
+                interval=interval,
+            )
+    raise ValueError('无法生成唯一设备码')
+
+
+def confirm_oauth2_device_code(user_code, user, approved=True):
+    """登录用户确认或拒绝设备授权，返回 (row, 错误描述)。"""
+    with transaction.atomic():
+        row = OAuth2DeviceCode.objects.select_for_update().filter(
+            user_code=str(user_code or '').strip().upper()
+        ).first()
+        if not row or row.status != OAuth2DeviceCode.STATUS_PENDING:
+            return None, 'invalid_grant'
+        if row.expires_at < timezone.now():
+            row.status = OAuth2DeviceCode.STATUS_EXPIRED
+            row.save(update_fields=['status', 'update_time'])
+            return None, 'expired_token'
+        row.user = user
+        row.status = (
+            OAuth2DeviceCode.STATUS_APPROVED if approved
+            else OAuth2DeviceCode.STATUS_DENIED
+        )
+        if not approved:
+            row.used_at = timezone.now()
+        row.save(update_fields=['user', 'status', 'used_at', 'update_time'])
+        return row, None
+
+
+def poll_oauth2_device_code(client, device_code):
+    """设备码轮询状态机，返回 (row, 标准错误码)。"""
+    now = timezone.now()
+    with transaction.atomic():
+        row = OAuth2DeviceCode.objects.select_for_update().filter(
+            device_code=str(device_code or ''), client=client
+        ).first()
+        if not row:
+            return None, 'invalid_grant'
+        if row.status == OAuth2DeviceCode.STATUS_EXPIRED or row.expires_at < now:
+            if row.status != OAuth2DeviceCode.STATUS_EXPIRED:
+                row.status = OAuth2DeviceCode.STATUS_EXPIRED
+                row.save(update_fields=['status', 'update_time'])
+            return None, 'expired_token'
+        if row.status == OAuth2DeviceCode.STATUS_DENIED:
+            return None, 'access_denied'
+        if row.status == OAuth2DeviceCode.STATUS_USED or row.used_at:
+            return None, 'invalid_grant'
+        if row.status == OAuth2DeviceCode.STATUS_PENDING:
+            if row.last_polled_at and row.interval > 0:
+                elapsed = (now - row.last_polled_at).total_seconds()
+                if elapsed < row.interval:
+                    row.last_polled_at = now
+                    row.save(update_fields=['last_polled_at', 'update_time'])
+                    return None, 'slow_down'
+            row.last_polled_at = now
+            row.save(update_fields=['last_polled_at', 'update_time'])
+            return None, 'authorization_pending'
+        row.status = OAuth2DeviceCode.STATUS_USED
+        row.used_at = now
+        row.save(update_fields=['status', 'used_at', 'update_time'])
+        return row, None

@@ -2,36 +2,68 @@
 
 作者：影子（Yingzi）　版本：v1.0　日期：2026-12-01
 
-适用版本：django-layuix 1.22.0+（原待确认能力落地）
+适用版本：django-layuix 1.22.0+
 
 ## 结论（TL;DR）
 
-【事实】1.20.0 的 Token 指南把 OAuth2 / OpenID Connect 服务端列为“明确不做”；1.22.0+ 原待确认能力落地，先提供 OAuth2 授权码模式的四个端点。
-【事实】新增端点为 `/admin/api/rbac/oauth2/authorize/`、`/token/`、`/userinfo/`、`/revoke/`，均注册在既有 `/admin/api/rbac/` 前缀下。
-【判断】OAuth2 access token 与项目自带 `AuthToken` 是两套凭证，不要混用；默认不能用 OAuth2 token 调用既有 RBAC API，除非通过通用认证桥接显式注册。
-【本期不做】OpenID Connect `id_token`、OIDC discovery、JWKS 文档与签名能力、动态客户端注册、隐式授权（implicit）、设备码授权、租户级 OAuth2 客户端隔离。
-【边界】本指南只声明上述四个端点；`/oauth/token`、`/.well-known/openid-configuration`、`/.well-known/jwks.json` 等路径未在 1.22.0+ 契约中，不要调用。
+【事实】本项目提供完整 OAuth2 服务端能力：授权码（含 PKCE）、隐式授权、客户端凭证、密码凭证、刷新令牌、令牌自省、令牌撤销与 RFC 8628 设备码流程。
+【事实】所有 OAuth2 专用端点均返回 RFC 标准顶层字段与标准 `error` / `error_description`，不再套项目内部 `{code, msg, data}`。
+【判断】OAuth2 access token 与项目自带 `AuthToken` 是两套凭证，`token_use` 严格隔离；默认不能用 OAuth2 token 调用既有 RBAC API。
+【本期不做】OpenID Connect `id_token`、OIDC discovery（`/.well-known/openid-configuration`）、JWKS 文档（`/.well-known/jwks.json`）与任何非对称签名文档能力、动态客户端注册、租户级 OAuth2 客户端隔离。
+【边界】不存在 `/oauth/token`、OIDC discovery 或 JWKS 路径；不要向这些路径发起请求。
 
 ---
 
-## 0. 端点一览（1.22.0+ 新增）
+## 0. 端点一览
 
 | 方法 | 完整路径 | 说明 |
 |---|---|---|
-| GET | `/admin/api/rbac/oauth2/authorize/` | 授权端点；需已登录，校验 `state` 与 PKCE 挑战 |
-| POST | `/admin/api/rbac/oauth2/token/` | 用授权码换取 access token，仅支持 `authorization_code` |
-| GET | `/admin/api/rbac/oauth2/userinfo/` | 用 OAuth2 Bearer token 读取当前授权用户信息 |
-| POST | `/admin/api/rbac/oauth2/revoke/` | 撤销 access token（RFC 7009 风格） |
+| GET | `/admin/api/rbac/oauth2/authorize/` | 授权端点；需已登录，校验 `response_type`、`state`、`redirect_uri`、`scope`、`grant_types` 与 PKCE；302 重定向到回调地址 |
+| POST | `/admin/api/rbac/oauth2/authorize/` | 授权端点 JSON 兼容模式；返回标准顶层字段，不重定向 |
+| POST | `/admin/api/rbac/oauth2/token/` | 令牌端点；支持全部允许的 `grant_type` |
+| GET/POST | `/admin/api/rbac/oauth2/userinfo/` | 用 OAuth2 Bearer token 读取当前授权用户信息 |
+| POST | `/admin/api/rbac/oauth2/introspect/` | RFC 7662 令牌自省 |
+| POST | `/admin/api/rbac/oauth2/revoke/` | RFC 7009 令牌撤销；成功返回 200 空响应体 |
+| POST | `/admin/api/rbac/oauth2/device_authorize/` | RFC 8628 设备授权请求 |
+| POST | `/admin/api/rbac/oauth2/device/confirm/` | RFC 8628 用户确认/拒绝设备授权；需登录 |
 
-【事实】`token` 与 `userinfo` 返回 OAuth2 标准顶层字段（`access_token`、`token_type`、`expires_in`、`sub` 等），不套项目内部 `{code, msg, data}`；解析时不要复用 RBAC API 的响应包装函数。
-【判断】`authorize` 使用前必须先完成 RBAC 登录（`/admin/api/rbac/login/` 或既有会话）；OAuth2 不重复实现账号密码校验。
+【事实】OAuth2 协议端点自带客户端认证，已在 `rbac/urls.py` 中登记为公开写接口以避开后台 `AuthToken` 写保护；这并不代表端点免认证，所有 token/introspect/revoke/device_authorize 请求仍需按 OAuth2 规则认证客户端。
+【判断】`authorize` 使用前必须先完成 RBAC 登录；OAuth2 不重复实现资源所有者账号密码校验。`password` grant 属于可选后端能力，使用 Django `authenticate()` 校验。
 
-## 1. 最小可运行流程（授权码 + PKCE S256）
+## 1. 通用约定
 
-### 1.1 前端生成挑战并跳转
+### 1.1 客户端认证
+
+`client_id` / `client_secret` 支持两种传法：
+
+- 请求体：`application/x-www-form-urlencoded` 或 `application/json`。
+- HTTP Basic：`Authorization: Basic base64(client_id:client_secret)`，凭据需按 RFC 6749 做 URL 编码。
+
+公开客户端可不配置 `client_secret_hash`；服务端只校验 `client_id` 与 `client.status`，并要求使用 PKCE。认证失败返回标准 `invalid_client`，HTTP 401，并带 `WWW-Authenticate: Basic realm="oauth2"`。
+
+### 1.2 客户端配置字段
+
+`OAuth2Client` 关键字段：
+
+- `status`：停用客户端一律拒绝。
+- `grant_types`：允许 `authorization_code`、`implicit`、`client_credentials`、`password`、`refresh_token`、`urn:ietf:params:oauth:grant-type:device_code`，越界返回 `unauthorized_client` 或 `unsupported_response_type`。
+- `scopes`：请求 `scope` 必须是其子集，否则返回 `invalid_scope`。
+- `redirect_uris`：精确白名单，未注册或空值均拒绝。
+
+### 1.3 响应格式
+
+- `token` / `authorize` / `userinfo` / `introspect` / 错误响应均为 OAuth2 标准顶层字段。
+- `token` 成功响应包含 `access_token`、`token_type`、`expires_in`、`scope`，非隐式授权还包含 `refresh_token`、`refresh_expires_in`。
+- `token` 响应带 `Cache-Control: no-store` 与 `Pragma: no-cache`。
+- `introspect` 有效令牌返回 `active: true` 及 `scope`、`client_id`、`token_type`、`exp`、`iat`、`nbf`、`sub`、`jti`、`grant_type`、`tenant_id` 等；无效/已撤销令牌只返回 `{"active": false}`。
+- `revoke` 成功返回 HTTP 200 与空响应体。
+- `authorize` GET 授权码模式返回 `redirect_uri?code=...&state=...`；隐式模式返回 `redirect_uri#access_token=...&token_type=Bearer&expires_in=...&state=...`。
+
+## 2. 授权码 + PKCE S256
+
+### 2.1 前端生成挑战并跳转
 
 ```js
-// src/oauth/authorize.js（浏览器需 HTTPS 或 localhost 才能使用 Web Crypto）
 function b64url(bytes) {
   return btoa(String.fromCharCode.apply(null, bytes))
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -50,7 +82,6 @@ async function startAuthorize() {
   const verifier = randomVerifier();
   const challenge = await pkceChallenge(verifier);
   const state = b64url(crypto.getRandomValues(new Uint8Array(16)));
-
   sessionStorage.setItem('oauth_verifier', verifier);
   sessionStorage.setItem('oauth_state', state);
 
@@ -59,7 +90,7 @@ async function startAuthorize() {
     response_type: 'code',
     client_id: 'demo-spa',
     redirect_uri: location.origin + '/oauth/callback',
-    scope: 'openid profile',
+    scope: 'read',
     state: state,
     code_challenge: challenge,
     code_challenge_method: 'S256'
@@ -68,7 +99,7 @@ async function startAuthorize() {
 }
 ```
 
-### 1.2 回调校验 state
+### 2.2 回调校验 state
 
 ```js
 function readCallback() {
@@ -83,9 +114,9 @@ function readCallback() {
 }
 ```
 
-【安全】`state` 必须比对后才能使用 `code`；授权码一次性且短期有效，`redirect_uri` 必须与客户端注册值精确匹配。
+【安全】客户端必须比对 `state` 后才能使用 `code`；授权码一次性且短期有效，`redirect_uri` 必须与注册值精确匹配。PKCE 支持 `plain` 与 `S256`，空方法按 RFC 默认 `plain`，其他方法返回 `invalid_request`。
 
-### 1.3 后端换取 token（公开客户端示例）
+### 2.3 后端换取 token
 
 ```bash
 curl -X POST 'http://127.0.0.1:8000/admin/api/rbac/oauth2/token/' \
@@ -97,66 +128,189 @@ curl -X POST 'http://127.0.0.1:8000/admin/api/rbac/oauth2/token/' \
   --data-urlencode 'code_verifier=<VERIFIER_FROM_SESSION_STORAGE>'
 ```
 
-成功响应示例（字段以 1.22.0+ 实际返回为准，示例只依赖 `access_token`）：
+成功响应示例：
 
 ```json
 {
   "access_token": "<OAUTH_ACCESS_TOKEN>",
+  "refresh_token": "<OAUTH_REFRESH_TOKEN>",
   "token_type": "Bearer",
   "expires_in": 3600,
-  "scope": "openid profile"
+  "refresh_expires_in": 2592000,
+  "scope": "read"
 }
 ```
 
-【判断】机密客户端应在服务端保存 `client_secret` 并在本步骤附上；SPA 等公开客户端只使用 PKCE，不分发 `client_secret`。
+【判断】机密客户端应在服务端保存 `client_secret`；SPA 等公开客户端只使用 PKCE，不分发 `client_secret`。
 
-### 1.4 读取用户信息
+### 2.4 读取用户信息
 
 ```bash
 curl -H 'Authorization: Bearer <OAUTH_ACCESS_TOKEN>' \
   'http://127.0.0.1:8000/admin/api/rbac/oauth2/userinfo/'
 ```
 
-示例响应（至少包含 `sub`；其它声明按实际版本返回读取）：
+示例响应：
 
 ```json
-{"sub": "7", "username": "demo"}
+{"sub": "7", "client_id": "demo-spa", "scope": "read", "user_id": 7, "username": "demo"}
 ```
 
 `userinfo` 只回答“这个 token 代表谁”。权限判定仍由业务侧调用 `django_layuix.rbac.permissions.has_permission()`，不要把 `scope` 当作权限码。
 
-### 1.5 撤销 token
+## 3. 隐式授权
+
+客户端需具备 `implicit` grant_type。GET `authorize` 传 `response_type=token`，成功回调使用 URL fragment：
+
+```text
+https://client.example/callback#access_token=...&token_type=Bearer&expires_in=3600&scope=read&state=...
+```
+
+【安全】隐式授权不下发 `refresh_token`；现代浏览器客户端优先使用授权码 + PKCE。
+
+## 4. 其他 grant_type
+
+### 4.1 client_credentials
 
 ```bash
-curl -X POST 'http://127.0.0.1:8000/admin/api/rbac/oauth2/revoke/' \
+curl -u 'server-app:secret' -X POST '.../oauth2/token/' \
   -H 'Content-Type: application/x-www-form-urlencoded' \
-  --data-urlencode 'token=<OAUTH_ACCESS_TOKEN>' \
+  --data-urlencode 'grant_type=client_credentials' \
+  --data-urlencode 'scope=read'
+```
+
+### 4.2 password
+
+```bash
+curl -u 'legacy-app:secret' -X POST '.../oauth2/token/' \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  --data-urlencode 'grant_type=password' \
+  --data-urlencode 'username=demo' \
+  --data-urlencode 'password=<PASSWORD>' \
+  --data-urlencode 'scope=read'
+```
+
+【安全】密码凭证仅供受信任的第一方客户端迁移使用，新客户端请使用授权码 + PKCE。
+
+### 4.3 refresh_token
+
+```bash
+curl -u 'demo-spa:secret' -X POST '.../oauth2/token/' \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  --data-urlencode 'grant_type=refresh_token' \
+  --data-urlencode 'refresh_token=<REFRESH_TOKEN>'
+```
+
+【事实】refresh token 必须验签并校验客户端、状态与有效期；成功后轮换新旧令牌。可通过 `scope` 缩小权限，但不得超出原授权范围。
+
+## 5. 令牌自省与撤销
+
+### 5.1 introspect
+
+```bash
+curl -u 'demo-spa:secret' -X POST '.../oauth2/introspect/' \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  --data-urlencode 'token=<ACCESS_OR_REFRESH_TOKEN>' \
   --data-urlencode 'token_type_hint=access_token'
 ```
 
-撤销成功按 OAuth2 惯例返回 200 空响应体；客户端应立即清除本地缓存并跳转登录页。
+【事实】`token_type_hint` 可为 `access_token`、`refresh_token` 或省略；省略时依次尝试。只能自省属于当前认证客户端的令牌。
 
-## 2. 与现有认证体系的关系
+### 5.2 revoke
+
+```bash
+curl -u 'demo-spa:secret' -X POST '.../oauth2/revoke/' \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  --data-urlencode 'token=<REFRESH_TOKEN>' \
+  --data-urlencode 'token_type_hint=refresh_token'
+```
+
+【事实】撤销 refresh token 会级联撤销同族 access token 与 refresh token；成功返回 200 空响应体。客户端应立即清除本地缓存并跳转登录页。
+
+## 6. 设备码授权（RFC 8628）
+
+### 6.1 设备请求
+
+客户端需具备 `urn:ietf:params:oauth:grant-type:device_code` grant_type。
+
+```bash
+curl -u 'device-app:secret' -X POST '.../oauth2/device_authorize/' \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  --data-urlencode 'scope=read' \
+  --data-urlencode 'interval=5'
+```
+
+成功响应：
+
+```json
+{
+  "device_code": "<DEVICE_CODE>",
+  "user_code": "ABCD-EFGH",
+  "verification_uri": "https://example.com/admin/api/rbac/oauth2/device/confirm/",
+  "verification_uri_complete": "https://example.com/admin/api/rbac/oauth2/device/confirm/?user_code=ABCD-EFGH",
+  "expires_in": 600,
+  "interval": 5
+}
+```
+
+### 6.2 用户确认
+
+用户在浏览器登录后台后向 `/oauth2/device/confirm/` POST `user_code` 与 `action`（`approve` / `deny`）。确认成功后设备端再次轮询 token。
+
+### 6.3 设备端轮询
+
+```bash
+curl -u 'device-app:secret' -X POST '.../oauth2/token/' \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  --data-urlencode 'grant_type=urn:ietf:params:oauth:grant-type:device_code' \
+  --data-urlencode 'device_code=<DEVICE_CODE>'
+```
+
+标准中间态错误：`authorization_pending`、`slow_down`、`expired_token`、`access_denied`。收到 `slow_down` 后必须增大轮询间隔。
+
+## 7. 与现有认证体系的关系
 
 - 【事实】通用认证桥接 (`django_layuix.integrations.auth`) 的协议是 `func(request) -> user|None`，注册方式见 `INTEGRATION_GUIDE.md` 第 2 节。
 - 【判断】只有显式注册 OAuth2 token 认证器后，OAuth2 token 才能访问 `/admin/api/rbac/userinfo/` 等既有 API；否则这些接口仍只接受 Session 与项目自带 Bearer Token。
-- 【判断】不要在项目自带 Token 的 `Authorization: Bearer` 与 OAuth2 token 之间自动猜测类型；两类 token 的校验入口不同，误配会返回 401。
+- 【判断】不要在项目自带 Token 的 `Authorization: Bearer` 与 OAuth2 token 之间自动猜测类型；两类 token 的 `token_use` 分别为 `access`/`refresh` 与 `oauth2_access`/`oauth2_refresh`，误配会返回 401。
 - 【安全】OAuth2 token 不要写入 localStorage；SPA 优先保存在内存，并在 `revoke` 或页面卸载时清理。
 
-## 3. 错误约定
+## 8. 错误约定
 
-| 场景 | 表现 |
+| 场景 | 标准 error |
 |---|---|
-| `state` 不匹配 | 客户端拒绝处理回调，不调用 token 端点 |
-| `code_challenge_method` 非 S256 | 授权端点返回 OAuth2 `invalid_request` |
-| `redirect_uri` 不匹配 | 授权端点返回 OAuth2 `invalid_request` |
-| 授权码重放或过期 | token 端点返回 OAuth2 `invalid_grant` |
-| `userinfo` 缺少/无效 Bearer token | 返回 OAuth2 标准 401 错误 |
+| 客户端认证失败 | `invalid_client`（401，带 `WWW-Authenticate`） |
+| `redirect_uri` 未注册 / PKCE 方法非法 | `invalid_request` |
+| `response_type` 非法或客户端无对应 grant | `unsupported_response_type` |
+| `scope` 超出客户端范围 | `invalid_scope` |
+| 客户端不允许该 grant | `unauthorized_client` |
+| 授权码重放、过期、PKCE 失败、refresh 验签失败 | `invalid_grant` |
+| 未知 grant_type | `unsupported_grant_type` |
+| `userinfo` 缺少/无效 Bearer token | `invalid_token`（401，带 `WWW-Authenticate`） |
+| 设备未确认 / 轮询过快 / 过期 / 拒绝 | `authorization_pending` / `slow_down` / `expired_token` / `access_denied` |
 
-## 4. 验收清单
+【事实】标准错误响应形如 `{"error": "invalid_grant", "error_description": "..."}`；不含 `code`、`msg`、`data`。
 
-- [ ] 四个端点路径均以 `/admin/api/rbac/oauth2/` 开头，无额外未声明路径。
-- [ ] 未登录访问 `authorize` 不会绕过 RBAC 登录流程。
-- [ ] `state` 与 PKCE 校验失败时，token 端点无法用授权码换取 token。
-- [ ] `userinfo` 只返回当前授权用户；用项目自带 Token 调用不会误识别为 OAuth2 会话。
-- [ ] `revoke` 后立即再次调用 `userinfo` 失败。
+## 9. 明确不做的边界
+
+- 不做 OIDC discovery：不提供 `/.well-known/openid-configuration` 或任何 discovery 文档。
+- 不做 JWKS：不提供 `/.well-known/jwks.json`、不发布公钥集合。
+- 不签发 `id_token`，不支持 `openid` 作为 OIDC 身份声明。
+- 不提供任何非对称签名文档能力；当前 JWT 仅使用 HS256 对称签名，且签名密钥与 `AuthToken` 体系隔离。
+- 不做动态客户端注册；客户端由管理端写入 `OAuth2Client`。
+- 不做租户级 OAuth2 客户端隔离；多租户仅作为可选 `tenant_id` 声明写入令牌。
+
+## 10. 验收清单
+
+- [ ] 端点路径均以 `/admin/api/rbac/oauth2/` 开头，包含 authorize/token/userinfo/introspect/revoke/device_authorize/device/confirm。
+- [ ] 未登录访问 `authorize` 与 `device/confirm` 不会绕过 RBAC 登录流程。
+- [ ] GET `authorize` 授权码模式 302 回传 `code` 与 `state`，隐式模式使用 fragment 回传 `access_token`。
+- [ ] 授权码 + PKCE S256、plain PKCE 全流程可用；授权码一次性，PKCE 失败无法换 token。
+- [ ] `client_credentials`、`password`、`refresh_token`、`device_code` 均能换 token，且校验客户端 `grant_types`。
+- [ ] refresh token 验签通过才允许轮换；篡改签名返回 `invalid_grant`。
+- [ ] `introspect` 对有效/撤销令牌分别返回标准字段与 `{"active": false}`。
+- [ ] `revoke` 客户端认证成功后返回 200 空响应体；撤销 refresh 后同族 access 立即失效。
+- [ ] 设备码从 `authorization_pending` 经确认后成功换 token，并支持 `slow_down` / `expired_token` / `access_denied`。
+- [ ] 所有 OAuth2 专用端点使用标准顶层字段与标准错误；`token` 带防缓存头，`invalid_client` 带 `WWW-Authenticate`。
+- [ ] OAuth2 token 不能调用项目自带 RBAC API，反向亦不成立。
+- [ ] 不存在 OIDC discovery、JWKS、`id_token` 或非对称签名文档能力。

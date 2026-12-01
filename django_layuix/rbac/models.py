@@ -295,6 +295,11 @@ class PluginRegistry(models.Model):
     validation_error = models.TextField(blank=True, default='', verbose_name='校验错误')
     desired_active = models.BooleanField(default=True, verbose_name='用户期望启用')
     is_active = models.BooleanField(default=True, verbose_name='是否启用')
+    module_path = models.CharField(max_length=200, blank=True, default='', verbose_name='代码模块路径')
+    installed_version = models.CharField(max_length=30, blank=True, default='', verbose_name='已安装版本')
+    code_loaded_at = models.DateTimeField(null=True, blank=True, verbose_name='代码加载时间')
+    requires_restart = models.BooleanField(default=False, verbose_name='需要迁移或重启')
+    install_status = models.CharField(max_length=20, default='registered', verbose_name='安装状态')
     create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
     update_time = models.DateTimeField(auto_now=True, verbose_name='更新时间')
 
@@ -595,11 +600,14 @@ class TenantMembership(models.Model):
 
 
 class OAuth2Client(models.Model):
-    """OAuth2 客户端（最小服务端实现）。"""
+    """OAuth2 客户端。"""
     GRANT_CHOICES = (
         ('authorization_code', '授权码'),
+        ('implicit', '隐式授权'),
         ('client_credentials', '客户端凭证'),
+        ('password', '密码凭证'),
         ('refresh_token', '刷新令牌'),
+        ('urn:ietf:params:oauth:grant-type:device_code', '设备码'),
     )
     client_id = models.CharField(max_length=100, unique=True, verbose_name='Client ID')
     client_secret_hash = models.CharField(max_length=128, blank=True, default='', verbose_name='Client Secret 哈希')
@@ -682,6 +690,44 @@ class OAuth2Token(models.Model):
 
     def __str__(self):
         return self.access_jti[:12]
+
+
+class OAuth2DeviceCode(models.Model):
+    """OAuth2 设备授权码（RFC 8628）。"""
+    STATUS_PENDING = 'pending'
+    STATUS_APPROVED = 'approved'
+    STATUS_DENIED = 'denied'
+    STATUS_USED = 'used'
+    STATUS_EXPIRED = 'expired'
+
+    device_code = models.CharField(max_length=128, unique=True, verbose_name='设备码')
+    user_code = models.CharField(max_length=32, unique=True, verbose_name='用户码')
+    client = models.ForeignKey(
+        OAuth2Client, on_delete=models.CASCADE,
+        related_name='device_codes', verbose_name='客户端',
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='oauth2_device_codes', verbose_name='用户',
+    )
+    scopes = models.JSONField(default=list, blank=True, verbose_name='权限范围')
+    status = models.CharField(max_length=20, default=STATUS_PENDING, verbose_name='状态')
+    verification_uri = models.CharField(max_length=500, verbose_name='验证地址')
+    expires_at = models.DateTimeField(verbose_name='过期时间')
+    interval = models.PositiveSmallIntegerField(default=5, verbose_name='轮询间隔（秒）')
+    last_polled_at = models.DateTimeField(null=True, blank=True, verbose_name='最近轮询时间')
+    used_at = models.DateTimeField(null=True, blank=True, verbose_name='使用时间')
+    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
+    update_time = models.DateTimeField(auto_now=True, verbose_name='更新时间')
+
+    class Meta:
+        db_table = 'sys_oauth2_device_code'
+        verbose_name = 'OAuth2 设备码'
+        verbose_name_plural = verbose_name
+        ordering = ['-create_time']
+
+    def __str__(self):
+        return self.user_code
 
 
 class PluginConfig(models.Model):

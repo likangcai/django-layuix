@@ -9,9 +9,14 @@ import importlib
 import logging
 import os
 import re
+import subprocess
+import sys
+import threading
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
+from django.urls import clear_url_caches
+from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
@@ -19,11 +24,25 @@ ENTRY_POINT_GROUP = 'django_layuix.plugins'
 _PLUGINS = {}
 _PLUGIN_CLASSES = {}
 
+# 插件安装状态取值。
+INSTALL_STATUS_REGISTERED = 'registered'
+INSTALL_STATUS_INSTALLED = 'installed'
+INSTALL_STATUS_PENDING_RESTART = 'pending_restart'
+INSTALL_STATUS_FAILED = 'failed'
+
 _FIELDS = (
     'key', 'name', 'version', 'description',
     'api_prefix', 'menu_path', 'app_label',
     'dependencies', 'source', 'validation_error', 'desired_active', 'is_active',
+    'module_path', 'installed_version', 'code_loaded_at', 'requires_restart',
+    'install_status',
 )
+
+# 可变 URL 注册表：key -> urlpatterns 列表。
+_URL_LOCK = threading.RLock()
+_PLUGIN_URLPATTERNS = {}
+# 插件 key -> 模块导入路径（由 plugin_loader 写入，供实例化使用）。
+_PLUGIN_MODULE_PATHS = {}
 
 _SPEC_RE = re.compile(r'^([A-Za-z0-9_.-]+)\s*(>=|==|<=|>|<)?\s*([0-9][0-9A-Za-z.\-]*)?$')
 
@@ -33,10 +52,20 @@ def _db():
     return PluginRegistry.objects
 
 
-def _supports_desired_active():
+def _supports_field(field_name):
     """避免迁移执行前查询不存在的字段。"""
     from .models import PluginRegistry
-    return any(field.name == 'desired_active' for field in PluginRegistry._meta.get_fields())
+    return any(field.name == field_name for field in PluginRegistry._meta.get_fields())
+
+
+def _supports_desired_active():
+    """兼容旧调用：判断是否支持 desired_active 字段。"""
+    return _supports_field('desired_active')
+
+
+def _persisted_fields():
+    """返回当前模型实际可用的插件字段列表。"""
+    return [field for field in _FIELDS if field == 'key' or _supports_field(field)]
 
 
 def _version_tuple(value):
@@ -108,18 +137,54 @@ def register_plugin_class(key, plugin_class):
     _PLUGIN_CLASSES[key] = plugin_class
 
 
+def get_plugin_class(key):
+    """返回已注册的插件类。"""
+    return _PLUGIN_CLASSES.get(key)
+
+
+def unregister_plugin_class(key):
+    """移除已注册的插件类，返回旧类对象。"""
+    return _PLUGIN_CLASSES.pop(key, None)
+
+
+def call_plugin_hook(key, hook_name):
+    """公开的钩子调用入口，供热加载器在卸载前调用。"""
+    _call_hook(key, hook_name)
+
+
+def set_plugin_module_path(key, module_path):
+    """记录插件代码所在的模块路径。"""
+    if module_path:
+        _PLUGIN_MODULE_PATHS[key] = module_path
+    else:
+        _PLUGIN_MODULE_PATHS.pop(key, None)
+
+
+def get_plugin_module_path(key):
+    """返回插件代码所在的模块路径。"""
+    return _PLUGIN_MODULE_PATHS.get(key, '')
+
+
 def _plugin_instance(key):
     cls = _PLUGIN_CLASSES.get(key)
     if cls is None:
         return None
     app_name = getattr(cls, 'name', key)
-    try:
-        module = importlib.import_module(app_name.split('.')[0])
-    except Exception:
-        class _DummyModule:
-            __name__ = app_name
-            __path__ = [os.path.dirname(__file__)]
-        module = _DummyModule()
+    module = None
+    module_path = _PLUGIN_MODULE_PATHS.get(key, '')
+    if module_path:
+        try:
+            module = importlib.import_module(module_path)
+        except Exception:
+            module = None
+    if module is None:
+        try:
+            module = importlib.import_module(app_name.split('.')[0])
+        except Exception:
+            class _DummyModule:
+                __name__ = app_name
+                __path__ = [os.path.dirname(__file__)]
+            module = _DummyModule()
     try:
         return cls(app_name, module)
     except Exception:
@@ -151,8 +216,13 @@ RESERVED_PLUGIN_KEYS = {'permission_catalog'}
 def register_plugin(key, name, version='1.0.0', description='',
                     api_prefix='', menu_path='', app_label='',
                     dependencies=(), is_active=True, source='app',
-                    validation_error='', validation_errors=None):
-    """注册或更新插件元数据。可从 AppConfig.ready() 安全调用。"""
+                    validation_error='', validation_errors=None,
+                    module_path='', installed_version='', code_loaded_at=None,
+                    requires_restart=None, install_status=None):
+    """注册或更新插件元数据。可从 AppConfig.ready() 安全调用。
+
+    热插拔相关字段支持传入；未传入时保留已有记录的值，避免覆盖安装状态。
+    """
     errors = list(validation_errors or [])
     if key in RESERVED_PLUGIN_KEYS:
         errors.append('插件键 %s 为系统保留键' % key)
@@ -162,7 +232,9 @@ def register_plugin(key, name, version='1.0.0', description='',
             'menu_path': menu_path, 'app_label': app_label,
             'dependencies': _as_lines(dependencies), 'source': source,
             'validation_error': '\n'.join(errors), 'desired_active': False,
-            'is_active': False,
+            'is_active': False, 'module_path': '', 'installed_version': '',
+            'code_loaded_at': None, 'requires_restart': False,
+            'install_status': INSTALL_STATUS_FAILED,
         }
     if validation_error:
         errors.append(validation_error)
@@ -183,6 +255,20 @@ def register_plugin(key, name, version='1.0.0', description='',
     # 仅凭声明触发生命周期钩子。
     effective_active = desired_active and not errors and not db_error
 
+    previous_module_path = getattr(existing, 'module_path', '') if existing else ''
+    previous_installed_version = getattr(existing, 'installed_version', '') if existing else ''
+    previous_code_loaded_at = getattr(existing, 'code_loaded_at', None) if existing else None
+    previous_requires_restart = bool(getattr(existing, 'requires_restart', False)) if existing else False
+    previous_install_status = (
+        getattr(existing, 'install_status', INSTALL_STATUS_REGISTERED)
+        if existing else INSTALL_STATUS_REGISTERED
+    )
+    module_path = module_path or previous_module_path or _PLUGIN_MODULE_PATHS.get(key, '')
+    installed_version = installed_version or previous_installed_version or version
+    code_loaded_at = code_loaded_at if code_loaded_at is not None else previous_code_loaded_at
+    requires_restart = previous_requires_restart if requires_restart is None else bool(requires_restart)
+    install_status = install_status or previous_install_status
+
     data = {
         'key': key,
         'name': name,
@@ -196,13 +282,16 @@ def register_plugin(key, name, version='1.0.0', description='',
         'validation_error': error_text,
         'desired_active': desired_active,
         'is_active': effective_active,
+        'module_path': module_path,
+        'installed_version': installed_version,
+        'code_loaded_at': code_loaded_at,
+        'requires_restart': requires_restart,
+        'install_status': install_status,
     }
     if db_error:
         return data
 
-    persisted_fields = [f for f in _FIELDS if f != 'key']
-    if not _supports_desired_active():
-        persisted_fields = [f for f in persisted_fields if f != 'desired_active']
+    persisted_fields = [field for field in _persisted_fields() if field != 'key']
     try:
         obj = None
         for attempt in range(2):
@@ -229,7 +318,8 @@ def register_plugin(key, name, version='1.0.0', description='',
     return data
 
 
-def unregister_plugin(key):
+def unregister_plugin(key, call_disable=True):
+    """删除插件注册行并清理菜单/URL；call_disable=False 用于完整卸载避免重复钩子。"""
     if key in RESERVED_PLUGIN_KEYS:
         logger.warning('Refused to unregister reserved plugin key %s', key)
         return False
@@ -249,8 +339,10 @@ def unregister_plugin(key):
     except Exception:
         logger.exception('Failed to clean plugin menus for %s', key)
 
+    unregister_plugin_urls(key)
+    set_plugin_module_path(key, '')
     _PLUGINS.pop(key, None)
-    if was_active:
+    if was_active and call_disable:
         _call_hook(key, 'on_disable')
     return True
 
@@ -349,7 +441,7 @@ def list_plugins():
     merged = {}
     persisted_keys = set()
     try:
-        for row in _db().order_by('key').values(*_FIELDS):
+        for row in _db().order_by('key').values(*_persisted_fields()):
             persisted_keys.add(row['key'])
             if row['is_active']:
                 merged[row['key']] = dict(row)
@@ -361,3 +453,339 @@ def list_plugins():
             merged[key] = dict(value)
 
     return [merged[key] for key in sorted(merged)]
+
+
+def list_all_plugins():
+    """返回全部插件（含停用/失败/待重启），用于依赖与安装状态展示。"""
+    result = {}
+    try:
+        for row in _db().order_by('key').values(*_persisted_fields()):
+            result[row['key']] = dict(row)
+    except Exception:
+        pass
+
+    for key, value in _PLUGINS.items():
+        if key not in result:
+            item = dict(value)
+            item.setdefault('module_path', _PLUGIN_MODULE_PATHS.get(key, ''))
+            item.setdefault('installed_version', item.get('version', ''))
+            item.setdefault('code_loaded_at', None)
+            item.setdefault('requires_restart', False)
+            item.setdefault('install_status', INSTALL_STATUS_REGISTERED)
+            result[key] = item
+    return [result[key] for key in sorted(result)]
+
+
+# ---------------------------------------------------------------------------
+# 可变 URL 路由注册表
+# ---------------------------------------------------------------------------
+
+def register_plugin_urls(key, urlpatterns):
+    """注册插件 URL，并刷新 Django URL 缓存。"""
+    patterns = list(urlpatterns or [])
+    with _URL_LOCK:
+        _PLUGIN_URLPATTERNS[key] = patterns
+    clear_url_caches()
+    return patterns
+
+
+def unregister_plugin_urls(key):
+    """注销插件 URL，并刷新 Django URL 缓存；返回是否曾经存在。"""
+    with _URL_LOCK:
+        removed = _PLUGIN_URLPATTERNS.pop(key, None)
+    if removed is not None:
+        clear_url_caches()
+    return bool(removed)
+
+
+def get_plugin_urlpatterns():
+    """返回所有已注册插件 URL 的扁平列表（按 key 排序保证稳定）。"""
+    with _URL_LOCK:
+        patterns = []
+        for key in sorted(_PLUGIN_URLPATTERNS):
+            patterns.extend(_PLUGIN_URLPATTERNS[key])
+        return patterns
+
+
+# ---------------------------------------------------------------------------
+# 插件依赖图：环检测 / 拓扑校验
+# ---------------------------------------------------------------------------
+
+def _dependency_key(value):
+    """从依赖声明中解析插件 key。
+
+    支持 ``plugin:<key>`` / ``@plugin:<key>`` 显式前缀；未带前缀时若依赖名
+    与已注册插件 key 一致，也按插件依赖处理（其余视为包依赖）。
+    """
+    text = str(value or '').strip()
+    for prefix in ('@plugin:', 'plugin:'):
+        if text.lower().startswith(prefix):
+            return text[len(prefix):].strip().split()[0] if text[len(prefix):].strip() else ''
+    return re.split(r'[<>=!~\[\s,;]', text, 1)[0].strip()
+
+
+def _records_for_graph():
+    """读取全部注册行的依赖声明，用于构建依赖图。"""
+    records = []
+    try:
+        for row in _db().values('key', 'dependencies'):
+            records.append({'key': row['key'], 'dependencies': row['dependencies']})
+    except Exception:
+        records = [
+            {'key': item['key'], 'dependencies': item.get('dependencies', '')}
+            for item in list_all_plugins()
+        ]
+    return records
+
+
+def build_dependency_graph(records=None):
+    """返回 {key: {依赖 key}}，只包含指向已注册插件的边。"""
+    if records is None:
+        records = _records_for_graph()
+    keys = {str(item.get('key') or '') for item in records}
+    graph = {}
+    for item in records:
+        key = str(item.get('key') or '')
+        deps = set()
+        for line in _as_lines(item.get('dependencies') or ()).splitlines():
+            dep_key = _dependency_key(line)
+            if dep_key and dep_key in keys and dep_key != key:
+                deps.add(dep_key)
+        graph[key] = deps
+    return graph
+
+
+def detect_dependency_cycles(records=None):
+    """检测插件依赖环，返回环路径列表；无环返回空列表。"""
+    graph = build_dependency_graph(records)
+    cycles = []
+    visited = set()
+    stack = []
+    on_stack = set()
+
+    def visit(node):
+        visited.add(node)
+        stack.append(node)
+        on_stack.add(node)
+        for dep in sorted(graph.get(node, ())):
+            if dep not in visited:
+                visit(dep)
+            elif dep in on_stack:
+                index = stack.index(dep)
+                cycles.append(stack[index:] + [dep])
+        stack.pop()
+        on_stack.discard(node)
+
+    for key in sorted(graph):
+        if key not in visited:
+            visit(key)
+    return cycles
+
+
+def find_dependents(key, records=None):
+    """返回直接依赖指定插件的插件 key 列表。"""
+    graph = build_dependency_graph(records)
+    return sorted(item for item, deps in graph.items() if key in deps)
+
+
+def _dependency_cycle_errors(key, dependencies):
+    """检查新增/更新插件的依赖是否引入环，返回错误文本列表。"""
+    records = _records_for_graph()
+    records.append({'key': key, 'dependencies': _as_lines(dependencies)})
+    cycles = detect_dependency_cycles(records)
+    return ['插件依赖存在环：%s' % ' -> '.join(cycle) for cycle in cycles]
+
+
+# ---------------------------------------------------------------------------
+# 完整热插拔：pip 安装 / 代码安装 / 卸载
+# ---------------------------------------------------------------------------
+
+def _pip_install(package, timeout=120):
+    """用当前解释器执行 pip 安装（标准库 subprocess，无 shell 拼接）。"""
+    command = [sys.executable, '-m', 'pip', 'install', package]
+    try:
+        result = subprocess.run(
+            command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            universal_newlines=True, timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        raise RuntimeError('pip 安装超时（%s 秒）' % timeout)
+    except Exception as exc:
+        raise RuntimeError('pip 安装执行失败：%s' % exc)
+    if result.returncode != 0:
+        raise RuntimeError('pip 安装失败：%s' % ((result.stdout or '')[-500:]))
+    return result.stdout or ''
+
+
+def _needs_restart_error(exc):
+    """判断异常是否属于 Django 模型/INSTALLED_APPS 约束，需要分阶段安装。"""
+    message = str(exc)
+    markers = (
+        'INSTALLED_APPS', 'app_label', "doesn't declare an explicit app_label",
+        "isn't in an application", "Apps aren't loaded yet",
+    )
+    return any(marker in message for marker in markers)
+
+
+def _register_pending_plugin(key, module_path, error_text):
+    """分阶段安装：先写注册表并提示迁移/重启，不加载代码。"""
+    try:
+        data = register_plugin(
+            key=key, name=key, version='1.0.0', source='installed',
+            is_active=False, module_path=module_path, installed_version='',
+            requires_restart=True, install_status=INSTALL_STATUS_PENDING_RESTART,
+            validation_errors=[error_text],
+        )
+    except Exception:
+        logger.exception('Failed to record pending plugin %s', key)
+        data = {
+            'key': key, 'name': key, 'version': '1.0.0', 'dependencies': '',
+            'source': 'installed', 'is_active': False, 'module_path': module_path,
+            'installed_version': '', 'code_loaded_at': None,
+            'requires_restart': True, 'install_status': INSTALL_STATUS_PENDING_RESTART,
+            'validation_error': error_text,
+        }
+    data.update({
+        'code_loaded': False,
+        'urls_registered': False,
+        'menus_registered': 0,
+        'requires_restart': True,
+        'install_status': INSTALL_STATUS_PENDING_RESTART,
+        'message': '插件包含 Django 模型或 INSTALLED_APPS 变更，请执行迁移并重启服务后生效。',
+    })
+    return data
+
+
+def install_plugin(key, module_path, package=None):
+    """完整安装插件，返回 (data, error)；失败时回滚，不留半加载状态。"""
+    if not key or not module_path:
+        return None, 'key 与 module_path 不能为空'
+    if key in RESERVED_PLUGIN_KEYS:
+        return None, '插件键 %s 为系统保留键' % key
+
+    from .plugin_loader import get_plugin_meta, load_plugin_code, unload_plugin_code
+
+    # 依赖环检测：先确认现有注册表自身无环。
+    existing_cycles = detect_dependency_cycles(_records_for_graph())
+    if existing_cycles:
+        return None, '依赖图中已存在环：%s' % ' -> '.join(existing_cycles[0])
+
+    if package:
+        try:
+            _pip_install(package)
+        except Exception as exc:
+            return None, str(exc)
+
+    try:
+        load_plugin_code(key, module_path)
+    except Exception as exc:
+        if _needs_restart_error(exc):
+            return _register_pending_plugin(key, module_path, str(exc)), None
+        return None, '插件代码加载失败：%s' % exc
+
+    urls_registered = False
+    record_written = False
+    try:
+        instance = _plugin_instance(key)
+        if instance is None:
+            raise RuntimeError('无法实例化插件配置类')
+        metadata = instance.get_plugin_metadata()
+        metadata.pop('min_layuix_version', None)
+        metadata['key'] = key
+        validation_errors = list(instance.validate_plugin() or ())
+        cycle_errors = _dependency_cycle_errors(key, metadata.get('dependencies') or ())
+        if cycle_errors:
+            raise ValueError(cycle_errors[0])
+        metadata['validation_errors'] = validation_errors
+
+        plugin_urls = list(getattr(instance, 'plugin_urls', ()) or ())
+        if plugin_urls:
+            register_plugin_urls(key, plugin_urls)
+            urls_registered = True
+
+        register_plugin_menus(key, instance)
+        menus_registered = _count_plugin_menus(key)
+
+        meta = get_plugin_meta(key)
+        data = register_plugin(
+            key=key, source='installed', module_path=module_path,
+            installed_version=meta.get('plugin_version') or metadata.get('version', '1.0.0'),
+            code_loaded_at=meta.get('code_loaded_at'),
+            requires_restart=False, install_status=INSTALL_STATUS_INSTALLED,
+            **{name: value for name, value in metadata.items() if name != 'key'},
+        )
+        record_written = True
+        data.update({
+            'code_loaded': True,
+            'urls_registered': urls_registered,
+            'menus_registered': menus_registered,
+            'requires_restart': False,
+            'install_status': INSTALL_STATUS_INSTALLED,
+            'module_path': module_path,
+            'installed_version': data.get('installed_version') or data.get('version'),
+            'code_loaded_at': data.get('code_loaded_at'),
+        })
+        return data, None
+    except Exception as exc:
+        logger.exception('安装插件后处理失败：%s', key)
+        if record_written:
+            try:
+                _db().filter(key=key).delete()
+            except Exception:
+                pass
+        if urls_registered:
+            unregister_plugin_urls(key)
+        try:
+            from .menu_registry import unregister_plugin_menus
+            unregister_plugin_menus(key)
+        except Exception:
+            pass
+        unload_plugin_code(key)
+        _PLUGINS.pop(key, None)
+        return None, '插件注册失败：%s' % exc
+
+
+def _count_plugin_menus(key):
+    """统计插件拥有的菜单数量。"""
+    try:
+        from .models import Menu
+        return Menu.objects.filter(plugin_key=key).count()
+    except Exception:
+        return 0
+
+
+def full_unload_plugin(key):
+    """完整卸载：代码、URL、菜单与注册行；返回 (result, error)。"""
+    if key in RESERVED_PLUGIN_KEYS:
+        return None, '系统保留插件不可卸载'
+
+    dependents = find_dependents(key)
+    if dependents:
+        return {
+            'plugin_key': key, 'unloaded': False, 'menus_removed': 0,
+            'code_unloaded': False, 'requires_restart': True,
+            'dependents': dependents,
+        }, '存在依赖该插件的插件：%s，请先卸载依赖方' % ', '.join(dependents)
+
+    from .plugin_loader import is_code_loaded, unload_plugin_code
+
+    code_unloaded = False
+    if is_code_loaded(key):
+        code_unloaded = bool(unload_plugin_code(key))
+    else:
+        # 旧插件（无 module_path）沿用原有停用钩子。
+        _call_hook(key, 'on_disable')
+
+    menus_removed = _count_plugin_menus(key)
+    unregister_plugin_urls(key)
+    if not unregister_plugin(key, call_disable=False):
+        return None, '插件注册行删除失败'
+
+    return {
+        'plugin_key': key,
+        'unloaded': True,
+        'menus_removed': menus_removed,
+        'code_unloaded': code_unloaded,
+        'requires_restart': False,
+        'dependents': [],
+    }, None

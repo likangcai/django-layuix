@@ -5,9 +5,10 @@
 ## 结论（TL;DR）
 【事实】插件通过 `PluginConfig`、菜单声明、API 路由与数据库注册表接入后台。
 【判断】插件启用状态持久化，`entry_points` 只负责发现，不覆盖管理员停用决定。
-【边界】已实现注册表级启停/卸载（改数据库状态与进程内注册表），不等同于 Python 模块代码热替换；模块重装、路由缓存自动刷新明确不做。
-【已实现】插件依赖可视化检查页已提供，入口在“运维管理 → 插件依赖”。
-【待确认】是否支持插件级配置表单。
+【已实现】完整热插拔已实现：纯 Python 插件可运行时安装、模块级加载/重载/卸载，URL 注册表动态拼装并自动刷新 Django URL 缓存。
+【边界】带 Django 模型或 `INSTALLED_APPS` 变更的插件采用分阶段安装（安装 → 提示迁移/重启 → 生效），这是 Django 约束下的完整流程，不再写为“明确不做”。
+【已实现】插件依赖可视化检查页已提供，入口在“运维管理 → 插件依赖”，新增安装入口与代码级重载/卸载提示。
+【已实现】插件级配置表单见“插件配置”API。
 【已实现】官方插件模板仓库约定见 `PLUGIN_TEMPLATE_REPOSITORY.md`。
 
 ---
@@ -146,8 +147,73 @@ GET /admin/api/rbac/plugins/manifest/
 | `sys_plugin_registry` | 插件元数据、来源、依赖、校验错误、启停状态 |
 | `sys_menu.plugin_key` | 菜单/按钮归属的插件标识 |
 
-## 9. 约束
+## 9. 完整热插拔（运行时安装 / 加载 / 重载 / 卸载）
+
+热插拔由 `django_layuix.rbac.plugin_loader` 实现：使用 `threading.RLock` 保护内存注册表，
+`importlib.invalidate_caches()` + `sys.modules` 包级清理 + `PluginConfig` 子类重新发现完成
+模块级替换；重载失败会回滚旧类对象与模块缓存，不留半加载状态。插件 URL 由可变注册表动态拼装，
+增删时调用 `django.urls.clear_url_caches()`，无需重启即可生效。
+
+### 9.1 纯 Python 插件：即时生效
+
+不含 Django 模型、不需要修改 `INSTALLED_APPS` 的插件，可在运行时完成完整生命周期：
+
+- 安装：`POST /admin/api/rbac/plugins/install/`，入参 `{"key": "...", "module_path": "...", "package": "可选"}`；
+- 代码级重载：`POST /admin/api/rbac/plugins/<key>/reload/`，替换 `sys.modules` 中的包与子模块，更新类缓存；
+- 完整卸载：`POST /admin/api/rbac/plugins/<key>/unload/`，同时移除 Python 代码、插件 URL、菜单与注册行；
+- 状态查询：`GET /admin/api/rbac/plugins/install-status/`，返回全部插件（含停用/失败项）的
+  `install_status` / `module_path` / `installed_version` / `requires_restart` / `code_loaded_at`。
+
+所有写接口要求 `plugin:edit` 权限，查询接口要求 `plugin:view` 权限。
+前端“运维管理 → 插件依赖”页面提供安装入口与代码级重载/卸载提示。
+
+```python
+# 编程调用示例
+from django_layuix.rbac.plugins import install_plugin, full_unload_plugin
+from django_layuix.rbac.plugin_loader import reload_plugin_code, is_code_loaded
+
+data, error = install_plugin('my_crm', 'my_crm.apps')
+if not error and is_code_loaded('my_crm'):
+    reload_plugin_code('my_crm')
+result, error = full_unload_plugin('my_crm')
+```
+
+### 9.2 带 Django 模型或 INSTALLED_APPS 变更：分阶段安装
+
+Django 的 app registry 在进程启动时固化，模型与 `INSTALLED_APPS` 无法在不重启的进程中安全替换。
+这类插件采用分阶段安装，属于 Django 约束下的完整流程：
+
+1. 调用安装 API/命令，传入模块路径；加载器发现模型/app 相关异常时不中断服务；
+2. 系统写入注册行，标记 `requires_restart=True`、`install_status='pending_restart'`、`is_active=False`，并记录原因；
+3. 管理员执行 `python manage.py migrate`，必要时把插件 App 加入 `INSTALLED_APPS`；
+4. 重启服务后，常规发现流程注册菜单与路由，管理员启用插件即生效。
+
+`POST /admin/api/rbac/plugins/<key>/reload/` 对这类插件仍会尝试代码级重载；若异常仍属于模型/app 约束，
+响应保留旧类对象并返回明确错误，不会留下半加载状态。
+
+### 9.3 命令行安装
+
+```bash
+python manage.py install_plugin my_crm my_crm.apps --package my-crm==1.0.0
+```
+
+命令复用同一安装器，输出中文提示（模块路径、版本、安装状态、菜单数量、是否需迁移/重启）。
+`--package` 通过 `sys.executable -m pip install` 安装，带超时与错误捕获，不使用 shell 拼接。
+
+### 9.4 依赖图与安装状态
+
+依赖声明支持 `plugin:<key>` / `@plugin:<key>` 显式插件依赖；未带前缀时若依赖名与已注册插件 key 一致，
+也按插件依赖处理，其余按包依赖交给 `importlib.metadata` 校验。安装与卸载前会做环检测：
+
+- 安装引入环时直接拒绝并回滚；
+- 卸载存在依赖方时拒绝，返回 `dependents` 列表与 `requires_restart=True`。
+
+`PluginRegistry` 新增字段：`module_path`、`installed_version`、`code_loaded_at`、
+`requires_restart`、`install_status`（`registered` / `installed` / `pending_restart` / `failed`）。
+
+## 10. 约束
 
 - 插件 API 必须自行挂 `api_permission_required`，否则只有登录校验。
 - 插件菜单 `path` 若是业务路径，SPA 外壳的 `MENU_PATH_MAP` 需同步映射，或由前端自行映射。
-- 插件带模型时仍需 Django 迁移；注册表级启停/卸载不替换 Python 模块代码，状态变更后需刷新进程内路由缓存。
+- 分阶段安装的插件必须完成“迁移 + 重启 + 启用”三步后才生效；纯 Python 插件无需重启。
+- 多进程部署时，代码级热插拔仅作用于当前进程；其它进程将在重启或收到相同安装命令后生效。

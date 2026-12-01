@@ -4,11 +4,33 @@
 # @Date      : 2026-11-26 22:19
 # @FileName  : urls.py
 # -----------------------------
+from django.conf import settings
 from django.urls import path
 from . import (
     data_admin_views, dictionary_views, enterprise_views,
     permission_catalog_views, views,
 )
+
+# OAuth2 协议端点自带客户端认证，不依赖后台 AuthToken 写保护。
+# 仅把这些路径加入公开写接口白名单，避免外部客户端的 Basic/body 认证被通用中间件拦截。
+_OAUTH2_PUBLIC_PATHS = [
+    '/admin/api/rbac/oauth2/authorize/',
+    '/admin/api/rbac/oauth2/token/',
+    '/admin/api/rbac/oauth2/introspect/',
+    '/admin/api/rbac/oauth2/revoke/',
+    '/admin/api/rbac/oauth2/device_authorize/',
+    '/admin/api/rbac/oauth2/device/confirm/',
+]
+_configured_public_paths = getattr(settings, 'LAYUIX_PUBLIC_API_PATHS', None)
+if _configured_public_paths is None:
+    _api_prefixes = getattr(settings, 'LAYUIX_API_PREFIXES', ['/admin/api/']) or ['/admin/api/']
+    _configured_public_paths = (
+        [str(prefix).rstrip('/') + '/rbac/login/' for prefix in _api_prefixes]
+        + [str(prefix).rstrip('/') + '/rbac/register/' for prefix in _api_prefixes]
+    )
+settings.LAYUIX_PUBLIC_API_PATHS = list(dict.fromkeys(
+    list(_configured_public_paths) + _OAUTH2_PUBLIC_PATHS
+))
 
 urlpatterns = [
     # 用户信息与菜单
@@ -59,13 +81,18 @@ urlpatterns = [
     # 任意颜色主题
     path('theme/custom/', enterprise_views.custom_theme, name='rbac_custom_theme'),
 
-    # OAuth2 最小服务端
+    # 完整 OAuth2 服务端
     path('oauth2/authorize/', enterprise_views.oauth2_authorize, name='rbac_oauth2_authorize'),
     path('oauth2/token/', enterprise_views.oauth2_token, name='rbac_oauth2_token'),
     path('oauth2/userinfo/', enterprise_views.oauth2_userinfo, name='rbac_oauth2_userinfo'),
+    path('oauth2/introspect/', enterprise_views.oauth2_introspect, name='rbac_oauth2_introspect'),
     path('oauth2/revoke/', enterprise_views.oauth2_revoke, name='rbac_oauth2_revoke'),
+    path('oauth2/device_authorize/', enterprise_views.oauth2_device_authorize, name='rbac_oauth2_device_authorize'),
+    path('oauth2/device/confirm/', enterprise_views.oauth2_device_confirm, name='rbac_oauth2_device_confirm'),
 
     # 插件工具链
+    path('plugins/install/', enterprise_views.plugin_install, name='rbac_plugin_install'),
+    path('plugins/install-status/', enterprise_views.plugin_install_status, name='rbac_plugin_install_status'),
     path('plugins/<str:plugin_key>/config/', enterprise_views.plugin_config_save, name='rbac_plugin_config_save'),
     path('plugins/<str:plugin_key>/reload/', enterprise_views.plugin_reload, name='rbac_plugin_reload'),
     path('plugins/<str:plugin_key>/unload/', enterprise_views.plugin_unload, name='rbac_plugin_unload'),

@@ -182,9 +182,12 @@ class RbacConfig(AppConfig):
 
         def patched_get_urls():
             urls = original_get_urls()
-            custom_urls = [
+            # 插件 URL 来自可变注册表：热安装/卸载后无需重启即可生效。
+            from .plugins import get_plugin_urlpatterns
+            custom_urls = list(get_plugin_urlpatterns())
+            custom_urls.append(
                 path('api/rbac/', include((rbac_urls.urlpatterns, 'rbac'))),
-            ]
+            )
             try:
                 from django_layuix.ops import urls as ops_urls
                 custom_urls.append(
