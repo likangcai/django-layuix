@@ -66,10 +66,10 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.WARNING('使用 --force 模式，将更新现有 rbac 菜单数据（保留角色权限关联）'))
             self._init_menus(force)
 
+        self._ensure_140_menus(force=force)
         self._ensure_111_menus()
         self._ensure_data_menus()
         self._ensure_permission_menu()
-        self._ensure_140_menus()
 
         # 无论菜单是否已存在，都继续执行角色和配置的初始化
         # 这确保了即使其他 app 抢跑了菜单注册，角色和配置也能正确创建
@@ -206,6 +206,9 @@ class Command(BaseCommand):
                 },
             )
             updated = []
+            if parent and menu.parent_id != parent.pk:
+                menu.parent = parent
+                updated.append('parent')
             if menu.path != path:
                 menu.path = path
                 updated.append('path')
@@ -225,6 +228,20 @@ class Command(BaseCommand):
             self.stdout.write(self.style.SUCCESS(
                 '  创建菜单: %s' % ' / '.join(created_names)
             ))
+
+    def _get_organization_group(self):
+        """获取或创建组织人事分组，避免 Menu.name 无唯一约束时触发 MultipleObjectsReturned。"""
+        group = Menu.objects.filter(
+            name='组织人事', parent__isnull=True
+        ).order_by('id').first()
+        if group:
+            return group, False
+        return Menu.objects.create(
+            name='组织人事', name_en='Organization', name_zh_hans='组织人事',
+            icon='layui-icon-group', path='', menu_type=1, sort=2,
+            parent=None, status=True, visible=True,
+            backend_visible=True, frontend_visible=True,
+        ), True
 
     def _ensure_data_menus(self):
         """为已有安装补齐数据管理菜单。"""
@@ -246,15 +263,7 @@ class Command(BaseCommand):
                 'backend_visible': True, 'frontend_visible': True,
             },
         )
-        org_group, _ = Menu.objects.get_or_create(
-            name='组织人事',
-            defaults={
-                'name_en': 'Organization', 'name_zh_hans': '组织人事',
-                'icon': 'layui-icon-group', 'path': '', 'menu_type': 1,
-                'sort': 2, 'parent': None, 'status': True, 'visible': True,
-                'backend_visible': True, 'frontend_visible': True,
-            },
-        )
+        org_group, _ = self._get_organization_group()
         specs = [
             ('字典管理', 'Dictionary', '字典管理', 'layui-icon-read',
              '/data/dictionary', 'dict:view', 1, group),
@@ -344,17 +353,9 @@ class Command(BaseCommand):
                 admin_role.menus.add(menu)
             self.stdout.write(self.style.SUCCESS('  创建菜单: 权限目录'))
 
-    def _ensure_140_menus(self):
+    def _ensure_140_menus(self, force=False):
         """为 1.14.0 之前创建的安装补齐组织人事菜单分组。"""
-        group, group_created = Menu.objects.get_or_create(
-            name='组织人事',
-            defaults={
-                'name_en': 'Organization', 'name_zh_hans': '组织人事',
-                'icon': 'layui-icon-group', 'path': '', 'menu_type': 1,
-                'sort': 2, 'parent': None, 'status': True, 'visible': True,
-                'backend_visible': True, 'frontend_visible': True,
-            },
-        )
+        group, group_created = self._get_organization_group()
         top_level_sorts = {
             '权限管理': 1, '组织人事': 2, '系统管理': 3,
             '运维管理': 4, '数据管理': 5,
@@ -378,7 +379,7 @@ class Command(BaseCommand):
         admin_role = Role.objects.filter(code='admin').first()
         changed = []
         for name, name_en, name_zh, icon, path, permission, sort in specs:
-            menu = Menu.objects.filter(name=name).first()
+            menu = Menu.objects.filter(name=name).order_by('id').first()
             if not menu:
                 menu = Menu.objects.create(
                     name=name, name_en=name_en, name_zh_hans=name_zh,
@@ -396,10 +397,10 @@ class Command(BaseCommand):
                 if menu.sort != sort:
                     menu.sort = sort
                     updated.append('sort')
-                if menu.path != path:
+                if (force and menu.path != path) or not menu.path:
                     menu.path = path
                     updated.append('path')
-                if menu.permission != permission:
+                if (force and menu.permission != permission) or not menu.permission:
                     menu.permission = permission
                     updated.append('permission')
                 if updated:

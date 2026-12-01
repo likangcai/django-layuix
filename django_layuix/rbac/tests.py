@@ -3023,8 +3023,12 @@ class RuntimeGovernanceTests(TestCase):
         ).exists())
 
         approved_list = self.client.get(
-            '/admin/api/rbac/position-changes/list/?status=1'
+            '/admin/api/rbac/position-changes/list/?status=1&page_size=100'
         ).json()['data']['list']
+        self.assertIn(
+            request_id, [row['id'] for row in approved_list],
+            '审批通过的记录未出现在列表首页',
+        )
         approved_row = next(
             row for row in approved_list if row['id'] == request_id
         )
@@ -4060,13 +4064,14 @@ class RuntimeGovernanceTests(TestCase):
         source = (root / 'django_layuix/rbac/management/commands/init_menu.py').read_text(
             encoding='utf-8-sig'
         )
-        self.assertIn('def _ensure_140_menus(self):', source)
-        self.assertIn('self._ensure_140_menus()', source)
+        self.assertIn('def _ensure_140_menus(self, force=False):', source)
+        self.assertIn('self._ensure_140_menus(force=force)', source)
         for name in ('组织人事', '部门管理', '岗位管理', '职级管理', '调岗审批'):
             self.assertIn("'%s'" % name, source)
 
         permission = Menu.objects.create(name='权限管理', menu_type=1, sort=1)
         Menu.objects.create(name='组织人事', menu_type=1, sort=9)
+        Menu.objects.create(name='组织人事', menu_type=1, sort=10)
         change = Menu.objects.create(
             name='调岗审批', parent=permission, menu_type=2, sort=4,
         )
@@ -4078,7 +4083,7 @@ class RuntimeGovernanceTests(TestCase):
         command._ensure_140_menus()
         change.refresh_from_db()
         job.refresh_from_db()
-        org = Menu.objects.get(name='组织人事')
+        org = Menu.objects.filter(name='组织人事').order_by('id').first()
         self.assertEqual(change.parent_id, org.pk)
         self.assertEqual(job.parent_id, org.pk)
         self.assertEqual(org.sort, 2)
@@ -4097,6 +4102,9 @@ class RuntimeGovernanceTests(TestCase):
             'id="statusFilter"', 'id="searchChangesBtn"',
             'id="createChangeBtn"', 'data-permission="position_change:add"',
             ">{{ t('common.add') }}</button>",
+            'title="{{ escapeHtml(account) }}"', '{{ escapeHtml(account) }}',
+            'safeAttachmentUrl(d.attachments[i].url)',
+            'rel="noopener noreferrer"',
         ):
             self.assertIn(marker, page)
         for marker in (
@@ -4104,6 +4112,7 @@ class RuntimeGovernanceTests(TestCase):
             'pc-status-select-wrap', 'syncStatusTab',
             "title: t('positionChange.applicant')",
             '<h1 data-i18n="positionChange.title">调岗审批</h1>',
+            'title="{{ account }}"',
             'data-dialog-cancel', 'lay-submit lay-filter="positionChangeSubmit"',
         ):
             self.assertNotIn(marker, page)
