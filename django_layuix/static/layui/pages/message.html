@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <!-- 作者：影子（Yingzi） -->
 <html lang="zh-CN">
 <head>
@@ -7,8 +7,8 @@
     <title data-i18n="message.title">消息推送</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.19.0">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.19.0">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.20.0">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=1.20.0">
     <script>
         (function() {
             var themeMode = 'light';
@@ -58,12 +58,12 @@
             <input type="text" id="messageKeyword" class="layui-input" placeholder="{{ t('message.searchPlaceholder') }}" autocomplete="off">
             <select id="messageTypeFilter" aria-label="{{ t('message.allChannels') }}">
                 <option value="">{{ t('message.allChannels') }}</option>
-                <option value="wecom">企业微信</option>
-                <option value="dingtalk">钉钉</option>
-                <option value="feishu">飞书</option>
-                <option value="email">邮箱</option>
-                <option value="webhook">通用 Webhook</option>
-                <option value="api">对外 API</option>
+                <option value="wecom">{{ t('message.type.wecom') }}</option>
+                <option value="dingtalk">{{ t('message.type.dingtalk') }}</option>
+                <option value="feishu">{{ t('message.type.feishu') }}</option>
+                <option value="email">{{ t('message.type.email') }}</option>
+                <option value="webhook">{{ t('message.type.webhook') }}</option>
+                <option value="api">{{ t('message.type.api') }}</option>
             </select>
             <div class="message-toolbar-actions">
                 <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="searchMessageBtn" data-ui-action="search">{{ t('common.search') }}</button>
@@ -86,17 +86,17 @@
 
 <script type="text/html" id="messageLogStatusTpl">
     {{# if(d.status === 'success'){ }}
-    <span class="layui-badge layui-bg-green">成功</span>
+    <span class="layui-badge layui-bg-green">{{ t('message.success') }}</span>
     {{# } else if(d.status === 'skipped'){ }}
-    <span class="layui-badge">预览</span>
+    <span class="layui-badge">{{ t('message.previewStatus') }}</span>
     {{# } else { }}
-    <span class="layui-badge layui-bg-gray">失败</span>
+    <span class="layui-badge layui-bg-gray">{{ t('message.failStatus') }}</span>
     {{# } }}
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=1.19.0"></script>
-<script src="/static/layui/js/i18n.js?v=1.19.0"></script>
+<script src="/static/layui/js/common.js?v=1.20.0"></script>
+<script src="/static/layui/js/i18n.js?v=1.20.0"></script>
 <script>
 I18N.getLang();
 renderI18n();
@@ -107,32 +107,37 @@ layui.use(['table', 'form', 'layer'], function() {
     var layer = layui.layer;
     var $ = layui.$;
 
-    var TYPE_LABELS = {
-        wecom: '企业微信', dingtalk: '钉钉', feishu: '飞书',
-        email: '邮箱', webhook: '通用 Webhook', api: '对外 API'
+    var TYPE_LABEL_KEYS = {
+        wecom: 'message.type.wecom', dingtalk: 'message.type.dingtalk',
+        feishu: 'message.type.feishu', email: 'message.type.email',
+        webhook: 'message.type.webhook', api: 'message.type.api'
     };
+
+    function typeLabel(type) {
+        return t(TYPE_LABEL_KEYS[type] || '') || type;
+    }
     var CONFIG_SCHEMA = {
-        wecom: [{key:'webhook', label:'Webhook 地址', type:'text', required:true}],
+        wecom: [{key:'webhook', label:t('message.config.webhook'), type:'text', required:true}],
         dingtalk: [
-            {key:'webhook', label:'Webhook 地址', type:'text', required:true},
-            {key:'secret', label:'签名密钥', type:'text'},
-            {key:'timeout', label:'超时(秒)', type:'number'}
+            {key:'webhook', label:t('message.config.webhook'), type:'text', required:true},
+            {key:'secret', label:t('message.config.secret'), type:'text'},
+            {key:'timeout', label:t('message.config.timeout'), type:'number'}
         ],
-        feishu: [{key:'webhook', label:'Webhook 地址', type:'text', required:true}],
+        feishu: [{key:'webhook', label:t('message.config.webhook'), type:'text', required:true}],
         email: [
-            {key:'recipients', label:'收件人（逗号分隔）', type:'text', required:true},
-            {key:'from_email', label:'发件人'}
+            {key:'recipients', label:t('message.config.recipients'), type:'text', required:true},
+            {key:'from_email', label:t('message.config.fromEmail')}
         ],
         webhook: [
-            {key:'url', label:'Webhook 地址', type:'text', required:true},
-            {key:'headers', label:'请求头(JSON)', type:'textarea'},
-            {key:'timeout', label:'超时(秒)', type:'number'}
+            {key:'url', label:t('message.config.webhook'), type:'text', required:true},
+            {key:'headers', label:t('message.config.headers'), type:'textarea'},
+            {key:'timeout', label:t('message.config.timeout'), type:'number'}
         ],
         api: [
-            {key:'endpoint', label:'API 地址', type:'text', required:true},
-            {key:'token', label:'Bearer Token'},
-            {key:'headers', label:'请求头(JSON)', type:'textarea'},
-            {key:'timeout', label:'超时(秒)', type:'number'}
+            {key:'endpoint', label:t('message.config.endpoint'), type:'text', required:true},
+            {key:'token', label:t('message.config.token')},
+            {key:'headers', label:t('message.config.headers'), type:'textarea'},
+            {key:'timeout', label:t('message.config.timeout'), type:'number'}
         ]
     };
     var channels = [];
@@ -166,13 +171,13 @@ layui.use(['table', 'form', 'layer'], function() {
         channels.forEach(function(row) {
             html += '<div class="message-card">'
                 + '<div class="message-card-head"><div><h3>' + esc(row.name) + '</h3>'
-                + '<div class="message-card-code">' + esc(TYPE_LABELS[row.channel_type] || row.channel_type) + ' · ' + esc(row.code) + '</div></div>'
+                + '<div class="message-card-code">' + esc(row.channel_type_label || typeLabel(row.channel_type)) + ' · ' + esc(row.code) + '</div></div>'
                 + '<span class="message-badge ' + (row.enabled ? 'on' : 'off') + '">' + (row.enabled ? t('message.enabled') : t('message.disabled')) + '</span></div>'
                 + '<div class="message-card-meta">' + esc(row.description || '-') + '</div>'
                 + '<div class="message-card-actions">'
                 + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-action="config" data-id="' + row.id + '">' + t('message.config') + '</button>'
                 + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-action="test" data-id="' + row.id + '">' + t('message.test') + '</button>'
-                + '<button type="button" class="layui-btn layui-btn-xs layui-btn-danger" data-action="delete" data-id="' + row.id + '" data-permission="message:edit">删除</button>'
+                + '<button type="button" class="layui-btn layui-btn-xs layui-btn-danger" data-action="delete" data-id="' + row.id + '" data-permission="message:edit">' + t('message.delete') + '</button>'
                 + '</div></div>';
         });
         grid.html(html);
@@ -200,17 +205,17 @@ layui.use(['table', 'form', 'layer'], function() {
         var type = row ? row.channel_type : 'wecom';
         var config = row ? row.config : {};
         var title = row ? t('message.editChannel') : t('message.newChannel');
-        var typeOptions = Object.keys(TYPE_LABELS).map(function(key) {
-            return '<option value="' + key + '"' + (key === type ? ' selected' : '') + '>' + TYPE_LABELS[key] + '</option>';
+        var typeOptions = ['wecom', 'dingtalk', 'feishu', 'email', 'webhook', 'api'].map(function(key) {
+            return '<option value="' + key + '"' + (key === type ? ' selected' : '') + '>' + typeLabel(key) + '</option>';
         }).join('');
         var html = '<form class="layui-form" style="padding:20px 24px;" lay-filter="messageChannelForm">'
             + '<div class="message-form-grid">'
-            + '<div class="layui-form-item"><label class="layui-form-label">渠道名称</label><div class="layui-input-block"><input name="name" class="layui-input" lay-verify="required" value="' + esc(row ? row.name : '') + '"></div></div>'
-            + '<div class="layui-form-item"><label class="layui-form-label">渠道编码</label><div class="layui-input-block"><input name="code" class="layui-input" value="' + esc(row ? row.code : '') + '"' + (row ? ' disabled' : '') + '></div></div>'
-            + '<div class="layui-form-item"><label class="layui-form-label">渠道类型</label><div class="layui-input-block"><select name="channel_type" lay-filter="messageChannelType">' + typeOptions + '</select></div></div>'
-            + '<div class="layui-form-item"><label class="layui-form-label">排序</label><div class="layui-input-block"><input name="sort" type="number" class="layui-input" value="' + esc(row ? row.sort : 0) + '"></div></div>'
-            + '<div class="layui-form-item message-form-full"><label class="layui-form-label">说明</label><div class="layui-input-block"><input name="description" class="layui-input" value="' + esc(row ? row.description : '') + '"></div></div>'
-            + '<div class="layui-form-item message-form-full"><label class="layui-form-label">启用</label><div class="layui-input-block"><input type="checkbox" name="enabled" lay-skin="switch" lay-text="是|否"' + (!row || row.enabled ? ' checked' : '') + '></div></div>'
+            + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.name') + '</label><div class="layui-input-block"><input name="name" class="layui-input" lay-verify="required" value="' + esc(row ? row.name : '') + '"></div></div>'
+            + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.code') + '</label><div class="layui-input-block"><input name="code" class="layui-input" value="' + esc(row ? row.code : '') + '"' + (row ? ' disabled' : '') + '></div></div>'
+            + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.channel') + '</label><div class="layui-input-block"><select name="channel_type" lay-filter="messageChannelType">' + typeOptions + '</select></div></div>'
+            + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.sort') + '</label><div class="layui-input-block"><input name="sort" type="number" class="layui-input" value="' + esc(row ? row.sort : 0) + '"></div></div>'
+            + '<div class="layui-form-item message-form-full"><label class="layui-form-label">' + t('message.description') + '</label><div class="layui-input-block"><input name="description" class="layui-input" value="' + esc(row ? row.description : '') + '"></div></div>'
+            + '<div class="layui-form-item message-form-full"><label class="layui-form-label">' + t('message.enabledLabel') + '</label><div class="layui-input-block"><input type="checkbox" name="enabled" lay-skin="switch" lay-text="' + t('common.yes') + '|' + t('common.no') + '"' + (!row || row.enabled ? ' checked' : '') + '></div></div>'
             + '<div id="configFields" class="message-form-full">' + configFields(type, config) + '</div>'
             + '</div></form>';
         var index = layer.open({
@@ -251,7 +256,7 @@ layui.use(['table', 'form', 'layer'], function() {
             enabled: $form.find('[name="enabled"]').is(':checked'),
             config: collectConfig()
         };
-        if (!body.name) { layer.msg('请输入渠道名称', {icon:2}); return; }
+        if (!body.name) { layer.msg(t('message.invalidName'), {icon:2}); return; }
         var url = editingChannel
             ? '/admin/api/rbac/message/channels/' + editingChannel.id + '/update/'
             : '/admin/api/rbac/message/channels/create/';
@@ -267,12 +272,12 @@ layui.use(['table', 'form', 'layer'], function() {
         var options = channels.filter(function(row) { return row.enabled; }).map(function(row) {
             return '<option value="' + row.id + '">' + esc(row.name) + '</option>';
         }).join('');
-        if (!options) { layer.msg('请先启用一个消息渠道', {icon:2}); return; }
+        if (!options) { layer.msg(t('message.pleaseEnable'), {icon:2}); return; }
         var html = '<form class="layui-form" style="padding:20px 24px;" lay-filter="messageSendForm">'
-            + '<div class="layui-form-item"><label class="layui-form-label">渠道</label><div class="layui-input-block"><select name="channel_id" lay-verify="required">' + options + '</select></div></div>'
-            + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.subject') + '</label><div class="layui-input-block"><input name="subject" class="layui-input" value="系统通知"></div></div>'
+            + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.channel') + '</label><div class="layui-input-block"><select name="channel_id" lay-verify="required">' + options + '</select></div></div>'
+            + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.subject') + '</label><div class="layui-input-block"><input name="subject" class="layui-input" value="' + t('message.defaultSubject') + '"></div></div>'
             + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.content') + '</label><div class="layui-input-block"><textarea name="content" class="layui-textarea" lay-verify="required"></textarea></div></div>'
-            + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.recipients') + '</label><div class="layui-input-block"><input name="recipients" class="layui-input" placeholder="可选，覆盖渠道默认收件人"></div></div>'
+            + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.recipients') + '</label><div class="layui-input-block"><input name="recipients" class="layui-input" placeholder="' + t('message.recipientHint') + '"></div></div>'
             + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.dryRun') + '</label><div class="layui-input-block"><input type="checkbox" name="dry_run" lay-skin="switch" lay-text="是|否"></div></div>'
             + '</form>';
         layer.open({
@@ -314,13 +319,13 @@ layui.use(['table', 'form', 'layer'], function() {
         height: 260,
         defaultToolbar: [],
         cols: [[
-            {field:'create_time', title:'时间', width:170},
-            {field:'channel_name', title:'渠道', width:140},
-            {field:'channel_type', title:'类型', width:110},
+            {field:'create_time', title:t('message.time'), width:170},
+            {field:'channel_name', title:t('message.channel'), width:140},
+            {field:'channel_type', title:t('message.type'), width:110},
             {field:'subject', title:t('message.subject'), minWidth:160},
-            {field:'status', title:'结果', width:90, align:'center', templet:'#messageLogStatusTpl'},
-            {field:'cost_ms', title:'耗时(ms)', width:100, align:'center'},
-            {field:'error', title:'错误信息', minWidth:180}
+            {field:'status', title:t('message.result'), width:90, align:'center', templet:'#messageLogStatusTpl'},
+            {field:'cost_ms', title:t('message.cost'), width:100, align:'center'},
+            {field:'error', title:t('message.error'), minWidth:180}
         ]]
     });
 
@@ -336,7 +341,7 @@ layui.use(['table', 'form', 'layer'], function() {
             });
         }
         if (action === 'delete') {
-            layer.confirm('确认删除该渠道？', {icon:3, title:t('common.confirm')}, function(index) {
+            layer.confirm(t('message.confirmDelete'), {icon:3, title:t('common.confirm')}, function(index) {
                 layer.close(index);
                 postApi('/admin/api/rbac/message/channels/' + id + '/delete/', {}, function(res) {
                     layer.msg(res.msg || t('common.fail'), {icon: res.code === 200 ? 1 : 2});

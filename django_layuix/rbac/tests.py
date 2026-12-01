@@ -1943,10 +1943,10 @@ class RbacFinalAuditTests(TestCase):
             repair_permission_paths,
         )
 
-        self.assertTrue(is_page_permission('log:view'))
-        self.assertFalse(is_page_permission('log:test'))
+        self.assertTrue(is_page_permission('role:view'))
+        self.assertFalse(is_page_permission('role:copy'))
         self.assertEqual(
-            page_path_for_permission('log:test'), '/static/layui/pages/log.html'
+            page_path_for_permission('role:copy'), '/static/layui/pages/role.html'
         )
         self.assertEqual(
             page_path_for_permission('server:view_log'),
@@ -1955,14 +1955,14 @@ class RbacFinalAuditTests(TestCase):
         register_page_permissions()
         repair_permission_paths()
         button = Menu.objects.get(
-            plugin_key='permission_catalog', permission='log:test'
+            plugin_key='permission_catalog', permission='role:copy'
         )
-        self.assertEqual(button.path, '/static/layui/pages/log.html')
+        self.assertEqual(button.path, '/static/layui/pages/role.html')
 
         response = self.client.get(
-            '/admin/api/rbac/permission-catalog/?kind=button&keyword=log:test'
+            '/admin/api/rbac/permission-catalog/?kind=button&keyword=role:copy'
         ).json()['data']
-        self.assertTrue(any(row['code'] == 'log:test' for row in response['list']))
+        self.assertTrue(any(row['code'] == 'role:copy' for row in response['list']))
         self.assertTrue(all(row['kind'] == 'button' for row in response['list']))
 
         response = self.client.get(
@@ -4471,6 +4471,19 @@ class RuntimeGovernanceTests(TestCase):
             'applyDataPermissions',
         ):
             self.assertIn(marker, common_js)
+
+        from .permission_registry import permission_catalog
+        catalog = permission_catalog()
+        self.assertLessEqual(len(catalog), 100)
+        self.assertIn('dashboard:view', catalog)
+        self.assertIn('message:send', catalog)
+        self.assertNotIn('dashboard:add', catalog)
+
+        message_page = (root / 'django_layuix/static/layui/pages/message.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("t('message.config.webhook')", message_page)
+        self.assertNotIn('企业微信', message_page)
 
     def test_docs_index_tracks_roadmap_and_archive(self):
         root = Path(__file__).resolve().parents[2]

@@ -102,6 +102,36 @@ EXTRA_PERMISSION_CODES = {
     'message:send',
 }
 
+# 代码中实际存在鉴权点或前端权限判断的权限码。
+# 目录只注册真实权限，避免“前缀 × 动作”笛卡尔积产生幽灵权限。
+ENFORCED_PERMISSION_CODES = frozenset({
+    'abac:add', 'abac:delete', 'abac:edit', 'abac:view',
+    'ai_config:add', 'ai_config:delete', 'ai_config:edit',
+    'ai_config:set_default', 'ai_config:test', 'ai_config:view',
+    'config:add', 'config:delete', 'config:edit', 'config:view',
+    'constraint:add', 'constraint:delete', 'constraint:edit', 'constraint:view',
+    'dashboard:view',
+    'dept:add', 'dept:delete', 'dept:edit', 'dept:view',
+    'dict:add', 'dict:delete', 'dict:edit', 'dict:view',
+    'job_level:add', 'job_level:delete', 'job_level:edit', 'job_level:view',
+    'log:view',
+    'member_level:add', 'member_level:delete', 'member_level:edit', 'member_level:view',
+    'menu:add', 'menu:delete', 'menu:edit', 'menu:view',
+    'message:edit', 'message:send', 'message:view',
+    'permission:edit', 'permission:view',
+    'plugin:view',
+    'position:add', 'position:delete', 'position:edit', 'position:view',
+    'position_change:add', 'position_change:approve', 'position_change:view',
+    'region:add', 'region:delete', 'region:edit', 'region:view',
+    'role:add', 'role:copy', 'role:delete', 'role:edit', 'role:view',
+    'scope:add', 'scope:delete', 'scope:edit', 'scope:view',
+    'server:add', 'server:delete', 'server:edit', 'server:terminal',
+    'server:view', 'server:view_log',
+    'token:delete', 'token:view',
+    'user:add', 'user:delete', 'user:edit', 'user:reset_password',
+    'user:toggle_status', 'user:view',
+})
+
 
 def is_page_permission(code):
     """判断权限码是否为页面权限，不再依赖 path 是否为空。"""
@@ -349,12 +379,10 @@ def permission_for_path(path):
 
 @lru_cache(maxsize=1)
 def permission_catalog():
-    """返回集中目录中的全部内置权限码。"""
+    """返回实际可鉴权的页面/按钮权限码集合。"""
     codes = set(PAGE_PERMISSIONS.values())
     codes.update(EXTRA_PERMISSION_CODES)
-    for prefix in _button_prefixes():
-        for action in BUTTON_ACTIONS:
-            codes.add('%s:%s' % (prefix, action))
+    codes.update(ENFORCED_PERMISSION_CODES)
     return sorted(codes)
 
 
