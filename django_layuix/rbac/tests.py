@@ -6352,6 +6352,21 @@ class FrontendVisibilityTests(SimpleTestCase):
         self.assertNotIn('syncDictTableHeights', dictionary)
         self.assertNotIn('resize.dictTables', dictionary)
 
+    def test_recent_dialogs_do_not_leave_bottom_gap(self):
+        """新增页面的表单弹窗使用自适应高度并填满内容区。"""
+        css = (self.root / 'django_layuix/static/layui/css/admin.css').read_text(
+            encoding='utf-8-sig'
+        )
+        plugin = self._read(self.pages_dir / 'plugin-dependencies.html')
+        message = self._read(self.pages_dir / 'message.html')
+        self.assertIn('.layui-layer.layui-layer-admin .layui-layer-resize { display: none; }', css)
+        self.assertIn('.dialog-fill-content', css)
+        self.assertIn('dialogHeight + ', plugin)
+        self.assertNotIn("area: ['620px', '520px']", plugin)
+        self.assertNotIn('height:360px', plugin)
+        self.assertNotIn("'80%'", message)
+        self.assertNotIn("'78%'", message)
+
     def test_native_layer_open_dialogs_use_admin_skin(self):
         """消息页原生弹窗也使用统一后台皮肤。"""
         message = self._read(self.pages_dir / 'message.html')

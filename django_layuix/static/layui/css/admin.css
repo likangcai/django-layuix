@@ -3008,6 +3008,15 @@ textarea:focus-visible,
 .layui-layer-msg { border-radius: var(--radius-md); }
 .layui-laypage button,
 .layui-laypage a { border-radius: var(--button-radius); }
+/* 弹窗不需要 Layui 自带缩放手柄，避免按钮下方额外空白 */
+.layui-layer.layui-layer-admin .layui-layer-resize { display: none; }
+/* 代码/配置类弹窗内容填满可用高度，避免固定文本框高度留下空白 */
+.layui-layer.layui-layer-admin .dialog-fill-content {
+    display: flex; flex-direction: column; height: 100%; box-sizing: border-box;
+}
+.layui-layer.layui-layer-admin .dialog-fill-content > .layui-textarea {
+    flex: 1 1 auto; min-height: 0; resize: none;
+}
 
 /* ==========================================================================
    权限治理工作台：约束 / ABAC / 数据范围共用设计语言

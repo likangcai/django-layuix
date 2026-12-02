@@ -7,8 +7,8 @@
     <title>插件依赖</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.20">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.20">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.21">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.21">
     <script>
         function syncParentTheme() {
             var themeMode = 'light';
@@ -121,7 +121,7 @@
 </div>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=2.4.20"></script>
+<script src="/static/layui/js/common.js?v=2.4.21"></script>
 <script>
 (function () {
     'use strict';
@@ -356,11 +356,12 @@
             var configUrl = '/admin/api/rbac/plugins/' + encodeURIComponent(key) + '/config/';
             apiGet(configUrl).then(function (res) {
                 var current = JSON.stringify((res && res.data && res.data.config) || {}, null, 2);
+                var dialogHeight = Math.min(520, window.innerHeight - 120);
                 LayuiUI.dialog({
                     title: '插件配置 - ' + key,
-                    area: ['620px', '520px'],
-                    maxHeight: '80vh',
-                    content: '<div style="padding:16px;"><textarea id="pluginConfigText" class="layui-textarea" style="height:360px;">' + escapeHtml(current) + '</textarea></div>',
+                    area: ['620px', dialogHeight + 'px'],
+                    maxHeight: Math.max(280, window.innerHeight - 180) + 'px',
+                    content: '<div class="dialog-fill-content" style="padding:16px;"><textarea id="pluginConfigText" class="layui-textarea">' + escapeHtml(current) + '</textarea></div>',
                     btn: ['保存', '取消'],
                     yes: function (index, layero) {
                         var value = $(layero).find('#pluginConfigText').val();
