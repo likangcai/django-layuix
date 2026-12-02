@@ -6416,6 +6416,15 @@ class FrontendVisibilityTests(SimpleTestCase):
         self.assertNotIn('{{ d.jobLevelOptions', page)
         self.assertIn('name="job_level_id"', page)
 
+    def test_region_parent_select_uses_remote_search(self):
+        """地区弹窗上级选择应从接口按关键字检索，而不是只用本地缓存。"""
+        page = self._read(self.pages_dir / 'region.html')
+        common_js = self._read(self.js_dir / 'common.js')
+        self.assertIn('data-remote-search-url="/admin/api/rbac/regions/', page)
+        self.assertIn('data-exclude-prefix', page)
+        self.assertIn('var loadRemoteOptions = function', common_js)
+        self.assertIn("select.getAttribute('data-remote-search-url')", common_js)
+
     def test_dialog_selects_support_search_filter(self):
         """弹窗内的 Layui 下拉框统一支持输入过滤。"""
         common_js = self._read(self.js_dir / 'common.js')

@@ -611,6 +611,10 @@ function enableDialogSelectSearch(box, dl) {
     if (!box || !dl) return;
     var input = box.querySelector('.layui-select-title input');
     if (!input) return;
+    var select = box.querySelector('select');
+    var remoteUrl = select && select.getAttribute('data-remote-search-url');
+    var remoteTimer = null;
+    var remoteSeq = 0;
     var oldSearch = dl.querySelector('.layui-select-search');
     if (oldSearch) oldSearch.parentNode.removeChild(oldSearch);
     var empty = dl.querySelector('.layui-select-empty');
@@ -644,6 +648,61 @@ function enableDialogSelectSearch(box, dl) {
         fitDialogDropdown(box);
     };
 
+    var renderRemoteOptions = function(rows) {
+        var selectedValue = select.value;
+        var selectedLabel = '';
+        Array.prototype.some.call(select.options, function(option) {
+            if (String(option.value) === String(selectedValue)) {
+                selectedLabel = option.textContent;
+                return true;
+            }
+            return false;
+        });
+        Array.prototype.slice.call(dl.querySelectorAll('dd')).forEach(function(dd) {
+            dd.parentNode.removeChild(dd);
+        });
+        var appendOption = function(value, label, selected) {
+            var dd = document.createElement('dd');
+            dd.setAttribute('lay-value', String(value));
+            if (selected) dd.className = 'layui-this';
+            dd.textContent = label;
+            dl.insertBefore(dd, empty);
+        };
+        appendOption('', select.getAttribute('data-empty-label') || '', !selectedValue);
+        var hasSelected = false;
+        rows.forEach(function(row) {
+            var value = String(row.id);
+            var selected = value === String(selectedValue);
+            if (selected) hasSelected = true;
+            appendOption(value, (row.name || '') + ' (' + (row.code || '') + ')', selected);
+        });
+        if (selectedValue && !hasSelected) {
+            appendOption(selectedValue, selectedLabel || selectedValue, true);
+        }
+        empty.style.display = 'none';
+        refreshOptions();
+        apply();
+        fitDialogDropdown(box);
+    };
+
+    var loadRemoteOptions = function(keyword) {
+        var current = ++remoteSeq;
+        if (typeof getApi !== 'function') return;
+        getApi(remoteUrl + '&keyword=' + encodeURIComponent(keyword || ''), function(res) {
+            if (current !== remoteSeq || !res || res.code !== 200) return;
+            var payload = res.data || {};
+            var rows = Array.prototype.slice.call(payload.list || []);
+            var excludeId = select.getAttribute('data-exclude-id') || '';
+            var excludePrefix = select.getAttribute('data-exclude-prefix') || '';
+            rows = rows.filter(function(row) {
+                if (excludeId && String(row.id) === String(excludeId)) return false;
+                if (excludePrefix && String(row.code || '').indexOf(excludePrefix) === 0) return false;
+                return true;
+            });
+            renderRemoteOptions(rows);
+        });
+    };
+
     refreshOptions();
     apply();
     if (!input.__layuiFilterBound) {
@@ -653,6 +712,10 @@ function enableDialogSelectSearch(box, dl) {
         input.classList.add('layui-select-filter');
         input.addEventListener('focus', function() {
             box.__layuiFilterActive = false;
+            if (remoteUrl) {
+                loadRemoteOptions('');
+                return;
+            }
             refreshOptions();
             apply();
             setTimeout(function() { input.select(); }, 0);
@@ -660,6 +723,11 @@ function enableDialogSelectSearch(box, dl) {
         input.addEventListener('input', function(event) {
             event.stopPropagation();
             box.__layuiFilterActive = true;
+            if (remoteUrl) {
+                if (remoteTimer) clearTimeout(remoteTimer);
+                remoteTimer = setTimeout(function() { loadRemoteOptions(input.value); }, 180);
+                return;
+            }
             apply();
         });
         input.addEventListener('keydown', function(event) {
