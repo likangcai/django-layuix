@@ -905,6 +905,18 @@ function openStandardDialog(options) {
                     var available = Math.max(160, window.innerHeight - chromeHeight - 20);
                     var contentLimit = Math.max(160, Math.min(limit || available, available));
                     $content.css({maxHeight: contentLimit + 'px', overflow: 'auto', overflowX: 'hidden'});
+                    // 内容只轻微超出时直接放开，避免 Layui 下拉列表被滚动容器裁切。
+                    var contentEl = $content[0];
+                    if (contentEl) {
+                        var overflowPx = contentEl.scrollHeight - contentEl.clientHeight;
+                        if (overflowPx > 0 && overflowPx <= 24) {
+                            $content.css({
+                                maxHeight: (contentEl.scrollHeight + 4) + 'px',
+                                overflow: 'visible',
+                                overflowX: 'visible'
+                            });
+                        }
+                    }
                     var actualHeight = layerEl.getBoundingClientRect().height;
                     var top = actualHeight > window.innerHeight - 20
                         ? 10

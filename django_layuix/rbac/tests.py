@@ -6243,6 +6243,7 @@ class FrontendVisibilityTests(SimpleTestCase):
         css = (self.root / 'django_layuix/static/layui/css/admin.css').read_text(
             encoding='utf-8-sig'
         )
+        common_js = self._read(self.js_dir / 'common.js')
         oidc = self._read(self.pages_dir / 'oidc-settings.html')
         self.assertIn('.layui-layer.layui-layer-dialog .layui-layer-title', css)
         self.assertIn('.layui-layer.layui-layer-dialog .layui-layer-btn', css)
@@ -6256,6 +6257,9 @@ class FrontendVisibilityTests(SimpleTestCase):
         self.assertIn('margin-bottom: -8px', css)
         self.assertIn('.layui-layer.layui-layer-admin form .menu-form-actions,', css)
         self.assertIn('background: #f8fafc', css)
+        self.assertIn('overflowPx <= 24', common_js)
+        self.assertIn("overflow: 'visible'", common_js)
+        self.assertIn('bottom: 42px !important', css)
         self.assertIn('min-width: 360px', css)
         self.assertIn('.layui-layer-dialog .layui-layer-content.layui-layer-padding', css)
         self.assertIn('.layui-layer-dialog .layui-layer-content .layui-layer-face', css)
