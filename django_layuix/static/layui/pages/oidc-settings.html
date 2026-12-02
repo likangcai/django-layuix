@@ -6,17 +6,16 @@
     <title></title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.15">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.15">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.16">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.16">
     <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=2.4.15"></script>
-    <script src="/static/layui/js/i18n.js?v=2.4.15"></script>
+    <script src="/static/layui/js/common.js?v=2.4.16"></script>
+    <script src="/static/layui/js/i18n.js?v=2.4.16"></script>
     <style>
         body { margin: 0; background: var(--bg-primary); color: var(--text-primary); font-size: 0.875rem; line-height: 1.6; }
         .oidc-page { padding: 24px; }
-        .oidc-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; margin-bottom: 24px; }
-        .oidc-header-actions { justify-content: flex-end; }
-        .oidc-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+        .oidc-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+        .oidc-card-head-copy { min-width: 0; }
         .oidc-page :focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
         .oidc-card { min-width: 0; padding: 20px; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 8px; box-shadow: var(--shadow-sm); }
         .oidc-card h2 { margin: 0; font-size: 1.25rem; line-height: 1.3; font-weight: 600; color: var(--text-primary); }
@@ -51,7 +50,6 @@
         .oidc-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
         @media (max-width: 900px) {
             .oidc-page { padding: 16px; }
-            .oidc-header { align-items: flex-start; }
             .oidc-summary-grid { grid-template-columns: 1fr; }
         }
         @media (prefers-reduced-motion: reduce) {
@@ -62,15 +60,6 @@
 <body>
 <main class="oidc-page" id="main-content" aria-busy="true">
     <p class="oidc-sr-only" id="oidcLiveStatus" role="status" aria-live="polite">{{ t('oidcSettings.loading') }}</p>
-    <header class="oidc-header oidc-header-actions">
-        <div class="oidc-actions">
-            <button type="button" class="layui-btn layui-btn-sm oidc-rotate-btn" id="oidcRotateBtn" aria-label="{{ t('oidcSettings.rotateKeyAria') }}">
-                <span class="oidc-spinner" id="oidcRotateSpinner" hidden aria-hidden="true"></span>
-                <span id="oidcRotateLabel">{{ t('oidcSettings.rotateKey') }}</span>
-            </button>
-        </div>
-    </header>
-
     <div class="oidc-inline-error" id="oidcError" role="alert" hidden></div>
 
     <div class="oidc-summary-grid">
@@ -109,8 +98,16 @@
         </section>
 
         <section class="oidc-card" aria-labelledby="oidcCurrentKeyHeading">
-            <h2 id="oidcCurrentKeyHeading">{{ t('oidcSettings.currentKeyTitle') }}</h2>
-            <p class="oidc-card-hint">{{ t('oidcSettings.currentKeyHint') }}</p>
+            <div class="oidc-card-head">
+                <div class="oidc-card-head-copy">
+                    <h2 id="oidcCurrentKeyHeading">{{ t('oidcSettings.currentKeyTitle') }}</h2>
+                    <p class="oidc-card-hint">{{ t('oidcSettings.currentKeyHint') }}</p>
+                </div>
+                <button type="button" class="layui-btn layui-btn-sm oidc-rotate-btn" id="oidcRotateBtn" aria-label="{{ t('oidcSettings.rotateKeyAria') }}">
+                    <span class="oidc-spinner" id="oidcRotateSpinner" hidden aria-hidden="true"></span>
+                    <span id="oidcRotateLabel">{{ t('oidcSettings.rotateKey') }}</span>
+                </button>
+            </div>
             <dl class="oidc-kv">
                 <div>
                     <dt>{{ t('oidcSettings.kid') }}</dt>

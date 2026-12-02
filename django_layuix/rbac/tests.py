@@ -6211,7 +6211,11 @@ class FrontendVisibilityTests(SimpleTestCase):
 
         oidc = self._read(self.pages_dir / 'oidc-settings.html')
         self.assertNotIn('oidc-heading', oidc)
-        self.assertIn('oidc-header-actions', oidc)
+        self.assertNotIn('oidc-header', oidc)
+        self.assertIn('oidc-card-head', oidc)
+        heading_index = oidc.index('oidcCurrentKeyHeading')
+        rotate_index = oidc.index('id="oidcRotateBtn"')
+        self.assertLess(heading_index, rotate_index)
         self.assertNotIn('res.code !== 0', oidc)
         self.assertIn('res.code !== 200', oidc)
 
