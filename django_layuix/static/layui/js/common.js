@@ -606,6 +606,73 @@ function hasPagePermission(code) {
     return !!cu.is_superuser || ((cu.permissions || []).indexOf(code) > -1);
 }
 
+/** 弹窗内的 Layui 下拉框统一支持输入过滤，选项仍然走 Layui 原生点击选择。 */
+function enableDialogSelectSearch(box, dl) {
+    if (!box || !dl) return;
+    var input = dl.querySelector('.layui-select-search');
+    if (!input) {
+        input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'layui-input layui-select-search';
+        input.setAttribute('autocomplete', 'off');
+        input.placeholder = (typeof t === 'function' ? t('common.search') : 'Search') + '...';
+        dl.insertBefore(input, dl.firstChild);
+    }
+    var empty = dl.querySelector('.layui-select-empty');
+    if (!empty) {
+        empty = document.createElement('div');
+        empty.className = 'layui-select-empty';
+        dl.appendChild(empty);
+    }
+    var options = Array.prototype.slice.call(dl.querySelectorAll('dd'));
+    if (!options.length) {
+        empty.textContent = '暂无数据';
+        empty.style.display = 'block';
+        return;
+    }
+    options.forEach(function(option) {
+        option.__layuiSearchText = (option.textContent || '').trim().toLowerCase();
+        option.style.display = '';
+    });
+    input.value = '';
+    empty.style.display = 'none';
+
+    var apply = function() {
+        var keyword = input.value.trim().toLowerCase();
+        var visible = 0;
+        options.forEach(function(option) {
+            var matched = !keyword || (option.__layuiSearchText || '').indexOf(keyword) > -1;
+            option.style.display = matched ? '' : 'none';
+            if (matched) visible += 1;
+        });
+        empty.textContent = visible ? '' : '暂无数据';
+        empty.style.display = visible ? 'none' : 'block';
+        fitDialogDropdown(box);
+    };
+    if (!input.__layuiSearchBound) {
+        input.__layuiSearchBound = true;
+        input.addEventListener('input', apply);
+        input.addEventListener('click', function(event) { event.stopPropagation(); });
+        input.addEventListener('mousedown', function(event) { event.stopPropagation(); });
+        input.addEventListener('keyup', function(event) { event.stopPropagation(); });
+        input.addEventListener('keydown', function(event) {
+            event.stopPropagation();
+            if (event.key === 'Escape') {
+                box.classList.remove('layui-form-selected');
+                return;
+            }
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                var first = options.filter(function(option) {
+                    return option.style.display !== 'none';
+                })[0];
+                if (first) first.click();
+            }
+        });
+    }
+    setTimeout(function() { input.focus(); }, 0);
+}
+
 /** 弹窗内下拉列表按内容区可用空间自动选择方向，避免被标题或按钮区遮挡。 */
 function fitDialogDropdown(box) {
     var layer = box.closest && box.closest('.layui-layer.layui-layer-admin');
@@ -644,7 +711,13 @@ if (!window.__layuiDialogDropdownFitBound) {
             ? event.target.closest('.layui-layer.layui-layer-admin .layui-form-select')
             : null;
         if (!target) return;
-        setTimeout(function() { fitDialogDropdown(target); }, 0);
+        setTimeout(function() {
+            var dl = target.querySelector('dl');
+            if (dl && window.getComputedStyle(dl).display !== 'none') {
+                enableDialogSelectSearch(target, dl);
+            }
+            fitDialogDropdown(target);
+        }, 0);
     }, true);
 }
 

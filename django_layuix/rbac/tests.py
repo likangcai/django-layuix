@@ -6402,6 +6402,18 @@ class FrontendVisibilityTests(SimpleTestCase):
             used = set(re.findall(r"\bt\(\s*'(" + re.escape(prefix) + r"[^']+)'", page))
             self.assertEqual(used, defined, '%s 的 i18n 键与页面使用不一致' % filename)
 
+    def test_dialog_selects_support_search_filter(self):
+        """弹窗内的 Layui 下拉框统一支持输入过滤。"""
+        common_js = self._read(self.js_dir / 'common.js')
+        css = (self.root / 'django_layuix/static/layui/css/admin.css').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('function enableDialogSelectSearch', common_js)
+        self.assertIn("input.className = 'layui-input layui-select-search'", common_js)
+        self.assertIn('input.addEventListener(\'input\', apply)', common_js)
+        self.assertIn('.layui-select-search {', css)
+        self.assertIn('.layui-select-empty', css)
+
     def test_batch_task_dashboard_visualization(self):
         """批量任务页面提供状态分布与进度排行图表。"""
         page = self._read(self.pages_dir / 'batch-task.html')
