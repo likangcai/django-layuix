@@ -188,7 +188,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '2.4.1',        # 系统版本号（显示在侧边栏）
+    'system_version': '2.4.2',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -306,7 +306,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 2.4.1） |
+| `system_version` | 版本号 | 包版本（当前 2.4.2） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -695,6 +695,8 @@ class MyappConfig(AppConfig):
 
 `load_declarative_menus(path)` 返回 `{'menus': [...], 'buttons': [...]}`。若手动传给底层 API，必须写成 `register_menus(menus_data=data['menus'], buttons_data=data['buttons'])`；不要写 `register_menus(**data)`。`register_declarative_menus` 会自动映射参数，并在存在 `messages` 时调用 `register_plugin_messages`。
 
+**后台页面导入**：在“权限管理 → 菜单管理”工具栏点击“导入 JSON”（需 `menu:edit`），可上传 `.json` 文件或粘贴 JSON 文本。系统先调用 `POST /admin/api/rbac/menus/import/preview/` 做 dry-run 预览，确认后再调用 `POST /admin/api/rbac/menus/import/` 写库；导入只创建缺失项，不删除或覆盖已有菜单。仅支持 JSON，不支持 YAML。
+
 #### 方式三：自动扫描（已废弃，不推荐）
 
 > ⚠️ `auto_register_admin_apps` **已废弃**，不推荐使用。它创建的按钮权限在菜单重建后
@@ -997,7 +999,7 @@ LAYUIX_SCOPE_TREE = {
 | `cleanup_expired_tokens` | 清理过期 Token 与缓存状态 | `--dry-run`、`--batch-size` | 是，`--dry-run` 除外 |
 | `rename_app_labels` | 旧库升级：修正迁移记录与 ContentType 的 app label | 无 | 是 |
 | `sync_db_comments` | 生成或写入数据库表/字段中文注释 | `--app-label`、`--output`、`--apply`、`--no-columns`、`--exclude-auto-created` | 仅 `--apply` 时 |
-| `menu_dry_run` | 校验 JSON/YAML 菜单声明并输出预览 | `--file`（必填）、`--plugin-key`、`--json` | 否 |
+| `menu_dry_run` | 校验 JSON 菜单声明并输出预览 | `--file`（必填）、`--plugin-key`、`--json` | 否 |
 
 ### 示例项目命令
 
@@ -1029,13 +1031,33 @@ python manage.py makemigrations
 python manage.py migrate
 ```
 
-`sync_db_comments` 会优先读取 `db_table_comment` / `db_comment`；历史模型未声明时回退到 `verbose_name` / `help_text`。默认只生成 SQL/文档，要实际写入数据库需追加 `--apply`：
+`sync_db_comments` 会优先读取 `db_table_comment` / `db_comment`；历史模型未声明时回退到 `help_text` / `verbose_name` / `field.name`。默认只生成 SQL/文档，不写数据库。
+
+生成 SQL/文档文件（不写库）：
+
+```bash
+# 仅处理 RBAC app，输出到当前目录 db_comments.sql
+python manage.py sync_db_comments --app-label django_layuix_rbac --output db_comments.sql
+
+# 导出全部 app
+python manage.py sync_db_comments --output db_comments.sql
+```
+
+生成文件并同时写入数据库：
+
+```bash
+python manage.py sync_db_comments --app-label django_layuix_rbac --output db_comments.sql --apply
+```
+
+也可以不加 `--output`，直接把 SQL 打印到终端并用 `--apply` 执行：
 
 ```bash
 python manage.py sync_db_comments --apply
 ```
 
-MySQL/MariaDB 会从 `information_schema` 读取现有列定义，仅追加 `COMMENT`，避免 `MODIFY COLUMN` 破坏默认值、字符集和自增属性。SQLite 不支持原生注释，请使用 `--output` 导出 Markdown 对照表。
+输出路径按当前工作目录解析：在 `example/` 目录执行时，`db_comments.sql` 位于 `example/db_comments.sql`。
+
+MySQL/MariaDB 会从 `information_schema` 读取现有列定义，仅追加 `COMMENT`，避免 `MODIFY COLUMN` 破坏默认值、字符集和自增属性。JSON 列不保留 `information_schema` 返回的带字符集引导符默认值（如 MySQL 8.0.16 的 `_utf8mb4\'{}\'`），默认值仍由 Django `JSONField(default=dict)` 在应用层提供。SQLite 不支持原生注释，请使用 `--output` 导出 Markdown 对照表。
 
 默认包含 Django 自动创建的中间表（如 `sys_role_menus`、`sys_user_roles`），并为常见关联表提供中文注释。如需排除这些表，可追加 `--exclude-auto-created`。
 
@@ -1149,8 +1171,8 @@ python manage.py init_menu
 加载并校验 JSON 菜单声明，输出菜单树预览，不写数据库。真正写库请使用 `register_declarative_menus` 或在 `AppConfig.ready()` 中调用它；声明格式与字段别名见“5.1 方式二：JSON 声明菜单”。
 
 ```bash
-python manage.py menu_dry_run --file menus.json
-python manage.py menu_dry_run --file menus.json --plugin-key my_plugin --json
+python manage.py menu_dry_run --file example/menus.json
+python manage.py menu_dry_run --file example/menus.json --plugin-key myapp --json
 ```
 
 - `--file`：必填，菜单声明文件路径。
