@@ -6344,6 +6344,9 @@ class FrontendVisibilityTests(SimpleTestCase):
         self.assertIn('function applyGlobalTheme(', page)
         self.assertIn('window.parent.applyCustomThemeVars(', page)
         self.assertGreaterEqual(page.count('applyGlobalTheme('), 3)
+        self.assertNotIn('themeEditor.subtitle', page)
+        self.assertNotIn('theme-editor-head', page)
+        self.assertNotIn("'themeEditor.subtitle'", i18n)
 
         preview_index = page.index('data-i18n="themeEditor.preview"')
         actions_index = page.index('id="themeSaveBtn"')

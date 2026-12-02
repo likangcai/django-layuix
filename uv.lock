@@ -937,7 +937,7 @@ wheels = [
 
 [[package]]
 name = "django-layuix"
-version = "2.4.14"
+version = "2.4.15"
 source = { editable = "." }
 dependencies = [
     { name = "django", version = "4.2.30", source = { registry = "https://mirrors.aliyun.com/pypi/simple/" }, marker = "python_full_version < '3.10'" },
