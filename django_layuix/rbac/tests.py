@@ -6284,6 +6284,11 @@ class FrontendVisibilityTests(SimpleTestCase):
             used = set(re.findall(r"\bt\(\s*'(" + re.escape(prefix) + r"[^']+)'", page))
             self.assertEqual(used, defined, '%s 的 i18n 键与页面使用不一致' % filename)
 
+    def test_native_layer_open_dialogs_use_admin_skin(self):
+        """消息页原生弹窗也使用统一后台皮肤。"""
+        message = self._read(self.pages_dir / 'message.html')
+        self.assertGreaterEqual(message.count("skin: 'layui-layer-admin'"), 2)
+
     def test_theme_editor_explains_usage_and_applies_globally(self):
         """主题编辑器提供使用说明，并在保存/重置后同步到父页面。"""
         page = self._read(self.pages_dir / 'theme-editor.html')
@@ -6297,6 +6302,13 @@ class FrontendVisibilityTests(SimpleTestCase):
         self.assertIn('function applyGlobalTheme(', page)
         self.assertIn('window.parent.applyCustomThemeVars(', page)
         self.assertGreaterEqual(page.count('applyGlobalTheme('), 3)
+
+        preview_index = page.index('data-i18n="themeEditor.preview"')
+        actions_index = page.index('id="themeSaveBtn"')
+        self.assertLess(preview_index, actions_index)
+        self.assertIn('LayuiUI.dialog', page)
+        self.assertNotIn('layer.open', page)
+        self.assertIn('theme-export-dialog', page)
 
     def test_menu_permission_codes_are_enforced(self):
         """菜单权限码已进入菜单映射与强制校验集合。"""
