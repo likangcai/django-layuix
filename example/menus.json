@@ -90,7 +90,7 @@
       "icon": "layui-icon-user",
       "path": "/static/layui/pages/profile.html",
       "menu_type": 2,
-      "sort": 1,
+      "sort": 2,
       "parent": "系统管理"
     },
     {
@@ -139,13 +139,13 @@
     },
     {
       "name": "操作日志",
-      "name_en": "Log",
+      "name_en": "Operation Log",
       "name_zh_hans": "操作日志",
       "icon": "layui-icon-log",
       "path": "/static/layui/pages/log.html",
       "menu_type": 2,
-      "sort": 2,
-      "parent": "系统管理",
+      "sort": 3,
+      "parent": "运维管理",
       "permission": "log:view"
     },
     {
@@ -199,19 +199,19 @@
       "icon": "layui-icon-set-sm",
       "path": "/static/layui/pages/config.html",
       "menu_type": 2,
-      "sort": 3,
+      "sort": 1,
       "parent": "系统管理",
       "permission": "config:view"
     },
     {
       "name": "插件依赖",
-      "name_en": "Plugin Dependencies",
-      "name_zh_hans": "插件依赖",
+      "name_en": "Plugin Management",
+      "name_zh_hans": "插件管理",
       "icon": "layui-icon-component",
       "path": "/static/layui/pages/plugin-dependencies.html",
       "menu_type": 2,
-      "sort": 3,
-      "parent": "运维管理",
+      "sort": 5,
+      "parent": "系统管理",
       "permission": "plugin:view"
     },
     {
@@ -243,8 +243,8 @@
       "icon": "layui-icon-key",
       "path": "/static/layui/pages/token.html",
       "menu_type": 2,
-      "sort": 4,
-      "parent": "系统管理",
+      "sort": 8,
+      "parent": "权限管理",
       "permission": "token:view"
     },
     {
@@ -254,7 +254,7 @@
       "icon": "layui-icon-email",
       "path": "/static/layui/pages/message.html",
       "menu_type": 2,
-      "sort": 5,
+      "sort": 4,
       "parent": "系统管理",
       "permission": "message:view"
     },
@@ -265,7 +265,7 @@
       "icon": "layui-icon-auz",
       "path": "/static/layui/pages/constraints.html",
       "menu_type": 2,
-      "sort": 6,
+      "sort": 5,
       "parent": "权限管理",
       "permission": "constraint:view"
     },
@@ -276,7 +276,7 @@
       "icon": "layui-icon-theme",
       "path": "/static/layui/pages/theme-editor.html",
       "menu_type": 2,
-      "sort": 6,
+      "sort": 3,
       "parent": "系统管理",
       "permission": "theme:view"
     },
@@ -287,7 +287,7 @@
       "icon": "layui-icon-auz",
       "path": "/static/layui/pages/abac.html",
       "menu_type": 2,
-      "sort": 7,
+      "sort": 6,
       "parent": "权限管理",
       "permission": "abac:view"
     },
@@ -298,8 +298,8 @@
       "icon": "layui-icon-key",
       "path": "/static/layui/pages/oidc-settings.html",
       "menu_type": 2,
-      "sort": 7,
-      "parent": "系统管理",
+      "sort": 10,
+      "parent": "权限管理",
       "permission": "oidc:manage"
     },
     {
@@ -309,7 +309,7 @@
       "icon": "layui-icon-tree",
       "path": "/static/layui/pages/scope.html",
       "menu_type": 2,
-      "sort": 8,
+      "sort": 7,
       "parent": "权限管理",
       "permission": "scope:view"
     },
@@ -320,18 +320,18 @@
       "icon": "layui-icon-key",
       "path": "/static/layui/pages/oauth2-settings.html",
       "menu_type": 2,
-      "sort": 8,
-      "parent": "系统管理",
+      "sort": 11,
+      "parent": "权限管理",
       "permission": "oauth2:manage"
     },
     {
       "name": "权限总览",
       "name_en": "Permission Catalog",
-      "name_zh_hans": "权限总览",
+      "name_zh_hans": "权限目录",
       "icon": "layui-icon-vercode",
       "path": "/static/layui/pages/permission.html",
       "menu_type": 2,
-      "sort": 9,
+      "sort": 4,
       "parent": "权限管理",
       "permission": "permission:view"
     },
@@ -343,7 +343,7 @@
       "path": "/static/layui/pages/tenant-settings.html",
       "menu_type": 2,
       "sort": 9,
-      "parent": "系统管理",
+      "parent": "权限管理",
       "permission": "tenant:manage"
     },
     {
@@ -353,8 +353,8 @@
       "icon": "layui-icon-table",
       "path": "/static/layui/pages/batch-task.html",
       "menu_type": 2,
-      "sort": 10,
-      "parent": "系统管理",
+      "sort": 4,
+      "parent": "数据管理",
       "permission": "batch:view"
     }
   ],

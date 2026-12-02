@@ -6558,6 +6558,38 @@ class FrontendVisibilityTests(SimpleTestCase):
         self.assertNotIn('layer.open', page)
         self.assertIn('theme-export-dialog', page)
 
+    def test_menu_grouping_final_structure(self):
+        """菜单最终结构按确认的五大分组落库，且声明式菜单保持一致。"""
+        from django_layuix.rbac.menu_declarative import load_declarative_menus
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/rbac/management/commands/init_menu.py').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('def _ensure_menu_grouping_v2', source)
+        self.assertLess(
+            source.index('register_page_permissions()'),
+            source.index('self._ensure_menu_grouping_v2()'),
+        )
+        for marker in (
+            "('操作日志', '运维管理', 3",
+            "('消息推送', '系统管理', 4",
+            "('插件依赖', '系统管理', 5",
+            "('批量任务', '数据管理', 4",
+            "('访问令牌', '权限管理', 8",
+            "('租户管理', '权限管理', 9",
+            "('OIDC 管理', '权限管理', 10",
+            "('OAuth2 管理', '权限管理', 11",
+        ):
+            self.assertIn(marker, source)
+        data = load_declarative_menus(root / 'example/menus.json')
+        menus = {item[0]: item for item in data['menus']}
+        self.assertEqual(menus['操作日志'][5], '运维管理')
+        self.assertEqual(menus['消息推送'][5], '系统管理')
+        self.assertEqual(menus['插件依赖'][5], '系统管理')
+        self.assertEqual(menus['批量任务'][5], '数据管理')
+        self.assertEqual(menus['访问令牌'][5], '权限管理')
+        self.assertEqual(menus['租户管理'][5], '权限管理')
+
     def test_menu_permission_codes_are_enforced(self):
         """菜单权限码已进入菜单映射与强制校验集合。"""
         from .menu_permissions import MENU_VIEW_PERMISSIONS

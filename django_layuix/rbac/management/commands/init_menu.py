@@ -84,6 +84,9 @@ class Command(BaseCommand):
         if created_permissions:
             self.stdout.write(self.style.SUCCESS('  注册权限目录 %s 项' % len(created_permissions)))
 
+        # 权限目录注册可能创建同名菜单，分组迁移放到其后统一合并与归位。
+        self._ensure_menu_grouping_v2()
+
         self._init_roles(force)
         self._init_default_configs(force)
         self._init_default_dictionaries()
@@ -193,7 +196,7 @@ class Command(BaseCommand):
             ('职级管理', 'Job Levels', '职级管理', 'layui-icon-senior',
              '/static/layui/pages/job-level.html', 'job_level:view', 3, '组织人事'),
             ('访问令牌', 'Access Tokens', '访问令牌', 'layui-icon-key',
-             '/static/layui/pages/token.html', 'token:view', 4, '系统管理'),
+             '/static/layui/pages/token.html', 'token:view', 8, '权限管理'),
         ]
         admin_role = Role.objects.filter(code='admin').first()
         created_names = []
@@ -236,29 +239,38 @@ class Command(BaseCommand):
             ))
 
     def _ensure_1170_menus(self):
-        """修复 1.17.1 发现的菜单可见性与插件依赖路径问题。"""
+        """修复插件管理路径与访问令牌权限归属。"""
         admin_role = Role.objects.filter(code='admin').first()
 
-        ops_parent = Menu.objects.filter(
-            name='运维管理', parent__isnull=True
+        system_parent = Menu.objects.filter(
+            name='系统管理', parent__isnull=True
         ).order_by('id').first()
-        if ops_parent:
+        if system_parent:
             menu = Menu.objects.filter(name='插件依赖').order_by('id').first()
             if not menu:
                 menu = Menu.objects.create(
-                    name='插件依赖', name_en='Plugin Dependencies',
-                    name_zh_hans='插件依赖', icon='layui-icon-component',
+                    name='插件依赖', name_en='Plugin Management',
+                    name_zh_hans='插件管理', icon='layui-icon-component',
                     path='/ops/plugin-dependencies', permission='plugin:view',
-                    menu_type=2, sort=3, parent=ops_parent,
+                    menu_type=2, sort=5, parent=system_parent,
                     status=True, visible=True,
                     backend_visible=True, frontend_visible=True,
                 )
-                self.stdout.write(self.style.SUCCESS('  创建菜单: 插件依赖'))
+                self.stdout.write(self.style.SUCCESS('  创建菜单: 插件管理'))
             else:
                 updated = []
-                if menu.parent_id != ops_parent.pk:
-                    menu.parent = ops_parent
+                if menu.parent_id != system_parent.pk:
+                    menu.parent = system_parent
                     updated.append('parent')
+                if menu.name_en != 'Plugin Management':
+                    menu.name_en = 'Plugin Management'
+                    updated.append('name_en')
+                if menu.name_zh_hans != '插件管理':
+                    menu.name_zh_hans = '插件管理'
+                    updated.append('name_zh_hans')
+                if menu.sort != 5:
+                    menu.sort = 5
+                    updated.append('sort')
                 if menu.path != '/ops/plugin-dependencies':
                     menu.path = '/ops/plugin-dependencies'
                     updated.append('path')
@@ -270,17 +282,17 @@ class Command(BaseCommand):
             if admin_role and not admin_role.menus.filter(pk=menu.pk).exists():
                 admin_role.menus.add(menu)
 
-        system_parent = Menu.objects.filter(
-            name='系统管理', parent__isnull=True
+        permission_parent = Menu.objects.filter(
+            name='权限管理', parent__isnull=True
         ).order_by('id').first()
         token = Menu.objects.filter(name='访问令牌').order_by('id').first()
-        if system_parent and token:
+        if permission_parent and token:
             updated = []
-            if token.parent_id != system_parent.pk:
-                token.parent = system_parent
+            if token.parent_id != permission_parent.pk:
+                token.parent = permission_parent
                 updated.append('parent')
-            if token.sort != 4:
-                token.sort = 4
+            if token.sort != 8:
+                token.sort = 8
                 updated.append('sort')
             if token.path != '/static/layui/pages/token.html':
                 token.path = '/static/layui/pages/token.html'
@@ -294,7 +306,7 @@ class Command(BaseCommand):
                 admin_role.menus.add(token)
 
     def _ensure_1180_menus(self):
-        """为 1.18.0 新增的消息推送补齐菜单。"""
+        """为消息推送补齐系统管理菜单。"""
         parent = Menu.objects.filter(name='系统管理', parent__isnull=True).order_by('id').first()
         if not parent:
             return
@@ -303,7 +315,7 @@ class Command(BaseCommand):
             menu = Menu.objects.create(
                 name='消息推送', name_en='Message Push', name_zh_hans='消息推送',
                 icon='layui-icon-email', path='/system/message',
-                permission='message:view', menu_type=2, sort=5, parent=parent,
+                permission='message:view', menu_type=2, sort=4, parent=parent,
                 status=True, visible=True,
                 backend_visible=True, frontend_visible=True,
             )
@@ -313,6 +325,9 @@ class Command(BaseCommand):
             if menu.parent_id != parent.pk:
                 menu.parent = parent
                 updated.append('parent')
+            if menu.sort != 4:
+                menu.sort = 4
+                updated.append('sort')
             if menu.path != '/system/message':
                 menu.path = '/system/message'
                 updated.append('path')
@@ -326,8 +341,8 @@ class Command(BaseCommand):
             admin_role.menus.add(menu)
 
     def _ensure_oidc_menu(self):
-        """为 OIDC 签名密钥管理补齐系统管理菜单。"""
-        parent = Menu.objects.filter(name='系统管理', parent__isnull=True).order_by('id').first()
+        """为 OIDC 签名密钥管理补齐权限管理菜单。"""
+        parent = Menu.objects.filter(name='权限管理', parent__isnull=True).order_by('id').first()
         if not parent:
             return
         menu = Menu.objects.filter(name='OIDC 管理').order_by('id').first()
@@ -335,7 +350,7 @@ class Command(BaseCommand):
             menu = Menu.objects.create(
                 name='OIDC 管理', name_en='OIDC Management', name_zh_hans='OIDC 管理',
                 icon='layui-icon-key', path='/static/layui/pages/oidc-settings.html',
-                permission='oidc:manage', menu_type=2, sort=7, parent=parent,
+                permission='oidc:manage', menu_type=2, sort=10, parent=parent,
                 status=True, visible=True,
                 backend_visible=True, frontend_visible=True,
             )
@@ -354,8 +369,8 @@ class Command(BaseCommand):
             if menu.permission != 'oidc:manage':
                 menu.permission = 'oidc:manage'
                 updated.append('permission')
-            if menu.sort != 7:
-                menu.sort = 7
+            if menu.sort != 10:
+                menu.sort = 10
                 updated.append('sort')
             if updated:
                 menu.save(update_fields=updated)
@@ -364,8 +379,8 @@ class Command(BaseCommand):
             admin_role.menus.add(menu)
 
     def _ensure_oauth2_menu(self):
-        """为 OAuth2 管理补齐系统管理菜单，图标复用已验证的 layui-icon-key。"""
-        parent = Menu.objects.filter(name='系统管理', parent__isnull=True).order_by('id').first()
+        """为 OAuth2 管理补齐权限管理菜单，图标复用已验证的 layui-icon-key。"""
+        parent = Menu.objects.filter(name='权限管理', parent__isnull=True).order_by('id').first()
         if not parent:
             return
         menu = Menu.objects.filter(name='OAuth2 管理').order_by('id').first()
@@ -373,7 +388,7 @@ class Command(BaseCommand):
             menu = Menu.objects.create(
                 name='OAuth2 管理', name_en='OAuth2 Management', name_zh_hans='OAuth2 管理',
                 icon='layui-icon-key', path='/static/layui/pages/oauth2-settings.html',
-                permission='oauth2:manage', menu_type=2, sort=8, parent=parent,
+                permission='oauth2:manage', menu_type=2, sort=11, parent=parent,
                 status=True, visible=True,
                 backend_visible=True, frontend_visible=True,
             )
@@ -392,8 +407,8 @@ class Command(BaseCommand):
             if menu.permission != 'oauth2:manage':
                 menu.permission = 'oauth2:manage'
                 updated.append('permission')
-            if menu.sort != 8:
-                menu.sort = 8
+            if menu.sort != 11:
+                menu.sort = 11
                 updated.append('sort')
             if updated:
                 menu.save(update_fields=updated)
@@ -402,19 +417,23 @@ class Command(BaseCommand):
             admin_role.menus.add(menu)
 
     def _ensure_tenant_and_batch_menus(self):
-        """补齐多租户与批量任务的后台菜单，图标复用本文件已验证的 Layui 图标。"""
-        parent = Menu.objects.filter(name='系统管理', parent__isnull=True).order_by('id').first()
-        if not parent:
-            return
+        """补齐租户管理与批量任务的后台菜单，按最终结构分组。"""
+        parents = {
+            name: Menu.objects.filter(name=name, parent__isnull=True).order_by('id').first()
+            for name in ('权限管理', '数据管理')
+        }
         specs = [
             ('租户管理', 'Tenant Management', '租户管理', 'layui-icon-group',
-             '/static/layui/pages/tenant-settings.html', 'tenant:manage', 9),
+             '/static/layui/pages/tenant-settings.html', 'tenant:manage', 9, '权限管理'),
             ('批量任务', 'Batch Tasks', '批量任务', 'layui-icon-table',
-             '/static/layui/pages/batch-task.html', 'batch:view', 10),
+             '/static/layui/pages/batch-task.html', 'batch:view', 4, '数据管理'),
         ]
         admin_role = Role.objects.filter(code='admin').first()
         created_names = []
-        for name, name_en, name_zh, icon, path, permission, sort in specs:
+        for name, name_en, name_zh, icon, path, permission, sort, parent_name in specs:
+            parent = parents.get(parent_name)
+            if not parent:
+                continue
             menu, created = self._get_or_create_menu(
                 name=name,
                 defaults={
@@ -451,6 +470,84 @@ class Command(BaseCommand):
             self.stdout.write(self.style.SUCCESS(
                 '  创建菜单: %s' % ' / '.join(created_names)
             ))
+
+    def _ensure_menu_grouping_v2(self):
+        """按最终信息架构统一菜单父级与排序，保持权限码和页面路径不变。"""
+        group_specs = [
+            ('权限管理', 'Permission', '权限管理', 'layui-icon-auz', 1),
+            ('组织人事', 'Organization', '组织人事', 'layui-icon-group', 2),
+            ('系统管理', 'System', '系统管理', 'layui-icon-set', 3),
+            ('运维管理', 'Operations', '运维管理', 'layui-icon-console', 4),
+            ('数据管理', 'Data', '数据管理', 'layui-icon-table', 5),
+        ]
+        groups = {}
+        for name, name_en, name_zh, icon, sort in group_specs:
+            group, _ = self._get_or_create_menu(
+                name=name,
+                defaults={
+                    'name_en': name_en, 'name_zh_hans': name_zh, 'icon': icon,
+                    'path': '', 'menu_type': 1, 'sort': sort, 'parent': None,
+                    'status': True, 'visible': True,
+                    'backend_visible': True, 'frontend_visible': True,
+                },
+            )
+            if group.sort != sort:
+                group.sort = sort
+                group.save(update_fields=['sort'])
+            groups[name] = group
+
+        specs = [
+            ('用户管理', '权限管理', 1, None, None),
+            ('角色管理', '权限管理', 2, None, None),
+            ('菜单管理', '权限管理', 3, None, None),
+            ('权限总览', '权限管理', 4, '权限目录', 'Permission Catalog'),
+            ('约束管理', '权限管理', 5, None, None),
+            ('ABAC 策略', '权限管理', 6, None, None),
+            ('数据范围', '权限管理', 7, None, None),
+            ('访问令牌', '权限管理', 8, None, None),
+            ('租户管理', '权限管理', 9, None, None),
+            ('OIDC 管理', '权限管理', 10, None, None),
+            ('OAuth2 管理', '权限管理', 11, None, None),
+            ('部门管理', '组织人事', 1, None, None),
+            ('岗位管理', '组织人事', 2, None, None),
+            ('职级管理', '组织人事', 3, None, None),
+            ('调岗审批', '组织人事', 4, None, None),
+            ('系统配置', '系统管理', 1, None, None),
+            ('个人中心', '系统管理', 2, None, None),
+            ('主题编辑器', '系统管理', 3, None, None),
+            ('消息推送', '系统管理', 4, None, None),
+            ('插件依赖', '系统管理', 5, '插件管理', 'Plugin Management'),
+            ('服务器管理', '运维管理', 1, None, None),
+            ('AI 配置', '运维管理', 2, None, None),
+            ('操作日志', '运维管理', 3, '操作日志', 'Operation Log'),
+            ('字典管理', '数据管理', 1, None, None),
+            ('地区管理', '数据管理', 2, None, None),
+            ('会员等级', '数据管理', 3, None, None),
+            ('批量任务', '数据管理', 4, None, None),
+        ]
+        for name, group_name, sort, display_zh, display_en in specs:
+            menu, _ = self._get_or_create_menu(name=name)
+            parent = groups.get(group_name)
+            if not menu or not parent:
+                continue
+            updated = []
+            if menu.parent_id != parent.pk:
+                menu.parent = parent
+                updated.append('parent')
+            if menu.sort != sort:
+                menu.sort = sort
+                updated.append('sort')
+            if display_zh and menu.name_zh_hans != display_zh:
+                menu.name_zh_hans = display_zh
+                updated.append('name_zh_hans')
+            if display_en and menu.name_en != display_en:
+                menu.name_en = display_en
+                updated.append('name_en')
+            if updated:
+                menu.save(update_fields=updated)
+            for role in menu.roles.all():
+                if not role.menus.filter(pk=parent.pk).exists():
+                    role.menus.add(parent)
 
     def _get_or_create_menu(self, defaults=None, **lookup):
         """按查询条件获取或创建菜单，并合并历史重复行。
@@ -569,12 +666,12 @@ class Command(BaseCommand):
             name='权限总览',
             defaults={
                 'name_en': 'Permission Catalog',
-                'name_zh_hans': '权限总览',
+                'name_zh_hans': '权限目录',
                 'icon': 'layui-icon-vercode',
                 'path': '/permission/catalog',
                 'permission': 'permission:view',
                 'menu_type': 2,
-                'sort': 9,
+                'sort': 4,
                 'parent': parent,
                 'status': True,
                 'visible': True,
@@ -583,8 +680,11 @@ class Command(BaseCommand):
             },
         )
         updated = []
-        if menu.sort != 9:
-            menu.sort = 9
+        if menu.name_zh_hans != '权限目录':
+            menu.name_zh_hans = '权限目录'
+            updated.append('name_zh_hans')
+        if menu.sort != 4:
+            menu.sort = 4
             updated.append('sort')
         if menu.parent_id != parent.pk:
             menu.parent = parent
@@ -676,9 +776,13 @@ class Command(BaseCommand):
             ('用户管理', 'User', '用户管理', 'layui-icon-username', '/permission/user', 2, 1, '权限管理'),
             ('角色管理', 'Role', '角色管理', 'layui-icon-group', '/permission/role', 2, 2, '权限管理'),
             ('菜单管理', 'Menu', '菜单管理', 'layui-icon-menu-fill', '/permission/menu', 2, 3, '权限管理'),
-            ('约束管理', 'Constraints', '约束管理', 'layui-icon-auz', '/system/rbac-constraints', 2, 6, '权限管理'),
-            ('ABAC 策略', 'ABAC Policies', 'ABAC 策略', 'layui-icon-auz', '/permission/abac', 2, 7, '权限管理'),
-            ('数据范围', 'Data Scope', '数据范围', 'layui-icon-tree', '/permission/data-scope', 2, 8, '权限管理'),
+            ('约束管理', 'Constraints', '约束管理', 'layui-icon-auz', '/system/rbac-constraints', 2, 5, '权限管理'),
+            ('ABAC 策略', 'ABAC Policies', 'ABAC 策略', 'layui-icon-auz', '/permission/abac', 2, 6, '权限管理'),
+            ('数据范围', 'Data Scope', '数据范围', 'layui-icon-tree', '/permission/data-scope', 2, 7, '权限管理'),
+            ('访问令牌', 'Access Tokens', '访问令牌', 'layui-icon-key', '/static/layui/pages/token.html', 2, 8, '权限管理'),
+            ('租户管理', 'Tenant Management', '租户管理', 'layui-icon-group', '/static/layui/pages/tenant-settings.html', 2, 9, '权限管理'),
+            ('OIDC 管理', 'OIDC Management', 'OIDC 管理', 'layui-icon-key', '/static/layui/pages/oidc-settings.html', 2, 10, '权限管理'),
+            ('OAuth2 管理', 'OAuth2 Management', 'OAuth2 管理', 'layui-icon-key', '/static/layui/pages/oauth2-settings.html', 2, 11, '权限管理'),
 
             # ---- 组织人事 ----
             ('组织人事', 'Organization', '组织人事', 'layui-icon-group', '', 1, 2, None),
@@ -689,22 +793,22 @@ class Command(BaseCommand):
 
             # ---- 系统管理 ----
             ('系统管理', 'System', '系统管理', 'layui-icon-set', '', 1, 3, None),
-            ('个人中心', 'Profile', '个人中心', 'layui-icon-user', '/static/layui/pages/profile.html', 2, 1, '系统管理'),
-            ('访问令牌', 'Access Tokens', '访问令牌', 'layui-icon-key', '/static/layui/pages/token.html', 2, 4, '系统管理'),
-            ('操作日志', 'Log', '操作日志', 'layui-icon-log', '/system/log', 2, 2, '系统管理'),
-            ('系统配置', 'Config', '系统配置', 'layui-icon-set-sm', '/system/config', 2, 3, '系统管理'),
-            ('消息推送', 'Message Push', '消息推送', 'layui-icon-email', '/system/message', 2, 5, '系统管理'),
-            ('主题编辑器', 'Theme Editor', '主题编辑器', 'layui-icon-theme', '/static/layui/pages/theme-editor.html', 2, 6, '系统管理'),
+            ('系统配置', 'Config', '系统配置', 'layui-icon-set-sm', '/system/config', 2, 1, '系统管理'),
+            ('个人中心', 'Profile', '个人中心', 'layui-icon-user', '/static/layui/pages/profile.html', 2, 2, '系统管理'),
+            ('主题编辑器', 'Theme Editor', '主题编辑器', 'layui-icon-theme', '/static/layui/pages/theme-editor.html', 2, 3, '系统管理'),
+            ('消息推送', 'Message Push', '消息推送', 'layui-icon-email', '/system/message', 2, 4, '系统管理'),
+            ('插件依赖', 'Plugin Management', '插件管理', 'layui-icon-component', '/ops/plugin-dependencies', 2, 5, '系统管理'),
 
             # ---- 运维管理 ----
             ('运维管理', 'Operations', '运维管理', 'layui-icon-console', '', 1, 4, None),
             ('服务器管理', 'Server', '服务器管理', 'layui-icon-console', '/ops/server', 2, 1, '运维管理'),
             ('AI 配置', 'AI Config', 'AI 配置', 'layui-icon-light', '/ops/ai-config', 2, 2, '运维管理'),
-            ('插件依赖', 'Plugin Dependencies', '插件依赖', 'layui-icon-component', '/ops/plugin-dependencies', 2, 3, '运维管理'),
+            ('操作日志', 'Operation Log', '操作日志', 'layui-icon-log', '/system/log', 2, 3, '运维管理'),
 
             # ---- 数据管理 ----
             ('数据管理', 'Data', '数据管理', 'layui-icon-table', '', 1, 5, None),
             ('字典管理', 'Dictionary', '字典管理', 'layui-icon-read', '/data/dictionary', 2, 1, '数据管理'),
+            ('批量任务', 'Batch Tasks', '批量任务', 'layui-icon-table', '/static/layui/pages/batch-task.html', 2, 4, '数据管理'),
         ]
 
         created = {}
