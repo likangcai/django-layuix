@@ -4745,9 +4745,12 @@ class RuntimeGovernanceTests(TestCase):
         self.assertNotIn('.layui-tree-child', source)
         self.assertIn("addClass('layui-tree-spread')", source)
         self.assertIn("removeClass('layui-tree-spread')", source)
-        self.assertIn("area: ['820px', Math.min(720, window.innerHeight - 120) + 'px']", source)
-        self.assertIn("maxHeight: Math.max(240, window.innerHeight - 180) + 'px'", source)
-        self.assertIn('height: clamp(160px, calc(100vh - 430px), 440px)', source)
+        self.assertIn(
+            "area: ['820px', Math.min(720, Math.max(420, window.innerHeight - 40)) + 'px']",
+            source,
+        )
+        self.assertIn("maxHeight: Math.max(280, window.innerHeight - 100) + 'px'", source)
+        self.assertIn('height: clamp(160px, calc(100vh - 330px), 440px)', source)
         self.assertIn('position: sticky; bottom: 0;', source)
 
     def test_custom_theme_editor_api(self):
