@@ -606,18 +606,13 @@ function hasPagePermission(code) {
     return !!cu.is_superuser || ((cu.permissions || []).indexOf(code) > -1);
 }
 
-/** 弹窗内的 Layui 下拉框统一支持输入过滤，选项仍然走 Layui 原生点击选择。 */
+/** 弹窗内的 Layui 下拉框直接把选择框作为过滤输入框，下拉列表只保留选项。 */
 function enableDialogSelectSearch(box, dl) {
     if (!box || !dl) return;
-    var input = dl.querySelector('.layui-select-search');
-    if (!input) {
-        input = document.createElement('input');
-        input.type = 'text';
-        input.className = 'layui-input layui-select-search';
-        input.setAttribute('autocomplete', 'off');
-        input.placeholder = (typeof t === 'function' ? t('common.search') : 'Search') + '...';
-        dl.insertBefore(input, dl.firstChild);
-    }
+    var input = box.querySelector('.layui-select-title input');
+    if (!input) return;
+    var oldSearch = dl.querySelector('.layui-select-search');
+    if (oldSearch) oldSearch.parentNode.removeChild(oldSearch);
     var empty = dl.querySelector('.layui-select-empty');
     if (!empty) {
         empty = document.createElement('div');
@@ -627,21 +622,17 @@ function enableDialogSelectSearch(box, dl) {
     dl.style.overflowY = 'auto';
     dl.style.overflowX = 'hidden';
     dl.style.overscrollBehavior = 'contain';
-    var options = Array.prototype.slice.call(dl.querySelectorAll('dd'));
-    if (!options.length) {
-        empty.textContent = '暂无数据';
-        empty.style.display = 'block';
-        return;
-    }
-    options.forEach(function(option) {
-        option.__layuiSearchText = (option.textContent || '').trim().toLowerCase();
-        option.style.display = '';
-    });
-    input.value = '';
-    empty.style.display = 'none';
 
+    var options = [];
+    var refreshOptions = function() {
+        options = Array.prototype.slice.call(dl.querySelectorAll('dd'));
+        options.forEach(function(option) {
+            option.__layuiSearchText = (option.textContent || '').trim().toLowerCase();
+            option.style.display = '';
+        });
+    };
     var apply = function() {
-        var keyword = input.value.trim().toLowerCase();
+        var keyword = box.__layuiFilterActive ? input.value.trim().toLowerCase() : '';
         var visible = 0;
         options.forEach(function(option) {
             var matched = !keyword || (option.__layuiSearchText || '').indexOf(keyword) > -1;
@@ -652,16 +643,30 @@ function enableDialogSelectSearch(box, dl) {
         empty.style.display = visible ? 'none' : 'block';
         fitDialogDropdown(box);
     };
-    if (!input.__layuiSearchBound) {
-        input.__layuiSearchBound = true;
-        input.addEventListener('input', apply);
-        input.addEventListener('click', function(event) { event.stopPropagation(); });
-        input.addEventListener('mousedown', function(event) { event.stopPropagation(); });
-        input.addEventListener('keyup', function(event) { event.stopPropagation(); });
+
+    refreshOptions();
+    apply();
+    if (!input.__layuiFilterBound) {
+        input.__layuiFilterBound = true;
+        input.removeAttribute('readonly');
+        input.setAttribute('autocomplete', 'off');
+        input.classList.add('layui-select-filter');
+        input.addEventListener('focus', function() {
+            box.__layuiFilterActive = false;
+            refreshOptions();
+            apply();
+            setTimeout(function() { input.select(); }, 0);
+        });
+        input.addEventListener('input', function(event) {
+            event.stopPropagation();
+            box.__layuiFilterActive = true;
+            apply();
+        });
         input.addEventListener('keydown', function(event) {
             event.stopPropagation();
             if (event.key === 'Escape') {
                 box.classList.remove('layui-form-selected');
+                box.__layuiFilterActive = false;
                 return;
             }
             if (event.key === 'Enter') {
@@ -672,8 +677,24 @@ function enableDialogSelectSearch(box, dl) {
                 if (first) first.click();
             }
         });
+        input.addEventListener('blur', function() {
+            setTimeout(function() {
+                if (!box.__layuiFilterActive) return;
+                box.__layuiFilterActive = false;
+                var selected = box.querySelector('dl dd.layui-this');
+                input.value = selected ? (selected.textContent || '').trim() : '';
+                refreshOptions();
+                apply();
+            }, 120);
+        });
+        dl.addEventListener('click', function() {
+            setTimeout(function() {
+                box.__layuiFilterActive = false;
+                refreshOptions();
+                apply();
+            }, 0);
+        }, true);
     }
-    setTimeout(function() { input.focus(); }, 0);
 }
 
 /** 弹窗内下拉列表按内容区可用空间自动选择方向，避免被标题或按钮区遮挡。 */
@@ -718,9 +739,30 @@ if (!window.__layuiDialogDropdownFitBound) {
             var dl = target.querySelector('dl');
             if (dl && window.getComputedStyle(dl).display !== 'none') {
                 enableDialogSelectSearch(target, dl);
+                var titleInput = target.querySelector('.layui-select-title input');
+                if (titleInput) titleInput.focus();
             }
             fitDialogDropdown(target);
         }, 0);
+    }, true);
+
+    document.addEventListener('mousedown', function(event) {
+        var boxes = document.querySelectorAll('.layui-layer.layui-layer-admin .layui-form-select');
+        Array.prototype.forEach.call(boxes, function(box) {
+            if (!box.__layuiFilterActive || (event.target && box.contains(event.target))) return;
+            box.__layuiFilterActive = false;
+            var input = box.querySelector('.layui-select-title input');
+            var selected = box.querySelector('dl dd.layui-this');
+            if (input) input.value = selected ? (selected.textContent || '').trim() : '';
+            var dl = box.querySelector('dl');
+            if (!dl) return;
+            Array.prototype.forEach.call(dl.querySelectorAll('dd'), function(dd) {
+                dd.style.display = '';
+            });
+            var empty = dl.querySelector('.layui-select-empty');
+            if (empty) empty.style.display = 'none';
+            fitDialogDropdown(box);
+        });
     }, true);
 }
 

@@ -3031,12 +3031,8 @@ textarea:focus-visible,
     background: var(--primary-color); border-radius: 8px;
 }
 .layui-layer.layui-layer-admin .layui-form-select dd { height: 24px; line-height: 24px; }
-.layui-layer.layui-layer-admin .layui-form-select .layui-select-search {
-    position: sticky; top: 0; z-index: 2; display: block;
-    width: calc(100% - 12px); height: 34px; margin: 4px 6px 6px;
-    padding: 0 8px; box-sizing: border-box; line-height: 32px;
-    background: var(--card-bg); border: 1px solid var(--border-color);
-    border-radius: var(--radius-md);
+.layui-layer.layui-layer-admin .layui-form-select .layui-select-filter {
+    cursor: text; padding-right: 30px;
 }
 .layui-layer.layui-layer-admin .layui-form-select .layui-select-empty {
     padding: 8px 10px; font-size: 12px; color: var(--text-muted); text-align: center;

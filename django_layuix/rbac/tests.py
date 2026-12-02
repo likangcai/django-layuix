@@ -6423,12 +6423,18 @@ class FrontendVisibilityTests(SimpleTestCase):
             encoding='utf-8-sig'
         )
         self.assertIn('function enableDialogSelectSearch', common_js)
-        self.assertIn("input.className = 'layui-input layui-select-search'", common_js)
-        self.assertIn('input.addEventListener(\'input\', apply)', common_js)
+        self.assertIn("var input = box.querySelector('.layui-select-title input')", common_js)
+        self.assertIn("input.removeAttribute('readonly')", common_js)
+        self.assertIn('box.__layuiFilterActive', common_js)
+        self.assertIn("input.addEventListener('blur', function()", common_js)
+        self.assertIn("document.addEventListener('mousedown', function(event)", common_js)
+        self.assertNotIn("className = 'layui-input layui-select-search'", common_js)
+        self.assertIn('oldSearch.parentNode.removeChild(oldSearch)', common_js)
         self.assertIn("dl.style.overflowY = 'auto'", common_js)
         self.assertIn('overflow-y: auto !important', css)
         self.assertIn('overscroll-behavior: contain', css)
-        self.assertIn('.layui-select-search {', css)
+        self.assertIn('.layui-select-filter {', css)
+        self.assertNotIn('.layui-select-search {', css)
         self.assertIn('.layui-select-empty', css)
 
     def test_batch_task_dashboard_visualization(self):
