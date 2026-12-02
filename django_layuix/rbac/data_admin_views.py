@@ -479,8 +479,17 @@ def region_list(request):
     keyword = str(request.GET.get('keyword') or '').strip()
     if keyword:
         queryset = queryset.filter(
-            Q(name__icontains=keyword) | Q(code__icontains=keyword)
+            Q(name__icontains=keyword) | Q(code__startswith=keyword)
         )
+    exclude_id = request.GET.get('exclude_id')
+    if exclude_id not in (None, ''):
+        try:
+            queryset = queryset.exclude(pk=int(exclude_id))
+        except (TypeError, ValueError):
+            return error_response(_('exclude_id 必须是整数'), 400)
+    exclude_prefix = str(request.GET.get('exclude_prefix') or '').strip()
+    if exclude_prefix:
+        queryset = queryset.exclude(code__startswith=exclude_prefix)
     status = request.GET.get('status')
     if status not in (None, ''):
         queryset = queryset.filter(status=_as_bool(status))

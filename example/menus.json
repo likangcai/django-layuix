@@ -91,7 +91,8 @@
       "path": "/static/layui/pages/profile.html",
       "menu_type": 2,
       "sort": 2,
-      "parent": "系统管理"
+      "parent": "系统管理",
+      "permission": "profile:view"
     },
     {
       "name": "服务器管理",

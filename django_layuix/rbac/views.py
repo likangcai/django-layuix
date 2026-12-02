@@ -2385,26 +2385,27 @@ def _apply_user_organization(user, body):
             user.position = None
         user._pending_positions = positions
 
-    raw_start = body.get('position_start_date')
-    if hasattr(user, 'position_start_date'):
-        if raw_start:
+    if 'position_start_date' in body:
+        raw_start = body.get('position_start_date')
+        if hasattr(user, 'position_start_date'):
+            if raw_start:
+                from datetime import date
+
+                try:
+                    start_date = date.fromisoformat(str(raw_start))
+                except ValueError:
+                    raise ValueError('任职生效日期格式必须为 YYYY-MM-DD')
+                user.position_start_date = start_date
+                user._pending_position_start_date = start_date
+            else:
+                user.position_start_date = None
+        elif raw_start:
             from datetime import date
 
             try:
-                start_date = date.fromisoformat(str(raw_start))
+                user._pending_position_start_date = date.fromisoformat(str(raw_start))
             except ValueError:
                 raise ValueError('任职生效日期格式必须为 YYYY-MM-DD')
-            user.position_start_date = start_date
-            user._pending_position_start_date = start_date
-        else:
-            user.position_start_date = None
-    elif raw_start:
-        from datetime import date
-
-        try:
-            user._pending_position_start_date = date.fromisoformat(str(raw_start))
-        except ValueError:
-            raise ValueError('任职生效日期格式必须为 YYYY-MM-DD')
 
 
 def _record_position_history(user, positions, actor=None, start_date=None):
@@ -2816,6 +2817,7 @@ def user_update(request, pk):
         return error_response(_('用户不存在'), 404)
 
     body = get_request_body(request)
+    from django.db import transaction
     from .engine import RbacConstraintError, is_full_access, validate_assignment
     if 'is_superuser' in body and body['is_superuser'] and not is_full_access(request.user):
         return error_response(_('无权限设置超级管理员'), 403)
@@ -2843,15 +2845,17 @@ def user_update(request, pk):
         except RbacConstraintError as e:
             return error_response(e.message, 400)
 
-    user.save()
-    _sync_user_positions(
-        user, actor=request.user,
-        start_date=getattr(user, '_pending_position_start_date', None),
-    )
+    with transaction.atomic():
+        user.save()
+        _sync_user_positions(
+            user, actor=request.user,
+            start_date=getattr(user, '_pending_position_start_date', None),
+        )
+        if final_role_ids is not None:
+            from .models import Role
+            user.roles.set(Role.objects.filter(id__in=final_role_ids))
 
     if final_role_ids is not None:
-        from .models import Role
-        user.roles.set(Role.objects.filter(id__in=final_role_ids))
         from .engine import clear_active_roles
         clear_active_roles(request)
 

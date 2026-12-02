@@ -9,6 +9,7 @@
 MENU_VIEW_PERMISSIONS = {
     '仪表盘': 'dashboard:view',
     '菜单管理': 'menu:view',
+    '个人中心': 'profile:view',
     '角色管理': 'role:view',
     '用户管理': 'user:view',
     '操作日志': 'log:view',

@@ -52,7 +52,7 @@ pip install django-layuix[ops]   # 运维管理相关（服务器管理、SSH �
 pip install django-layuix[ai]    # AI 日志分析或 AI 相关功能
 ```
 
-> 说明：extras 控制可选依赖，不拆分 wheel。代码与页面始终随包发布；运维与 AI 功能在依赖可用时启用。
+> 说明：extras 控制可选依赖，不拆分 wheel。代码与页面始终随包发布；运维与 AI 功能在依赖可用时启用。WebSSH 与 OpenAI 可选依赖需要 Python ≥ 3.10，Python 3.8/3.9 可安装基础功能。
 
 ### 2. 标准配置（必需步骤）
 
@@ -190,7 +190,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '2.4.46',        # 系统版本号（显示在侧边栏）
+    'system_version': '2.4.47',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -308,7 +308,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 2.4.46） |
+| `system_version` | 版本号 | 包版本（当前 2.4.47） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |

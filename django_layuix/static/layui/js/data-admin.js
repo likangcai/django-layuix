@@ -4,6 +4,8 @@
 (function (window) {
     'use strict';
 
+    var userPickerCloseBound = false;
+
     function currentUser() {
         return (window.parent && window.parent.currentUser) || window.currentUser || {};
     }
@@ -448,9 +450,16 @@
             var index = parseInt(jq(this).attr('data-index'), 10);
             if (cache[index]) selectUser(cache[index]);
         });
-        jq(document).off('mousedown.userPicker').on('mousedown.userPicker', function (event) {
-            if (!$root[0].contains(event.target)) closeList();
-        });
+        if (!userPickerCloseBound) {
+            userPickerCloseBound = true;
+            jq(document).on('mousedown.userPicker', function (event) {
+                jq('.user-picker').each(function () {
+                    if (!this.contains(event.target)) {
+                        jq(this).find('.user-picker-list').removeClass('is-open');
+                    }
+                });
+            });
+        }
     }
 
     window.DataAdmin = {

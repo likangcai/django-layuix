@@ -7,13 +7,13 @@
     <title></title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.46">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.46">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.47">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.47">
     <script src="/static/layui/lib/layui.js"></script>
     <!-- 沿用首页的本地 ECharts，避免 CDN 被浏览器安全策略拦截 -->
     <script src="/static/layui/js/echarts.min.js"></script>
-    <script src="/static/layui/js/common.js?v=2.4.46"></script>
-    <script src="/static/layui/js/i18n.js?v=2.4.46"></script>
+    <script src="/static/layui/js/common.js?v=2.4.47"></script>
+    <script src="/static/layui/js/i18n.js?v=2.4.47"></script>
     <style>
         body { margin: 0; background: var(--bg-primary); color: var(--text-primary); font-size: 0.875rem; line-height: 1.6; }
         .batch-page { display: grid; gap: 24px; padding: 24px; }
@@ -45,6 +45,13 @@
         .batch-table thead th { background: var(--bg-secondary); color: var(--text-secondary); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
         .batch-table tbody tr:last-child td { border-bottom: 0; }
         .batch-empty-cell { text-align: center; color: var(--text-secondary); }
+        .batch-group-list { display: grid; gap: 20px; }
+        .batch-status-group { min-width: 0; padding: 18px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-md); }
+        .batch-status-group-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+        .batch-status-group-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0; font-size: 0.9375rem; font-weight: 600; color: var(--text-primary); }
+        .batch-status-group-count { font-size: 0.75rem; font-weight: 400; color: var(--text-secondary); }
+        .batch-status-group-chart { width: 100%; min-height: 96px; margin-bottom: 16px; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 6px; }
+        .batch-status-group-chart .batch-chart-fallback { height: 96px; }
         .batch-task-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
         .batch-task-card { position: relative; display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 14px; padding: 16px; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 8px; box-shadow: var(--shadow-sm); overflow: hidden; }
         .batch-task-card::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--task-color, var(--primary-color)); }
@@ -164,7 +171,7 @@
                 </select>
             </div>
         </div>
-        <div class="batch-task-grid" id="batchTableRows" role="region" tabindex="0" aria-label="{{ t('batchTask.tableRegion') }}">
+        <div class="batch-group-list" id="batchTableRows" role="region" tabindex="0" aria-label="{{ t('batchTask.tableRegion') }}">
             <div class="batch-task-empty">{{ t('batchTask.loading') }}</div>
         </div>
     </section>
@@ -235,6 +242,7 @@ layui.use(['layer', 'form'], function() {
     var metricsBox = document.getElementById('batchMetrics');
     var statusChartInstance = null;
     var progressChartInstance = null;
+    var groupChartInstances = {};
 
     function text(value) {
         return value == null ? '' : String(value);
@@ -292,6 +300,36 @@ layui.use(['layer', 'form'], function() {
         return 'var(--text-muted)';
     }
 
+    function statusChartColor(status) {
+        if (status === 'pending') return '#FFB800';
+        if (status === 'running') return '#1E9FFF';
+        if (status === 'success') return '#16B777';
+        if (status === 'failed') return '#FF5722';
+        return '#94A3B8';
+    }
+
+    function percentTooltip(params) {
+        var items = Array.isArray(params) ? params : [params];
+        return items.map(function(item) {
+            if (!item) return '';
+            return escapeHtml(item.name) + ': ' + escapeHtml(item.value) + '%';
+        }).join('<br/>');
+    }
+
+    function countTooltip(params) {
+        var item = Array.isArray(params) ? params[0] : params;
+        if (!item) return '';
+        return escapeHtml(item.name) + ': ' + escapeHtml(item.value);
+    }
+
+    function disposeGroupCharts() {
+        Object.keys(groupChartInstances).forEach(function(status) {
+            var chart = groupChartInstances[status];
+            if (chart) chart.dispose();
+            delete groupChartInstances[status];
+        });
+    }
+
     function toPercent(row) {
         var raw = Number(row.percent);
         if (!isFinite(raw)) {
@@ -303,9 +341,6 @@ layui.use(['layer', 'form'], function() {
 
     function renderOverview(rows) {
         var statuses = ['pending', 'running', 'success', 'failed'];
-        var colors = {
-            pending: '#FFB800', running: '#1E9FFF', success: '#16B777', failed: '#FF5722'
-        };
         var counts = {pending: 0, running: 0, success: 0, failed: 0};
         var percentSum = 0;
         rows.forEach(function(row) {
@@ -338,11 +373,11 @@ layui.use(['layer', 'form'], function() {
         if (!progressChartInstance) progressChartInstance = echarts.init(document.getElementById('batchProgressChart'));
 
         var pieData = statuses.map(function(status) {
-            return {name: statusLabel(status), value: counts[status], itemStyle: {color: colors[status]}};
+            return {name: statusLabel(status), value: counts[status], itemStyle: {color: statusChartColor(status)}};
         });
         if (!total) pieData = [{name: t('batchTask.noTasks'), value: 1, itemStyle: {color: '#cbd5e1'}}];
         statusChartInstance.setOption({
-            tooltip: {trigger: 'item', formatter: '{b}: {c} ({d}%)'},
+            tooltip: {trigger: 'item', formatter: countTooltip},
             legend: {bottom: 0, textStyle: {color: '#64748b', fontSize: 12}},
             series: [{
                 type: 'pie', radius: ['42%', '68%'], center: ['50%', '45%'],
@@ -357,7 +392,7 @@ layui.use(['layer', 'form'], function() {
         var barData = ranked.map(function(row) { return toPercent(row); });
         var barNames = ranked.map(function(row) { return row.name || row.task_key; });
         progressChartInstance.setOption({
-            tooltip: {trigger: 'axis', axisPointer: {type: 'shadow'}, formatter: '{b}: {c}%'},
+            tooltip: {trigger: 'axis', axisPointer: {type: 'shadow'}, formatter: percentTooltip},
             grid: {left: 120, right: 32, top: 16, bottom: 24},
             xAxis: {type: 'value', min: 0, max: 100, splitLine: {lineStyle: {color: '#e2e8f0'}}},
             yAxis: {
@@ -375,40 +410,108 @@ layui.use(['layer', 'form'], function() {
     window.addEventListener('resize', function() {
         statusChartInstance && statusChartInstance.resize();
         progressChartInstance && progressChartInstance.resize();
+        Object.keys(groupChartInstances).forEach(function(status) {
+            var chart = groupChartInstances[status];
+            if (chart) chart.resize();
+        });
     });
+
+    function renderTaskCard(row, index) {
+        var percent = toPercent(row);
+        var total = Number(row.total);
+        var completed = Number(row.completed);
+        var completedText = isFinite(total) && isFinite(completed)
+            ? text(completed) + ' / ' + text(total)
+            : t('batchTask.notAvailable');
+        return '<article class="batch-task-card" style="--task-color:' + statusColor(row.status)
+            + ';--task-percent:' + percent + '">'
+            + '<div class="batch-task-ring" role="progressbar" aria-label="'
+            + escapeHtml(t('batchTask.progressAria')) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'
+            + percent + '"><span class="batch-task-ring-value">' + percent + '%</span></div>'
+            + '<div class="batch-task-card-body">'
+            + '<div class="batch-task-title"><span class="batch-badge ' + statusClass(row.status) + '">'
+            + escapeHtml(statusLabel(row.status)) + '</span>' + escapeHtml(row.name || t('batchTask.notAvailable')) + '</div>'
+            + '<span class="batch-task-key batch-mono">' + escapeHtml(row.task_key) + '</span>'
+            + '<div class="batch-task-stats"><span>' + escapeHtml(t('batchTask.colCompleted')) + ': ' + escapeHtml(completedText)
+            + '</span><span>' + escapeHtml(t('batchTask.colUpdatedAt')) + ': ' + formatTime(row.update_time) + '</span></div>'
+            + '<div class="batch-task-message">' + escapeHtml(row.message || t('batchTask.notAvailable')) + '</div>'
+            + '<div class="batch-task-footer"><span class="batch-progress-text">'
+            + escapeHtml(t('batchTask.colProgress')) + ' ' + percent + '%</span>'
+            + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-edit-task="'
+            + index + '" data-permission="batch:edit">' + escapeHtml(t('batchTask.editButton')) + '</button></div>'
+            + '</div></article>';
+    }
+
+    function renderTaskGroup(status, items) {
+        var titleId = 'batchGroupTitle-' + status;
+        var chartHeight = Math.min(240, Math.max(96, items.length * 28 + 40));
+        var fallback = '<div class="batch-chart-fallback">' + escapeHtml(t('batchTask.noTasks')) + '</div>';
+        var cards = items.length
+            ? items.map(function(item) { return renderTaskCard(item.row, item.index); }).join('')
+            : '<div class="batch-task-empty">' + escapeHtml(t('batchTask.noTasks')) + '</div>';
+        return '<section class="batch-status-group" data-task-status="' + status
+            + '" style="--group-color:' + statusChartColor(status) + ';">'
+            + '<header class="batch-status-group-head"><h3 class="batch-status-group-title" id="' + titleId + '">'
+            + '<span class="batch-badge ' + statusClass(status) + '">' + escapeHtml(statusLabel(status)) + '</span>'
+            + '<span class="batch-status-group-count">'
+            + escapeHtml(text(items.length) + ' ' + t('batchTask.taskUnit')) + '</span>'
+            + '</h3></header>'
+            + '<div class="batch-status-group-chart" id="batchGroupChart-' + status
+            + '" role="img" aria-labelledby="' + titleId + '" style="height:' + chartHeight + 'px;">'
+            + (items.length ? '' : fallback) + '</div>'
+            + '<div class="batch-task-grid batch-status-task-grid" data-task-status-grid="' + status + '">'
+            + cards + '</div></section>';
+    }
+
+    function renderGroupCharts(statuses, grouped) {
+        if (typeof echarts === 'undefined') return;
+        statuses.forEach(function(status) {
+            var items = grouped[status];
+            if (!items.length) return;
+            var container = document.getElementById('batchGroupChart-' + status);
+            if (!container) return;
+            var chart = echarts.init(container);
+            groupChartInstances[status] = chart;
+            var names = items.map(function(item) {
+                return item.row.name || item.row.task_key || t('batchTask.notAvailable');
+            });
+            var values = items.map(function(item) { return toPercent(item.row); });
+            chart.setOption({
+                tooltip: {trigger: 'axis', axisPointer: {type: 'shadow'}, formatter: percentTooltip},
+                grid: {left: 8, right: 36, top: 8, bottom: 8, containLabel: true},
+                xAxis: {type: 'value', min: 0, max: 100, show: false},
+                yAxis: {
+                    type: 'category', inverse: true, data: names,
+                    axisLine: {show: false}, axisTick: {show: false},
+                    axisLabel: {color: '#64748b', fontSize: 11, width: 120, overflow: 'truncate'}
+                },
+                series: [{
+                    type: 'bar', data: values, barWidth: 10,
+                    itemStyle: {color: statusChartColor(status), borderRadius: [0, 6, 6, 0]},
+                    label: {show: true, position: 'right', formatter: '{c}%', color: '#64748b'}
+                }]
+            }, true);
+        });
+    }
 
     function renderTasks(data) {
         tasks = Array.isArray(data && data.list) ? data.list : [];
         renderOverview(tasks);
+        disposeGroupCharts();
+        var statuses = ['pending', 'running', 'success', 'failed'];
+        var grouped = {pending: [], running: [], success: [], failed: []};
         if (!tasks.length) {
             tableRows.innerHTML = '<div class="batch-task-empty">' + escapeHtml(t('batchTask.noTasks')) + '</div>';
             return;
         }
-        tableRows.innerHTML = tasks.map(function(row, index) {
-            var percent = toPercent(row);
-            var total = Number(row.total);
-            var completed = Number(row.completed);
-            var completedText = isFinite(total) && isFinite(completed)
-                ? text(completed) + ' / ' + text(total)
-                : t('batchTask.notAvailable');
-            return '<article class="batch-task-card" style="--task-color:' + statusColor(row.status)
-                + ';--task-percent:' + percent + '">'
-                + '<div class="batch-task-ring" role="progressbar" aria-label="'
-                + escapeHtml(t('batchTask.progressAria')) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'
-                + percent + '"><span class="batch-task-ring-value">' + percent + '%</span></div>'
-                + '<div class="batch-task-card-body">'
-                + '<div class="batch-task-title"><span class="batch-badge ' + statusClass(row.status) + '">'
-                + escapeHtml(statusLabel(row.status)) + '</span>' + escapeHtml(row.name || t('batchTask.notAvailable')) + '</div>'
-                + '<span class="batch-task-key batch-mono">' + escapeHtml(row.task_key) + '</span>'
-                + '<div class="batch-task-stats"><span>' + escapeHtml(t('batchTask.colCompleted')) + ': ' + escapeHtml(completedText)
-                + '</span><span>' + escapeHtml(t('batchTask.colUpdatedAt')) + ': ' + formatTime(row.update_time) + '</span></div>'
-                + '<div class="batch-task-message">' + escapeHtml(row.message || t('batchTask.notAvailable')) + '</div>'
-                + '<div class="batch-task-footer"><span class="batch-progress-text">'
-                + escapeHtml(t('batchTask.colProgress')) + ' ' + percent + '%</span>'
-                + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-edit-task="'
-                + index + '" data-permission="batch:edit">' + escapeHtml(t('batchTask.editButton')) + '</button></div>'
-                + '</div></article>';
+        tasks.forEach(function(row, index) {
+            var status = Object.prototype.hasOwnProperty.call(grouped, row.status) ? row.status : 'failed';
+            grouped[status].push({row: row, index: index});
+        });
+        tableRows.innerHTML = statuses.map(function(status) {
+            return renderTaskGroup(status, grouped[status]);
         }).join('');
+        renderGroupCharts(statuses, grouped);
         if (typeof applyDataPermissions === 'function') applyDataPermissions(tableRows);
     }
 

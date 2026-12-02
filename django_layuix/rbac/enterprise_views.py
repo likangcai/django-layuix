@@ -1160,16 +1160,28 @@ def batch_task_update(request):
     task_key = str(body.get('task_key') or '').strip()
     if not task_key:
         return error_response('任务标识不能为空', 400)
+    name = str(body.get('name') or task_key).strip()[:200]
+    message = str(body.get('message') or '').strip()[:500]
+    if any(char in value for value in (task_key, name, message) for char in ('<', '>')):
+        return error_response('任务标识、名称或消息不能包含 HTML 标签', 400)
+    status = str(body.get('status') or 'running').strip()[:20]
+    if status not in dict(BatchTask.STATUS_CHOICES):
+        return error_response('任务状态无效', 400)
+    try:
+        total = int(body.get('total') or 0)
+        completed = int(body.get('completed') or 0)
+        percent = int(body.get('percent') or ((completed * 100 // total) if total else 0))
+    except (TypeError, ValueError):
+        return error_response('任务数量与进度必须为整数', 400)
+    if total < 0 or completed < 0 or percent < 0 or percent > 100:
+        return error_response('任务数量与进度超出允许范围', 400)
+    if completed > total:
+        return error_response('已完成数不能大于任务总数', 400)
     defaults = {
-        'name': str(body.get('name') or task_key)[:200],
-        'status': str(body.get('status') or 'running')[:20],
-        'total': int(body.get('total') or 0),
-        'completed': int(body.get('completed') or 0),
-        'message': str(body.get('message') or '')[:500],
-        'owner': request.user,
+        'name': name, 'status': status, 'total': total,
+        'completed': completed, 'percent': percent,
+        'message': message, 'owner': request.user,
     }
-    total = defaults['total']
-    defaults['percent'] = int(body.get('percent') or ((defaults['completed'] * 100 // total) if total else 0))
     row, _created = BatchTask.objects.update_or_create(task_key=task_key, defaults=defaults)
     return success_response({
         'task_key': row.task_key, 'status': row.status,

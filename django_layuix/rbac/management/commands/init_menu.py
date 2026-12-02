@@ -85,7 +85,7 @@ class Command(BaseCommand):
             self.stdout.write(self.style.SUCCESS('  注册权限目录 %s 项' % len(created_permissions)))
 
         # 权限目录注册可能创建同名菜单，分组迁移放到其后统一合并与归位。
-        self._ensure_menu_grouping_v2()
+        self._ensure_menu_grouping_v2(force=force)
 
         self._init_roles(force)
         self._init_default_configs(force)
@@ -471,8 +471,17 @@ class Command(BaseCommand):
                 '  创建菜单: %s' % ' / '.join(created_names)
             ))
 
-    def _ensure_menu_grouping_v2(self):
-        """按最终信息架构统一菜单父级与排序，保持权限码和页面路径不变。"""
+    def _ensure_menu_grouping_v2(self, force=False):
+        """按最终信息架构统一菜单父级与排序，保持权限码和页面路径不变。
+
+        只执行一次；--force 时重新应用。避免每次 init_menu 覆盖管理员自定义排序。
+        """
+        flag_key = 'menu_grouping_v2_applied'
+        applied = SystemConfig.objects.filter(
+            key=flag_key, value__in=('1', 'true', 'True')
+        ).exists()
+        if applied and not force:
+            return
         group_specs = [
             ('权限管理', 'Permission', '权限管理', 'layui-icon-auz', 1),
             ('组织人事', 'Organization', '组织人事', 'layui-icon-group', 2),
@@ -495,6 +504,11 @@ class Command(BaseCommand):
                 group.sort = sort
                 group.save(update_fields=['sort'])
             groups[name] = group
+
+        profile = Menu.objects.filter(name='个人中心').order_by('id').first()
+        if profile and profile.permission != 'profile:view':
+            profile.permission = 'profile:view'
+            profile.save(update_fields=['permission'])
 
         specs = [
             ('用户管理', '权限管理', 1, None, None),
@@ -548,6 +562,14 @@ class Command(BaseCommand):
             for role in menu.roles.all():
                 if not role.menus.filter(pk=parent.pk).exists():
                     role.menus.add(parent)
+        SystemConfig.objects.update_or_create(
+            key=flag_key,
+            defaults={
+                'value': '1',
+                'description': '菜单最终分组结构已迁移，普通初始化不再覆盖自定义排序',
+                'config_type': 'boolean',
+            },
+        )
 
     def _get_or_create_menu(self, defaults=None, **lookup):
         """按查询条件获取或创建菜单，并合并历史重复行。
@@ -1048,12 +1070,15 @@ class Command(BaseCommand):
         if created:
             # 注册用户默认只能访问仪表盘和个人中心（需要同时绑定父目录和子菜单）
             dashboard = Menu.objects.filter(name='仪表盘').first()
-            system_management = Menu.objects.filter(name='系统管理').first()
+            permission_management = Menu.objects.filter(name='权限管理', parent__isnull=True).first()
+            system_management = Menu.objects.filter(name='系统管理', parent__isnull=True).first()
             personal_center = Menu.objects.filter(name='个人中心').first()
             token_management = Menu.objects.filter(name='访问令牌').first()
             menus_to_bind = []
             if dashboard:
                 menus_to_bind.append(dashboard)
+            if permission_management:
+                menus_to_bind.append(permission_management)
             if system_management:
                 menus_to_bind.append(system_management)
             if personal_center:
@@ -1067,12 +1092,15 @@ class Command(BaseCommand):
             # --force 模式下，重新同步注册用户的默认权限
             if force:
                 dashboard = Menu.objects.filter(name='仪表盘').first()
-                system_management = Menu.objects.filter(name='系统管理').first()
+                permission_management = Menu.objects.filter(name='权限管理', parent__isnull=True).first()
+                system_management = Menu.objects.filter(name='系统管理', parent__isnull=True).first()
                 personal_center = Menu.objects.filter(name='个人中心').first()
                 token_management = Menu.objects.filter(name='访问令牌').first()
                 menus_to_bind = []
                 if dashboard:
                     menus_to_bind.append(dashboard)
+                if permission_management:
+                    menus_to_bind.append(permission_management)
                 if system_management:
                     menus_to_bind.append(system_management)
                 if personal_center:
@@ -1098,9 +1126,10 @@ class Command(BaseCommand):
         if created:
             # 普通用户可以访问：仪表盘、用户管理及其按钮权限、个人中心、操作日志
             dashboard = Menu.objects.filter(name='仪表盘').first()
-            permission_management = Menu.objects.filter(name='权限管理').first()
+            permission_management = Menu.objects.filter(name='权限管理', parent__isnull=True).first()
             user_management = Menu.objects.filter(name='用户管理').first()
-            system_management = Menu.objects.filter(name='系统管理').first()
+            system_management = Menu.objects.filter(name='系统管理', parent__isnull=True).first()
+            ops_management = Menu.objects.filter(name='运维管理', parent__isnull=True).first()
             personal_center = Menu.objects.filter(name='个人中心').first()
             operation_log = Menu.objects.filter(name='操作日志').first()
             token_management = Menu.objects.filter(name='访问令牌').first()
@@ -1120,6 +1149,8 @@ class Command(BaseCommand):
                 menus_to_bind.append(user_management)
             if system_management:
                 menus_to_bind.append(system_management)
+            if ops_management:
+                menus_to_bind.append(ops_management)
             if personal_center:
                 menus_to_bind.append(personal_center)
             if operation_log:
@@ -1144,9 +1175,10 @@ class Command(BaseCommand):
             # --force 模式下，重新同步普通用户的默认权限
             if force:
                 dashboard = Menu.objects.filter(name='仪表盘').first()
-                permission_management = Menu.objects.filter(name='权限管理').first()
+                permission_management = Menu.objects.filter(name='权限管理', parent__isnull=True).first()
                 user_management = Menu.objects.filter(name='用户管理').first()
-                system_management = Menu.objects.filter(name='系统管理').first()
+                system_management = Menu.objects.filter(name='系统管理', parent__isnull=True).first()
+                ops_management = Menu.objects.filter(name='运维管理', parent__isnull=True).first()
                 personal_center = Menu.objects.filter(name='个人中心').first()
                 operation_log = Menu.objects.filter(name='操作日志').first()
                 token_management = Menu.objects.filter(name='访问令牌').first()
@@ -1166,6 +1198,8 @@ class Command(BaseCommand):
                     menus_to_bind.append(user_management)
                 if system_management:
                     menus_to_bind.append(system_management)
+                if ops_management:
+                    menus_to_bind.append(ops_management)
                 if personal_center:
                     menus_to_bind.append(personal_center)
                 if operation_log:

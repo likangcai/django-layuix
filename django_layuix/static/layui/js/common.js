@@ -600,6 +600,14 @@ function getStandardListHeight() {
     return STANDARD_LIST_HEIGHT;
 }
 
+/** 双栏页面的表格高度：按实际宿主容器计算，避免 full-* 魔法值。 */
+function getContainerTableHeight(selector) {
+    var jq = window.jQuery || (window.layui && window.layui.jquery);
+    var host = jq && selector ? jq(selector).first() : null;
+    var height = host && host.length ? host.height() : 0;
+    return Math.max(220, Math.floor(height || 320) - 2);
+}
+
 /** 统一权限判断：超级管理员拥有全部按钮权限。 */
 function hasPagePermission(code) {
     var cu = (window.parent && window.parent.currentUser) || window.currentUser || {};
@@ -649,10 +657,10 @@ function enableDialogSelectSearch(box, dl) {
     };
 
     var renderRemoteOptions = function(rows) {
-        var selectedValue = select.value;
+        var selectedValue = String(select.value || '');
         var selectedLabel = '';
         Array.prototype.some.call(select.options, function(option) {
-            if (String(option.value) === String(selectedValue)) {
+            if (String(option.value) === selectedValue) {
                 selectedLabel = option.textContent;
                 return true;
             }
@@ -661,24 +669,28 @@ function enableDialogSelectSearch(box, dl) {
         Array.prototype.slice.call(dl.querySelectorAll('dd')).forEach(function(dd) {
             dd.parentNode.removeChild(dd);
         });
+        while (select.options.length) select.remove(0);
         var appendOption = function(value, label, selected) {
+            var stringValue = String(value);
             var dd = document.createElement('dd');
-            dd.setAttribute('lay-value', String(value));
+            dd.setAttribute('lay-value', stringValue);
             if (selected) dd.className = 'layui-this';
             dd.textContent = label;
             dl.insertBefore(dd, empty);
+            select.add(new Option(label, stringValue));
         };
         appendOption('', select.getAttribute('data-empty-label') || '', !selectedValue);
         var hasSelected = false;
         rows.forEach(function(row) {
             var value = String(row.id);
-            var selected = value === String(selectedValue);
+            var selected = value === selectedValue;
             if (selected) hasSelected = true;
             appendOption(value, (row.name || '') + ' (' + (row.code || '') + ')', selected);
         });
         if (selectedValue && !hasSelected) {
             appendOption(selectedValue, selectedLabel || selectedValue, true);
         }
+        select.value = selectedValue;
         empty.style.display = 'none';
         refreshOptions();
         apply();
@@ -688,18 +700,15 @@ function enableDialogSelectSearch(box, dl) {
     var loadRemoteOptions = function(keyword) {
         var current = ++remoteSeq;
         if (typeof getApi !== 'function') return;
-        getApi(remoteUrl + '&keyword=' + encodeURIComponent(keyword || ''), function(res) {
+        var url = remoteUrl + '&keyword=' + encodeURIComponent(keyword || '');
+        var excludeId = select.getAttribute('data-exclude-id') || '';
+        var excludePrefix = select.getAttribute('data-exclude-prefix') || '';
+        if (excludeId) url += '&exclude_id=' + encodeURIComponent(excludeId);
+        if (excludePrefix) url += '&exclude_prefix=' + encodeURIComponent(excludePrefix);
+        getApi(url, function(res) {
             if (current !== remoteSeq || !res || res.code !== 200) return;
             var payload = res.data || {};
-            var rows = Array.prototype.slice.call(payload.list || []);
-            var excludeId = select.getAttribute('data-exclude-id') || '';
-            var excludePrefix = select.getAttribute('data-exclude-prefix') || '';
-            rows = rows.filter(function(row) {
-                if (excludeId && String(row.id) === String(excludeId)) return false;
-                if (excludePrefix && String(row.code || '').indexOf(excludePrefix) === 0) return false;
-                return true;
-            });
-            renderRemoteOptions(rows);
+            renderRemoteOptions(Array.prototype.slice.call(payload.list || []));
         });
     };
 
@@ -1778,6 +1787,7 @@ function enforcePagePermission() {
 window.LayuiUI = {
     standardPage: getStandardTablePage,
     listHeight: getStandardListHeight,
+    containerTableHeight: getContainerTableHeight,
     hasPerm: hasPagePermission,
     syncSwitchHints: syncSwitchHints,
     stretchAllStandardTables: stretchAllStandardTables,

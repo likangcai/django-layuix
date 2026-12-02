@@ -2810,6 +2810,52 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('.control-exempt', css)
         self.assertIn('data-control-exempt', css)
 
+    def test_user_update_without_position_start_date_keeps_existing_value(self):
+        from datetime import date
+        from django.contrib.auth import get_user_model
+        User = get_user_model()
+        user = User.objects.create_user(
+            username='date_keep', password='pass12345',
+            position_start_date=date(2026, 12, 1),
+        )
+        response = self.client.put(
+            '/admin/api/rbac/users/%s/update/' % user.pk,
+            {'email': 'date_keep@example.com'},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+        user.refresh_from_db()
+        self.assertEqual(user.position_start_date, date(2026, 12, 1))
+
+    def test_batch_task_update_validates_payload(self):
+        url = '/admin/api/rbac/batch-tasks/update/'
+        invalid_payloads = [
+            {'task_key': '<img src=x onerror=alert(1)>', 'name': 'x'},
+            {'task_key': 'valid', 'name': 'x', 'status': 'unknown'},
+            {'task_key': 'valid', 'name': 'x', 'total': 'not-a-number'},
+            {'task_key': 'valid', 'name': 'x', 'total': 10, 'percent': 120},
+            {'task_key': 'valid', 'name': 'x', 'total': 1, 'completed': 2},
+        ]
+        for payload in invalid_payloads:
+            with self.subTest(payload=payload):
+                response = self.client.post(url, payload, content_type='application/json')
+                self.assertEqual(response.status_code, 400)
+
+    def test_region_list_supports_server_side_exclusion(self):
+        from .models import Region
+        keep = Region.objects.create(name='保留省', code='110000', level=1)
+        excluded = Region.objects.create(name='排除省', code='120000', level=1)
+        child = Region.objects.create(name='排除市', code='120100', level=2)
+        response = self.client.get(
+            '/admin/api/rbac/regions/?page=1&page_size=50'
+            '&exclude_id=%s&exclude_prefix=120' % excluded.pk
+        )
+        self.assertEqual(response.status_code, 200)
+        ids = [row['id'] for row in response.json()['data']['list']]
+        self.assertIn(keep.pk, ids)
+        self.assertNotIn(excluded.pk, ids)
+        self.assertNotIn(child.pk, ids)
+
     @override_settings(LAYUI_CONFIG={'webssh_url': 'http://localhost:8897/'})
     def test_webssh_proxy_does_not_redirect_to_itself(self):
         SystemConfig.objects.update_or_create(
@@ -3687,12 +3733,10 @@ class RuntimeGovernanceTests(TestCase):
         page = (root / 'django_layuix/static/layui/pages/dict.html').read_text(
             encoding='utf-8-sig'
         )
-        self.assertIn('function dictHostHeight(selector)', page)
-        self.assertIn('function syncDictTableHeights()', page)
-        self.assertIn("height: dictHostHeight('.dict-panel-left .dict-table-host')", page)
-        self.assertIn("height: dictHostHeight('.dict-panel-right .dict-table-host')", page)
-        self.assertIn("on('resize.dictTables'", page)
+        self.assertIn("height: LayuiUI.containerTableHeight('.dict-panel-left .dict-table-host')", page)
+        self.assertIn("height: LayuiUI.containerTableHeight('.dict-panel-right .dict-table-host')", page)
         self.assertNotIn('height: LayuiUI.listHeight()', page)
+        self.assertNotIn("'full-", page)
 
     def test_standard_list_height_fills_viewport(self):
         root = Path(__file__).resolve().parents[2]
@@ -4085,9 +4129,7 @@ class RuntimeGovernanceTests(TestCase):
             encoding='utf-8-sig'
         )
         self.assertIn("elem: '#menuTable'", source)
-        self.assertIn('var panelHeight = $(\'.menu-table-panel\').height()', source)
-        self.assertIn('var searchHeight = $(\'.menu-table-search\').outerHeight(true)', source)
-        self.assertIn('var tableHeight = Math.max(240, panelHeight - searchHeight - 8)', source)
+        self.assertIn("var tableHeight = LayuiUI.containerTableHeight('.menu-table-scroll')", source)
         self.assertIn('height: tableHeight', source)
         self.assertNotIn("'full-", source)
 
@@ -4503,6 +4545,7 @@ class RuntimeGovernanceTests(TestCase):
         from .management.commands.init_menu import Command
         from .models import Menu
 
+        permission = Menu.objects.create(name='权限管理', menu_type=1, sort=1)
         system = Menu.objects.create(name='系统管理', menu_type=1, sort=3)
         profile = Menu.objects.create(name='个人中心', parent=system, menu_type=2, sort=1)
         ops = Menu.objects.create(name='运维管理', menu_type=1, sort=4)
@@ -4519,9 +4562,12 @@ class RuntimeGovernanceTests(TestCase):
         command._ensure_1170_menus()
         token.refresh_from_db()
         plugin.refresh_from_db()
-        self.assertEqual(token.parent_id, system.pk)
-        self.assertEqual(token.sort, 4)
+        self.assertEqual(token.parent_id, permission.pk)
+        self.assertEqual(token.sort, 8)
         self.assertEqual(token.path, '/static/layui/pages/token.html')
+        self.assertEqual(plugin.parent_id, system.pk)
+        self.assertEqual(plugin.sort, 5)
+        self.assertEqual(plugin.name_zh_hans, '插件管理')
         self.assertEqual(plugin.path, '/ops/plugin-dependencies')
         self.assertEqual(plugin.permission, 'plugin:view')
 
@@ -6502,14 +6548,15 @@ class FrontendVisibilityTests(SimpleTestCase):
         self.assertIn("field: 'position_start_date'", page)
 
     def test_menu_and_dict_tables_use_responsive_heights(self):
-        """菜单与字典表格使用 Layui full-* 高度，随视口自适应。"""
+        """菜单与字典表格按实际容器高度自适应。"""
         menu = self._read(self.pages_dir / 'menu.html')
         dictionary = self._read(self.pages_dir / 'dict.html')
-        self.assertIn("var tableHeight = 'full-200';", menu)
+        self.assertIn("var tableHeight = LayuiUI.containerTableHeight('.menu-table-scroll')", menu)
         self.assertNotIn('panelHeight = ', menu)
         self.assertIn('height: calc(100vh - 32px); min-height: 480px', dictionary)
-        self.assertIn("height: 'full-167',", dictionary)
-        self.assertIn("height: 'full-181',", dictionary)
+        self.assertIn("height: LayuiUI.containerTableHeight('.dict-panel-left .dict-table-host')", dictionary)
+        self.assertIn("height: LayuiUI.containerTableHeight('.dict-panel-right .dict-table-host')", dictionary)
+        self.assertNotIn("'full-", dictionary)
         self.assertNotIn('dictHostHeight', dictionary)
         self.assertNotIn('syncDictTableHeights', dictionary)
         self.assertNotIn('resize.dictTables', dictionary)
@@ -6532,7 +6579,10 @@ class FrontendVisibilityTests(SimpleTestCase):
     def test_native_layer_open_dialogs_use_admin_skin(self):
         """消息页原生弹窗也使用统一后台皮肤。"""
         message = self._read(self.pages_dir / 'message.html')
-        self.assertGreaterEqual(message.count("skin: 'layui-layer-admin'"), 2)
+        self.assertGreaterEqual(message.count("skin: 'layui-layer-admin'"), 1)
+        self.assertIn('message-layout', message)
+        self.assertIn('message-panel-side', message)
+        self.assertIn('message-panel-detail', message)
 
     def test_theme_editor_explains_usage_and_applies_globally(self):
         """主题编辑器提供使用说明，并在保存/重置后同步到父页面。"""
@@ -6588,7 +6638,7 @@ class FrontendVisibilityTests(SimpleTestCase):
         self.assertIn('def _ensure_menu_grouping_v2', source)
         self.assertLess(
             source.index('register_page_permissions()'),
-            source.index('self._ensure_menu_grouping_v2()'),
+            source.index('self._ensure_menu_grouping_v2(force=force)'),
         )
         for marker in (
             "('操作日志', '运维管理', 3",
@@ -6601,6 +6651,8 @@ class FrontendVisibilityTests(SimpleTestCase):
             "('OAuth2 管理', '权限管理', 11",
         ):
             self.assertIn(marker, source)
+        from .menu_permissions import MENU_VIEW_PERMISSIONS
+        self.assertEqual(MENU_VIEW_PERMISSIONS['个人中心'], 'profile:view')
         data = load_declarative_menus(root / 'example/menus.json')
         menus = {item[0]: item for item in data['menus']}
         self.assertEqual(menus['操作日志'][5], '运维管理')
