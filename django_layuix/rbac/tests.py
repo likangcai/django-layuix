@@ -4201,6 +4201,22 @@ class RuntimeGovernanceTests(TestCase):
             [column[1] for column in user[2]],
         )
 
+    def test_mysql_json_default_is_not_double_quoted(self):
+        from django_layuix.management.commands.sync_db_comments import (
+            _mysql_modify_comment_sql,
+        )
+
+        sql = _mysql_modify_comment_sql(
+            'sys_user', 'custom_theme', '自定义主题变量', {
+                'column_type': 'json', 'nullable': False,
+                'default': "'{}'", 'extra': '',
+                'charset': None, 'collation': None,
+            },
+        )
+        self.assertIn("DEFAULT '{}'", sql)
+        self.assertNotIn("DEFAULT '''{}'''", sql)
+        self.assertIn("COMMENT '自定义主题变量'", sql)
+
     def test_sync_db_comments_generates_vendor_specific_sql(self):
         from io import StringIO
         from django.core.management import call_command

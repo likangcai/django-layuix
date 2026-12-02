@@ -129,6 +129,26 @@ def _mysql_column_definition(cursor, table, column):
     }
 
 
+def _is_mysql_quoted_default(value):
+    """判断 information_schema 返回的默认值是否已是带引号的 SQL 字面量。"""
+    text = str(value or '')
+    if len(text) < 2 or text[0] != "'" or text[-1] != "'":
+        return False
+    index = 1
+    while index < len(text) - 1:
+        char = text[index]
+        if char == '\\':
+            index += 2
+            continue
+        if char == "'":
+            if index + 1 < len(text) - 1 and text[index + 1] == "'":
+                index += 2
+                continue
+            return False
+        index += 1
+    return True
+
+
 def _mysql_modify_comment_sql(table, column, comment, definition):
     """基于现有列定义生成仅追加 COMMENT 的 MODIFY COLUMN 语句。"""
     if not comment:
@@ -160,6 +180,7 @@ def _mysql_modify_comment_sql(table, column, comment, definition):
             or lower == 'null'
             or normalized.startswith('(')
             or bool(re.match(r"^[bx]'[0-9a-fA-F]*'$", normalized))
+            or _is_mysql_quoted_default(normalized)
             or 'DEFAULT_GENERATED' in extra_upper
         )
         if is_numeric or is_expression:
