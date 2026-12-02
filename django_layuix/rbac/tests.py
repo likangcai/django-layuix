@@ -6395,7 +6395,7 @@ class MenuImportTests(TestCase):
             encoding='utf-8-sig'
         )
         for dom_id in (
-            'menuImportBtn', 'menuImportFile', 'menuImportText',
+            'menuImportBtn', 'menuImportFile', 'menuImportText', 'menuImportTemplateBtn',
             'menuImportPreviewBtn', 'menuImportConfirmBtn', 'menuImportCancelBtn',
             'menuImportPreview', 'menuImportError', 'menuImportStatus',
             'menuTableScroll',
@@ -6403,6 +6403,7 @@ class MenuImportTests(TestCase):
             self.assertIn('id="%s"' % dom_id, page)
         for marker in (
             'accept=".json,application/json"', 'new FileReader()',
+            'URL.createObjectURL', 'menu-import-template.json',
             '/admin/api/rbac/menus/import/preview/',
             '/admin/api/rbac/menus/import/',
             "LayuiUI.hasPerm('menu:edit')", 'role="alert"',
