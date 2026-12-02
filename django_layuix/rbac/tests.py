@@ -6453,11 +6453,12 @@ class FrontendVisibilityTests(SimpleTestCase):
         for marker in (
             'echarts.min.js', 'batchMetrics', 'batchStatusChart',
             'batchProgressChart', 'batchCreateButton', 'id="batchFormTpl"',
-            'function openTaskDialog', 'setOption'
+            'function openTaskDialog', 'setOption', 'batch-task-grid',
+            'batch-task-card', 'function statusColor', 'data-edit-task'
         ):
             self.assertIn(marker, page)
         self.assertNotIn('id="batchForm" class="batch-form"', page)
-        self.assertNotIn('conic-gradient', page)
+        self.assertNotIn('<table class="batch-table">', page)
         for key in (
             'batchTask.overviewTitle', 'batchTask.overviewHint',
             'batchTask.statusDistribution', 'batchTask.progressRanking',
