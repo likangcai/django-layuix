@@ -2998,6 +2998,10 @@ textarea:focus-visible,
 .pc-panel-head { margin-bottom: 24px; }
 .pc-panel-head h2 { margin: 0 0 8px; font-size: 18px; font-weight: 600; color: var(--text-primary); }
 .pc-panel-head p { margin: 0; font-size: 13px; color: var(--text-secondary); }
+.pc-panel-head-with-meta { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.pc-head-copy { min-width: 0; }
+.pc-head-meta { flex: 0 0 auto; white-space: nowrap; }
+.pc-panel-actions { margin-top: 16px; }
 
 .pc-form { display: flex; flex-direction: column; gap: 20px; }
 .pc-form .layui-form-item { margin-bottom: 0; }
@@ -3142,16 +3146,18 @@ textarea:focus-visible,
 .pc-binding-row span { display: block; margin-top: 4px; font-size: 12px; color: var(--text-muted); }
 .pc-binding-row select { width: 220px; }
 
+@media (min-width: 901px) and (max-width: 1200px) {
+    .pc-stat { padding: 16px 18px; }
+    .pc-stat strong { font-size: 24px; }
+}
 @media (max-width: 1200px) {
-    .pc-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .pc-summary-three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .pc-binding-grid { grid-template-columns: 1fr; }
     .pc-grid-2 { grid-template-columns: 1fr; }
 }
 @media (max-width: 720px) {
     .policy-console { padding: 16px; }
     .pc-page-head { flex-direction: column; align-items: flex-start; }
-    .pc-summary { grid-template-columns: 1fr; }
+    .pc-summary, .pc-summary-three { grid-template-columns: 1fr; }
     .pc-list-item { flex-direction: column; }
     .pc-field-row-inline { grid-template-columns: 1fr; }
 }
@@ -3167,7 +3173,9 @@ textarea:focus-visible,
     overscroll-behavior: contain;
 }
 @media (max-width: 900px) {
+    .pc-summary, .pc-summary-three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .pc-grid.scope-grid { grid-template-columns: 1fr; }
+    .pc-panel-head-with-meta { flex-direction: column; }
 }
 
 /* 前置角色：左侧列表、右侧新增表单；配额与激活：左侧配额、右侧激活角色 */

@@ -6159,6 +6159,41 @@ class FrontendVisibilityTests(SimpleTestCase):
         self.assertIn("'/static/layui/pages/register.html'", common)
         self.assertIn("'/static/layui/pages/404.html'", common)
 
+    def test_policy_console_cards_and_status_placement(self):
+        """权限治理三页卡片同行展示，状态提示贴近对应面板。"""
+        abac = self._read(self.pages_dir / 'abac.html')
+        constraints = self._read(self.pages_dir / 'constraints.html')
+        scope = self._read(self.pages_dir / 'scope.html')
+        css = (self.root / 'django_layuix/static/layui/css/admin.css').read_text(
+            encoding='utf-8-sig'
+        )
+        i18n = self._read(self.js_dir / 'i18n.js')
+
+        self.assertNotIn('class="pc-page-head"', abac)
+        config_index = abac.index("t('abac.policyConfig')")
+        count_index = abac.index('id="resourceCount"')
+        form_index = abac.index('lay-filter="abacForm"')
+        self.assertLess(config_index, count_index)
+        self.assertLess(count_index, form_index)
+
+        self.assertNotIn('class="pc-page-head"', constraints)
+        self.assertNotIn('constraint.liveStatus', constraints)
+        self.assertNotIn("'constraint.liveStatus'", i18n)
+        self.assertIn("'abac.resourceCount': '可选资源 {0} 项'", i18n)
+
+        self.assertNotIn('class="pc-page-head"', scope)
+        tree_heading_index = scope.index("t('scope.tree')")
+        count_index = scope.index('id="scopeNodeCount"')
+        tree_index = scope.index('id="scopeTree"')
+        self.assertLess(tree_heading_index, count_index)
+        self.assertLess(count_index, tree_index)
+
+        self.assertIn('.pc-panel-head-with-meta { display: flex;', css)
+        self.assertIn(
+            '.pc-summary, .pc-summary-three { grid-template-columns: repeat(2, minmax(0, 1fr)); }',
+            css,
+        )
+
     def test_dialog_refits_after_dynamic_content(self):
         """统一弹窗在动态内容渲染后重新测量高度并回到视口内。"""
         common = self._read(self.js_dir / 'common.js')

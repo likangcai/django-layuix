@@ -1174,7 +1174,6 @@ var I18N = {
             'constraint.prerequisiteStrategy': '前置策略',
             'constraint.dsdStrategy': 'DSD 策略',
             'constraint.subtitle': '集中配置角色分配限制、职责分离、前置依赖与会话激活策略。',
-            'constraint.liveStatus': '策略实时生效',
             'constraint.tabOverview': '总览与全局策略',
             'constraint.tabMutex': '互斥与职责分离',
             'constraint.tabPrereq': '前置角色',
@@ -1247,7 +1246,7 @@ var I18N = {
             'abac.rowScope': '行级策略',
             'abac.subtitle': '按资源、动作和字段控制可见性与可达性，策略对所有内置 API 与通用数据接口生效。',
             'abac.loadingResources': '加载资源...',
-            'abac.resourceCount': '已注册 {0} 个资源',
+            'abac.resourceCount': '可选资源 {0} 项',
             'abac.configHint': '资源来自 API 字段注册表；选择资源后会自动提示可用字段。',
 
             // 组织节点
@@ -2518,7 +2517,6 @@ var I18N = {
             'constraint.prerequisiteStrategy': 'Prerequisite strategy',
             'constraint.dsdStrategy': 'DSD strategy',
             'constraint.subtitle': 'Configure role assignment limits, separation of duties, prerequisites and session activation in one place.',
-            'constraint.liveStatus': 'Policies are live',
             'constraint.tabOverview': 'Overview & policies',
             'constraint.tabMutex': 'Mutex & SoD',
             'constraint.tabPrereq': 'Prerequisites',
@@ -2591,7 +2589,7 @@ var I18N = {
             'abac.rowScope': 'Row-level',
             'abac.subtitle': 'Control visibility and access by resource, action and field. Policies apply to built-in APIs and generic data endpoints.',
             'abac.loadingResources': 'Loading resources...',
-            'abac.resourceCount': '{0} resources registered',
+            'abac.resourceCount': '{0} available resources',
             'abac.configHint': 'Resources come from the API field registry; available fields are suggested automatically.',
 
             // Scope nodes
