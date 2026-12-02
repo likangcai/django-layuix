@@ -2833,7 +2833,7 @@ textarea:focus-visible,
 /* 1.4.8 unified admin dialog shell */
 .layui-layer.layui-layer-admin {
     border: 0;
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
     box-shadow: 0 18px 50px rgba(15, 23, 42, 0.22);
 }
 /* 允许表单下拉菜单超出弹窗内容区，避免选项被裁切 */
@@ -2899,7 +2899,7 @@ textarea:focus-visible,
     line-height: 32px;
     margin: 0 0 0 8px;
     padding: 0 18px;
-    border-radius: 6px;
+    border-radius: var(--button-radius);
 }
 .layui-layer.layui-layer-admin .layui-layer-btn .layui-layer-btn0 {
     border-color: #1E9FFF;
@@ -2934,7 +2934,7 @@ textarea:focus-visible,
     min-width: 360px;
     max-width: min(520px, calc(100vw - 32px));
     border: 0;
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
     box-shadow: 0 18px 50px rgba(15, 23, 42, .22);
 }
 .layui-layer.layui-layer-dialog .layui-layer-title {
@@ -2972,7 +2972,7 @@ textarea:focus-visible,
     line-height: 32px;
     margin: 0 0 0 8px;
     padding: 0 18px;
-    border-radius: 6px;
+    border-radius: var(--button-radius);
 }
 .layui-layer.layui-layer-dialog .layui-layer-btn .layui-layer-btn0 {
     border-color: #1E9FFF;
@@ -2993,6 +2993,21 @@ textarea:focus-visible,
     background: var(--bg-primary);
     color: var(--text-primary);
 }
+
+/* 弹窗内容、标题与按钮区统一使用与按钮相同的圆角 */
+.layui-layer.layui-layer-admin .layui-layer-title,
+.layui-layer.layui-layer-dialog .layui-layer-title {
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+.layui-layer.layui-layer-admin .layui-layer-content,
+.layui-layer.layui-layer-dialog .layui-layer-content,
+.layui-layer.layui-layer-admin .layui-layer-btn,
+.layui-layer.layui-layer-dialog .layui-layer-btn {
+    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+.layui-layer-msg { border-radius: var(--radius-md); }
+.layui-laypage button,
+.layui-laypage a { border-radius: var(--button-radius); }
 
 /* ==========================================================================
    权限治理工作台：约束 / ABAC / 数据范围共用设计语言
