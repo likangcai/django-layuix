@@ -6159,6 +6159,39 @@ class FrontendVisibilityTests(SimpleTestCase):
         self.assertIn("'/static/layui/pages/register.html'", common)
         self.assertIn("'/static/layui/pages/404.html'", common)
 
+    def test_settings_pages_drop_redundant_headers_and_fix_oidc_status(self):
+        """OAuth2/OIDC/租户/批量页移除冗余页头，OIDC 使用统一成功码。"""
+        pages = (
+            ('oauth2-settings.html', 'class="oauth2-header"'),
+            ('tenant-settings.html', 'class="tenant-header"'),
+            ('batch-task.html', 'class="batch-header"'),
+        )
+        for filename, marker in pages:
+            page = self._read(self.pages_dir / filename)
+            self.assertNotIn(marker, page)
+            self.assertIn('class="sr-only"', page)
+
+        oidc = self._read(self.pages_dir / 'oidc-settings.html')
+        self.assertNotIn('oidc-heading', oidc)
+        self.assertIn('oidc-header-actions', oidc)
+        self.assertNotIn('res.code !== 0', oidc)
+        self.assertIn('res.code !== 200', oidc)
+
+    def test_plugin_dependencies_uses_standard_dialogs_and_permissions(self):
+        """插件依赖页使用统一弹窗、权限门控与规范化错误处理。"""
+        page = self._read(self.pages_dir / 'plugin-dependencies.html')
+        views = (self.root / 'django_layuix/rbac/views.py').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('/static/layui/js/common.js', page)
+        self.assertIn("LayuiUI.hasPerm('plugin:edit')", page)
+        self.assertIn('LayuiUI.dialog', page)
+        self.assertIn('response.status === 403', page)
+        self.assertNotIn('window.alert', page)
+        self.assertNotIn('window.confirm', page)
+        self.assertNotIn('window.prompt', page)
+        self.assertIn("@api_permission_required('plugin:view')\ndef plugin_manifest", views)
+
     def test_confirm_dialogs_use_admin_visual_language(self):
         """原生 layer.confirm 弹窗与后台统一弹窗视觉对齐。"""
         css = (self.root / 'django_layuix/static/layui/css/admin.css').read_text(

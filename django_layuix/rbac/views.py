@@ -3296,7 +3296,7 @@ def upload_image(request):
 
 @csrf_exempt
 @api_login_required
-@api_permission_required('config:view')
+@api_permission_required('plugin:view')
 def plugin_list(request):
     """GET /api/rbac/plugins/ - 已安装插件列表"""
     from .plugins import list_plugins
@@ -3305,7 +3305,7 @@ def plugin_list(request):
 
 @csrf_exempt
 @api_login_required
-@api_permission_required('config:view')
+@api_permission_required('plugin:view')
 def plugin_manifest(request):
     """GET /api/rbac/plugins/manifest/ - 分离前端插件清单"""
     from .models import Menu

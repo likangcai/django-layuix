@@ -7,8 +7,8 @@
     <title>插件依赖</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.10">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.10">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.11">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.11">
     <script>
         function syncParentTheme() {
             var themeMode = 'light';
@@ -121,11 +121,17 @@
 </div>
 
 <script src="/static/layui/lib/layui.js"></script>
+<script src="/static/layui/js/common.js?v=2.4.11"></script>
 <script>
 (function () {
     'use strict';
 
-    var LIST_URL = '/admin/api/rbac/plugins/';
+    layui.use(['layer'], function () {
+        var layer = layui.layer;
+        var $ = layui.$;
+        var canEdit = typeof LayuiUI !== 'undefined' && LayuiUI.hasPerm('plugin:edit');
+
+        var LIST_URL = '/admin/api/rbac/plugins/';
     var INSTALL_STATUS_URL = '/admin/api/rbac/plugins/install-status/';
     var MANIFEST_URL = '/admin/api/rbac/plugins/manifest/';
     var grid = document.getElementById('pluginGrid');
@@ -169,7 +175,31 @@
         return fetch(url, {
             method: 'POST', credentials: 'same-origin', headers: headers,
             body: JSON.stringify(data || {})
-        }).then(function (response) { return response.json(); });
+        }).then(function (response) {
+            if (response.status === 401) throw new Error('登录状态已过期，请重新登录。');
+            if (response.status === 403) throw new Error('当前账号缺少 plugin:edit 权限。');
+            return response.json().catch(function () { return {}; });
+        }).then(function (res) {
+            if (!res || res.code !== 200) {
+                var error = new Error((res && res.msg) || '操作失败。');
+                error.data = res && res.data;
+                throw error;
+            }
+            return res;
+        });
+    }
+
+    function apiError(error) {
+        var message = (error && error.message) || '操作失败。';
+        var dependents = error && error.data && error.data.dependents;
+        if (dependents && dependents.length) {
+            message += '\n依赖方：' + dependents.join(', ');
+        }
+        return message;
+    }
+
+    function showResult(title, message, icon) {
+        layer.alert(message, {title: title, icon: icon || 1});
     }
 
     function parseDependencies(value) {
@@ -236,6 +266,13 @@
         var detailHint = detail.found
             ? ''
             : '<p class="muted">清单接口未返回该插件的前端明细。</p>';
+        var actionsHtml = canEdit
+            ? '<div class="plugin-actions">'
+                + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-plugin-action="config" data-key="' + escapeHtml(plugin.key) + '">配置</button>'
+                + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-plugin-action="reload" data-key="' + escapeHtml(plugin.key) + '" data-module-path="' + escapeHtml(plugin.module_path || '') + '">' + (plugin.module_path ? '代码重载' : '重载') + '</button>'
+                + '<button type="button" class="layui-btn layui-btn-xs layui-btn-danger" data-plugin-action="unload" data-key="' + escapeHtml(plugin.key) + '" data-module-path="' + escapeHtml(plugin.module_path || '') + '">' + (plugin.module_path ? '完整卸载' : '卸载') + '</button>'
+                + '</div>'
+            : '';
 
         return '<article class="plugin-card">'
             + '<div class="plugin-card-head">'
@@ -265,11 +302,7 @@
             + tagList(permissions, 'permission', '未声明权限码')
             + menuSection(menus)
             + '</div>'
-            + '<div class="plugin-actions">'
-            + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-plugin-action="config" data-key="' + escapeHtml(plugin.key) + '">配置</button>'
-            + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-plugin-action="reload" data-key="' + escapeHtml(plugin.key) + '" data-module-path="' + escapeHtml(plugin.module_path || '') + '">' + (plugin.module_path ? '代码重载' : '重载') + '</button>'
-            + '<button type="button" class="layui-btn layui-btn-xs layui-btn-danger" data-plugin-action="unload" data-key="' + escapeHtml(plugin.key) + '" data-module-path="' + escapeHtml(plugin.module_path || '') + '">' + (plugin.module_path ? '完整卸载' : '卸载') + '</button>'
-            + '</div>'
+            + actionsHtml
             + '</article>';
     }
 
@@ -315,21 +348,36 @@
 
     grid.addEventListener('click', function (event) {
         var button = event.target.closest('[data-plugin-action]');
-        if (!button) return;
+        if (!button || button.disabled || !canEdit) return;
         var key = button.getAttribute('data-key');
         var action = button.getAttribute('data-plugin-action');
         if (action === 'config') {
-            apiGet('/admin/api/rbac/plugins/' + encodeURIComponent(key) + '/config/').then(function (res) {
+            var configUrl = '/admin/api/rbac/plugins/' + encodeURIComponent(key) + '/config/';
+            apiGet(configUrl).then(function (res) {
                 var current = JSON.stringify((res && res.data && res.data.config) || {}, null, 2);
-                var value = window.prompt('插件配置（JSON）', current);
-                if (value === null) return;
-                try {
-                    var config = JSON.parse(value || '{}');
-                    return apiPost('/admin/api/rbac/plugins/' + encodeURIComponent(key) + '/config/', {config: config});
-                } catch (e) {
-                    window.alert('配置必须是合法 JSON');
-                }
-            }).catch(function (error) { window.alert(error.message || '读取配置失败'); });
+                LayuiUI.dialog({
+                    title: '插件配置 - ' + key,
+                    area: ['620px', '520px'],
+                    maxHeight: '80vh',
+                    content: '<div style="padding:16px;"><textarea id="pluginConfigText" class="layui-textarea" style="height:360px;">' + escapeHtml(current) + '</textarea></div>',
+                    btn: ['保存', '取消'],
+                    yes: function (index, layero) {
+                        var value = $(layero).find('#pluginConfigText').val();
+                        var config;
+                        try {
+                            config = JSON.parse(value || '{}');
+                        } catch (e) {
+                            layer.msg('配置必须是合法 JSON', {icon: 2});
+                            return;
+                        }
+                        apiPost(configUrl, {config: config}).then(function (res) {
+                            layer.msg((res && res.msg) || '配置已保存', {icon: 1});
+                            layer.close(index);
+                        }).catch(function (error) { showResult('保存失败', apiError(error), 2); });
+                    },
+                    btn2: function (index) { layer.close(index); }
+                });
+            }).catch(function (error) { showResult('读取失败', apiError(error), 2); });
             return;
         }
         var url = '/admin/api/rbac/plugins/' + encodeURIComponent(key) + '/' + action + '/';
@@ -338,28 +386,26 @@
             ? (modulePath ? '确认完整卸载插件 ' + key + '（同时移除 Python 代码、URL、菜单与注册行）？'
                           : '确认卸载插件 ' + key + '？')
             : (modulePath ? '确认代码级重载插件 ' + key + '？' : '确认重载插件 ' + key + '？');
-        if (!window.confirm(confirmText)) return;
-        apiPost(url, {}).then(function (res) {
-            if (!res || res.code !== 200) {
-                var message = (res && res.msg) || '操作失败';
-                var dependents = res && res.data && res.data.dependents;
-                if (dependents && dependents.length) {
-                    message += '\n依赖方：' + dependents.join(', ');
+        layer.confirm(confirmText, {icon: 3, title: '确认操作', btn: ['确认', '取消']}, function (index) {
+            layer.close(index);
+            button.disabled = true;
+            apiPost(url, {}).then(function (res) {
+                button.disabled = false;
+                var data = res.data || {};
+                if (action === 'unload') {
+                    showResult('卸载完成', '卸载完成：代码已卸载=' + (data.code_unloaded ? '是' : '否')
+                        + '，菜单移除=' + (data.menus_removed || 0) + ' 个'
+                        + (data.requires_restart ? '，请执行迁移并重启。' : ''), 1);
+                } else {
+                    showResult('操作完成', (res.msg || '重载完成')
+                        + (data.code_reloaded ? '（已替换 Python 模块代码）' : '（旧插件启停重载）'), 1);
                 }
-                window.alert(message);
-                return;
-            }
-            var data = res.data || {};
-            if (action === 'unload') {
-                window.alert('卸载完成：代码已卸载=' + (data.code_unloaded ? '是' : '否')
-                    + '，菜单移除=' + (data.menus_removed || 0) + ' 个'
-                    + (data.requires_restart ? '，请执行迁移并重启。' : ''));
-            } else {
-                window.alert((res.msg || '重载完成')
-                    + (data.code_reloaded ? '（已替换 Python 模块代码）' : '（旧插件启停重载）'));
-            }
-            load();
-        }).catch(function (error) { window.alert(error.message || '操作失败'); });
+                load();
+            }).catch(function (error) {
+                button.disabled = false;
+                showResult('操作失败', apiError(error), 2);
+            });
+        });
     });
 
     document.getElementById('toggleInstallPanel').addEventListener('click', function () {
@@ -368,37 +414,46 @@
     });
 
     document.getElementById('installSubmit').addEventListener('click', function () {
+        if (!canEdit) return;
+        var button = this;
         var key = (document.getElementById('installKey').value || '').trim();
         var modulePath = (document.getElementById('installModule').value || '').trim();
         var packageName = (document.getElementById('installPackage').value || '').trim();
         if (!key || !modulePath) {
-            window.alert('请填写插件 key 与 Python 模块路径。');
+            layer.msg('请填写插件 key 与 Python 模块路径。', {icon: 2});
             return;
         }
-        if (!window.confirm('确认安装并热加载插件 ' + key + '？')) return;
-        apiPost('/admin/api/rbac/plugins/install/', {
-            key: key, module_path: modulePath, package: packageName || null
-        }).then(function (res) {
-            if (!res || res.code !== 200) {
-                window.alert((res && res.msg) || '安装失败');
-                return;
-            }
-            var data = res.data || {};
-            window.alert((res.msg || '安装完成')
-                + '\n安装状态：' + statusLabel(data.install_status)
-                + '\n已装版本：' + (data.installed_version || '-')
-                + '\n代码加载：' + (data.code_loaded ? '是' : '否')
-                + (data.requires_restart ? '\n请执行迁移并重启服务后生效。' : ''));
-            installPanel.hidden = true;
-            document.getElementById('installKey').value = '';
-            document.getElementById('installModule').value = '';
-            document.getElementById('installPackage').value = '';
-            load();
-        }).catch(function (error) { window.alert(error.message || '安装失败'); });
+        layer.confirm('确认安装并热加载插件 ' + key + '？', {icon: 3, title: '确认安装', btn: ['确认', '取消']}, function (index) {
+            layer.close(index);
+            button.disabled = true;
+            apiPost('/admin/api/rbac/plugins/install/', {
+                key: key, module_path: modulePath, package: packageName || null
+            }).then(function (res) {
+                button.disabled = false;
+                var data = res.data || {};
+                showResult('安装完成', (res.msg || '安装完成')
+                    + '\n安装状态：' + statusLabel(data.install_status)
+                    + '\n已装版本：' + (data.installed_version || '-')
+                    + '\n代码加载：' + (data.code_loaded ? '是' : '否')
+                    + (data.requires_restart ? '\n请执行迁移并重启服务后生效。' : ''), 1);
+                installPanel.hidden = true;
+                document.getElementById('installKey').value = '';
+                document.getElementById('installModule').value = '';
+                document.getElementById('installPackage').value = '';
+                load();
+            }).catch(function (error) {
+                button.disabled = false;
+                showResult('安装失败', apiError(error), 2);
+            });
+        });
     });
 
-    document.getElementById('reloadPlugins').addEventListener('click', load);
-    load();
+        document.getElementById('reloadPlugins').addEventListener('click', load);
+        if (!canEdit) {
+            document.getElementById('toggleInstallPanel').classList.add('layui-hide');
+        }
+        load();
+    });
 })();
 </script>
 </body>
