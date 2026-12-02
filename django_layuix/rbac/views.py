@@ -2751,7 +2751,9 @@ def user_create(request):
         return error_response(_('密码不能为空'), 400)
     if len(password) < 6:
         return error_response(_('密码长度不能少于6位'), 400)
-    if User.objects.filter(username=username).exists():
+    from django.db import IntegrityError, transaction
+    from django.db.models import Q
+    if User.objects.filter(Q(username__iexact=username)).exists():
         return error_response(_('用户名已存在'), 400)
 
     from .engine import RbacConstraintError, is_full_access, validate_assignment
@@ -2782,15 +2784,18 @@ def user_create(request):
             return error_response(e.message, 400)
 
     user.set_password(password)
-    user.save()
-    _sync_user_positions(
-        user, actor=request.user,
-        start_date=getattr(user, '_pending_position_start_date', None),
-    )
-
-    if final_role_ids is not None:
-        from .models import Role
-        user.roles.set(Role.objects.filter(id__in=final_role_ids))
+    try:
+        with transaction.atomic():
+            user.save()
+            _sync_user_positions(
+                user, actor=request.user,
+                start_date=getattr(user, '_pending_position_start_date', None),
+            )
+            if final_role_ids is not None:
+                from .models import Role
+                user.roles.set(Role.objects.filter(id__in=final_role_ids))
+    except IntegrityError:
+        return error_response(_('用户名已存在'), 400)
 
     return success_response({'id': user.id}, msg=_('创建成功'))
 

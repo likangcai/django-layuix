@@ -212,6 +212,28 @@ class Rbac3ApiTests(TestCase):
         self.assertIn('互斥', response.json()['msg'])
         self.assertFalse(get_user_model().objects.filter(username='cashier_user').exists())
 
+    def test_user_create_rejects_duplicate_username_case_insensitively(self):
+        first = self.client.post('/admin/api/rbac/users/create/', {
+            'username': 'dup_user', 'password': 'pass12345',
+        }, content_type='application/json')
+        self.assertEqual(first.status_code, 200)
+        second = self.client.post('/admin/api/rbac/users/create/', {
+            'username': 'DUP_USER', 'password': 'pass12345',
+        }, content_type='application/json')
+        self.assertEqual(second.status_code, 400)
+        self.assertEqual(second.json()['msg'], '用户名已存在')
+
+    def test_user_create_handles_unique_constraint_race(self):
+        from django.db import IntegrityError
+        User = get_user_model()
+        with mock.patch.object(User, 'save', side_effect=IntegrityError('duplicate username')):
+            response = self.client.post('/admin/api/rbac/users/create/', {
+                'username': 'race_user', 'password': 'pass12345',
+            }, content_type='application/json')
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()['msg'], '用户名已存在')
+        self.assertFalse(User.objects.filter(username='race_user').exists())
+
     def test_language_switch_writes_cookie_and_session(self):
         response = self.client.post(
             '/admin/api/rbac/set-language/',
