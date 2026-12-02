@@ -6402,6 +6402,13 @@ class FrontendVisibilityTests(SimpleTestCase):
             used = set(re.findall(r"\bt\(\s*'(" + re.escape(prefix) + r"[^']+)'", page))
             self.assertEqual(used, defined, '%s 的 i18n 键与页面使用不一致' % filename)
 
+    def test_position_job_level_options_render_as_html(self):
+        """岗位弹窗职级选项必须作为 HTML 注入，不能被模板转义为文本。"""
+        page = self._read(self.pages_dir / 'position.html')
+        self.assertIn('{{- d.jobLevelOptions', page)
+        self.assertNotIn('{{ d.jobLevelOptions', page)
+        self.assertIn('name="job_level_id"', page)
+
     def test_dialog_selects_support_search_filter(self):
         """弹窗内的 Layui 下拉框统一支持输入过滤。"""
         common_js = self._read(self.js_dir / 'common.js')
