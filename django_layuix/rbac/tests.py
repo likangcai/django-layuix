@@ -6330,6 +6330,19 @@ class FrontendVisibilityTests(SimpleTestCase):
             used = set(re.findall(r"\bt\(\s*'(" + re.escape(prefix) + r"[^']+)'", page))
             self.assertEqual(used, defined, '%s 的 i18n 键与页面使用不一致' % filename)
 
+    def test_menu_and_dict_tables_use_responsive_heights(self):
+        """菜单与字典表格使用 Layui full-* 高度，随视口自适应。"""
+        menu = self._read(self.pages_dir / 'menu.html')
+        dictionary = self._read(self.pages_dir / 'dict.html')
+        self.assertIn("var tableHeight = 'full-200';", menu)
+        self.assertNotIn('panelHeight = ', menu)
+        self.assertIn('height: calc(100vh - 120px); min-height: 360px', dictionary)
+        self.assertIn("height: 'full-255',", dictionary)
+        self.assertIn("height: 'full-270',", dictionary)
+        self.assertNotIn('dictHostHeight', dictionary)
+        self.assertNotIn('syncDictTableHeights', dictionary)
+        self.assertNotIn('resize.dictTables', dictionary)
+
     def test_native_layer_open_dialogs_use_admin_skin(self):
         """消息页原生弹窗也使用统一后台皮肤。"""
         message = self._read(self.pages_dir / 'message.html')
