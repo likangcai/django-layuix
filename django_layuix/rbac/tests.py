@@ -6194,6 +6194,20 @@ class FrontendVisibilityTests(SimpleTestCase):
             used = set(re.findall(r"\bt\(\s*'(" + re.escape(prefix) + r"[^']+)'", page))
             self.assertEqual(used, defined, '%s 的 i18n 键与页面使用不一致' % filename)
 
+    def test_theme_editor_explains_usage_and_applies_globally(self):
+        """主题编辑器提供使用说明，并在保存/重置后同步到父页面。"""
+        page = self._read(self.pages_dir / 'theme-editor.html')
+        i18n = self._read(self.js_dir / 'i18n.js')
+        for key in (
+            'themeEditor.variables', 'themeEditor.variablesHint',
+            'themeEditor.steps', 'themeEditor.scopeHint', 'themeEditor.modeHint',
+        ):
+            self.assertIn('data-i18n="%s"' % key, page)
+            self.assertGreaterEqual(i18n.count("'%s':" % key), 2)
+        self.assertIn('function applyGlobalTheme(', page)
+        self.assertIn('window.parent.applyCustomThemeVars(', page)
+        self.assertGreaterEqual(page.count('applyGlobalTheme('), 3)
+
     def test_menu_permission_codes_are_enforced(self):
         """菜单权限码已进入菜单映射与强制校验集合。"""
         from .menu_permissions import MENU_VIEW_PERMISSIONS
@@ -6401,6 +6415,9 @@ class MenuImportTests(TestCase):
             'menuTableScroll',
         ):
             self.assertIn('id="%s"' % dom_id, page)
+        actions_index = page.index('id="menuImportPreviewBtn"')
+        for dom_id in ('menuImportStatus', 'menuImportError', 'menuImportPreview'):
+            self.assertLess(page.index('id="%s"' % dom_id), actions_index)
         for marker in (
             'accept=".json,application/json"', 'new FileReader()',
             'URL.createObjectURL', 'menu-import-template.json',
@@ -6408,6 +6425,7 @@ class MenuImportTests(TestCase):
             '/admin/api/rbac/menus/import/',
             "LayuiUI.hasPerm('menu:edit')", 'role="alert"',
             'aria-live="polite"', ':focus-visible',
+            '.menu-import-status:empty, .menu-import-error:empty',
             '@media (max-width: 720px)', 'overflow-x: auto',
         ):
             self.assertIn(marker, page)
