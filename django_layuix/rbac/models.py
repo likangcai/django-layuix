@@ -374,7 +374,11 @@ class UserProfile(AbstractUser):
     positions = models.ManyToManyField(
         'Position', blank=True, related_name='multi_users', verbose_name='兼任岗位',
     )
-    
+    position_start_date = models.DateField(
+        null=True, blank=True, verbose_name='任职生效日期',
+        help_text='用户当前任职生效日期；岗位变动时同步更新岗位任职记录',
+    )
+
     # 主题配置 - 深色/浅色双模式
     THEME_CHOICES = [
         ('默认浅色', '默认浅色'),

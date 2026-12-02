@@ -2238,6 +2238,11 @@ def user_list(request):
         primary_position = getattr(u, 'position', None)
         if primary_position and all(item.pk != primary_position.pk for item in user_positions):
             user_positions.insert(0, primary_position)
+        own_start_date = getattr(u, 'position_start_date', None)
+        start_date = (
+            own_start_date.isoformat() if own_start_date
+            else start_dates.get(u.pk, '')
+        )
         data.append({
             'id': u.id,
             'username': u.username,
@@ -2255,7 +2260,7 @@ def user_list(request):
             'position_name': getattr(getattr(u, 'position', None), 'name', ''),
             'position_ids': [item.pk for item in user_positions],
             'position_names': [item.name for item in user_positions],
-            'position_start_date': start_dates.get(u.pk, ''),
+            'position_start_date': start_date,
             'last_login': fmt_time(u.last_login),
             'date_joined': fmt_time(u.date_joined),
         })
@@ -2381,7 +2386,19 @@ def _apply_user_organization(user, body):
         user._pending_positions = positions
 
     raw_start = body.get('position_start_date')
-    if raw_start:
+    if hasattr(user, 'position_start_date'):
+        if raw_start:
+            from datetime import date
+
+            try:
+                start_date = date.fromisoformat(str(raw_start))
+            except ValueError:
+                raise ValueError('任职生效日期格式必须为 YYYY-MM-DD')
+            user.position_start_date = start_date
+            user._pending_position_start_date = start_date
+        else:
+            user.position_start_date = None
+    elif raw_start:
         from datetime import date
 
         try:

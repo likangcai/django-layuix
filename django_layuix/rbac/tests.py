@@ -1876,7 +1876,10 @@ class RbacFinalAuditTests(TestCase):
 
         response = self.client.put(
             '/admin/api/rbac/users/%s/update/' % user_id,
-            {'department_id': None, 'position_id': None},
+            {
+                'department_id': None, 'position_id': None, 'position_ids': [],
+                'position_start_date': '2026-12-01',
+            },
             content_type='application/json',
         )
         self.assertEqual(response.status_code, 200)
@@ -1885,6 +1888,7 @@ class RbacFinalAuditTests(TestCase):
         self.assertEqual(listed[0]['position_name'], '')
         self.assertEqual(listed[0]['position_ids'], [])
         self.assertEqual(listed[0]['position_names'], [])
+        self.assertEqual(listed[0]['position_start_date'], '2026-12-01')
 
     def test_catalog_permission_code_has_database_unique_key(self):
         from django.db import IntegrityError, transaction
