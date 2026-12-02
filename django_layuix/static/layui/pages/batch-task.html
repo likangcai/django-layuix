@@ -7,11 +7,11 @@
     <title></title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.33">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.33">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.34">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.34">
     <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=2.4.33"></script>
-    <script src="/static/layui/js/i18n.js?v=2.4.33"></script>
+    <script src="/static/layui/js/common.js?v=2.4.34"></script>
+    <script src="/static/layui/js/i18n.js?v=2.4.34"></script>
     <style>
         body { margin: 0; background: var(--bg-primary); color: var(--text-primary); font-size: 0.875rem; line-height: 1.6; }
         .batch-page { display: grid; gap: 24px; padding: 24px; }
@@ -57,8 +57,32 @@
         .batch-spinner[hidden] { display: none; }
         @keyframes batch-spin { to { transform: rotate(360deg); } }
         .batch-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+        .batch-overview { margin-bottom: 24px; }
+        .batch-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 24px; }
+        .batch-metric { padding: 16px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-md); }
+        .batch-metric-value { display: block; font-size: 1.75rem; font-weight: 700; line-height: 1.2; color: var(--text-primary); }
+        .batch-metric-label { display: block; margin-top: 6px; font-size: 0.75rem; color: var(--text-secondary); }
+        .batch-charts { display: grid; grid-template-columns: minmax(280px, 0.8fr) minmax(0, 1.2fr); gap: 24px; }
+        .batch-chart-card { min-width: 0; padding: 16px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-md); }
+        .batch-chart-card h3 { margin: 0 0 16px; font-size: 0.9375rem; font-weight: 600; color: var(--text-primary); }
+        .batch-donut { position: relative; display: grid; place-items: center; width: 160px; height: 160px; margin: 0 auto 18px; border-radius: 50%; background: var(--border-color); }
+        .batch-donut::after { content: ''; position: absolute; width: 112px; height: 112px; border-radius: 50%; background: var(--card-bg); }
+        .batch-donut-center { position: relative; z-index: 1; text-align: center; }
+        .batch-donut-value { display: block; font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
+        .batch-donut-label { display: block; font-size: 0.75rem; color: var(--text-secondary); }
+        .batch-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin: 0; padding: 0; list-style: none; }
+        .batch-legend-item { display: flex; align-items: center; gap: 6px; font-size: 0.75rem; color: var(--text-secondary); }
+        .batch-legend-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
+        .batch-legend-count { margin-left: auto; color: var(--text-primary); font-weight: 600; }
+        .batch-ranking { display: grid; gap: 12px; }
+        .batch-ranking-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, 1.2fr) 48px; gap: 10px; align-items: center; font-size: 0.75rem; }
+        .batch-ranking-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
+        .batch-ranking-track { height: 8px; overflow: hidden; background: var(--bg-primary); border-radius: 999px; }
+        .batch-ranking-fill { height: 100%; background: var(--primary-color); border-radius: 999px; }
+        .batch-ranking-value { text-align: right; color: var(--text-secondary); }
+        .batch-ranking-empty { padding: 24px 0; text-align: center; font-size: 0.8125rem; color: var(--text-secondary); }
         @media (max-width: 1200px) {
-            .batch-layout { grid-template-columns: 1fr; }
+            .batch-layout, .batch-charts { grid-template-columns: 1fr; }
         }
         @media (max-width: 720px) {
             .batch-page { padding: 16px; }
@@ -76,6 +100,28 @@
     <p class="sr-only" id="batchLiveStatus" role="status" aria-live="polite">{{ t('batchTask.loading') }}</p>
 
     <div class="batch-inline-error" id="batchError" role="alert" aria-live="assertive" hidden></div>
+
+    <section class="batch-card batch-overview" aria-labelledby="batchOverviewHeading">
+        <h2 id="batchOverviewHeading">{{ t('batchTask.overviewTitle') }}</h2>
+        <p class="batch-card-hint">{{ t('batchTask.overviewHint') }}</p>
+        <div class="batch-metrics" id="batchMetrics"></div>
+        <div class="batch-charts">
+            <div class="batch-chart-card">
+                <h3>{{ t('batchTask.statusDistribution') }}</h3>
+                <div class="batch-donut" id="batchStatusChart" role="img" aria-label="{{ t('batchTask.statusDistribution') }}">
+                    <span class="batch-donut-center">
+                        <span class="batch-donut-value" id="batchStatusTotal">0</span>
+                        <span class="batch-donut-label">{{ t('batchTask.metricTotal') }}</span>
+                    </span>
+                </div>
+                <ul class="batch-legend" id="batchStatusLegend"></ul>
+            </div>
+            <div class="batch-chart-card">
+                <h3>{{ t('batchTask.progressRanking') }}</h3>
+                <div class="batch-ranking" id="batchProgressRanking"></div>
+            </div>
+        </div>
+    </section>
 
     <div class="batch-layout">
         <section class="batch-card" aria-labelledby="batchListHeading">
@@ -199,6 +245,11 @@ layui.use(['layer'], function() {
     var resetButton = document.getElementById('batchReset');
     var tasks = [];
     var editingKey = '';
+    var metricsBox = document.getElementById('batchMetrics');
+    var statusChart = document.getElementById('batchStatusChart');
+    var statusTotal = document.getElementById('batchStatusTotal');
+    var statusLegend = document.getElementById('batchStatusLegend');
+    var rankingBox = document.getElementById('batchProgressRanking');
 
     function text(value) {
         return value == null ? '' : String(value);
@@ -267,8 +318,74 @@ layui.use(['layer'], function() {
         return Math.max(0, Math.min(100, Math.round(raw)));
     }
 
+    function renderOverview(rows) {
+        var statuses = ['pending', 'running', 'success', 'failed'];
+        var colors = {
+            pending: 'var(--warning-color)', running: 'var(--primary-color)',
+            success: 'var(--success-color)', failed: 'var(--danger-color)'
+        };
+        var counts = {pending: 0, running: 0, success: 0, failed: 0};
+        var percentSum = 0;
+        rows.forEach(function(row) {
+            if (counts[row.status] !== undefined) counts[row.status] += 1;
+            percentSum += toPercent(row);
+        });
+        var total = rows.length;
+        var successRate = total ? Math.round(counts.success * 100 / total) : 0;
+        var avgProgress = total ? Math.round(percentSum / total) : 0;
+        var unit = t('batchTask.taskUnit');
+        var metrics = [
+            {value: total + ' ' + unit, label: t('batchTask.metricTotal')},
+            {value: counts.running + ' ' + unit, label: t('batchTask.metricRunning')},
+            {value: successRate + '%', label: t('batchTask.metricSuccessRate')},
+            {value: avgProgress + '%', label: t('batchTask.metricAvgProgress')}
+        ];
+        metricsBox.innerHTML = metrics.map(function(item) {
+            return '<div class="batch-metric"><span class="batch-metric-value">' + escapeHtml(item.value)
+                + '</span><span class="batch-metric-label">' + escapeHtml(item.label) + '</span></div>';
+        }).join('');
+
+        var segments = [];
+        var start = 0;
+        if (total) {
+            statuses.forEach(function(status) {
+                var share = counts[status] * 100 / total;
+                if (!share) return;
+                segments.push(colors[status] + ' ' + start + '% ' + (start + share) + '%');
+                start += share;
+            });
+        } else {
+            segments.push('var(--border-color) 0% 100%');
+        }
+        statusChart.style.background = 'conic-gradient(' + segments.join(',') + ')';
+        statusTotal.textContent = String(total);
+        statusLegend.innerHTML = statuses.map(function(status) {
+            return '<li class="batch-legend-item"><span class="batch-legend-dot" style="background:'
+                + colors[status] + '"></span>' + escapeHtml(statusLabel(status))
+                + '<span class="batch-legend-count">' + counts[status] + '</span></li>';
+        }).join('');
+
+        var ranked = rows.slice().sort(function(a, b) {
+            return toPercent(b) - toPercent(a);
+        }).slice(0, 6);
+        if (!ranked.length) {
+            rankingBox.innerHTML = '<div class="batch-ranking-empty">' + escapeHtml(t('batchTask.noTasks')) + '</div>';
+            return;
+        }
+        rankingBox.innerHTML = ranked.map(function(row) {
+            var percent = toPercent(row);
+            return '<div class="batch-ranking-row">'
+                + '<span class="batch-ranking-name" title="' + escapeHtml(row.name || row.task_key) + '">'
+                + escapeHtml(row.name || row.task_key) + '</span>'
+                + '<span class="batch-ranking-track"><span class="batch-ranking-fill" style="width:' + percent + '%"></span></span>'
+                + '<span class="batch-ranking-value">' + percent + '%</span>'
+                + '</div>';
+        }).join('');
+    }
+
     function renderTasks(data) {
         tasks = Array.isArray(data && data.list) ? data.list : [];
+        renderOverview(tasks);
         if (!tasks.length) {
             tableRows.innerHTML = '<tr><td class="batch-empty-cell" colspan="7">'
                 + escapeHtml(t('batchTask.noTasks')) + '</td></tr>';

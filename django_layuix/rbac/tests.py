@@ -6402,6 +6402,24 @@ class FrontendVisibilityTests(SimpleTestCase):
             used = set(re.findall(r"\bt\(\s*'(" + re.escape(prefix) + r"[^']+)'", page))
             self.assertEqual(used, defined, '%s 的 i18n 键与页面使用不一致' % filename)
 
+    def test_batch_task_dashboard_visualization(self):
+        """批量任务页面提供状态分布与进度排行图表。"""
+        page = self._read(self.pages_dir / 'batch-task.html')
+        i18n = self._read(self.js_dir / 'i18n.js')
+        for marker in (
+            'batchMetrics', 'batchStatusChart', 'batchStatusLegend',
+            'batchProgressRanking', 'function renderOverview', 'conic-gradient'
+        ):
+            self.assertIn(marker, page)
+        for key in (
+            'batchTask.overviewTitle', 'batchTask.overviewHint',
+            'batchTask.statusDistribution', 'batchTask.progressRanking',
+            'batchTask.metricTotal', 'batchTask.metricRunning',
+            'batchTask.metricSuccessRate', 'batchTask.metricAvgProgress',
+            'batchTask.taskUnit'
+        ):
+            self.assertIn("'%s'" % key, i18n)
+
     def test_role_inherited_checkbox_alignment(self):
         """继承角色复选框与文案使用 flex 对齐并收紧间距。"""
         page = self._read(self.pages_dir / 'role.html')
