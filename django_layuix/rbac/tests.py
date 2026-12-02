@@ -2720,6 +2720,14 @@ class RuntimeGovernanceTests(TestCase):
             source,
         )
 
+    def test_apply_custom_theme_vars_does_not_require_global_jquery(self):
+        root = Path(__file__).resolve().parents[2]
+        common = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertNotIn('$(\'iframe[id^="iframe_"]\')', common)
+        self.assertIn('document.querySelectorAll(\'iframe[id^="iframe_"]\')', common)
+
     def test_pagination_config_is_centralized(self):
         root = Path(__file__).resolve().parents[2]
         common = (root / 'django_layuix/static/layui/js/common.js').read_text(

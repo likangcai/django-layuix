@@ -412,9 +412,10 @@ function applyCustomThemeVars(variables) {
     style.textContent = ':root{' + lines.join('') + '}';
     if (window.parent === window) {
         var mode = document.documentElement.getAttribute('data-theme-mode') || 'light';
-        $('iframe[id^="iframe_"]').each(function() {
+        var iframes = document.querySelectorAll('iframe[id^="iframe_"]');
+        Array.prototype.forEach.call(iframes, function(iframe) {
             try {
-                this.contentWindow.postMessage({
+                iframe.contentWindow.postMessage({
                     type: 'themeChange', themeMode: mode, theme: mode,
                     customTheme: data
                 }, '*');
