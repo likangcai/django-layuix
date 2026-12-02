@@ -4702,6 +4702,24 @@ class RuntimeGovernanceTests(TestCase):
         }, content_type='application/json')
         self.assertEqual(switched.status_code, 200)
 
+        created = self.client.post('/admin/api/rbac/tenants/manage/', {
+            'code': 'tenant001', 'name': '租户001号', 'description': '第一个数据',
+            'status': True,
+        }, content_type='application/json')
+        self.assertEqual(created.status_code, 200)
+        created_id = created.json()['data']['id']
+        self.assertTrue(TenantMembership.objects.filter(
+            tenant_id=created_id, user=user, status=True
+        ).exists())
+        listed = self.client.get('/admin/api/rbac/tenants/').json()['data']['list']
+        self.assertIn('tenant001', [row['code'] for row in listed])
+        current = self.client.get('/admin/api/rbac/tenants/current/').json()['data']
+        self.assertIn(created_id, current['available'])
+        switched = self.client.post('/admin/api/rbac/tenants/switch/', {
+            'tenant_id': created_id,
+        }, content_type='application/json')
+        self.assertEqual(switched.status_code, 200)
+
         client_row = OAuth2Client.objects.create(
             client_id='test-client',
             client_secret_hash=hash_client_secret('test-secret'),

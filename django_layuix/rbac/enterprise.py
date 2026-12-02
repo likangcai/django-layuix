@@ -88,6 +88,8 @@ def get_active_tenant(request=None, user=None):
 def user_tenant_ids(user):
     if not user or not getattr(user, 'pk', None):
         return []
+    if getattr(user, 'is_superuser', False):
+        return list(Tenant.objects.filter(status=True).values_list('id', flat=True))
     return list(TenantMembership.objects.filter(
         user=user, status=True, tenant__status=True
     ).values_list('tenant_id', flat=True))
@@ -103,14 +105,14 @@ def can_access_tenant(user, tenant_id):
 
 def switch_tenant(request, tenant_id):
     """校验并切换当前会话租户。"""
-    membership = TenantMembership.objects.filter(
-        tenant_id=tenant_id, user=request.user, status=True, tenant__status=True
-    ).first()
-    if not membership:
+    if not can_access_tenant(request.user, tenant_id):
+        return None
+    tenant = Tenant.objects.filter(pk=tenant_id, status=True).first()
+    if not tenant:
         return None
     if hasattr(request, 'session'):
         request.session[TENANT_SESSION_KEY] = int(tenant_id)
-    return membership.tenant
+    return tenant
 
 
 def hash_client_secret(secret):

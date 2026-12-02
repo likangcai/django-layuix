@@ -58,9 +58,12 @@ def tenant_list(request):
     """GET /tenants/ - 当前用户可访问租户列表。"""
     if request.method != 'GET':
         return error_response('Method not allowed', 405)
-    queryset = Tenant.objects.filter(
-        memberships__user=request.user, memberships__status=True, status=True
-    ).order_by('id').distinct()
+    if getattr(request.user, 'is_superuser', False):
+        queryset = Tenant.objects.filter(status=True).order_by('id')
+    else:
+        queryset = Tenant.objects.filter(
+            memberships__user=request.user, memberships__status=True, status=True
+        ).order_by('id').distinct()
     return success_response(paginate_queryset(queryset, request, _tenant_payload))
 
 
@@ -118,14 +121,28 @@ def tenant_manage(request):
         tenant.status = body.get('status', True) not in (False, 0, '0', 'false')
         tenant.save(update_fields=['code', 'name', 'description', 'status', 'update_time'])
     else:
-        tenant, created = Tenant.objects.get_or_create(
-            code=code, defaults={
-                'name': name,
-                'description': str(body.get('description') or '')[:500],
-            },
-        )
+        from django.db import IntegrityError
+        status = body.get('status', True) not in (False, 0, '0', 'false')
+        try:
+            tenant, created = Tenant.objects.get_or_create(
+                code=code, defaults={
+                    'name': name,
+                    'description': str(body.get('description') or '')[:500],
+                    'status': status,
+                },
+            )
+        except IntegrityError:
+            return error_response('租户编码已存在', 400)
         if not created:
             return error_response('租户编码已存在', 400)
+        is_first = not TenantMembership.objects.filter(user=request.user).exists()
+        membership, _ = TenantMembership.objects.get_or_create(
+            tenant=tenant, user=request.user,
+            defaults={'status': True, 'is_default': is_first},
+        )
+        if not membership.status:
+            membership.status = True
+            membership.save(update_fields=['status'])
     return success_response(_tenant_payload(tenant))
 
 
