@@ -6402,6 +6402,13 @@ class FrontendVisibilityTests(SimpleTestCase):
             used = set(re.findall(r"\bt\(\s*'(" + re.escape(prefix) + r"[^']+)'", page))
             self.assertEqual(used, defined, '%s 的 i18n 键与页面使用不一致' % filename)
 
+    def test_position_change_status_filter_uses_all_status_label(self):
+        """调岗管理状态筛选默认项使用统一的“全部状态”文案。"""
+        page = self._read(self.pages_dir / 'position-change.html')
+        self.assertIn('<option value="">', page)
+        self.assertIn("<option value=\"\">{{ t('data.allStatus') }}</option>", page)
+        self.assertNotIn("{{ t('positionChange.all') }} {{ t('positionChange.status') }}", page)
+
     def test_position_job_level_options_render_as_html(self):
         """岗位弹窗职级选项必须作为 HTML 注入，不能被模板转义为文本。"""
         page = self._read(self.pages_dir / 'position.html')
