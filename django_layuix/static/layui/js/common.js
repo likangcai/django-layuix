@@ -883,8 +883,8 @@ function openStandardDialog(options) {
             syncSwitchHints(layero[0] || layero);
             if (config.maxHeight) {
                 var maxHeight = config.maxHeight;
-                var maxHeightText = typeof maxHeight === 'number' ? maxHeight + 'px' : maxHeight;
                 var $content = layero.find('.layui-layer-content');
+                var layerEl = layero[0] || layero;
                 var limit = 0;
                 if (typeof maxHeight === 'number') {
                     limit = maxHeight;
@@ -894,14 +894,25 @@ function openStandardDialog(options) {
                     if (vhMatch) limit = window.innerHeight * parseFloat(vhMatch[1]) / 100;
                     if (pxMatch) limit = parseFloat(pxMatch[1]);
                 }
-                // 内容可能在 success 回调里才渲染完成（如图标选择器），
-                // 因此只要配置 maxHeight 就固定内部滚动，而不是按当时高度判断。
-                $content.css({maxHeight: maxHeightText, overflow: 'auto', overflowX: 'hidden'});
-                var layerEl = layero[0] || layero;
-                var actualHeight = layerEl.getBoundingClientRect().height;
-                if (actualHeight && actualHeight <= window.innerHeight) {
-                    layerEl.style.top = Math.max(10, (window.innerHeight - actualHeight) / 2) + 'px';
+                // 内容可能在 success 回调里才渲染完成（权限树、图标选择器等）。
+                // 每次渲染后重新测量并收口高度，避免弹窗超出视口或底部留白。
+                function fitLayer() {
+                    var chromeHeight = 0;
+                    try {
+                        chromeHeight = layerEl.getBoundingClientRect().height
+                            - ($content[0] ? $content[0].getBoundingClientRect().height : 0);
+                    } catch (e) {}
+                    var available = Math.max(160, window.innerHeight - chromeHeight - 20);
+                    var contentLimit = Math.max(160, Math.min(limit || available, available));
+                    $content.css({maxHeight: contentLimit + 'px', overflow: 'auto', overflowX: 'hidden'});
+                    var actualHeight = layerEl.getBoundingClientRect().height;
+                    var top = actualHeight > window.innerHeight - 20
+                        ? 10
+                        : Math.max(10, (window.innerHeight - actualHeight) / 2);
+                    layerEl.style.top = top + 'px';
                 }
+                fitLayer();
+                layero.data('layuixFitLayer', fitLayer);
             }
             layero.find('.layui-form-item').filter(function() {
                 var $item = $(this);
@@ -915,6 +926,8 @@ function openStandardDialog(options) {
             if (typeof renderI18n === 'function') renderI18n();
             applyDataPermissions(layero[0] || layero);
             if (typeof originalSuccess === 'function') originalSuccess(layero, idx);
+            var fitLayerFn = layero.data('layuixFitLayer');
+            if (typeof fitLayerFn === 'function') fitLayerFn();
         },
         cancel: function(idx) {
             if (typeof originalCancel === 'function' && originalCancel(idx) === false) return false;

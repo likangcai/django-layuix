@@ -4745,7 +4745,10 @@ class RuntimeGovernanceTests(TestCase):
         self.assertNotIn('.layui-tree-child', source)
         self.assertIn("addClass('layui-tree-spread')", source)
         self.assertIn("removeClass('layui-tree-spread')", source)
-        self.assertIn("area: ['820px', '720px']", source)
+        self.assertIn("area: ['820px', Math.min(720, window.innerHeight - 120) + 'px']", source)
+        self.assertIn("maxHeight: Math.max(240, window.innerHeight - 180) + 'px'", source)
+        self.assertIn('height: clamp(160px, calc(100vh - 430px), 440px)', source)
+        self.assertIn('position: sticky; bottom: 0;', source)
 
     def test_custom_theme_editor_api(self):
         from django.contrib.auth import get_user_model
@@ -6155,6 +6158,14 @@ class FrontendVisibilityTests(SimpleTestCase):
         self.assertNotIn('/static/layui/pages/login.html', common)
         self.assertIn("'/static/layui/pages/register.html'", common)
         self.assertIn("'/static/layui/pages/404.html'", common)
+
+    def test_dialog_refits_after_dynamic_content(self):
+        """统一弹窗在动态内容渲染后重新测量高度并回到视口内。"""
+        common = self._read(self.js_dir / 'common.js')
+        self.assertIn('function fitLayer()', common)
+        self.assertIn("layero.data('layuixFitLayer', fitLayer)", common)
+        self.assertIn("var fitLayerFn = layero.data('layuixFitLayer')", common)
+        self.assertIn('window.innerHeight - chromeHeight - 20', common)
 
     def test_i18n_keys_are_paired_and_used(self):
         """tenantSettings.* / batchTask.* 中英文键一一对应且全部被页面使用。"""
