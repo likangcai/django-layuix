@@ -2220,6 +2220,15 @@ def user_list(request):
     offset = (page - 1) * page_size
     users = users[offset:offset + page_size]
 
+    from .models import PositionAssignment
+    start_dates = {}
+    for row in PositionAssignment.objects.filter(
+        user_id__in=[u.pk for u in users], end_date__isnull=True
+    ).order_by('user_id', '-start_date').values('user_id', 'start_date'):
+        start_dates.setdefault(
+            row['user_id'], row['start_date'].isoformat() if row['start_date'] else ''
+        )
+
     data = []
     for u in users:
         roles = []
@@ -2246,6 +2255,7 @@ def user_list(request):
             'position_name': getattr(getattr(u, 'position', None), 'name', ''),
             'position_ids': [item.pk for item in user_positions],
             'position_names': [item.name for item in user_positions],
+            'position_start_date': start_dates.get(u.pk, ''),
             'last_login': fmt_time(u.last_login),
             'date_joined': fmt_time(u.date_joined),
         })

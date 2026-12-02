@@ -1843,6 +1843,7 @@ class RbacFinalAuditTests(TestCase):
         self.assertEqual(listed[0]['position_name'], '开发工程师')
         self.assertEqual(set(listed[0]['position_ids']), {position.id, position2.id})
         self.assertEqual(set(listed[0]['position_names']), {'开发工程师', '项目经理'})
+        self.assertEqual(listed[0]['position_start_date'], '2026-01-01')
         user_id = listed[0]['id']
         from .models import PositionAssignment
         active = PositionAssignment.objects.filter(
@@ -6345,6 +6346,12 @@ class FrontendVisibilityTests(SimpleTestCase):
             page = self._read(self.pages_dir / filename)
             used = set(re.findall(r"\bt\(\s*'(" + re.escape(prefix) + r"[^']+)'", page))
             self.assertEqual(used, defined, '%s 的 i18n 键与页面使用不一致' % filename)
+
+    def test_user_position_start_date_roundtrip_ui(self):
+        """用户任职生效日期需要回显到编辑弹窗并出现在列表。"""
+        page = self._read(self.pages_dir / 'user.html')
+        self.assertIn("position_start_date: userData.position_start_date || ''", page)
+        self.assertIn("field: 'position_start_date'", page)
 
     def test_menu_and_dict_tables_use_responsive_heights(self):
         """菜单与字典表格使用 Layui full-* 高度，随视口自适应。"""
