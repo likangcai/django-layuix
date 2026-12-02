@@ -157,6 +157,8 @@ urlpatterns = [
     path('menus/tree/', views.menu_tree, name='rbac_menu_tree'),
     path('menus/frontend/', views.frontend_menu_tree, name='rbac_frontend_menu_tree'),
     path('menus/create/', views.menu_create, name='rbac_menu_create'),
+    path('menus/import/preview/', views.menu_import_preview, name='rbac_menu_import_preview'),
+    path('menus/import/', views.menu_import, name='rbac_menu_import'),
     path('menus/<int:pk>/', views.menu_detail, name='rbac_menu_detail'),
     path('menus/<int:pk>/generate-permissions/', views.menu_generate_permissions, name='rbac_menu_generate_permissions'),
 

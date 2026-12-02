@@ -348,6 +348,8 @@ class MyappConfig(AppConfig):
 
 - `load_declarative_menus(path)`：返回 `{'menus': [六元组...], 'buttons': [四元组...]}`。
 - `register_declarative_menus(path, plugin_key='', dry_run=False, skip_existing=False)`：加载、校验并调用 `register_menus`；存在 `messages` 时同时调用 `register_plugin_messages`。
+- `parse_declarative_menus_content(content)`：解析 `str` / `bytes` JSON 文本内容，复用文件路径入口的归一化与校验。
+- `register_declarative_menus_content(content, plugin_key='', skip_existing=False)`：解析文本内容并注册；存在 `messages` 时同样调用 `register_plugin_messages`。
 
 若手动调用底层 API，必须映射到正确参数名：
 
@@ -357,6 +359,19 @@ register_menus(menus_data=data['menus'], buttons_data=data['buttons'])
 ```
 
 不要使用 `register_menus(**data)`；返回的键名是 `menus` / `buttons`，而底层参数名是 `menus_data` / `buttons_data`。
+
+### 菜单页导入 JSON
+
+【已实现】菜单管理页工具栏提供“导入 JSON”按钮，仅对具备 `menu:edit` 的用户显示。点击后可选择 `.json` 文件或粘贴 JSON 文本，先预览再确认导入；仅支持 JSON，不接受 YAML。
+
+后端接口均要求 `menu:edit`，输入可为 JSON body `{"content": "<json文本>"}`，或 multipart 文件字段 `file`：
+
+| 接口 | 作用 |
+|---|---|
+| `POST /admin/api/rbac/menus/import/preview/` | 只解析校验，返回 `menu_count`、`button_count`、`menus`、`buttons`、`tree`、`unmatched_buttons`，不写数据库 |
+| `POST /admin/api/rbac/menus/import/` | 调用 `register_menus(..., skip_existing=True)`，返回 `created_menus`、`skipped_menus`、`created_buttons`、`skipped_buttons` 等统计 |
+
+预览摘要的 `tree` / `unmatched_buttons` 结构与 `menu_dry_run` 命令一致。确认导入只会创建缺失项，不删除或覆盖已存在菜单；非法 JSON、重复名称、父子循环及非 `.json` 文件均返回 400 中文错误。
 
 ---
 

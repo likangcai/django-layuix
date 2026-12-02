@@ -6,8 +6,8 @@
     <title>菜单管理 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.3.2">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.3.2">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.0">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.0">
     <script>
         // 同步父页面主题
         function syncParentTheme() {
@@ -82,6 +82,28 @@
         .menu-form-actions .layui-btn { margin-left: 0; }
         .layui-card { border-radius: 8px; border: 1px solid var(--card-border); box-shadow: var(--shadow-sm); }
         .layui-card-header { border-bottom: 1px solid var(--card-border); }
+        /* JSON 导入弹窗：语义化布局、内联错误区与键盘焦点反馈 */
+        .menu-table-scroll { flex: 1; min-height: 0; overflow-x: auto; overflow-y: auto; }
+        .menu-import-dialog { padding: 16px 20px 20px; color: var(--text-primary); }
+        .menu-import-row { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 8px 12px; align-items: start; margin-bottom: 14px; }
+        .menu-import-row label { padding-top: 8px; font-weight: 600; }
+        .menu-import-row .layui-textarea { resize: vertical; min-height: 140px; }
+        .menu-import-hint { margin: 4px 0 0; font-size: 12px; color: var(--text-muted); }
+        .menu-import-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding-top: 10px; border-top: 1px solid var(--card-border); }
+        .menu-import-actions .layui-btn { margin-left: 0; }
+        .menu-import-status { min-height: 18px; margin: 10px 0 0; font-size: 13px; color: var(--primary-color); }
+        .menu-import-error { min-height: 18px; margin: 4px 0 10px; font-size: 13px; color: #d93025; }
+        .menu-import-summary { margin-top: 8px; padding: 10px 12px; max-height: 260px; overflow: auto; border: 1px solid var(--card-border); border-radius: 6px; background: var(--bg-secondary); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; line-height: 1.6; white-space: pre-wrap; }
+        .menu-import-dialog :focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+        @media (max-width: 720px) {
+            .menu-layout { flex-direction: column; height: auto; }
+            .menu-tree-panel { width: 100%; min-width: 0; height: 320px; }
+            .menu-table-panel { height: 520px; }
+            .menu-import-row { grid-template-columns: 1fr; }
+            .menu-import-row label { padding-top: 0; }
+            .menu-import-actions { justify-content: stretch; }
+            .menu-import-actions .layui-btn { flex: 1 1 auto; }
+        }
     </style>
 </head>
 <body>
@@ -112,9 +134,12 @@
                         <input type="text" id="menuTableSearch" class="layui-input" data-i18n-placeholder="menu.searchPlaceholder" placeholder="搜索菜单名称或权限码" autocomplete="off">
                         <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="menuTableSearchBtn" data-ui-action="search" data-i18n-title="common.search" title="搜索">{{ t('common.search') }}</button>
                         <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="addMenuTopBtn" data-ui-action="add">{{ t('common.add') }}</button>
+                        <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="menuImportBtn" data-ui-action="import">{{ t('menu.import.button') }}</button>
                         <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="menuTableResetBtn" data-ui-action="reset" data-i18n-title="common.reset" title="重置">{{ t('common.reset') }}</button>
                     </div>
-                    <table id="menuTable" lay-filter="menuTable"></table>
+                    <div class="menu-table-scroll" id="menuTableScroll">
+                        <table id="menuTable" lay-filter="menuTable"></table>
+                    </div>
                 </div>
             </div>
         </div>
@@ -240,6 +265,35 @@
     </form>
 </script>
 
+<!-- JSON 导入弹窗模板 -->
+<script type="text/html" id="menuImportTpl">
+    <section class="menu-import-dialog" aria-label="{{ t('menu.import.title') }}">
+        <div class="menu-import-row">
+            <label for="menuImportFile">{{ t('menu.import.fileLabel') }}</label>
+            <div>
+                <input type="file" id="menuImportFile" accept=".json,application/json" aria-describedby="menuImportFileHint">
+                <p class="menu-import-hint" id="menuImportFileHint">{{ t('menu.import.fileHint') }}</p>
+            </div>
+        </div>
+        <div class="menu-import-row">
+            <label for="menuImportText">{{ t('menu.import.textLabel') }}</label>
+            <div>
+                <textarea id="menuImportText" class="layui-textarea" rows="10" aria-describedby="menuImportTextHint"></textarea>
+                <p class="menu-import-hint" id="menuImportTextHint">{{ t('menu.import.textHint') }}</p>
+            </div>
+        </div>
+        <p class="menu-import-hint" id="menuImportConfirmHint">{{ t('menu.import.confirmHint') }}</p>
+        <div class="menu-import-actions">
+            <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="menuImportPreviewBtn">{{ t('menu.import.preview') }}</button>
+            <button type="button" class="layui-btn layui-btn-sm" id="menuImportConfirmBtn" disabled>{{ t('menu.import.confirm') }}</button>
+            <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="menuImportCancelBtn" data-dialog-cancel>{{ t('menu.import.cancel') }}</button>
+        </div>
+        <p class="menu-import-status" id="menuImportStatus" role="status" aria-live="polite"></p>
+        <p class="menu-import-error" id="menuImportError" role="alert" aria-live="assertive"></p>
+        <div class="menu-import-summary" id="menuImportPreview" role="status" aria-live="polite" hidden></div>
+    </section>
+</script>
+
 <!-- 图标选择弹窗模板 -->
 <script type="text/html" id="iconPickerTpl">
     <div style="padding:15px;">
@@ -253,8 +307,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=2.3.2"></script>
-    <script src="/static/layui/js/i18n.js?v=2.3.2"></script>
+    <script src="/static/layui/js/common.js?v=2.4.0"></script>
+    <script src="/static/layui/js/i18n.js?v=2.4.0"></script>
     <script>
 inheritTheme();
 
@@ -276,6 +330,8 @@ layui.use(['table', 'tree', 'treeTable', 'form', 'layer'], function(){
     var treeReady = false;
     var menuTableReady = false;
     var menuTreeRows = [];
+    var menuImportPreviewData = null;
+    var menuImportLayerIndex = null;
 
     // 初始化 data-i18n 和 {{ t() }} 占位符
     $('[data-i18n]').each(function(){ var key = $(this).attr('data-i18n'); $(this).text(t(key)); });
@@ -848,8 +904,157 @@ layui.use(['table', 'tree', 'treeTable', 'form', 'layer'], function(){
         });
     }
 
+    // ===== JSON 导入：文件/文本 -> 预览 -> 二次确认导入 =====
+    function setMenuImportError($dialog, message) {
+        $dialog.find('#menuImportError').text(message || '');
+    }
+
+    function clearMenuImportPreview($dialog) {
+        menuImportPreviewData = null;
+        $dialog.find('#menuImportConfirmBtn').prop('disabled', true).text(t('menu.import.confirm'));
+        $dialog.find('#menuImportPreview').text('').prop('hidden', true);
+        $dialog.find('#menuImportStatus').text('');
+    }
+
+    function renderMenuImportPreview($dialog, data) {
+        var lines = [];
+        lines.push(t('menu.import.menuCount') + ': ' + data.menu_count);
+        lines.push(t('menu.import.buttonCount') + ': ' + data.button_count);
+        lines.push('');
+        lines.push(t('menu.import.tree'));
+
+        function appendNode(node, level) {
+            var indent = '';
+            for (var i = 0; i < level; i += 1) { indent += '  '; }
+            lines.push(indent + '- ' + node.name + (node.path ? ' (' + node.path + ')' : ''));
+            var buttons = node.buttons || [];
+            for (var b = 0; b < buttons.length; b += 1) {
+                lines.push(indent + '  [' + t('menu.import.buttonBadge') + '] ' + buttons[b].name + ' (' + buttons[b].permission + ')');
+            }
+            var children = node.children || [];
+            for (var c = 0; c < children.length; c += 1) {
+                appendNode(children[c], level + 1);
+            }
+        }
+
+        var tree = data.tree || [];
+        for (var n = 0; n < tree.length; n += 1) { appendNode(tree[n], 0); }
+        lines.push('');
+        lines.push(t('menu.import.unmatched'));
+        var unmatched = data.unmatched_buttons || [];
+        if (!unmatched.length) {
+            lines.push('- ' + t('menu.import.noUnmatched'));
+        } else {
+            for (var u = 0; u < unmatched.length; u += 1) {
+                lines.push('- ' + unmatched[u].name + ' (' + unmatched[u].permission + ')');
+            }
+        }
+        $dialog.find('#menuImportPreview').text(lines.join('\n')).prop('hidden', false);
+    }
+
+    function openMenuImportDialog() {
+        menuImportPreviewData = null;
+        menuImportLayerIndex = LayuiUI.dialog({
+            type: 1,
+            title: t('menu.import.title'),
+            area: ['720px', 'auto'],
+            maxHeight: '85vh',
+            content: renderTpl('menuImportTpl'),
+            success: function(layero, index) {
+                menuImportLayerIndex = index;
+                var $dialog = $(layero);
+                var $previewBtn = $dialog.find('#menuImportPreviewBtn');
+                var $confirmBtn = $dialog.find('#menuImportConfirmBtn');
+                setMenuImportError($dialog, '');
+
+                $dialog.find('#menuImportFile').off('change.menuImport').on('change.menuImport', function() {
+                    var file = this.files && this.files[0];
+                    if (!file) return;
+                    if (!/\.json$/i.test(file.name || '')) {
+                        setMenuImportError($dialog, t('menu.import.invalidFile'));
+                        $(this).val('');
+                        return;
+                    }
+                    var reader = new FileReader();
+                    reader.onload = function() {
+                        $dialog.find('#menuImportText').val(String(reader.result || ''));
+                        clearMenuImportPreview($dialog);
+                        setMenuImportError($dialog, '');
+                    };
+                    reader.onerror = function() {
+                        setMenuImportError($dialog, t('menu.import.readFailed'));
+                    };
+                    reader.readAsText(file, 'UTF-8');
+                });
+
+                $dialog.find('#menuImportText').off('input.menuImport').on('input.menuImport', function() {
+                    clearMenuImportPreview($dialog);
+                    setMenuImportError($dialog, '');
+                });
+
+                $previewBtn.off('click.menuImport').on('click.menuImport', function() {
+                    var text = String($dialog.find('#menuImportText').val() || '');
+                    if (!text.trim()) {
+                        clearMenuImportPreview($dialog);
+                        setMenuImportError($dialog, t('menu.import.noContent'));
+                        return;
+                    }
+                    $previewBtn.prop('disabled', true).text(t('menu.import.previewing'));
+                    setMenuImportError($dialog, '');
+                    $dialog.find('#menuImportStatus').text('');
+                    postApi('/admin/api/rbac/menus/import/preview/', {content: text}, function(res) {
+                        $previewBtn.prop('disabled', false).text(t('menu.import.preview'));
+                        if (res.code !== 200) {
+                            menuImportPreviewData = null;
+                            $confirmBtn.prop('disabled', true).text(t('menu.import.confirm'));
+                            $dialog.find('#menuImportPreview').text('').prop('hidden', true);
+                            setMenuImportError($dialog, res.msg || t('menu.import.error'));
+                            return;
+                        }
+                        menuImportPreviewData = {content: text, summary: res.data || {}};
+                        renderMenuImportPreview($dialog, menuImportPreviewData.summary);
+                        $confirmBtn.prop('disabled', false);
+                        $dialog.find('#menuImportStatus').text(t('menu.import.previewSuccess'));
+                    });
+                });
+
+                $confirmBtn.off('click.menuImport').on('click.menuImport', function() {
+                    if (!menuImportPreviewData || $confirmBtn.prop('disabled')) {
+                        setMenuImportError($dialog, t('menu.import.emptyPreview'));
+                        return;
+                    }
+                    var content = menuImportPreviewData.content;
+                    layer.confirm(t('menu.import.confirmQuestion'), {
+                        icon: 3,
+                        title: t('menu.import.title'),
+                        btn: [t('menu.import.confirm'), t('menu.import.cancel')]
+                    }, function(confirmIndex) {
+                        layer.close(confirmIndex);
+                        $previewBtn.prop('disabled', true).text(t('menu.import.previewing'));
+                        $confirmBtn.prop('disabled', true).text(t('menu.import.importing'));
+                        setMenuImportError($dialog, '');
+                        postApi('/admin/api/rbac/menus/import/', {content: content}, function(res) {
+                            $previewBtn.prop('disabled', false).text(t('menu.import.preview'));
+                            $confirmBtn.prop('disabled', false).text(t('menu.import.confirm'));
+                            if (res.code !== 200) {
+                                setMenuImportError($dialog, res.msg || t('menu.import.error'));
+                                return;
+                            }
+                            layer.msg(t('menu.import.success'), {icon: 1});
+                            layer.close(menuImportLayerIndex);
+                            loadMenuTree();
+                            loadTable();
+                        });
+                    });
+                });
+            }
+        });
+    }
+
     if (!LayuiUI.hasPerm('menu:add')) $('#addMenuTopBtn').addClass('layui-hide');
     $('#addMenuTopBtn').on('click', function() { openMenuForm(null); });
+    if (!LayuiUI.hasPerm('menu:edit')) $('#menuImportBtn').addClass('layui-hide');
+    $('#menuImportBtn').on('click', function() { openMenuImportDialog(); });
 
     // 操作列事件
     table.on('tool(menuTable)', function(obj) {

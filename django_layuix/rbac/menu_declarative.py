@@ -237,16 +237,40 @@ def _extract_sections(data):
     return menus, buttons
 
 
-def _parse_declarative_menus(path):
-    """读取、校验并归一化声明文件。"""
-    data = _read_document(path)
+def _parse_declarative_data(data):
+    """校验并归一化已解析的 JSON 文档，供文件与文本入口共用。"""
     raw_menus, raw_buttons = _extract_sections(data)
-    # 即使 load 不返回文案，也在这里校验其结构，便于 dry-run 一次检查完整文件。
+    # 即使加载入口不返回文案，也在这里校验其结构，便于 dry-run 一次检查完整文件。
     messages = _extract_messages(data)
     menus = _flatten_menus(raw_menus)
     _validate_menus(menus)
     buttons = _flatten_buttons(raw_buttons)
     return {'menus': menus, 'buttons': buttons}, messages
+
+
+def _parse_declarative_menus(path):
+    """读取、校验并归一化声明文件。"""
+    return _parse_declarative_data(_read_document(path))
+
+
+def _parse_declarative_content(content):
+    """解析 JSON 文本内容；只支持 JSON，不尝试推断其他格式。"""
+    if isinstance(content, bytes):
+        try:
+            text = content.decode('utf-8-sig')
+        except UnicodeDecodeError as exc:
+            raise ValueError('JSON 内容不是有效的 UTF-8 文本：%s' % exc) from exc
+    elif isinstance(content, str):
+        text = content.lstrip('\ufeff')
+    else:
+        raise TypeError('JSON 内容必须是字符串或字节')
+    if not text.strip():
+        raise ValueError('JSON 内容不能为空')
+    try:
+        data = json.loads(text)
+    except (ValueError, TypeError) as exc:
+        raise ValueError('非法 JSON：%s' % exc) from exc
+    return _parse_declarative_data(data)
 
 
 def load_declarative_menus(path):
@@ -281,6 +305,58 @@ def register_declarative_menus(path, plugin_key='', dry_run=False, skip_existing
     result, messages = _parse_declarative_menus(path)
     if dry_run:
         return result
+
+    from django_layuix.rbac.menu_registry import register_menus
+
+    register_menus(
+        menus_data=result['menus'],
+        buttons_data=result['buttons'],
+        skip_existing=skip_existing,
+        plugin_key=plugin_key,
+    )
+
+    if messages:
+        from django_layuix.i18n_registry import register_plugin_messages
+
+        for lang, payload in messages.items():
+            register_plugin_messages(plugin_key or '', lang, payload)
+
+    return result
+
+
+def parse_declarative_menus_content(content):
+    """解析并校验 JSON 文本，返回与 ``load_declarative_menus`` 一致的数据结构。
+
+    Args:
+        content: JSON 文本，允许 ``str`` 或 ``bytes``（UTF-8/UTF-8 BOM）。
+
+    Returns:
+        dict: ``{'menus': [六元组...], 'buttons': [四元组...]}``。
+
+    Raises:
+        ValueError: 内容为空、非法 JSON、重复名称或父子循环等校验失败。
+        TypeError: 内容类型不是字符串或字节。
+
+    Author: 影子
+    """
+    result, _ = _parse_declarative_content(content)
+    return result
+
+
+def register_declarative_menus_content(content, plugin_key='', skip_existing=False):
+    """解析 JSON 文本并注册菜单、按钮权限及可选文案。
+
+    Args:
+        content: JSON 文本，允许 ``str`` 或 ``bytes``。
+        plugin_key: 写入菜单归属的插件标识。
+        skip_existing: 是否跳过已存在的菜单/按钮。
+
+    Returns:
+        dict: 与 ``parse_declarative_menus_content`` 相同的归一化数据。
+
+    Author: 影子
+    """
+    result, messages = _parse_declarative_content(content)
 
     from django_layuix.rbac.menu_registry import register_menus
 

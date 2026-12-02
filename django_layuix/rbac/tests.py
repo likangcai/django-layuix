@@ -4217,6 +4217,32 @@ class RuntimeGovernanceTests(TestCase):
         self.assertNotIn("DEFAULT '''{}'''", sql)
         self.assertIn("COMMENT '自定义主题变量'", sql)
 
+    def test_sync_db_comments_existence_filter_and_sqlite_newline(self):
+        from django.db import connection
+        from django_layuix.management.commands.sync_db_comments import (
+            _filter_existing_comment_rows, build_sqlite_document,
+        )
+
+        with connection.cursor() as cursor:
+            tables = {str(name).upper() for name in connection.introspection.table_names(cursor)}
+        self.assertIn('SYS_USER', tables)
+
+        rows = [
+            ('sys_user', '用户管理', [
+                ('custom_theme', '自定义主题变量'),
+                ('not_exist_col', '不存在字段'),
+            ]),
+            ('not_exist_table', '不存在表', [('id', '主键')]),
+        ]
+        kept, skipped = _filter_existing_comment_rows(rows)
+        self.assertEqual(skipped, 1)
+        self.assertEqual(len(kept), 1)
+        self.assertEqual(kept[0][0], 'sys_user')
+        self.assertEqual([column[0] for column in kept[0][2]], ['custom_theme'])
+
+        document = build_sqlite_document([('t', '表', [('f', 'a|b\nc', 'text', True)])])
+        self.assertIn('a\\|b c', document)
+
     def test_sync_db_comments_generates_vendor_specific_sql(self):
         from io import StringIO
         from django.core.management import call_command
@@ -6165,3 +6191,262 @@ class FrontendVisibilityTests(SimpleTestCase):
         self.assertEqual(MENU_VIEW_PERMISSIONS['批量任务'], 'batch:view')
         self.assertIn('tenant:manage', ENFORCED_PERMISSION_CODES)
         self.assertIn('batch:view', ENFORCED_PERMISSION_CODES)
+
+
+class MenuImportTests(TestCase):
+    """菜单 JSON 导入：预览、权限、幂等注册与前端契约。"""
+
+    PREVIEW_URL = '/admin/api/rbac/menus/import/preview/'
+    IMPORT_URL = '/admin/api/rbac/menus/import/'
+    DECLARATION = {
+        'menus': [{
+            'name': '导入目录', 'icon': 'layui-icon-app', 'menu_type': 1, 'sort': 10,
+            'children': [{
+                'name': '导入页面', 'path': '/static/demo/pages/import.html',
+                'menu_type': 2, 'sort': 1,
+            }],
+        }],
+        'buttons': [{
+            'name': '导入新增', 'parent': '导入页面',
+            'permission': 'demo:import', 'sort': 1,
+        }],
+    }
+
+    def setUp(self):
+        User = get_user_model()
+        self.admin = User.objects.create_superuser(
+            username='menu_import_admin', email='import@example.com',
+            password='pass12345',
+        )
+        self.viewer = User.objects.create_user(
+            username='menu_import_viewer', password='pass12345',
+        )
+        # 示例项目 AppConfig 会预置内置菜单，统计时使用初始数量作为基线。
+        self.initial_menu_count = Menu.objects.count()
+        force_login_with_token(self.client, self.admin)
+
+    def _content(self, declaration=None):
+        """生成待导入的 JSON 文本。"""
+        import json
+
+        return json.dumps(
+            self.DECLARATION if declaration is None else declaration,
+            ensure_ascii=False,
+        )
+
+    def test_unauthorized_user_cannot_preview_or_import(self):
+        """未获得 menu:edit 的登录用户访问两个接口均返回 403。"""
+        client = Client()
+        force_login_with_token(client, self.viewer)
+        payload = {'content': self._content()}
+        for url in (self.PREVIEW_URL, self.IMPORT_URL):
+            with self.subTest(url=url):
+                response = client.post(url, payload, content_type='application/json')
+                self.assertEqual(response.status_code, 403)
+                self.assertEqual(response.json()['code'], 403)
+        self.assertEqual(Menu.objects.count(), self.initial_menu_count)
+
+    def test_preview_json_text_does_not_write(self):
+        """JSON 文本预览返回数量与树摘要，且不写数据库。"""
+        response = self.client.post(
+            self.PREVIEW_URL,
+            {'content': self._content()},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload['code'], 200)
+        data = payload['data']
+        self.assertEqual(data['menu_count'], 2)
+        self.assertEqual(data['button_count'], 1)
+        self.assertEqual(data['menus'][0][0], '导入目录')
+        self.assertEqual(data['buttons'][0][2], 'demo:import')
+        self.assertEqual(len(data['tree']), 1)
+        root = data['tree'][0]
+        self.assertEqual(root['name'], '导入目录')
+        self.assertEqual(root['children'][0]['name'], '导入页面')
+        self.assertEqual(
+            root['children'][0]['buttons'][0]['permission'], 'demo:import'
+        )
+        self.assertEqual(data['unmatched_buttons'], [])
+        self.assertEqual(Menu.objects.count(), self.initial_menu_count)
+
+    def test_preview_multipart_upload_and_reject_non_json(self):
+        """multipart 上传 .json 可预览，上传非 .json 返回 400。"""
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        upload = SimpleUploadedFile(
+            'menus.json', self._content().encode('utf-8'),
+            content_type='application/json',
+        )
+        response = self.client.post(self.PREVIEW_URL, {'file': upload})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['data']['menu_count'], 2)
+
+        invalid = SimpleUploadedFile('menus.yaml', b'menus: []\n', content_type='text/yaml')
+        response = self.client.post(self.PREVIEW_URL, {'file': invalid})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('仅支持 .json', response.json()['msg'])
+        self.assertEqual(Menu.objects.count(), self.initial_menu_count)
+
+    def test_import_accepts_multipart_file(self):
+        """导入接口同样接受 multipart .json 文件字段。"""
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        upload = SimpleUploadedFile(
+            'menus.json', self._content().encode('utf-8'),
+            content_type='application/json',
+        )
+        response = self.client.post(self.IMPORT_URL, {'file': upload})
+        self.assertEqual(response.status_code, 200)
+        data = response.json()['data']
+        self.assertEqual(data['created_menus'], 2)
+        self.assertEqual(data['created_buttons'], 1)
+        self.assertEqual(Menu.objects.count(), self.initial_menu_count + 3)
+
+    def test_import_creates_menus_and_buttons(self):
+        """导入创建菜单和按钮，并返回 created/skipped 统计。"""
+        response = self.client.post(
+            self.IMPORT_URL,
+            {'content': self._content()},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()['data']
+        self.assertEqual(data['created_menus'], 2)
+        self.assertEqual(data['skipped_menus'], 0)
+        self.assertEqual(data['created_buttons'], 1)
+        self.assertEqual(data['skipped_buttons'], 0)
+        self.assertEqual(data['menu_count'], 2)
+        self.assertEqual(data['button_count'], 1)
+        self.assertTrue(
+            {'导入目录', '导入页面', '导入新增'}.issubset(
+                set(Menu.objects.values_list('name', flat=True))
+            )
+        )
+        self.assertEqual(Menu.objects.count(), self.initial_menu_count + 3)
+        button = Menu.objects.get(name='导入新增')
+        parent = Menu.objects.get(name='导入页面')
+        self.assertEqual(button.parent_id, parent.pk)
+        self.assertEqual(button.menu_type, 3)
+        self.assertEqual(button.permission, 'demo:import')
+
+    def test_repeated_import_skips_existing(self):
+        """重复导入遵循 skip_existing，不再创建或覆盖已有项。"""
+        payload = {'content': self._content()}
+        self.assertEqual(
+            self.client.post(self.IMPORT_URL, payload, content_type='application/json').status_code,
+            200,
+        )
+        response = self.client.post(self.IMPORT_URL, payload, content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        data = response.json()['data']
+        self.assertEqual(data['created_menus'], 0)
+        self.assertEqual(data['skipped_menus'], 2)
+        self.assertEqual(data['created_buttons'], 0)
+        self.assertEqual(data['skipped_buttons'], 1)
+        self.assertEqual(Menu.objects.count(), self.initial_menu_count + 3)
+
+    def test_invalid_json_duplicate_names_and_cycles_return_400(self):
+        """非法 JSON、重复名称与父子循环在两个接口均返回 400。"""
+        cases = [
+            ('{', 'JSON'),
+            (self._content({
+                'menus': [{'name': '重复菜单'}, {'name': '重复菜单'}],
+                'buttons': [],
+            }), '重复'),
+            (self._content({
+                'menus': [
+                    {'name': '循环甲', 'parent': '循环乙'},
+                    {'name': '循环乙', 'parent': '循环甲'},
+                ],
+                'buttons': [],
+            }), '循环'),
+        ]
+        for url in (self.PREVIEW_URL, self.IMPORT_URL):
+            for content, fragment in cases:
+                with self.subTest(url=url, fragment=fragment):
+                    response = self.client.post(
+                        url, {'content': content}, content_type='application/json'
+                    )
+                    self.assertEqual(response.status_code, 400)
+                    self.assertIn(fragment, response.json()['msg'])
+        self.assertEqual(Menu.objects.count(), self.initial_menu_count)
+
+    def test_page_dom_ids_and_import_i18n_keys_are_complete(self):
+        """导入弹窗关键 DOM 齐全，menu.import* 中英键配对且全部使用。"""
+        root = Path(__file__).resolve().parents[2]
+        page = (root / 'django_layuix/static/layui/pages/menu.html').read_text(
+            encoding='utf-8-sig'
+        )
+        i18n = (root / 'django_layuix/static/layui/js/i18n.js').read_text(
+            encoding='utf-8-sig'
+        )
+        for dom_id in (
+            'menuImportBtn', 'menuImportFile', 'menuImportText',
+            'menuImportPreviewBtn', 'menuImportConfirmBtn', 'menuImportCancelBtn',
+            'menuImportPreview', 'menuImportError', 'menuImportStatus',
+            'menuTableScroll',
+        ):
+            self.assertIn('id="%s"' % dom_id, page)
+        for marker in (
+            'accept=".json,application/json"', 'new FileReader()',
+            '/admin/api/rbac/menus/import/preview/',
+            '/admin/api/rbac/menus/import/',
+            "LayuiUI.hasPerm('menu:edit')", 'role="alert"',
+            'aria-live="polite"', ':focus-visible',
+            '@media (max-width: 720px)', 'overflow-x: auto',
+        ):
+            self.assertIn(marker, page)
+        self.assertNotIn('window.alert', page)
+        self.assertNotIn("t('menu.import' +", page)
+
+        dictionaries = {'zh': set(), 'en': set()}
+        current = None
+        key_pattern = re.compile(r"^\s*'(menu\.import\.[^']+)'\s*:")
+        for line in i18n.splitlines():
+            stripped = line.strip()
+            if stripped.startswith("'zh-hans': {"):
+                current = 'zh'
+                continue
+            if stripped.startswith("'en': {"):
+                current = 'en'
+                continue
+            match = key_pattern.match(line)
+            if current and match:
+                dictionaries[current].add(match.group(1))
+        self.assertTrue(dictionaries['zh'])
+        self.assertEqual(dictionaries['zh'], dictionaries['en'])
+        used = set(re.findall(r"\bt\(\s*'(menu\.import\.[^']+)'", page))
+        self.assertEqual(used, dictionaries['zh'])
+
+    def test_declarative_content_api_is_json_only(self):
+        """文本内容解析/注册函数接受 JSON 文本，仍拒绝 YAML 路径与非法字节。"""
+        import tempfile
+        from pathlib import Path
+
+        from .menu_declarative import (
+            load_declarative_menus, parse_declarative_menus_content,
+            register_declarative_menus_content,
+        )
+
+        text = self._content()
+        content = text.encode('utf-8')
+        self.assertEqual(
+            parse_declarative_menus_content(content),
+            parse_declarative_menus_content(text),
+        )
+        with self.assertRaises(ValueError):
+            parse_declarative_menus_content('menus: []')
+        with self.assertRaises(ValueError):
+            parse_declarative_menus_content(b'\xff\xfe')
+
+        register_declarative_menus_content(content, skip_existing=True)
+        register_declarative_menus_content(content, skip_existing=True)
+        self.assertEqual(Menu.objects.count(), self.initial_menu_count + 3)
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            yaml_path = Path(tmp_dir) / 'menus.yaml'
+            yaml_path.write_text('menus: []\n', encoding='utf-8')
+            with self.assertRaises(ValueError):
+                load_declarative_menus(yaml_path)

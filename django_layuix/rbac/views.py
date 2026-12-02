@@ -21,6 +21,7 @@ from django.conf import settings
 from django.contrib.auth import update_session_auth_hash
 from django.utils.timezone import localtime
 from .enterprise import get_active_tenant_id
+from .menu_declarative import parse_declarative_menus_content
 from .pagination import paginate_queryset
 from .permissions import (
     api_login_required, api_permission_by_method, api_permission_required,
@@ -1406,6 +1407,115 @@ def stats_data(request):
 
 
 # ==================== 菜单 CRUD ====================
+
+
+def _read_menu_import_content(request):
+    """读取菜单 JSON 文本：支持 JSON body 的 content 或 multipart 的 file 字段。"""
+    if request.method != 'POST':
+        return None, error_response('Method not allowed', 405)
+
+    upload = request.FILES.get('file')
+    if upload is not None:
+        file_name = getattr(upload, 'name', '') or ''
+        if not file_name.lower().endswith('.json'):
+            return None, error_response(_('仅支持 .json 文件'), 400)
+        try:
+            raw = upload.read()
+        except (OSError, ValueError) as exc:
+            return None, error_response(_('读取菜单文件失败：%s') % exc, 400)
+        if isinstance(raw, bytes):
+            try:
+                content = raw.decode('utf-8-sig')
+            except UnicodeDecodeError as exc:
+                return None, error_response(_('菜单文件不是有效的 UTF-8 文本：%s') % exc, 400)
+        else:
+            content = str(raw)
+        return content, None
+
+    body = get_request_body(request)
+    if not isinstance(body, dict):
+        return None, error_response(_('请求体必须是包含 content 的 JSON 对象'), 400)
+    content = body.get('content')
+    if content is None:
+        return None, error_response(_('缺少 content 字段'), 400)
+    if not isinstance(content, (str, bytes)):
+        return None, error_response(_('content 必须是 JSON 文本'), 400)
+    return content, None
+
+
+def _parse_menu_import_payload(request):
+    """解析请求中的菜单 JSON；所有校验失败统一返回 400 中文错误。"""
+    content, error = _read_menu_import_content(request)
+    if error is not None:
+        return None, error
+    try:
+        return parse_declarative_menus_content(content), None
+    except (ValueError, TypeError, UnicodeDecodeError) as exc:
+        return None, error_response(_('菜单 JSON 校验失败：%s') % exc, 400)
+
+
+def _build_menu_import_summary(data):
+    """复用 dry-run 命令的树构建逻辑，保证 API 与命令行摘要结构一致。"""
+    from django_layuix.management.commands.menu_dry_run import Command as MenuDryRunCommand
+
+    return MenuDryRunCommand()._build_tree(data['menus'], data['buttons'])
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('menu:edit')
+def menu_import_preview(request):
+    """POST /admin/api/rbac/menus/import/preview/ - 只校验并预览 JSON 声明，不写库。"""
+    data, error = _parse_menu_import_payload(request)
+    if error is not None:
+        return error
+
+    tree, unmatched_buttons = _build_menu_import_summary(data)
+    return success_response({
+        'menu_count': len(data['menus']),
+        'button_count': len(data['buttons']),
+        'menus': data['menus'],
+        'buttons': data['buttons'],
+        'tree': tree,
+        'unmatched_buttons': unmatched_buttons,
+    })
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('menu:edit')
+def menu_import(request):
+    """POST /admin/api/rbac/menus/import/ - 按 skip_existing 语义创建缺失的菜单与按钮。"""
+    data, error = _parse_menu_import_payload(request)
+    if error is not None:
+        return error
+
+    from .models import Menu
+    from .menu_registry import register_menus
+
+    before_names = set(Menu.objects.values_list('name', flat=True))
+    register_menus(
+        menus_data=data['menus'],
+        buttons_data=data['buttons'],
+        skip_existing=True,
+    )
+    after_names = set(Menu.objects.values_list('name', flat=True))
+    created_names = after_names - before_names
+
+    declared_menus = {menu[0] for menu in data['menus']}
+    declared_buttons = {button[0] for button in data['buttons']}
+    created_menus = len(declared_menus & created_names)
+    created_buttons = len(declared_buttons & created_names)
+
+    return success_response({
+        'created_menus': created_menus,
+        'skipped_menus': len(declared_menus) - created_menus,
+        'created_buttons': created_buttons,
+        'skipped_buttons': len(declared_buttons) - created_buttons,
+        'menu_count': len(data['menus']),
+        'button_count': len(data['buttons']),
+    }, msg=_('导入成功'))
+
 
 @csrf_exempt
 @api_login_required
