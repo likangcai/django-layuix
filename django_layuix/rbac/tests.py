@@ -1653,6 +1653,7 @@ class RbacFinalAuditTests(TestCase):
         listed = self.client.get('/admin/api/rbac/departments/').json()['data']['list']
         self.assertEqual(len(listed), 2)
         self.assertEqual(listed[1]['parent_id'], parent_id)
+        self.assertEqual(listed[1]['parent_name'], '技术中心')
 
         response = self.client.put(
             '/admin/api/rbac/departments/%s/' % parent_id,
@@ -6365,6 +6366,7 @@ class FrontendVisibilityTests(SimpleTestCase):
             encoding='utf-8-sig'
         )
         self.assertIn('data-user-picker', page)
+        self.assertIn("field: 'parent_name', title: t('data.parent')", page)
         self.assertIn('data-admin.js?v=4', page)
         self.assertIn('data-admin.css?v=6', page)
         self.assertIn('DataAdmin.bindUserPicker', page)
