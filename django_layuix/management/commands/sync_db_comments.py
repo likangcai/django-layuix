@@ -160,7 +160,12 @@ def _mysql_modify_comment_sql(table, column, comment, definition):
     if 'VIRTUAL GENERATED' in extra_upper or 'STORED GENERATED' in extra_upper:
         return ''
 
-    parts = [str(definition.get('column_type') or 'VARCHAR(255)')]
+    column_type = str(definition.get('column_type') or 'VARCHAR(255)')
+    # MySQL 8.0.16 的 information_schema 会把 JSON 默认值写成带字符集引导符的
+    # 转义字面量（如 _utf8mb4\'{}\'），MODIFY COLUMN 时原样拼接必然语法错误。
+    # Django JSONField 的默认值在应用层生效，注释变更时无需保留 DB 默认值。
+    is_json_column = column_type.strip().lower().startswith('json')
+    parts = [column_type]
     if definition.get('charset'):
         parts.append('CHARACTER SET %s' % definition['charset'])
     if definition.get('collation'):
@@ -168,7 +173,7 @@ def _mysql_modify_comment_sql(table, column, comment, definition):
     parts.append('NULL' if definition.get('nullable') else 'NOT NULL')
 
     default = definition.get('default')
-    if default is not None:
+    if default is not None and not is_json_column:
         normalized = str(default).strip()
         lower = normalized.lower()
         is_numeric = bool(re.match(

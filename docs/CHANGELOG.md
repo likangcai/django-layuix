@@ -9,6 +9,13 @@
 
 ## [Unreleased]
 
+## [2.4.1] - 2026-12-02
+
+### 🛠️ MySQL 注释兼容
+- 🔴 **JSON 字段注释** — MySQL 8.0.16 下 `sys_user.custom_theme` 不再生成带字符集引导符的非法 `DEFAULT`，`sync_db_comments --apply` 可正常执行
+- 🟡 **兼容策略** — JSON 列注释变更时不再保留 DB 默认值，默认值仍由 Django `JSONField(default=dict)` 在应用层提供
+- 🟡 **静态资源缓存** — 页面静态资源版本参数同步到 `2.4.1`
+
 ## [2.4.0] - 2026-12-02
 
 ### 🧭 菜单 JSON 导入

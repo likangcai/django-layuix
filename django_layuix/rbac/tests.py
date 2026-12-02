@@ -4201,20 +4201,22 @@ class RuntimeGovernanceTests(TestCase):
             [column[1] for column in user[2]],
         )
 
-    def test_mysql_json_default_is_not_double_quoted(self):
+    def test_mysql_json_column_omits_default_in_comment_sql(self):
         from django_layuix.management.commands.sync_db_comments import (
             _mysql_modify_comment_sql,
         )
 
+        # MySQL 8.0.16 information_schema 对 JSON 默认值返回带字符集引导符的转义字面量。
         sql = _mysql_modify_comment_sql(
             'sys_user', 'custom_theme', '自定义主题变量', {
                 'column_type': 'json', 'nullable': False,
-                'default': "'{}'", 'extra': '',
+                'default': "_utf8mb4\\'{}\\'", 'extra': 'DEFAULT_GENERATED',
                 'charset': None, 'collation': None,
             },
         )
-        self.assertIn("DEFAULT '{}'", sql)
-        self.assertNotIn("DEFAULT '''{}'''", sql)
+        self.assertNotIn('DEFAULT', sql)
+        self.assertNotIn('_utf8mb4', sql)
+        self.assertIn('json NOT NULL COMMENT', sql)
         self.assertIn("COMMENT '自定义主题变量'", sql)
 
     def test_sync_db_comments_existence_filter_and_sqlite_newline(self):
