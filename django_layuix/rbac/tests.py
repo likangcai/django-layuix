@@ -1831,6 +1831,8 @@ class RbacFinalAuditTests(TestCase):
             '/admin/api/rbac/users/create/',
             {
                 'username': 'org_user', 'password': 'pass12345',
+                'nickname': '组织用户', 'phone': '13800000000',
+                'email': 'org_user@example.com',
                 'department_id': department.id, 'position_id': position.id,
                 'position_ids': [position.id, position2.id],
                 'position_start_date': '2026-01-01',
@@ -1840,6 +1842,9 @@ class RbacFinalAuditTests(TestCase):
         self.assertEqual(response.status_code, 200)
         listed = self.client.get('/admin/api/rbac/users/?keyword=org_user').json()['data']['list']
         self.assertEqual(listed[0]['department_name'], '研发部')
+        self.assertEqual(listed[0]['nickname'], '组织用户')
+        self.assertEqual(listed[0]['phone'], '13800000000')
+        self.assertEqual(listed[0]['email'], 'org_user@example.com')
         self.assertEqual(listed[0]['position_name'], '开发工程师')
         self.assertEqual(set(listed[0]['position_ids']), {position.id, position2.id})
         self.assertEqual(set(listed[0]['position_names']), {'开发工程师', '项目经理'})
@@ -6351,6 +6356,23 @@ class FrontendVisibilityTests(SimpleTestCase):
             page = self._read(self.pages_dir / filename)
             used = set(re.findall(r"\bt\(\s*'(" + re.escape(prefix) + r"[^']+)'", page))
             self.assertEqual(used, defined, '%s 的 i18n 键与页面使用不一致' % filename)
+
+    def test_department_leader_uses_searchable_user_picker(self):
+        """部门负责人从用户管理检索并回填联系方式。"""
+        page = self._read(self.pages_dir / 'dept.html')
+        js = self._read(self.js_dir / 'data-admin.js')
+        css = (self.root / 'django_layuix/static/layui/css/data-admin.css').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('data-user-picker', page)
+        self.assertIn('data-admin.js?v=4', page)
+        self.assertIn('data-admin.css?v=6', page)
+        self.assertIn('DataAdmin.bindUserPicker', page)
+        self.assertIn('function bindUserPicker', js)
+        self.assertIn("setField(phoneName, user.phone)", js)
+        self.assertIn("setField(emailName, user.email)", js)
+        self.assertIn('.user-picker-list {', css)
+        self.assertIn('max-height: 180px', css)
 
     def test_user_position_start_date_roundtrip_ui(self):
         """用户任职生效日期需要回显到编辑弹窗并出现在列表。"""

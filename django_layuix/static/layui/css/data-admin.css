@@ -124,3 +124,17 @@
 }
 .data-export-dialog { display: flex; gap: 12px; padding: 24px; }
 .data-export-dialog .data-export-choice { flex: 1; height: 48px; line-height: 46px; }
+.user-picker { position: relative; }
+.user-picker-input { width: 100%; }
+.user-picker-list {
+    display: none; position: absolute; top: calc(100% + 2px); left: 0; right: 0;
+    z-index: 1080; max-height: 180px; overflow-y: auto; overscroll-behavior: contain;
+    background: var(--card-bg); border: 1px solid var(--card-border);
+    border-radius: var(--radius-md); box-shadow: var(--shadow-md);
+}
+.user-picker-list.is-open { display: block; }
+.user-picker-item { padding: 8px 10px; cursor: pointer; color: var(--text-primary); }
+.user-picker-item:hover, .user-picker-item.is-active { background: var(--bg-secondary); }
+.user-picker-name { display: block; font-weight: 600; }
+.user-picker-meta { display: block; margin-top: 2px; font-size: 12px; color: var(--text-muted); }
+.user-picker-empty { padding: 10px; font-size: 12px; color: var(--text-muted); text-align: center; }

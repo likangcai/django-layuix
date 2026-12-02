@@ -335,6 +335,124 @@
         });
     }
 
+    function bindUserPicker(root, options) {
+        var jq = window.jQuery || (window.layui && window.layui.jquery);
+        if (!jq) return;
+        var $root = jq(root).first();
+        if (!$root.length || $root.data('userPickerBound')) return;
+        $root.data('userPickerBound', true);
+        var $input = $root.find('.user-picker-input');
+        var $hidden = $root.find('input[name="leader"]');
+        var $list = $root.find('.user-picker-list');
+        var $form = $root.closest('form');
+        var phoneName = options && options.phone ? options.phone : 'phone';
+        var emailName = options && options.email ? options.email : 'email';
+        var esc = typeof escapeHtml === 'function'
+            ? escapeHtml
+            : function (value) { return String(value == null ? '' : value); };
+        var cache = [];
+        var activeIndex = -1;
+        var requestSeq = 0;
+        var timer = null;
+
+        function displayName(user) {
+            return user.nickname || user.username || '';
+        }
+
+        function closeList() {
+            $list.removeClass('is-open');
+            activeIndex = -1;
+        }
+
+        function setField(name, value) {
+            $form.find('[name="' + name + '"]').val(value || '');
+        }
+
+        function selectUser(user) {
+            var name = displayName(user);
+            $input.val(name);
+            $hidden.val(name);
+            setField(phoneName, user.phone);
+            setField(emailName, user.email);
+            closeList();
+        }
+
+        function updateActive() {
+            $list.find('.user-picker-item').removeClass('is-active').eq(activeIndex).addClass('is-active');
+        }
+
+        function render(rows) {
+            cache = rows || [];
+            activeIndex = -1;
+            if (!cache.length) {
+                $list.html('<div class="user-picker-empty">未找到用户</div>');
+                $list.addClass('is-open');
+                return;
+            }
+            $list.html(cache.map(function (user, index) {
+                var meta = [user.username, user.phone, user.email].filter(Boolean).join(' · ');
+                return '<div class="user-picker-item" data-index="' + index + '" role="option">' +
+                    '<span class="user-picker-name">' + esc(displayName(user)) + '</span>' +
+                    '<span class="user-picker-meta">' + esc(meta) + '</span>' +
+                    '</div>';
+            }).join(''));
+            $list.addClass('is-open');
+        }
+
+        function load(keyword) {
+            var current = ++requestSeq;
+            if (typeof getApi !== 'function') return;
+            var url = '/admin/api/rbac/users/?page=1&page_size=50&keyword=' +
+                encodeURIComponent(keyword || '');
+            getApi(url, function (res) {
+                if (current !== requestSeq) return;
+                if (!res || res.code !== 200) {
+                    $list.html('<div class="user-picker-empty">' +
+                        (res && res.msg ? esc(res.msg) : '用户列表加载失败') + '</div>');
+                    $list.addClass('is-open');
+                    return;
+                }
+                var payload = res.data || {};
+                render(payload.list || []);
+            });
+        }
+
+        $input.val($hidden.val() || (options && options.value) || '');
+        $input.off('.userPicker').on('input.userPicker', function () {
+            $hidden.val($input.val() || '');
+            if (timer) clearTimeout(timer);
+            timer = setTimeout(function () { load($input.val() || ''); }, 180);
+        }).on('focus.userPicker', function () {
+            load($input.val() || '');
+        }).on('keydown.userPicker', function (event) {
+            if (event.key === 'Escape') {
+                closeList();
+                return;
+            }
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                if (!cache.length) return;
+                event.preventDefault();
+                $list.addClass('is-open');
+                var delta = event.key === 'ArrowDown' ? 1 : -1;
+                activeIndex = (activeIndex + delta + cache.length) % cache.length;
+                updateActive();
+                return;
+            }
+            if (event.key === 'Enter' && activeIndex >= 0 && cache[activeIndex]) {
+                event.preventDefault();
+                selectUser(cache[activeIndex]);
+            }
+        });
+        $list.off('.userPicker').on('mousedown.userPicker', '.user-picker-item', function (event) {
+            event.preventDefault();
+            var index = parseInt(jq(this).attr('data-index'), 10);
+            if (cache[index]) selectUser(cache[index]);
+        });
+        jq(document).off('mousedown.userPicker').on('mousedown.userPicker', function (event) {
+            if (!$root[0].contains(event.target)) closeList();
+        });
+    }
+
     window.DataAdmin = {
         perms: perms,
         hasPerm: hasPerm,
@@ -354,5 +472,6 @@
         batchStatus: batchStatus,
         batchDelete: batchDelete,
         bindTableToolbar: bindTableToolbar,
+        bindUserPicker: bindUserPicker,
     };
 })(window);
