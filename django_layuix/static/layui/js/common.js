@@ -612,24 +612,29 @@ function fitDialogDropdown(box) {
     var content = layer && layer.querySelector('.layui-layer-content');
     var dl = box.querySelector('dl');
     if (!content || !dl || window.getComputedStyle(dl).display === 'none') return;
-    dl.style.top = '';
-    dl.style.bottom = '';
-    dl.style.maxHeight = '';
     var cr = content.getBoundingClientRect();
     var br = box.getBoundingClientRect();
+    dl.style.top = '';
+    dl.style.bottom = '';
+    dl.style.maxHeight = 'none';
     var dr = dl.getBoundingClientRect();
     if (!dr.height) return;
     var above = br.top - cr.top - 8;
     var below = cr.bottom - br.bottom - 8;
-    if (dr.top < cr.top + 6 && below >= 96) {
-        dl.style.top = (br.height + 2) + 'px';
-        dl.style.bottom = 'auto';
-        dl.style.maxHeight = Math.max(96, Math.min(dr.height, below)) + 'px';
-    } else if (dr.bottom > cr.bottom - 6 && above >= 96) {
+    var openUp = Math.abs(above - below) <= 24
+        ? dr.top < br.top - 1
+        : above > below;
+    var space = openUp ? above : below;
+    var naturalHeight = Math.max(dl.scrollHeight, dr.height);
+    var maxHeight = Math.max(96, Math.min(naturalHeight, space, 360));
+    if (openUp) {
         dl.style.top = 'auto';
         dl.style.bottom = (br.height + 2) + 'px';
-        dl.style.maxHeight = Math.max(96, Math.min(dr.height, above)) + 'px';
+    } else {
+        dl.style.top = (br.height + 2) + 'px';
+        dl.style.bottom = 'auto';
     }
+    dl.style.maxHeight = maxHeight + 'px';
 }
 
 if (!window.__layuiDialogDropdownFitBound) {
