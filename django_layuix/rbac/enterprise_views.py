@@ -34,7 +34,8 @@ from .enterprise import (
 )
 from . import oidc
 from .models import (
-    BatchTask, OAuth2Client, PluginConfig, Tenant, TenantMembership,
+    BatchTask, OAuth2Client, PluginConfig, PluginRegistry,
+    Tenant, TenantMembership,
 )
 from .views import (
     api_login_required, api_permission_required, error_response,
@@ -918,6 +919,68 @@ def plugin_config_save(request, plugin_key):
     return success_response({
         'plugin_key': row.plugin_key, 'config': row.config, 'enabled': row.enabled,
     })
+
+
+def _plugin_set_active(request, plugin_key, active):
+    if request.method != 'POST':
+        return error_response('Method not allowed', 405)
+    from .plugins import (
+        RESERVED_PLUGIN_KEYS, find_dependents,
+        list_all_plugins, set_plugin_active,
+    )
+
+    action = '启用' if active else '停用'
+    if plugin_key in RESERVED_PLUGIN_KEYS:
+        return error_response('系统保留插件不可%s' % action, 400)
+    row = PluginRegistry.objects.filter(key=plugin_key).first()
+    if not row:
+        return error_response('插件不存在', 404)
+    if active and row.validation_error:
+        return error_response('插件校验未通过，无法启用：%s' % row.validation_error, 400)
+    if not active:
+        active_keys = {
+            item.get('key') for item in list_all_plugins() if item.get('is_active')
+        }
+        dependents = [
+            key for key in find_dependents(plugin_key) if key in active_keys
+        ]
+        if dependents:
+            return JsonResponse({
+                'code': 400,
+                'msg': '存在已启用的依赖方插件：%s，请先停用依赖方' % ', '.join(dependents),
+                'data': {'plugin_key': plugin_key, 'dependents': dependents},
+            }, status=400)
+
+    changed = bool(set_plugin_active(plugin_key, active))
+    if not changed:
+        return success_response({
+            'plugin_key': plugin_key,
+            'is_active': bool(row.is_active),
+            'changed': False,
+        })
+    row.refresh_from_db()
+    return success_response({
+        'plugin_key': plugin_key,
+        'is_active': bool(row.is_active),
+        'changed': True,
+        'requires_restart': bool(row.requires_restart),
+    }, msg='插件已%s' % action)
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('plugin:edit')
+def plugin_enable(request, plugin_key):
+    """POST /plugins/<key>/enable/ - 启用插件。"""
+    return _plugin_set_active(request, plugin_key, True)
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('plugin:edit')
+def plugin_disable(request, plugin_key):
+    """POST /plugins/<key>/disable/ - 停用插件。"""
+    return _plugin_set_active(request, plugin_key, False)
 
 
 @csrf_exempt

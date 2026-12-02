@@ -7,8 +7,8 @@
     <title>插件依赖</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.12">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.12">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.13">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.13">
     <script>
         function syncParentTheme() {
             var themeMode = 'light';
@@ -121,7 +121,7 @@
 </div>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=2.4.12"></script>
+<script src="/static/layui/js/common.js?v=2.4.13"></script>
 <script>
 (function () {
     'use strict';
@@ -269,6 +269,7 @@
         var actionsHtml = canEdit
             ? '<div class="plugin-actions">'
                 + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-plugin-action="config" data-key="' + escapeHtml(plugin.key) + '">配置</button>'
+                + '<button type="button" class="layui-btn layui-btn-xs ' + (active ? 'layui-btn-primary' : 'layui-btn-normal') + '" data-plugin-action="' + (active ? 'disable' : 'enable') + '" data-key="' + escapeHtml(plugin.key) + '">' + (active ? '停用' : '启用') + '</button>'
                 + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-plugin-action="reload" data-key="' + escapeHtml(plugin.key) + '" data-module-path="' + escapeHtml(plugin.module_path || '') + '">' + (plugin.module_path ? '代码重载' : '重载') + '</button>'
                 + '<button type="button" class="layui-btn layui-btn-xs layui-btn-danger" data-plugin-action="unload" data-key="' + escapeHtml(plugin.key) + '" data-module-path="' + escapeHtml(plugin.module_path || '') + '">' + (plugin.module_path ? '完整卸载' : '卸载') + '</button>'
                 + '</div>'
@@ -385,6 +386,8 @@
         var confirmText = action === 'unload'
             ? (modulePath ? '确认完整卸载插件 ' + key + '（同时移除 Python 代码、URL、菜单与注册行）？'
                           : '确认卸载插件 ' + key + '？')
+            : action === 'enable' ? '确认启用插件 ' + key + '？'
+            : action === 'disable' ? '确认停用插件 ' + key + '？'
             : (modulePath ? '确认代码级重载插件 ' + key + '？' : '确认重载插件 ' + key + '？');
         layer.confirm(confirmText, {icon: 3, title: '确认操作', btn: ['确认', '取消']}, function (index) {
             layer.close(index);
@@ -392,7 +395,14 @@
             apiPost(url, {}).then(function (res) {
                 button.disabled = false;
                 var data = res.data || {};
-                if (action === 'unload') {
+                if (action === 'enable' || action === 'disable') {
+                    if (data.changed === false) {
+                        layer.msg('插件状态未变化', {icon: 0});
+                    } else {
+                        showResult('操作完成', (res.msg || (action === 'enable' ? '插件已启用' : '插件已停用'))
+                            + (data.requires_restart ? '\n请执行迁移并重启服务后生效。' : ''), 1);
+                    }
+                } else if (action === 'unload') {
                     showResult('卸载完成', '卸载完成：代码已卸载=' + (data.code_unloaded ? '是' : '否')
                         + '，菜单移除=' + (data.menus_removed || 0) + ' 个'
                         + (data.requires_restart ? '，请执行迁移并重启。' : ''), 1);

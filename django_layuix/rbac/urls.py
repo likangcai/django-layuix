@@ -132,6 +132,8 @@ urlpatterns = [
     path('plugins/install/', enterprise_views.plugin_install, name='rbac_plugin_install'),
     path('plugins/install-status/', enterprise_views.plugin_install_status, name='rbac_plugin_install_status'),
     path('plugins/<str:plugin_key>/config/', enterprise_views.plugin_config_save, name='rbac_plugin_config_save'),
+    path('plugins/<str:plugin_key>/enable/', enterprise_views.plugin_enable, name='rbac_plugin_enable'),
+    path('plugins/<str:plugin_key>/disable/', enterprise_views.plugin_disable, name='rbac_plugin_disable'),
     path('plugins/<str:plugin_key>/reload/', enterprise_views.plugin_reload, name='rbac_plugin_reload'),
     path('plugins/<str:plugin_key>/unload/', enterprise_views.plugin_unload, name='rbac_plugin_unload'),
 

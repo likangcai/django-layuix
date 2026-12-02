@@ -5839,6 +5839,41 @@ class PluginHotSwapTests(TestCase):
         self.assertFalse(response.json()['data']['code_reloaded'])
 
 
+    def test_enable_disable_api_and_dependency_guard(self):
+        """插件启停 API 可切换状态，并阻止停用仍有启用依赖方的插件。"""
+        force_login_with_token(self.client, self.admin)
+        self.addCleanup(unregister_plugin, 'toggle_plugin')
+        self.addCleanup(unregister_plugin, 'dep_parent')
+        self.addCleanup(unregister_plugin, 'dep_child')
+        register_plugin(key='toggle_plugin', name='启停测试')
+        PluginRegistry.objects.filter(key='toggle_plugin').update(validation_error='')
+
+        response = self.client.post('/admin/api/rbac/plugins/toggle_plugin/enable/')
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()['data']['is_active'])
+        response = self.client.post('/admin/api/rbac/plugins/toggle_plugin/disable/')
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()['data']['is_active'])
+        response = self.client.post('/admin/api/rbac/plugins/toggle_plugin/disable/')
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()['data']['changed'])
+
+        register_plugin(key='dep_parent', name='依赖父插件')
+        register_plugin(
+            key='dep_child', name='依赖子插件',
+            dependencies=('plugin:dep_parent',),
+        )
+        PluginRegistry.objects.filter(
+            key__in=('dep_parent', 'dep_child')
+        ).update(validation_error='')
+        set_plugin_active('dep_parent', True)
+        set_plugin_active('dep_child', True)
+
+        response = self.client.post('/admin/api/rbac/plugins/dep_parent/disable/')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('dep_child', response.json()['data']['dependents'])
+
+
 class OAuth2AdminTests(TestCase):
     """OAuth2 管理 API 与静态管理页：权限、脱敏、轮换和前端契约。"""
     CLIENTS_URL = '/admin/api/rbac/oauth2/admin/clients/'
@@ -6190,6 +6225,10 @@ class FrontendVisibilityTests(SimpleTestCase):
         self.assertNotIn('window.alert', page)
         self.assertNotIn('window.confirm', page)
         self.assertNotIn('window.prompt', page)
+        self.assertIn("'停用' : '启用'", page)
+        self.assertIn("'插件已启用' : '插件已停用'", page)
+        self.assertIn("action === 'enable'", page)
+        self.assertIn("action === 'disable'", page)
         self.assertIn("@api_permission_required('plugin:view')\ndef plugin_manifest", views)
 
     def test_confirm_dialogs_use_admin_visual_language(self):
