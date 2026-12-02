@@ -2852,6 +2852,19 @@ textarea:focus-visible,
     border-top: 1px solid var(--card-border);
 }
 .layui-layer.layui-layer-admin .layui-dialog-actions .layui-btn { margin-left: 0; }
+/* 表单内置按钮区与原生 layer 按钮区使用同一视觉，并贴合弹窗底部 */
+.layui-layer.layui-layer-admin form .layui-dialog-actions,
+.layui-layer.layui-layer-admin form .menu-form-actions,
+.layui-layer.layui-layer-admin form .role-form-actions {
+    margin-bottom: -8px;
+    background: #f8fafc;
+    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+[data-theme-mode="dark"] .layui-layer.layui-layer-admin .layui-dialog-actions,
+[data-theme-mode="dark"] .layui-layer.layui-layer-admin .menu-form-actions,
+[data-theme-mode="dark"] .layui-layer.layui-layer-admin .role-form-actions {
+    background: var(--bg-secondary);
+}
 .layui-layer.layui-layer-admin .layui-dialog-actions .layui-btn,
 .layui-layer.layui-layer-admin .menu-form-actions .layui-btn,
 .layui-layer.layui-layer-admin .role-form-actions .layui-btn {
