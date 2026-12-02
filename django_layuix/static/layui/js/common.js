@@ -606,6 +606,43 @@ function hasPagePermission(code) {
     return !!cu.is_superuser || ((cu.permissions || []).indexOf(code) > -1);
 }
 
+/** 弹窗内下拉列表按内容区可用空间自动选择方向，避免被标题或按钮区遮挡。 */
+function fitDialogDropdown(box) {
+    var layer = box.closest && box.closest('.layui-layer.layui-layer-admin');
+    var content = layer && layer.querySelector('.layui-layer-content');
+    var dl = box.querySelector('dl');
+    if (!content || !dl || window.getComputedStyle(dl).display === 'none') return;
+    dl.style.top = '';
+    dl.style.bottom = '';
+    dl.style.maxHeight = '';
+    var cr = content.getBoundingClientRect();
+    var br = box.getBoundingClientRect();
+    var dr = dl.getBoundingClientRect();
+    if (!dr.height) return;
+    var above = br.top - cr.top - 8;
+    var below = cr.bottom - br.bottom - 8;
+    if (dr.top < cr.top + 6 && below >= 96) {
+        dl.style.top = (br.height + 2) + 'px';
+        dl.style.bottom = 'auto';
+        dl.style.maxHeight = Math.max(96, Math.min(dr.height, below)) + 'px';
+    } else if (dr.bottom > cr.bottom - 6 && above >= 96) {
+        dl.style.top = 'auto';
+        dl.style.bottom = (br.height + 2) + 'px';
+        dl.style.maxHeight = Math.max(96, Math.min(dr.height, above)) + 'px';
+    }
+}
+
+if (!window.__layuiDialogDropdownFitBound) {
+    window.__layuiDialogDropdownFitBound = true;
+    document.addEventListener('click', function(event) {
+        var target = event.target && event.target.closest
+            ? event.target.closest('.layui-layer.layui-layer-admin .layui-form-select')
+            : null;
+        if (!target) return;
+        setTimeout(function() { fitDialogDropdown(target); }, 0);
+    }, true);
+}
+
 /** Layui 会把 input 的 title 当作开关文字，因此提示统一放 data-hint，再同步到渲染后的开关。 */
 function syncSwitchHints(root) {
     var scope = root || document;

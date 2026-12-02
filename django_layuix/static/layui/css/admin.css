@@ -3019,7 +3019,7 @@ textarea:focus-visible,
     border-radius: 0 0 var(--radius-lg) var(--radius-lg);
 }
 /* 弹窗内下拉列表控制在标题下方可见高度内，避免向上展开时顶部选项被遮挡 */
-.layui-layer.layui-layer-admin .layui-form-select dl { top: auto !important; bottom: 42px !important; max-height: 174px; }
+.layui-layer.layui-layer-admin .layui-form-select dl { max-height: 174px; }
 .layui-layer.layui-layer-admin .layui-form-select dd { height: 24px; line-height: 24px; }
 .layui-layer-msg { border-radius: var(--radius-md); }
 .layui-laypage button,
