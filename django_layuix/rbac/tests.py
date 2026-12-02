@@ -6201,10 +6201,10 @@ class FrontendVisibilityTests(SimpleTestCase):
             self.BATCH_PAGE: (
                 'main-content', 'batchLiveStatus', 'batchError',
                 'batchListHeading', 'batchStatusFilter', 'batchRefreshButton',
-                'batchTableRows', 'batchForm', 'batchFormTitle', 'batchFormError',
+                'batchTableRows', 'batchCreateButton', 'batchMetrics',
+                'batchStatusChart', 'batchProgressChart', 'batchFormTpl',
                 'batchTaskKey', 'batchTaskName', 'batchStatus', 'batchTotal',
-                'batchCompleted', 'batchPercent', 'batchMessage', 'batchSubmit',
-                'batchReset',
+                'batchCompleted', 'batchPercent', 'batchMessage', 'batchFormError',
             ),
         }
         for filename, dom_ids in expected.items():
@@ -6436,16 +6436,19 @@ class FrontendVisibilityTests(SimpleTestCase):
         page = self._read(self.pages_dir / 'batch-task.html')
         i18n = self._read(self.js_dir / 'i18n.js')
         for marker in (
-            'batchMetrics', 'batchStatusChart', 'batchStatusLegend',
-            'batchProgressRanking', 'function renderOverview', 'conic-gradient'
+            'echarts.min.js', 'batchMetrics', 'batchStatusChart',
+            'batchProgressChart', 'batchCreateButton', 'id="batchFormTpl"',
+            'function openTaskDialog', 'setOption'
         ):
             self.assertIn(marker, page)
+        self.assertNotIn('id="batchForm" class="batch-form"', page)
+        self.assertNotIn('conic-gradient', page)
         for key in (
             'batchTask.overviewTitle', 'batchTask.overviewHint',
             'batchTask.statusDistribution', 'batchTask.progressRanking',
             'batchTask.metricTotal', 'batchTask.metricRunning',
             'batchTask.metricSuccessRate', 'batchTask.metricAvgProgress',
-            'batchTask.taskUnit'
+            'batchTask.newTaskButton', 'batchTask.taskUnit'
         ):
             self.assertIn("'%s'" % key, i18n)
 
