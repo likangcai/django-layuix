@@ -187,7 +187,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '2.3.0',        # 系统版本号（显示在侧边栏）
+    'system_version': '2.3.1',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -305,7 +305,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 2.3.0） |
+| `system_version` | 版本号 | 包版本（当前 2.3.1） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -622,7 +622,79 @@ tableIns = table.render({
 });
 ```
 
-#### 方式二：自动扫描（已废弃，不推荐）
+#### 方式二（可选）：JSON 声明菜单
+
+菜单也可以用 JSON 文件声明，适合插件或外部 App 自包含配置：
+
+- 加载器：`django_layuix/rbac/menu_declarative.py`
+- 校验命令：`django_layuix/management/commands/menu_dry_run.py`
+- 当前项目内置菜单文件：`example/menus.json`（从 `init_menu` 实际结果导出，已排除 `store` / `permission_demo` 演示数据）
+
+JSON 声明无需额外依赖；不再支持 YAML 文件。
+
+声明文件根节点支持 `menus`（别名 `menus_data` / `menu`）和 `buttons`（别名 `buttons_data` / `button`），另可带 `messages` / `i18n` / `translations` 文案段：
+
+```json
+{
+  "menus": [
+    {
+      "name": "声明式示例",
+      "icon": "layui-icon-app",
+      "menu_type": 1,
+      "sort": 10,
+      "children": [
+        {
+          "name": "示例数据",
+          "icon": "layui-icon-table",
+          "path": "/static/myapp/pages/demo.html",
+          "menu_type": 2,
+          "sort": 1
+        }
+      ]
+    }
+  ],
+  "buttons": [
+    {"name": "新增示例数据", "parent": "示例数据", "permission": "myapp:add", "sort": 1}
+  ],
+  "messages": {
+    "zh-hans": {"myapp.menu": "声明式示例"},
+    "en": {"myapp.menu": "Declarative Demo"}
+  }
+}
+```
+
+菜单字段别名：`name/title/label`、`icon/layui_icon`、`path/url/route`、`sort/order/sort_order`、`children/submenus`、`parent/parent_name/parent_menu`；按钮字段别名：`name/title/label`、`parent/parent_menu/parent_name/menu`、`permission/code/perm`。加载器会校验名称重复、父子循环和 `menu_type` 取值。
+
+**Step 1：先 dry-run 校验，不写数据库**
+
+```bash
+python manage.py menu_dry_run --file example/menus.json
+python manage.py menu_dry_run --file example/menus.json --plugin-key myapp --json
+```
+
+**Step 2：在 `AppConfig.ready()` 中注册**
+
+```python
+from pathlib import Path
+from django.apps import AppConfig
+from django_layuix.rbac.menu_declarative import register_declarative_menus
+
+
+class MyappConfig(AppConfig):
+    default_auto_field = 'django.db.models.BigAutoField'
+    name = 'myapp'
+
+    def ready(self):
+        register_declarative_menus(
+            str(Path(__file__).resolve().parent / 'menus.json'),
+            plugin_key='myapp',
+            skip_existing=True,
+        )
+```
+
+`load_declarative_menus(path)` 返回 `{'menus': [...], 'buttons': [...]}`。若手动传给底层 API，必须写成 `register_menus(menus_data=data['menus'], buttons_data=data['buttons'])`；不要写 `register_menus(**data)`。`register_declarative_menus` 会自动映射参数，并在存在 `messages` 时调用 `register_plugin_messages`。
+
+#### 方式三：自动扫描（已废弃，不推荐）
 
 > ⚠️ `auto_register_admin_apps` **已废弃**，不推荐使用。它创建的按钮权限在菜单重建后
 > 会变为"孤儿菜单"（parent=None），且只能使用 Django admin 原生页面作为菜单路径，
@@ -1073,11 +1145,11 @@ python manage.py init_menu
 
 #### menu_dry_run
 
-加载并校验 JSON/YAML 菜单声明，输出菜单树预览，不写数据库。
+加载并校验 JSON 菜单声明，输出菜单树预览，不写数据库。真正写库请使用 `register_declarative_menus` 或在 `AppConfig.ready()` 中调用它；声明格式与字段别名见“5.1 方式二：JSON 声明菜单”。
 
 ```bash
 python manage.py menu_dry_run --file menus.json
-python manage.py menu_dry_run --file menus.yaml --plugin-key my_plugin --json
+python manage.py menu_dry_run --file menus.json --plugin-key my_plugin --json
 ```
 
 - `--file`：必填，菜单声明文件路径。

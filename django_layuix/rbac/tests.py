@@ -4279,6 +4279,45 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('数据库中文注释对照表', output.getvalue())
         self.assertIn('sys_role_menus', output.getvalue())
 
+    def test_builtin_menu_json_is_documented_and_json_only(self):
+        import tempfile
+        from pathlib import Path
+
+        from django_layuix.rbac.menu_declarative import load_declarative_menus
+
+        root = Path(__file__).resolve().parents[2]
+        menu_file = root / 'example/menus.json'
+        data = load_declarative_menus(menu_file)
+        menu_names = {item[0] for item in data['menus']}
+        self.assertIn('系统管理', menu_names)
+        self.assertIn('批量任务', menu_names)
+        self.assertNotIn('商品分类', menu_names)
+        self.assertNotIn('示例订单', menu_names)
+
+        permissions = {item[2] for item in data['buttons']}
+        self.assertIn('menu:add', permissions)
+        self.assertFalse(any(
+            permission.startswith(('category:', 'product:', 'order:', 'demo:'))
+            for permission in permissions
+        ))
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            yaml_file = Path(tmp_dir) / 'menus.yaml'
+            yaml_file.write_text('menus: []\n', encoding='utf-8')
+            with self.assertRaises(ValueError):
+                load_declarative_menus(yaml_file)
+
+        readme = (root / 'README.md').read_text(encoding='utf-8-sig')
+        self.assertIn('JSON 声明菜单', readme)
+        self.assertIn('example/menus.json', readme)
+        self.assertNotIn('PyYAML', readme)
+        guide = (root / 'docs/MENU_EXTENSION_GUIDE.md').read_text(encoding='utf-8-sig')
+        self.assertIn('load_declarative_menus', guide)
+        self.assertIn('register_menus(menus_data=data[\'menus\'], buttons_data=data[\'buttons\'])', guide)
+        self.assertNotIn('PyYAML', guide)
+        self.assertFalse((root / 'example/declarative_menus.yaml').exists())
+        self.assertFalse((root / 'example/declarative_menus.json').exists())
+
     def test_v112_candidate_features_are_available(self):
         import json
         import tempfile

@@ -4,10 +4,11 @@
 # @Date      : 2026-12-01
 # @FileName  : menu_declarative.py
 # -----------------------------
-"""从 JSON / YAML 文件声明菜单，并接入现有菜单注册流程。
+"""从 JSON 文件声明菜单，并接入现有菜单注册流程。
 
-归一化后的数据结构可直接传给 ``rbac.menu_registry.register_menus``：
-``{'menus': [六元组...], 'buttons': [四元组...]}``。
+归一化后的数据结构为 ``{'menus': [...], 'buttons': [...]}``；写入数据库时
+需映射到 ``register_menus(menus_data=..., buttons_data=...)``，或直接调用
+``register_declarative_menus`` 自动完成映射。
 模块本身不导入 Django，声明式加载可在未配置 Django 的环境中执行。
 """
 import json
@@ -29,21 +30,13 @@ def _first_value(mapping, keys, default=None):
 
 
 def _read_document(path):
-    """按文件后缀读取声明文件，YAML 需要 PyYAML 支持。"""
+    """读取 JSON 声明文件；其他格式不受支持，避免额外依赖。"""
     file_path = os.fspath(path)
     suffix = os.path.splitext(file_path)[1].lower()
+    if suffix != '.json':
+        raise ValueError('不支持的菜单文件格式：%s，仅支持 .json' % suffix)
     with open(file_path, 'r', encoding='utf-8') as handle:
-        if suffix == '.json':
-            return json.load(handle)
-        if suffix in ('.yaml', '.yml'):
-            try:
-                import yaml
-            except ImportError as exc:
-                raise ImportError(
-                    '读取 YAML 菜单文件需要 PyYAML，请先安装 PyYAML 或改用 JSON 文件。'
-                ) from exc
-            return yaml.safe_load(handle)
-    raise ValueError('不支持的菜单文件格式：%s，仅支持 .json / .yaml / .yml' % suffix)
+        return json.load(handle)
 
 
 def _as_text(value, label, allow_empty=True):
@@ -260,14 +253,14 @@ def load_declarative_menus(path):
     """加载声明式菜单文件，返回可直接传给 register_menus 的数据结构。
 
     Args:
-        path: JSON / YAML 文件路径。
+        path: JSON 文件路径。
 
     Returns:
         dict: ``{'menus': [六元组...], 'buttons': [四元组...]}``。
 
     Example:
         >>> data = load_declarative_menus('menus.json')
-        >>> register_menus(**data)
+        >>> register_menus(menus_data=data['menus'], buttons_data=data['buttons'])
     """
     result, _ = _parse_declarative_menus(path)
     return result
@@ -277,7 +270,7 @@ def register_declarative_menus(path, plugin_key='', dry_run=False, skip_existing
     """注册声明式菜单；dry_run=True 时只加载校验，不写数据库。
 
     Args:
-        path: JSON / YAML 文件路径。
+        path: JSON 文件路径。
         plugin_key: 写入菜单归属的插件标识。
         dry_run: 为 True 时不调用 register_menus，也不注册文案。
         skip_existing: 是否跳过已存在的菜单/按钮。

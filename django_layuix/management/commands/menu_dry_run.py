@@ -15,14 +15,14 @@ MENU_TYPE_LABELS = {1: '目录', 2: '菜单', 3: '按钮'}
 
 
 class Command(BaseCommand):
-    help = '加载并校验 JSON/YAML 菜单声明文件，输出菜单树摘要（不写数据库）'
+    help = '加载并校验 JSON 菜单声明文件，输出菜单树摘要（不写数据库）'
 
     def add_arguments(self, parser):
         parser.add_argument(
             '--file',
             required=True,
             dest='file',
-            help='菜单声明文件路径（.json / .yaml / .yml）',
+            help='菜单声明文件路径（仅 .json）',
         )
         parser.add_argument(
             '--plugin-key',

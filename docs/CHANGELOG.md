@@ -9,6 +9,16 @@
 
 ## [Unreleased]
 
+## [2.3.1] - 2026-12-02
+
+### 📚 声明式菜单文档补齐
+- 🟡 **内置菜单文件** — 新增 `example/menus.json`，从 `init_menu` 真实结果导出并排除 `store` / `permission_demo` 演示数据
+- 🟡 **README** — 补充 JSON 声明格式、字段别名、dry-run 与 `register_declarative_menus` 用法
+- 🟡 **专项指南** — `MENU_EXTENSION_GUIDE.md` 增加 JSON 声明式菜单完整章节
+- 🟡 **依赖收敛** — 移除 YAML 支持与 PyYAML 说明，仅保留 JSON 声明文件
+- 🟡 **文档修正** — 修正 `menu_declarative.py` 中错误的 `register_menus(**data)` 示例
+- 🟡 **静态资源缓存** — 页面静态资源版本参数同步到 `2.3.1`
+
 ## [2.3.0] - 2026-12-02
 
 ### 🧩 前端可达性补齐

@@ -5,7 +5,7 @@
 【判断】菜单注册是幂等操作，适合插件与业务应用自包含接入。
 【本期不做】自动为所有新菜单分配角色权限。
 【已实现】菜单注册 dry-run 见 `menu_dry_run` 命令。
-【已实现】YAML/JSON 声明菜单见 `rbac/menu_declarative.py`。
+【已实现】JSON 声明菜单见 `rbac/menu_declarative.py`，不再支持 YAML。
 【已实现】SPA 动态路由示例见 `SPA_ROUTE_GENERATION.md`。
 
 ---
@@ -253,6 +253,110 @@ layui.use(['table', 'form', 'layer'], function(){
 | parent_menu_name | str | 所属菜单名称（必须与 menus_data 中的 name 一致） | `'数据管理'` |
 | permission | str | 权限标识（建议 `app:action` 格式） | `'mymodel:add'` |
 | sort | int | 排序号 | `1` |
+
+---
+
+## JSON 声明菜单
+
+【事实】声明式菜单由 `django_layuix/rbac/menu_declarative.py` 实现，`menu_dry_run` 命令只校验不写库。
+【判断】适合插件或外部 App 把菜单结构随代码一起维护，避免散落在 `apps.py` 的长元组列表中。
+【本期不做】自动生成前端 HTML 页面；声明中的 `path` 仍需指向已存在的静态页面或业务路由。
+
+当前项目内置菜单文件：
+
+- `example/menus.json`：从当前项目的 `init_menu` 实际结果导出，包含内置菜单与按钮权限，已排除 `store` / `permission_demo` 演示数据
+- 仅支持 `.json`；不再支持 `.yaml` / `.yml`，无额外依赖
+
+### 声明文件结构
+
+```json
+{
+  "menus": [
+    {
+      "name": "声明式示例",
+      "icon": "layui-icon-app",
+      "menu_type": 1,
+      "sort": 10,
+      "children": [
+        {
+          "name": "示例数据",
+          "icon": "layui-icon-table",
+          "path": "/static/myapp/pages/demo.html",
+          "menu_type": 2,
+          "sort": 1
+        }
+      ]
+    }
+  ],
+  "buttons": [
+    {"name": "新增示例数据", "parent": "示例数据", "permission": "myapp:add", "sort": 1}
+  ],
+  "messages": {
+    "zh-hans": {"myapp.menu": "声明式示例"},
+    "en": {"myapp.menu": "Declarative Demo"}
+  }
+}
+```
+
+字段别名：
+
+| 段 | 主字段 | 兼容别名 |
+|---|---|---|
+| 菜单段 | `menus` | `menus_data`、`menu` |
+| 按钮段 | `buttons` | `buttons_data`、`button` |
+| 文案段 | `messages` | `i18n`、`translations` |
+| 菜单名 | `name` | `title`、`label` |
+| 图标 | `icon` | `layui_icon` |
+| 路径 | `path` | `url`、`route` |
+| 排序 | `sort` | `order`、`sort_order` |
+| 子菜单 | `children` | `submenus` |
+| 父菜单 | `parent` | `parent_name`、`parent_menu` |
+| 权限码 | `permission` | `code`、`perm` |
+
+`menu_type` 仅接受 `1`（目录）、`2`（菜单）、`3`（按钮）。加载器会检查名称重复和父子循环。
+
+### dry-run 校验
+
+```bash
+python manage.py menu_dry_run --file example/menus.json
+python manage.py menu_dry_run --file example/menus.json --plugin-key myapp --json
+```
+
+`--plugin-key` 只用于摘要展示；`--json` 输出机器可读 JSON。dry-run 不写数据库。
+
+### 注册到菜单表
+
+```python
+from pathlib import Path
+from django.apps import AppConfig
+from django_layuix.rbac.menu_declarative import register_declarative_menus
+
+
+class MyappConfig(AppConfig):
+    default_auto_field = 'django.db.models.BigAutoField'
+    name = 'myapp'
+
+    def ready(self):
+        register_declarative_menus(
+            str(Path(__file__).resolve().parent / 'menus.json'),
+            plugin_key='myapp',
+            skip_existing=True,
+        )
+```
+
+### Python API
+
+- `load_declarative_menus(path)`：返回 `{'menus': [六元组...], 'buttons': [四元组...]}`。
+- `register_declarative_menus(path, plugin_key='', dry_run=False, skip_existing=False)`：加载、校验并调用 `register_menus`；存在 `messages` 时同时调用 `register_plugin_messages`。
+
+若手动调用底层 API，必须映射到正确参数名：
+
+```python
+data = load_declarative_menus('menus.json')
+register_menus(menus_data=data['menus'], buttons_data=data['buttons'])
+```
+
+不要使用 `register_menus(**data)`；返回的键名是 `menus` / `buttons`，而底层参数名是 `menus_data` / `buttons_data`。
 
 ---
 
