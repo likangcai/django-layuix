@@ -4174,6 +4174,7 @@ class RuntimeGovernanceTests(TestCase):
             self.assertNotIn('pc-eyebrow', source, page.name)
             self.assertNotIn('pc-subtitle', source, page.name)
             self.assertNotRegex(source, r'<h1\b', page.name)
+            self.assertNotRegex(source, r'<div>\s*</div>', page.name)
 
     def test_new_auth_tables_have_collectable_comments(self):
         from django_layuix.management.commands.sync_db_comments import (
