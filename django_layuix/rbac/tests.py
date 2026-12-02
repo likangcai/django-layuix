@@ -6558,6 +6558,26 @@ class FrontendVisibilityTests(SimpleTestCase):
         self.assertNotIn('layer.open', page)
         self.assertIn('theme-export-dialog', page)
 
+    def test_packaging_extras_follow_install_profiles(self):
+        """安装形态与 pyproject extras 保持一致。"""
+        import tomllib
+        root = Path(__file__).resolve().parents[2]
+        config = tomllib.loads((root / 'pyproject.toml').read_text(encoding='utf-8-sig'))
+        project = config['project']
+        self.assertIn('权限管理', project['description'])
+        self.assertIn('组织人事', project['description'])
+        self.assertIn('数据管理', project['description'])
+        self.assertIn('Dashboard', project['description'])
+        extras = project['optional-dependencies']
+        self.assertTrue(any('paramiko' in item for item in extras['ops']))
+        self.assertTrue(any('webssh' in item for item in extras['ops']))
+        self.assertTrue(any('openai' in item for item in extras['ai']))
+        self.assertEqual(sorted(extras['all']), sorted(extras['ops'] + extras['ai']))
+        readme = self._read(root / 'README.md')
+        self.assertIn('# 基础安装（包含权限管理 + 组织人事 + 数据管理 + Dashboard）', readme)
+        self.assertIn('pip install django-layuix[ops]', readme)
+        self.assertIn('pip install django-layuix[ai]', readme)
+
     def test_menu_grouping_final_structure(self):
         """菜单最终结构按确认的五大分组落库，且声明式菜单保持一致。"""
         from django_layuix.rbac.menu_declarative import load_declarative_menus

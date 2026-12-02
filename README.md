@@ -41,16 +41,18 @@
 ### 1. 安装
 
 ```bash
-# 基础安装（包含 RBAC + 系统配置 + 操作日志 + Dashboard）
+# 基础安装（包含权限管理 + 组织人事 + 数据管理 + Dashboard）
 pip install django-layuix
 
-# 安装所有功能（含运维管理 + AI 日志分析）
+# 安装所有功能（含运维管理 + AI 相关功能，如 AI 日志分析）
 pip install django-layuix[all]
 
 # 或按需安装
-pip install django-layuix[ops]   # 运维管理（服务器管理、SSH 终端）
-pip install django-layuix[ai]    # AI 日志分析
+pip install django-layuix[ops]   # 运维管理相关（服务器管理、SSH 终端）
+pip install django-layuix[ai]    # AI 日志分析或 AI 相关功能
 ```
+
+> 说明：extras 控制可选依赖，不拆分 wheel。代码与页面始终随包发布；运维与 AI 功能在依赖可用时启用。
 
 ### 2. 标准配置（必需步骤）
 
@@ -188,7 +190,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '2.4.45',        # 系统版本号（显示在侧边栏）
+    'system_version': '2.4.46',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -306,7 +308,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 2.4.45） |
+| `system_version` | 版本号 | 包版本（当前 2.4.46） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -467,10 +469,18 @@ layer.msg(t('common.addSuccess'));
 
 ### 5. 启用运维管理（可选）
 
-如果需要服务器管理、日志查看、AI 日志分析功能：
+如果需要服务器管理、SSH 终端与日志查看功能：
 
 ```bash
 pip install django-layuix[ops]
+```
+
+如果还需要 AI 日志分析或 AI 相关功能：
+
+```bash
+pip install django-layuix[ai]
+# 或一次安装全部可选能力
+pip install django-layuix[all]
 ```
 
 ```python
@@ -491,7 +501,7 @@ INSTALLED_APPS = [
 
 > ops 模块的 API 路由会自动注册到 `/admin/api/ops/`，无需手动配置 urls.py。
 
-安装后可在「菜单管理」中添加运维管理相关菜单项（服务器管理、AI 配置等）。
+安装后可在「菜单管理」中查看运维管理相关菜单项（服务器管理、操作日志）；AI 配置属于 AI 可选能力。
 
 **功能说明：**
 - **服务器管理**：添加/编辑/删除服务器（SSH 连接信息）
@@ -1310,11 +1320,11 @@ django-layuix 内置深色/浅色双模式切换功能：
 
 | 安装方式 | 命令 | 包含功能 |
 |---------|------|---------|
-| 基础 | `pip install django-layuix` | RBAC + 系统配置 + 操作日志 + Dashboard |
-| 运维 | `pip install django-layuix[ops]` | + 服务器管理 + SSH 终端 |
-| AI | `pip install django-layuix[ai]` | + AI 日志分析 |
-| 全部 | `pip install django-layuix[all]` | 所有功能 |
-| 开发 | `pip install django-layuix[dev]` | + build + twine |
+| 基础 | `pip install django-layuix` | 权限管理 + 组织人事 + 数据管理 + Dashboard |
+| 运维 | `pip install django-layuix[ops]` | 运维管理相关：服务器管理、SSH 终端 |
+| AI | `pip install django-layuix[ai]` | AI 日志分析或 AI 相关功能 |
+| 全部 | `pip install django-layuix[all]` | 基础 + 运维管理 + AI 相关功能 |
+| 开发 | `pip install django-layuix[dev]` | 全部功能 + build + twine |
 
 ---
 
