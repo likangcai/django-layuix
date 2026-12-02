@@ -1383,6 +1383,8 @@ var PAGE_PERMISSION_MAP = {
     '/static/layui/pages/theme-editor.html': 'theme:view',
     '/static/layui/pages/oidc-settings.html': 'oidc:manage',
     '/static/layui/pages/oauth2-settings.html': 'oauth2:manage',
+    '/static/layui/pages/tenant-settings.html': 'tenant:manage',
+    '/static/layui/pages/batch-task.html': 'batch:view',
     '/static/layui/pages/job-level.html': 'job_level:view',
     '/static/layui/pages/frontend.html': 'frontend:view',
     '/static/permission_demo/pages/order.html': 'permission_demo:view',
@@ -1483,7 +1485,7 @@ function requiredPagePermission(path) {
 function enforcePagePermission() {
     var path = location.pathname;
     if (path.indexOf('/static/') !== 0) return true;
-    var publicPages = ['/static/layui/pages/login.html', '/static/layui/pages/register.html', '/static/layui/pages/404.html'];
+    var publicPages = ['/static/layui/pages/register.html', '/static/layui/pages/404.html'];
     if (publicPages.indexOf(path) > -1) return true;
     var required = requiredPagePermission(path);
     if (!required) {

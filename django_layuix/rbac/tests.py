@@ -5982,3 +5982,131 @@ class OAuth2AdminTests(TestCase):
         used_keys = set(re.findall(r"\bt\(\s*'(oauth2Settings\.[^']+)'", page))
         self.assertEqual(used_keys, dictionaries['zh'])
         self.assertNotIn('window.alert', page)
+
+
+class FrontendVisibilityTests(SimpleTestCase):
+    """验证后端已实现的多租户与批量任务功能在前端具备可见入口。"""
+
+    TENANT_PAGE = 'tenant-settings.html'
+    BATCH_PAGE = 'batch-task.html'
+
+    def setUp(self):
+        self.root = Path(__file__).resolve().parents[2]
+        self.pages_dir = self.root / 'django_layuix/static/layui/pages'
+        self.js_dir = self.root / 'django_layuix/static/layui/js'
+        self.command_path = (
+            self.root / 'django_layuix/rbac/management/commands/init_menu.py'
+        )
+
+    def _read(self, path):
+        """读取 UTF-8 文本文件，避免测试依赖当前工作目录。"""
+        return path.read_text(encoding='utf-8-sig')
+
+    def test_static_pages_exist_with_key_dom_ids(self):
+        """两个静态页面存在且包含关键 DOM id。"""
+        expected = {
+            self.TENANT_PAGE: (
+                'main-content', 'tenantLiveStatus', 'tenantError',
+                'tenantCurrentHeading', 'tenantEnabledValue', 'tenantCurrentValue',
+                'tenantAvailableValue', 'tenantSwitchSelect', 'tenantSwitchButton',
+                'tenantTableRows', 'tenantForm', 'tenantFormTitle',
+                'tenantFormError', 'tenantId', 'tenantCode', 'tenantName',
+                'tenantDescription', 'tenantStatus', 'tenantSubmit', 'tenantReset',
+            ),
+            self.BATCH_PAGE: (
+                'main-content', 'batchLiveStatus', 'batchError',
+                'batchListHeading', 'batchStatusFilter', 'batchRefreshButton',
+                'batchTableRows', 'batchForm', 'batchFormTitle', 'batchFormError',
+                'batchTaskKey', 'batchTaskName', 'batchStatus', 'batchTotal',
+                'batchCompleted', 'batchPercent', 'batchMessage', 'batchSubmit',
+                'batchReset',
+            ),
+        }
+        for filename, dom_ids in expected.items():
+            page_path = self.pages_dir / filename
+            self.assertTrue(page_path.is_file(), '缺少页面: %s' % filename)
+            page = self._read(page_path)
+            for dom_id in dom_ids:
+                self.assertIn('id="%s"' % dom_id, page, '%s 缺少 id=%s' % (filename, dom_id))
+            self.assertIn('renderI18n();', page)
+            self.assertIn('inheritTheme', page)
+            self.assertNotIn('window.alert', page)
+
+    def test_pages_registered_in_page_permissions(self):
+        """两个页面已注册到后端页面权限目录。"""
+        from .permission_registry import PAGE_PERMISSIONS
+
+        self.assertEqual(
+            PAGE_PERMISSIONS['/static/layui/pages/tenant-settings.html'],
+            'tenant:manage',
+        )
+        self.assertEqual(
+            PAGE_PERMISSIONS['/static/layui/pages/batch-task.html'],
+            'batch:view',
+        )
+
+    def test_init_menu_source_contains_new_menu_entries(self):
+        """init_menu 源码包含两个新菜单的路径与权限码。"""
+        source = self._read(self.command_path)
+        self.assertIn('/static/layui/pages/tenant-settings.html', source)
+        self.assertIn("'tenant:manage'", source)
+        self.assertIn('/static/layui/pages/batch-task.html', source)
+        self.assertIn("'batch:view'", source)
+        self.assertIn("self._ensure_tenant_and_batch_menus()", source)
+
+    def test_common_js_has_new_page_permissions_without_stale_login_page(self):
+        """common.js 注册新页面权限，并清理不存在的静态 login.html 映射。"""
+        common = self._read(self.js_dir / 'common.js')
+        self.assertIn("'/static/layui/pages/tenant-settings.html': 'tenant:manage'", common)
+        self.assertIn("'/static/layui/pages/batch-task.html': 'batch:view'", common)
+        self.assertNotIn('/static/layui/pages/login.html', common)
+        self.assertIn("'/static/layui/pages/register.html'", common)
+        self.assertIn("'/static/layui/pages/404.html'", common)
+
+    def test_i18n_keys_are_paired_and_used(self):
+        """tenantSettings.* / batchTask.* 中英文键一一对应且全部被页面使用。"""
+        i18n = self._read(self.js_dir / 'i18n.js')
+        dictionaries = {'zh': set(), 'batch_zh': set(), 'en': set(), 'batch_en': set()}
+        current = None
+        key_pattern = re.compile(r"^\s*'((?:tenantSettings|batchTask)\.[^']+)'\s*:")
+        for line in i18n.splitlines():
+            stripped = line.strip()
+            if stripped.startswith("'zh-hans': {"):
+                current = 'zh'
+                continue
+            if stripped.startswith("'en': {"):
+                current = 'en'
+                continue
+            match = key_pattern.match(line)
+            if not current or not match:
+                continue
+            key = match.group(1)
+            if current == 'zh':
+                bucket = 'batch_zh' if key.startswith('batchTask.') else 'zh'
+            else:
+                bucket = 'batch_en' if key.startswith('batchTask.') else 'en'
+            dictionaries[bucket].add(key)
+
+        self.assertTrue(dictionaries['zh'])
+        self.assertTrue(dictionaries['batch_zh'])
+        self.assertEqual(dictionaries['zh'], dictionaries['en'])
+        self.assertEqual(dictionaries['batch_zh'], dictionaries['batch_en'])
+
+        expected_usage = {
+            self.TENANT_PAGE: ('tenantSettings.', dictionaries['zh']),
+            self.BATCH_PAGE: ('batchTask.', dictionaries['batch_zh']),
+        }
+        for filename, (prefix, defined) in expected_usage.items():
+            page = self._read(self.pages_dir / filename)
+            used = set(re.findall(r"\bt\(\s*'(" + re.escape(prefix) + r"[^']+)'", page))
+            self.assertEqual(used, defined, '%s 的 i18n 键与页面使用不一致' % filename)
+
+    def test_menu_permission_codes_are_enforced(self):
+        """菜单权限码已进入菜单映射与强制校验集合。"""
+        from .menu_permissions import MENU_VIEW_PERMISSIONS
+        from .permission_registry import ENFORCED_PERMISSION_CODES
+
+        self.assertEqual(MENU_VIEW_PERMISSIONS['租户管理'], 'tenant:manage')
+        self.assertEqual(MENU_VIEW_PERMISSIONS['批量任务'], 'batch:view')
+        self.assertIn('tenant:manage', ENFORCED_PERMISSION_CODES)
+        self.assertIn('batch:view', ENFORCED_PERMISSION_CODES)

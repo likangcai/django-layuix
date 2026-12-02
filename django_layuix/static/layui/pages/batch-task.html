@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<!-- 作者：影子 -->
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title></title>
+    <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
+    <link rel="stylesheet" href="/static/layui/lib/layui.css">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.3.0">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.3.0">
+    <script src="/static/layui/lib/layui.js"></script>
+    <script src="/static/layui/js/common.js?v=2.3.0"></script>
+    <script src="/static/layui/js/i18n.js?v=2.3.0"></script>
+    <style>
+        body { margin: 0; background: var(--bg-primary); color: var(--text-primary); font-size: 0.875rem; line-height: 1.6; }
+        .batch-page { display: grid; gap: 24px; padding: 24px; }
+        .batch-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+        .batch-heading h1 { margin: 0; font-size: 1.75rem; line-height: 1.25; font-weight: 700; color: var(--text-primary); }
+        .batch-heading p { margin: 8px 0 0; font-size: 0.875rem; color: var(--text-secondary); }
+        .batch-live { margin: 0; font-size: 0.8125rem; color: var(--text-secondary); }
+        .batch-page :focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+        .batch-card { min-width: 0; padding: 24px; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 8px; box-shadow: var(--shadow-sm); }
+        .batch-card h2 { margin: 0; font-size: 1.25rem; line-height: 1.3; font-weight: 600; color: var(--text-primary); }
+        .batch-card-hint { margin: 8px 0 24px; font-size: 0.8125rem; color: var(--text-secondary); }
+        .batch-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.75fr); gap: 24px; align-items: start; }
+        .batch-toolbar { display: flex; align-items: end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
+        .batch-field { display: grid; gap: 8px; min-width: 0; }
+        .batch-field label { font-size: 0.8125rem; font-weight: 600; color: var(--text-primary); }
+        .batch-field input, .batch-field textarea, .batch-field select { width: 100%; box-sizing: border-box; padding: 8px 10px; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-primary); font: inherit; }
+        .batch-field textarea { min-height: 88px; resize: vertical; }
+        .batch-filter-field { min-width: 200px; }
+        .batch-inline-error { margin: 0; padding: 12px 16px; border: 1px solid var(--danger-color); border-radius: 8px; background: var(--bg-secondary); color: var(--danger-color); font-size: 0.875rem; }
+        .batch-inline-error[hidden] { display: none; }
+        .batch-form-error { margin: 0; padding: 8px 10px; border: 1px solid var(--danger-color); border-radius: 6px; color: var(--danger-color); font-size: 0.8125rem; }
+        .batch-form-error[hidden] { display: none; }
+        .batch-form { display: grid; gap: 16px; align-content: start; padding: 16px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; }
+        .batch-form-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+        .batch-form-actions button[disabled], .batch-card button[disabled] { opacity: 0.6; cursor: not-allowed; }
+        .batch-table-scroll { overflow-x: auto; border: 1px solid var(--border-color); border-radius: 8px; }
+        .batch-table { width: 100%; min-width: 960px; border-collapse: collapse; }
+        .batch-table th, .batch-table td { padding: 12px 14px; border-bottom: 1px solid var(--border-color); text-align: left; vertical-align: top; }
+        .batch-table thead th { background: var(--bg-secondary); color: var(--text-secondary); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
+        .batch-table tbody tr:last-child td { border-bottom: 0; }
+        .batch-empty-cell { text-align: center; color: var(--text-secondary); }
+        .batch-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.8125rem; }
+        .batch-key { display: block; margin-top: 4px; color: var(--text-secondary); word-break: break-all; }
+        .batch-badge { display: inline-flex; align-items: center; padding: 2px 8px; border: 1px solid var(--border-color); border-radius: 999px; background: var(--bg-secondary); color: var(--text-secondary); font-size: 0.75rem; line-height: 1.5; white-space: nowrap; }
+        .batch-badge.is-pending { border-color: var(--warning-color); color: var(--warning-color); }
+        .batch-badge.is-running { border-color: var(--primary-color); color: var(--primary-color); }
+        .batch-badge.is-success { border-color: var(--success-color); color: var(--success-color); }
+        .batch-badge.is-failed, .batch-badge.is-unknown { border-color: var(--danger-color); color: var(--danger-color); }
+        .batch-progress { display: grid; gap: 6px; min-width: 160px; }
+        .batch-progress-track { height: 10px; overflow: hidden; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 999px; }
+        .batch-progress-fill { height: 100%; background: var(--primary-color); border-radius: 999px; }
+        .batch-progress-text { font-size: 0.75rem; color: var(--text-secondary); }
+        .batch-spinner { display: inline-block; width: 0.75rem; height: 0.75rem; margin-right: 8px; border: 2px solid currentColor; border-radius: 50%; animation: batch-spin 0.8s linear infinite; vertical-align: -1px; }
+        .batch-spinner[hidden] { display: none; }
+        @keyframes batch-spin { to { transform: rotate(360deg); } }
+        .batch-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+        @media (max-width: 1200px) {
+            .batch-layout { grid-template-columns: 1fr; }
+        }
+        @media (max-width: 720px) {
+            .batch-page { padding: 16px; }
+            .batch-card { padding: 16px; }
+            .batch-header { align-items: flex-start; }
+            .batch-filter-field { width: 100%; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .batch-spinner { animation: none; }
+        }
+    </style>
+</head>
+<body>
+<main class="batch-page" id="main-content" aria-busy="true">
+    <header class="batch-header">
+        <div class="batch-heading">
+            <h1>{{ t('batchTask.title') }}</h1>
+            <p>{{ t('batchTask.subtitle') }}</p>
+        </div>
+        <p class="batch-live" id="batchLiveStatus" role="status" aria-live="polite">{{ t('batchTask.loading') }}</p>
+    </header>
+
+    <div class="batch-inline-error" id="batchError" role="alert" aria-live="assertive" hidden></div>
+
+    <div class="batch-layout">
+        <section class="batch-card" aria-labelledby="batchListHeading">
+            <h2 id="batchListHeading">{{ t('batchTask.listTitle') }}</h2>
+            <p class="batch-card-hint">{{ t('batchTask.listHint') }}</p>
+            <div class="batch-toolbar">
+                <div class="batch-field batch-filter-field">
+                    <label for="batchStatusFilter">{{ t('batchTask.filterLabel') }}</label>
+                    <select id="batchStatusFilter">
+                        <option value="">{{ t('batchTask.allStatus') }}</option>
+                        <option value="pending">{{ t('batchTask.statusPending') }}</option>
+                        <option value="running">{{ t('batchTask.statusRunning') }}</option>
+                        <option value="success">{{ t('batchTask.statusSuccess') }}</option>
+                        <option value="failed">{{ t('batchTask.statusFailed') }}</option>
+                    </select>
+                </div>
+                <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="batchRefreshButton">{{ t('batchTask.refreshButton') }}</button>
+            </div>
+            <div class="batch-table-scroll" role="region" tabindex="0" aria-label="{{ t('batchTask.tableRegion') }}">
+                <table class="batch-table">
+                    <caption class="batch-sr-only">{{ t('batchTask.tableCaption') }}</caption>
+                    <thead>
+                    <tr>
+                        <th scope="col">{{ t('batchTask.colName') }}</th>
+                        <th scope="col">{{ t('batchTask.colStatus') }}</th>
+                        <th scope="col">{{ t('batchTask.colProgress') }}</th>
+                        <th scope="col">{{ t('batchTask.colCompleted') }}</th>
+                        <th scope="col">{{ t('batchTask.colMessage') }}</th>
+                        <th scope="col">{{ t('batchTask.colUpdatedAt') }}</th>
+                        <th scope="col">{{ t('batchTask.colActions') }}</th>
+                    </tr>
+                    </thead>
+                    <tbody id="batchTableRows">
+                    <tr><td class="batch-empty-cell" colspan="7">{{ t('batchTask.loading') }}</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="batch-card" aria-labelledby="batchFormTitle">
+            <h2 id="batchFormTitle">{{ t('batchTask.formTitle') }}</h2>
+            <p class="batch-card-hint">{{ t('batchTask.formHint') }}</p>
+            <form class="batch-form" id="batchForm" novalidate aria-busy="false">
+                <div class="batch-field">
+                    <label for="batchTaskKey">{{ t('batchTask.taskKeyLabel') }}</label>
+                    <input type="text" id="batchTaskKey" maxlength="100" autocomplete="off" placeholder="{{ t('batchTask.taskKeyPlaceholder') }}" aria-describedby="batchFormError">
+                </div>
+                <div class="batch-field">
+                    <label for="batchTaskName">{{ t('batchTask.nameLabel') }}</label>
+                    <input type="text" id="batchTaskName" maxlength="200" autocomplete="off" placeholder="{{ t('batchTask.namePlaceholder') }}" aria-describedby="batchFormError">
+                </div>
+                <div class="batch-field">
+                    <label for="batchStatus">{{ t('batchTask.statusLabel') }}</label>
+                    <select id="batchStatus">
+                        <option value="pending">{{ t('batchTask.statusPending') }}</option>
+                        <option value="running">{{ t('batchTask.statusRunning') }}</option>
+                        <option value="success">{{ t('batchTask.statusSuccess') }}</option>
+                        <option value="failed">{{ t('batchTask.statusFailed') }}</option>
+                    </select>
+                </div>
+                <div class="batch-field">
+                    <label for="batchTotal">{{ t('batchTask.totalLabel') }}</label>
+                    <input type="number" id="batchTotal" min="0" step="1" value="0" aria-describedby="batchFormError">
+                </div>
+                <div class="batch-field">
+                    <label for="batchCompleted">{{ t('batchTask.completedLabel') }}</label>
+                    <input type="number" id="batchCompleted" min="0" step="1" value="0" aria-describedby="batchFormError">
+                </div>
+                <div class="batch-field">
+                    <label for="batchPercent">{{ t('batchTask.percentLabel') }}</label>
+                    <input type="number" id="batchPercent" min="0" max="100" step="1" value="0" aria-describedby="batchFormError">
+                </div>
+                <div class="batch-field">
+                    <label for="batchMessage">{{ t('batchTask.messageLabel') }}</label>
+                    <textarea id="batchMessage" placeholder="{{ t('batchTask.messagePlaceholder') }}" aria-describedby="batchFormError"></textarea>
+                </div>
+                <p class="batch-form-error" id="batchFormError" role="alert" hidden></p>
+                <div class="batch-form-actions">
+                    <button type="submit" class="layui-btn layui-btn-sm" id="batchSubmit" data-permission="batch:edit">
+                        <span class="batch-spinner" id="batchSubmitSpinner" hidden aria-hidden="true"></span>
+                        <span id="batchSubmitLabel">{{ t('batchTask.createButton') }}</span>
+                    </button>
+                    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="batchReset">{{ t('batchTask.resetButton') }}</button>
+                </div>
+            </form>
+        </section>
+    </div>
+</main>
+
+<script>
+if (typeof inheritTheme === 'function') inheritTheme();
+I18N.getLang();
+renderI18n();
+document.title = t('batchTask.title');
+
+layui.use(['layer'], function() {
+    'use strict';
+
+    var layer = layui.layer;
+    var TASKS_URL = '/admin/api/rbac/batch-tasks/';
+    var UPDATE_URL = '/admin/api/rbac/batch-tasks/update/';
+    var main = document.getElementById('main-content');
+    var errorBox = document.getElementById('batchError');
+    var liveStatus = document.getElementById('batchLiveStatus');
+    var filter = document.getElementById('batchStatusFilter');
+    var refreshButton = document.getElementById('batchRefreshButton');
+    var tableRows = document.getElementById('batchTableRows');
+    var form = document.getElementById('batchForm');
+    var formTitle = document.getElementById('batchFormTitle');
+    var formError = document.getElementById('batchFormError');
+    var taskKeyInput = document.getElementById('batchTaskKey');
+    var nameInput = document.getElementById('batchTaskName');
+    var statusInput = document.getElementById('batchStatus');
+    var totalInput = document.getElementById('batchTotal');
+    var completedInput = document.getElementById('batchCompleted');
+    var percentInput = document.getElementById('batchPercent');
+    var messageInput = document.getElementById('batchMessage');
+    var submitButton = document.getElementById('batchSubmit');
+    var submitSpinner = document.getElementById('batchSubmitSpinner');
+    var submitLabel = document.getElementById('batchSubmitLabel');
+    var resetButton = document.getElementById('batchReset');
+    var tasks = [];
+    var editingKey = '';
+
+    function text(value) {
+        return value == null ? '' : String(value);
+    }
+
+    function escapeHtml(value) {
+        return text(value).replace(/[&<>"']/g, function(ch) {
+            return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch];
+        });
+    }
+
+    function announce(message) {
+        liveStatus.textContent = message;
+    }
+
+    function clearError() {
+        errorBox.hidden = true;
+        errorBox.textContent = '';
+    }
+
+    function showError(message) {
+        errorBox.textContent = text(message).trim() || t('batchTask.loadFailed');
+        errorBox.hidden = false;
+    }
+
+    function clearFormError() {
+        formError.hidden = true;
+        formError.textContent = '';
+    }
+
+    function showFormError(message) {
+        formError.textContent = message;
+        formError.hidden = false;
+    }
+
+    function formatTime(value) {
+        var raw = text(value);
+        if (!raw) return escapeHtml(t('batchTask.notAvailable'));
+        var parsed = new Date(raw);
+        if (isNaN(parsed.getTime())) return escapeHtml(raw);
+        return escapeHtml(parsed.toLocaleString());
+    }
+
+    function statusLabel(status) {
+        if (status === 'pending') return t('batchTask.statusPending');
+        if (status === 'running') return t('batchTask.statusRunning');
+        if (status === 'success') return t('batchTask.statusSuccess');
+        if (status === 'failed') return t('batchTask.statusFailed');
+        return t('batchTask.statusUnknown');
+    }
+
+    function statusClass(status) {
+        if (status === 'pending') return 'is-pending';
+        if (status === 'running') return 'is-running';
+        if (status === 'success') return 'is-success';
+        if (status === 'failed') return 'is-failed';
+        return 'is-unknown';
+    }
+
+    function toPercent(row) {
+        var raw = Number(row.percent);
+        if (!isFinite(raw)) {
+            var total = Number(row.total);
+            raw = total > 0 ? Math.round(Number(row.completed || 0) * 100 / total) : 0;
+        }
+        return Math.max(0, Math.min(100, Math.round(raw)));
+    }
+
+    function renderTasks(data) {
+        tasks = Array.isArray(data && data.list) ? data.list : [];
+        if (!tasks.length) {
+            tableRows.innerHTML = '<tr><td class="batch-empty-cell" colspan="7">'
+                + escapeHtml(t('batchTask.noTasks')) + '</td></tr>';
+            return;
+        }
+        tableRows.innerHTML = tasks.map(function(row, index) {
+            var percent = toPercent(row);
+            var total = Number(row.total);
+            var completed = Number(row.completed);
+            var completedText = isFinite(total) && isFinite(completed)
+                ? text(completed) + ' / ' + text(total)
+                : t('batchTask.notAvailable');
+            return '<tr>'
+                + '<td>' + escapeHtml(row.name || t('batchTask.notAvailable')) + '<span class="batch-key batch-mono">'
+                + escapeHtml(row.task_key) + '</span></td>'
+                + '<td><span class="batch-badge ' + statusClass(row.status) + '">'
+                + escapeHtml(statusLabel(row.status)) + '</span></td>'
+                + '<td><div class="batch-progress"><div class="batch-progress-track" role="progressbar" aria-label="'
+                + escapeHtml(t('batchTask.progressAria')) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'
+                + percent + '"><div class="batch-progress-fill" style="width: ' + percent + '%"></div></div>'
+                + '<span class="batch-progress-text">' + percent + '%</span></div></td>'
+                + '<td>' + escapeHtml(completedText) + '</td>'
+                + '<td>' + escapeHtml(row.message || t('batchTask.notAvailable')) + '</td>'
+                + '<td>' + formatTime(row.update_time) + '</td>'
+                + '<td><button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-edit-task="'
+                + index + '" data-permission="batch:edit">' + escapeHtml(t('batchTask.editButton')) + '</button></td>'
+                + '</tr>';
+        }).join('');
+        if (typeof applyDataPermissions === 'function') applyDataPermissions(tableRows);
+    }
+
+    function loadTasks(message) {
+        clearError();
+        main.setAttribute('aria-busy', 'true');
+        announce(message || t('batchTask.loading'));
+        var status = filter.value;
+        var url = status ? TASKS_URL + '?status=' + encodeURIComponent(status) : TASKS_URL;
+        getApi(url, function(res) {
+            main.setAttribute('aria-busy', 'false');
+            if (!res || res.code !== 200) {
+                showError((res && res.msg) || t('batchTask.loadFailed'));
+                announce(t('batchTask.loadFailed'));
+                return;
+            }
+            renderTasks(res.data || {});
+            announce(message || t('batchTask.ready'));
+        });
+    }
+
+    function setBusy(active) {
+        submitButton.disabled = active;
+        resetButton.disabled = active;
+        filter.disabled = active;
+        refreshButton.disabled = active;
+        form.setAttribute('aria-busy', active ? 'true' : 'false');
+        submitSpinner.hidden = !active;
+        submitLabel.textContent = active
+            ? t('batchTask.saving')
+            : (editingKey ? t('batchTask.saveButton') : t('batchTask.createButton'));
+    }
+
+    function resetForm() {
+        editingKey = '';
+        form.reset();
+        totalInput.value = '0';
+        completedInput.value = '0';
+        percentInput.value = '0';
+        statusInput.value = 'pending';
+        taskKeyInput.readOnly = false;
+        formTitle.textContent = t('batchTask.formTitle');
+        submitLabel.textContent = t('batchTask.createButton');
+        clearFormError();
+    }
+
+    function fillForm(row) {
+        editingKey = row.task_key;
+        taskKeyInput.value = row.task_key || '';
+        nameInput.value = row.name || '';
+        statusInput.value = ['pending', 'running', 'success', 'failed'].indexOf(row.status) > -1
+            ? row.status : 'pending';
+        totalInput.value = text(row.total);
+        completedInput.value = text(row.completed);
+        percentInput.value = String(toPercent(row));
+        messageInput.value = row.message || '';
+        taskKeyInput.readOnly = true;
+        formTitle.textContent = t('batchTask.editFormTitle');
+        submitLabel.textContent = t('batchTask.saveButton');
+        clearFormError();
+    }
+
+    function readInteger(input, message) {
+        var raw = text(input.value).trim();
+        if (!/^\d+$/.test(raw)) {
+            showFormError(message);
+            return null;
+        }
+        var value = Number(raw);
+        if (!isFinite(value)) {
+            showFormError(message);
+            return null;
+        }
+        return value;
+    }
+
+    tableRows.addEventListener('click', function(event) {
+        var button = event.target.closest('[data-edit-task]');
+        if (!button) return;
+        var row = tasks[Number(button.getAttribute('data-edit-task'))];
+        if (row) fillForm(row);
+    });
+
+    filter.addEventListener('change', function() {
+        loadTasks();
+    });
+
+    refreshButton.addEventListener('click', function() {
+        loadTasks();
+    });
+
+    form.addEventListener('submit', function(event) {
+        event.preventDefault();
+        clearFormError();
+        var taskKey = taskKeyInput.value.trim();
+        var name = nameInput.value.trim();
+        if (!taskKey) {
+            showFormError(t('batchTask.requiredTaskKey'));
+            return;
+        }
+        if (!name) {
+            showFormError(t('batchTask.requiredName'));
+            return;
+        }
+        var total = readInteger(totalInput, t('batchTask.invalidTotal'));
+        if (total === null) return;
+        var completed = readInteger(completedInput, t('batchTask.invalidCompleted'));
+        if (completed === null) return;
+        var percent = readInteger(percentInput, 'batchTask.invalidPercent');
+        if (percent === null || percent > 100) {
+            if (percent !== null) showFormError(t('batchTask.invalidPercent'));
+            return;
+        }
+        var payload = {
+            task_key: taskKey,
+            name: name,
+            status: statusInput.value,
+            total: total,
+            completed: completed,
+            percent: percent,
+            message: messageInput.value.trim()
+        };
+        var isUpdate = !!editingKey;
+        layer.confirm(isUpdate ? t('batchTask.confirmUpdateText') : t('batchTask.confirmCreateText'), {
+            icon: 3,
+            title: isUpdate ? t('batchTask.confirmUpdateTitle') : t('batchTask.confirmCreateTitle'),
+            btn: [isUpdate ? t('batchTask.confirmUpdate') : t('batchTask.confirmCreate'), t('batchTask.cancel')]
+        }, function(layerIndex) {
+            layer.close(layerIndex);
+            setBusy(true);
+            announce(t('batchTask.saving'));
+            postApi(UPDATE_URL, payload, function(res) {
+                setBusy(false);
+                if (!res || res.code !== 200) {
+                    showError((res && res.msg) || t('batchTask.saveFailed'));
+                    announce(t('batchTask.saveFailed'));
+                    return;
+                }
+                resetForm();
+                loadTasks(t('batchTask.saveSuccess'));
+            });
+        });
+    });
+
+    resetButton.addEventListener('click', function() {
+        resetForm();
+        announce(t('batchTask.ready'));
+    });
+
+    loadTasks();
+});
+</script>
+</body>
+</html>

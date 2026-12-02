@@ -27,4 +27,6 @@ MENU_VIEW_PERMISSIONS = {
     '主题编辑器': 'theme:view',
     'OIDC 管理': 'oidc:manage',
     'OAuth2 管理': 'oauth2:manage',
+    '租户管理': 'tenant:manage',
+    '批量任务': 'batch:view',
 }

@@ -40,6 +40,8 @@ PAGE_PERMISSIONS = {
     '/static/layui/pages/message.html': 'message:view',
     '/static/layui/pages/oidc-settings.html': 'oidc:manage',
     '/static/layui/pages/oauth2-settings.html': 'oauth2:manage',
+    '/static/layui/pages/tenant-settings.html': 'tenant:manage',
+    '/static/layui/pages/batch-task.html': 'batch:view',
     '/static/permission_demo/pages/order.html': 'permission_demo:view',
     '/static/store/pages/product.html': 'product:view',
     '/static/store/pages/category.html': 'category:view',

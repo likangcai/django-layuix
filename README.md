@@ -25,12 +25,12 @@
 - 🚪 AJAX 登出（确认弹窗 + 自动跳转）
 - 🔗 前端页面入口（顶部“查看站点”按钮）
 - 📱 响应式设计
-- 🏢 多租户隔离（租户/成员模型、租户上下文、租户切换与消息渠道隔离）
+- 🏢 多租户隔离（租户/成员模型、租户上下文、租户切换与消息渠道隔离，附租户管理页面）
 - 🔑 OAuth2 + OIDC 服务端（完整授权流程 + discovery、JWKS、RS256 `id_token`、密钥轮换，并附 OAuth2/OIDC 管理界面）
 - 🧩 插件完整热插拔（运行时安装/加载/重载/卸载 Python 模块、动态 URL 与菜单权限；模型/APP 变更分阶段生效）
 - 🧪 ABAC 高级调试（策略模拟、命中日志、内置模板）
 - 🔄 SPA 动态路由 API（按当前用户菜单生成 Vue Router 路由）
-- 📊 批量任务进度反馈（任务创建/更新/查询 API + 前端进度条）
+- 📊 批量任务进度反馈（任务创建/更新/查询 API + 前端进度条 + 批量任务管理页面）
 - 🔧 极简配置，开箱即用
 
 ---
@@ -187,7 +187,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '2.2.0',        # 系统版本号（显示在侧边栏）
+    'system_version': '2.3.0',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -305,7 +305,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 2.2.0） |
+| `system_version` | 版本号 | 包版本（当前 2.3.0） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |

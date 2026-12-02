@@ -75,6 +75,7 @@ class Command(BaseCommand):
         self._ensure_1180_menus()
         self._ensure_oidc_menu()
         self._ensure_oauth2_menu()
+        self._ensure_tenant_and_batch_menus()
 
         # 无论菜单是否已存在，都继续执行角色和配置的初始化
         # 这确保了即使其他 app 抢跑了菜单注册，角色和配置也能正确创建
@@ -399,6 +400,57 @@ class Command(BaseCommand):
         admin_role = Role.objects.filter(code='admin').first()
         if admin_role and not admin_role.menus.filter(pk=menu.pk).exists():
             admin_role.menus.add(menu)
+
+    def _ensure_tenant_and_batch_menus(self):
+        """补齐多租户与批量任务的后台菜单，图标复用本文件已验证的 Layui 图标。"""
+        parent = Menu.objects.filter(name='系统管理', parent__isnull=True).order_by('id').first()
+        if not parent:
+            return
+        specs = [
+            ('租户管理', 'Tenant Management', '租户管理', 'layui-icon-group',
+             '/static/layui/pages/tenant-settings.html', 'tenant:manage', 9),
+            ('批量任务', 'Batch Tasks', '批量任务', 'layui-icon-table',
+             '/static/layui/pages/batch-task.html', 'batch:view', 10),
+        ]
+        admin_role = Role.objects.filter(code='admin').first()
+        created_names = []
+        for name, name_en, name_zh, icon, path, permission, sort in specs:
+            menu, created = self._get_or_create_menu(
+                name=name,
+                defaults={
+                    'name_en': name_en, 'name_zh_hans': name_zh, 'icon': icon,
+                    'path': path, 'permission': permission, 'menu_type': 2,
+                    'sort': sort, 'parent': parent,
+                    'status': True, 'visible': True,
+                    'backend_visible': True, 'frontend_visible': True,
+                },
+            )
+            updated = []
+            if menu.parent_id != parent.pk:
+                menu.parent = parent
+                updated.append('parent')
+            if menu.icon != icon:
+                menu.icon = icon
+                updated.append('icon')
+            if menu.path != path:
+                menu.path = path
+                updated.append('path')
+            if menu.permission != permission:
+                menu.permission = permission
+                updated.append('permission')
+            if menu.sort != sort:
+                menu.sort = sort
+                updated.append('sort')
+            if updated:
+                menu.save(update_fields=updated)
+            if admin_role and not admin_role.menus.filter(pk=menu.pk).exists():
+                admin_role.menus.add(menu)
+            if created:
+                created_names.append(name)
+        if created_names:
+            self.stdout.write(self.style.SUCCESS(
+                '  创建菜单: %s' % ' / '.join(created_names)
+            ))
 
     def _get_or_create_menu(self, defaults=None, **lookup):
         """按查询条件获取或创建菜单，并合并历史重复行。
