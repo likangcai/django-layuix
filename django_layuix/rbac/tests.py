@@ -6380,6 +6380,15 @@ class FrontendVisibilityTests(SimpleTestCase):
             used = set(re.findall(r"\bt\(\s*'(" + re.escape(prefix) + r"[^']+)'", page))
             self.assertEqual(used, defined, '%s 的 i18n 键与页面使用不一致' % filename)
 
+    def test_role_inherited_checkbox_alignment(self):
+        """继承角色复选框与文案使用 flex 对齐并收紧间距。"""
+        page = self._read(self.pages_dir / 'role.html')
+        self.assertIn('role-inherit-option', page)
+        self.assertIn('display: inline-flex; align-items: center; gap: 6px', page)
+        self.assertIn('.role-inherit-option input[type="checkbox"]', page)
+        self.assertIn('lay-ignore', page)
+        self.assertNotIn('display:inline-block;margin:0 14px 6px 0', page)
+
     def test_department_leader_uses_searchable_user_picker(self):
         """部门负责人从用户管理检索并回填联系方式。"""
         page = self._read(self.pages_dir / 'dept.html')

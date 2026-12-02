@@ -6,8 +6,8 @@
     <title data-i18n="role.title">角色管理</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.29">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.29">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.30">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.30">
     <script>
         function syncParentTheme() {
             var themeMode = 'dark';
@@ -67,6 +67,9 @@
         .btn-disabled { opacity: 0.4; cursor: not-allowed !important; pointer-events: none; }
         .role-row-actions { display: flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; }
         .role-row-actions .layui-btn { margin-left: 0; }
+        .role-inherit-option { display: inline-flex; align-items: center; gap: 6px; height: 28px; margin: 0 14px 6px 0; vertical-align: middle; }
+        .role-inherit-option input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--primary-color); flex: 0 0 auto; }
+        .role-inherit-option span { line-height: 20px; }
         .role-form-actions { position: sticky; bottom: 0; z-index: 2; display: flex; justify-content: flex-end; gap: 8px; margin: 0 -30px -1px; padding: 12px 30px 14px; background: var(--bg-primary); border-top: 1px solid var(--card-border); }
         .role-form-actions .layui-btn { margin-left: 0; }
         .role-more-btn .layui-icon { margin-left: 2px; font-size: 12px; }
@@ -258,8 +261,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=2.4.29"></script>
-    <script src="/static/layui/js/i18n.js?v=2.4.29"></script>
+    <script src="/static/layui/js/common.js?v=2.4.30"></script>
+    <script src="/static/layui/js/i18n.js?v=2.4.30"></script>
     <script>
 inheritTheme();
 
@@ -360,9 +363,9 @@ layui.use(['table', 'tree', 'form', 'layer', 'element', 'dropdown'], function(){
         var html = '';
         allRoles.forEach(function(role) {
             if (excludeId && role.id === excludeId) return;
-            html += '<label style="display:inline-block;margin:0 14px 6px 0;">'
-                + '<input type="checkbox" name="parent_role" value="' + role.id + '"' + (checked[String(role.id)] ? ' checked' : '') + '> '
-                + escapeHtml(role.name) + '</label>';
+            html += '<label class="role-inherit-option">'
+                + '<input type="checkbox" name="parent_role" value="' + role.id + '" lay-ignore' + (checked[String(role.id)] ? ' checked' : '') + '>'
+                + '<span>' + escapeHtml(role.name) + '</span></label>';
         });
         layero.find('#parentRoleBox').html(html || '<span style="color:var(--text-muted);">' + t('role.noParentRoles') + '</span>');
         layero.find('#parentRoleBox').off('change.parentRole').on('change.parentRole', 'input[name="parent_role"]', function() {
