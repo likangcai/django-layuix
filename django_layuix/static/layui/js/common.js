@@ -624,6 +624,9 @@ function enableDialogSelectSearch(box, dl) {
         empty.className = 'layui-select-empty';
         dl.appendChild(empty);
     }
+    dl.style.overflowY = 'auto';
+    dl.style.overflowX = 'hidden';
+    dl.style.overscrollBehavior = 'contain';
     var options = Array.prototype.slice.call(dl.querySelectorAll('dd'));
     if (!options.length) {
         empty.textContent = '暂无数据';

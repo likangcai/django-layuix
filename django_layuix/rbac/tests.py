@@ -6418,6 +6418,9 @@ class FrontendVisibilityTests(SimpleTestCase):
         self.assertIn('function enableDialogSelectSearch', common_js)
         self.assertIn("input.className = 'layui-input layui-select-search'", common_js)
         self.assertIn('input.addEventListener(\'input\', apply)', common_js)
+        self.assertIn("dl.style.overflowY = 'auto'", common_js)
+        self.assertIn('overflow-y: auto !important', css)
+        self.assertIn('overscroll-behavior: contain', css)
         self.assertIn('.layui-select-search {', css)
         self.assertIn('.layui-select-empty', css)
 

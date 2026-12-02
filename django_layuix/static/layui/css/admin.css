@@ -3019,6 +3019,17 @@ textarea:focus-visible,
     border-radius: 0 0 var(--radius-lg) var(--radius-lg);
 }
 /* 弹窗内下拉列表高度由 JS 按可用空间计算，选项过多时自动滚动 */
+.layui-layer.layui-layer-admin .layui-form-select dl {
+    overflow-x: hidden;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--primary-color) transparent;
+}
+.layui-layer.layui-layer-admin .layui-form-select dl::-webkit-scrollbar { width: 8px; }
+.layui-layer.layui-layer-admin .layui-form-select dl::-webkit-scrollbar-thumb {
+    background: var(--primary-color); border-radius: 8px;
+}
 .layui-layer.layui-layer-admin .layui-form-select dd { height: 24px; line-height: 24px; }
 .layui-layer.layui-layer-admin .layui-form-select .layui-select-search {
     position: sticky; top: 0; z-index: 2; display: block;
