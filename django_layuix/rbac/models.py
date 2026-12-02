@@ -5,6 +5,7 @@
 # @FileName  : models.py
 # -----------------------------
 """django-layuix RBAC 模型。必需 RBAC 引擎，将 'django_layuix.rbac' 加入 INSTALLED_APPS 后启用。"""
+import django
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.conf import settings
@@ -283,25 +284,68 @@ class AuthToken(models.Model):
 
 class PluginRegistry(models.Model):
     """已注册的 django-layuix 插件元数据（重启后保留）。"""
-    key = models.CharField(max_length=100, unique=True, verbose_name='插件标识')
-    name = models.CharField(max_length=100, verbose_name='插件名称')
-    version = models.CharField(max_length=30, default='1.0.0', verbose_name='版本')
-    description = models.TextField(blank=True, default='', verbose_name='说明')
-    api_prefix = models.CharField(max_length=200, blank=True, default='', verbose_name='API 前缀')
-    menu_path = models.CharField(max_length=200, blank=True, default='', verbose_name='菜单路径')
-    app_label = models.CharField(max_length=100, blank=True, default='', verbose_name='Django App Label')
-    dependencies = models.TextField(blank=True, default='', verbose_name='依赖声明')
-    source = models.CharField(max_length=20, default='app', verbose_name='来源')
-    validation_error = models.TextField(blank=True, default='', verbose_name='校验错误')
-    desired_active = models.BooleanField(default=True, verbose_name='用户期望启用')
-    is_active = models.BooleanField(default=True, verbose_name='是否启用')
-    module_path = models.CharField(max_length=200, blank=True, default='', verbose_name='代码模块路径')
-    installed_version = models.CharField(max_length=30, blank=True, default='', verbose_name='已安装版本')
-    code_loaded_at = models.DateTimeField(null=True, blank=True, verbose_name='代码加载时间')
-    requires_restart = models.BooleanField(default=False, verbose_name='需要迁移或重启')
-    install_status = models.CharField(max_length=20, default='registered', verbose_name='安装状态')
-    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
-    update_time = models.DateTimeField(auto_now=True, verbose_name='更新时间')
+    key = models.CharField(
+        max_length=100, unique=True, verbose_name='插件标识',
+        help_text='插件唯一标识，用于菜单归属、依赖声明与启停接口定位',
+    )
+    name = models.CharField(
+        max_length=100, verbose_name='插件名称', help_text='插件展示名称',
+    )
+    version = models.CharField(
+        max_length=30, default='1.0.0', verbose_name='版本', help_text='插件申报版本',
+    )
+    description = models.TextField(
+        blank=True, default='', verbose_name='说明', help_text='插件功能说明',
+    )
+    api_prefix = models.CharField(
+        max_length=200, blank=True, default='', verbose_name='API 前缀',
+        help_text='插件 API 使用的 URL 前缀',
+    )
+    menu_path = models.CharField(
+        max_length=200, blank=True, default='', verbose_name='菜单路径',
+        help_text='插件页面的静态页路径',
+    )
+    app_label = models.CharField(
+        max_length=100, blank=True, default='', verbose_name='Django App Label',
+        help_text='插件 Django App 标签；带模型插件需要加入 INSTALLED_APPS',
+    )
+    dependencies = models.TextField(
+        blank=True, default='', verbose_name='依赖声明',
+        help_text='包或插件依赖声明；plugin:<key> 表示依赖另一插件',
+    )
+    source = models.CharField(
+        max_length=20, default='app', verbose_name='来源', help_text='插件来源：app/entry_point/installed',
+    )
+    validation_error = models.TextField(
+        blank=True, default='', verbose_name='校验错误', help_text='插件元数据或依赖校验失败原因',
+    )
+    desired_active = models.BooleanField(
+        default=True, verbose_name='用户期望启用', help_text='管理员期望的启用状态，重启或重新注册后保持',
+    )
+    is_active = models.BooleanField(
+        default=True, verbose_name='是否启用', help_text='当前进程实际生效的启用状态',
+    )
+    module_path = models.CharField(
+        max_length=200, blank=True, default='', verbose_name='代码模块路径',
+        help_text='插件 Python 模块导入路径，用于代码级加载、重载与卸载',
+    )
+    installed_version = models.CharField(
+        max_length=30, blank=True, default='', verbose_name='已安装版本',
+        help_text='当前已安装插件版本，由插件元数据写入',
+    )
+    code_loaded_at = models.DateTimeField(
+        null=True, blank=True, verbose_name='代码加载时间', help_text='插件代码最近一次成功加载的时间',
+    )
+    requires_restart = models.BooleanField(
+        default=False, verbose_name='需要迁移或重启',
+        help_text='含 Django 模型或 INSTALLED_APPS 变更时，需要迁移或重启后生效',
+    )
+    install_status = models.CharField(
+        max_length=20, default='registered', verbose_name='安装状态',
+        help_text='安装状态：registered/installed/pending_restart/failed',
+    )
+    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间', help_text='记录创建时间')
+    update_time = models.DateTimeField(auto_now=True, verbose_name='更新时间', help_text='记录更新时间')
 
     class Meta:
         db_table = 'sys_plugin_registry'
@@ -337,7 +381,10 @@ class UserProfile(AbstractUser):
         ('默认深色', '默认深色'),
     ]
     theme = models.CharField(max_length=20, default='默认浅色', choices=THEME_CHOICES, verbose_name='主题')
-    custom_theme = models.JSONField(default=dict, blank=True, verbose_name='自定义主题变量')
+    custom_theme = models.JSONField(
+        default=dict, blank=True, verbose_name='自定义主题变量',
+        help_text='当前用户自定义 CSS 变量 JSON，键为白名单变量名，值为颜色字符串',
+    )
     language = models.CharField(max_length=10, default='zh-hans', choices=(('zh-hans', '简体中文'), ('en', 'English')), verbose_name='语言')
     create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
     update_time = models.DateTimeField(auto_now=True, verbose_name='更新时间')
@@ -600,7 +647,7 @@ class TenantMembership(models.Model):
 
 
 class OAuth2Client(models.Model):
-    """OAuth2 客户端。"""
+    """OAuth2/OIDC 客户端。"""
     GRANT_CHOICES = (
         ('authorization_code', '授权码'),
         ('implicit', '隐式授权'),
@@ -609,15 +656,26 @@ class OAuth2Client(models.Model):
         ('refresh_token', '刷新令牌'),
         ('urn:ietf:params:oauth:grant-type:device_code', '设备码'),
     )
-    client_id = models.CharField(max_length=100, unique=True, verbose_name='Client ID')
-    client_secret_hash = models.CharField(max_length=128, blank=True, default='', verbose_name='Client Secret 哈希')
-    name = models.CharField(max_length=150, verbose_name='客户端名称')
-    redirect_uris = models.JSONField(default=list, blank=True, verbose_name='回调地址')
-    grant_types = models.JSONField(default=list, blank=True, verbose_name='授权类型')
-    scopes = models.JSONField(default=list, blank=True, verbose_name='权限范围')
-    status = models.BooleanField(default=True, verbose_name='状态')
-    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
-    update_time = models.DateTimeField(auto_now=True, verbose_name='更新时间')
+    client_id = models.CharField(
+        max_length=100, unique=True, verbose_name='Client ID', help_text='客户端唯一标识，授权请求中的 client_id',
+    )
+    client_secret_hash = models.CharField(
+        max_length=128, blank=True, default='', verbose_name='Client Secret 哈希',
+        help_text='客户端密钥 SHA-256 哈希；为空表示公开客户端',
+    )
+    name = models.CharField(max_length=150, verbose_name='客户端名称', help_text='客户端展示名称')
+    redirect_uris = models.JSONField(
+        default=list, blank=True, verbose_name='回调地址', help_text='允许的回调地址白名单，JSON 数组',
+    )
+    grant_types = models.JSONField(
+        default=list, blank=True, verbose_name='授权类型', help_text='客户端可用的授权类型，JSON 数组',
+    )
+    scopes = models.JSONField(
+        default=list, blank=True, verbose_name='权限范围', help_text='客户端可申请的 scope 白名单，JSON 数组',
+    )
+    status = models.BooleanField(default=True, verbose_name='状态', help_text='是否启用该客户端')
+    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间', help_text='记录创建时间')
+    update_time = models.DateTimeField(auto_now=True, verbose_name='更新时间', help_text='记录更新时间')
 
     class Meta:
         db_table = 'sys_oauth2_client'
@@ -631,23 +689,38 @@ class OAuth2Client(models.Model):
 
 class OAuth2AuthorizationCode(models.Model):
     """OAuth2 授权码。"""
-    code = models.CharField(max_length=128, unique=True, verbose_name='授权码')
+    code = models.CharField(
+        max_length=128, unique=True, verbose_name='授权码', help_text='一次性授权码，换取令牌后立即失效',
+    )
     client = models.ForeignKey(
         OAuth2Client, on_delete=models.CASCADE,
-        related_name='authorization_codes', verbose_name='客户端',
+        related_name='authorization_codes', verbose_name='客户端', help_text='授权码所属客户端',
     )
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
-        related_name='oauth2_codes', verbose_name='用户',
+        related_name='oauth2_codes', verbose_name='用户', help_text='授权码对应的资源所有者',
     )
-    redirect_uri = models.CharField(max_length=500, blank=True, default='', verbose_name='回调地址')
-    scopes = models.JSONField(default=list, blank=True, verbose_name='权限范围')
-    code_challenge = models.CharField(max_length=128, blank=True, default='', verbose_name='PKCE 挑战')
-    code_challenge_method = models.CharField(max_length=20, blank=True, default='', verbose_name='PKCE 方法')
-    nonce = models.CharField(max_length=255, blank=True, default='', verbose_name='OIDC nonce')
-    expires_at = models.DateTimeField(verbose_name='过期时间')
-    used_at = models.DateTimeField(null=True, blank=True, verbose_name='使用时间')
-    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
+    redirect_uri = models.CharField(
+        max_length=500, blank=True, default='', verbose_name='回调地址', help_text='换取令牌时必须匹配的回调地址',
+    )
+    scopes = models.JSONField(
+        default=list, blank=True, verbose_name='权限范围', help_text='本次授权实际授予的 scope',
+    )
+    code_challenge = models.CharField(
+        max_length=128, blank=True, default='', verbose_name='PKCE 挑战', help_text='PKCE 挑战值',
+    )
+    code_challenge_method = models.CharField(
+        max_length=20, blank=True, default='', verbose_name='PKCE 方法', help_text='PKCE 方法：plain 或 S256',
+    )
+    nonce = models.CharField(
+        max_length=255, blank=True, default='', verbose_name='OIDC nonce',
+        help_text='OIDC 授权请求中的 nonce，原样写入 id_token',
+    )
+    expires_at = models.DateTimeField(verbose_name='过期时间', help_text='授权码过期时间，默认签发后 10 分钟')
+    used_at = models.DateTimeField(
+        null=True, blank=True, verbose_name='使用时间', help_text='授权码被消费的时间，非空表示已使用',
+    )
+    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间', help_text='记录创建时间')
 
     class Meta:
         db_table = 'sys_oauth2_code'
@@ -667,16 +740,33 @@ class OAuth2SigningKey(models.Model):
     STATUS_ACTIVE = 'active'
     STATUS_RETIRED = 'retired'
 
-    kid = models.CharField(max_length=64, unique=True, verbose_name='密钥 ID')
-    algorithm = models.CharField(max_length=16, default='RS256', verbose_name='签名算法')
-    status = models.CharField(max_length=16, default=STATUS_ACTIVE, verbose_name='状态')
-    public_key_pem = models.TextField(verbose_name='公钥 PEM')
-    private_key_path = models.CharField(max_length=500, verbose_name='私钥文件路径')
-    is_current = models.BooleanField(default=False, verbose_name='当前密钥')
-    activated_at = models.DateTimeField(null=True, blank=True, verbose_name='启用时间')
-    retired_at = models.DateTimeField(null=True, blank=True, verbose_name='停用时间')
-    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
-    update_time = models.DateTimeField(auto_now=True, verbose_name='更新时间')
+    kid = models.CharField(
+        max_length=64, unique=True, verbose_name='密钥 ID', help_text='JWKS 与 id_token 头部使用的密钥标识',
+    )
+    algorithm = models.CharField(
+        max_length=16, default='RS256', verbose_name='签名算法', help_text='id_token 签名算法，当前固定 RS256',
+    )
+    status = models.CharField(
+        max_length=16, default=STATUS_ACTIVE, verbose_name='状态', help_text='密钥状态：active 或 retired',
+    )
+    public_key_pem = models.TextField(
+        verbose_name='公钥 PEM', help_text='用于 JWKS 与验签的 RSA 公钥 PEM，绝不包含私钥',
+    )
+    private_key_path = models.CharField(
+        max_length=500, verbose_name='私钥文件路径',
+        help_text='私钥 PEM 相对密钥目录的文件名，仅服务端使用，不通过 API 暴露',
+    )
+    is_current = models.BooleanField(
+        default=False, verbose_name='当前密钥', help_text='是否为当前用于签发 id_token 的密钥',
+    )
+    activated_at = models.DateTimeField(
+        null=True, blank=True, verbose_name='启用时间', help_text='密钥被设为当前的时间',
+    )
+    retired_at = models.DateTimeField(
+        null=True, blank=True, verbose_name='停用时间', help_text='密钥被轮换下线的时间',
+    )
+    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间', help_text='记录创建时间')
+    update_time = models.DateTimeField(auto_now=True, verbose_name='更新时间', help_text='记录更新时间')
 
     class Meta:
         db_table = 'sys_oidc_signing_key'
@@ -693,21 +783,32 @@ class OAuth2SigningKey(models.Model):
 
 class OAuth2Token(models.Model):
     """OAuth2 访问/刷新令牌。"""
-    access_jti = models.CharField(max_length=64, unique=True, verbose_name='访问令牌 ID')
-    refresh_jti = models.CharField(max_length=64, null=True, blank=True, unique=True, verbose_name='刷新令牌 ID')
+    access_jti = models.CharField(
+        max_length=64, unique=True, verbose_name='访问令牌 ID', help_text='access token 的 jti，唯一且用于状态校验',
+    )
+    refresh_jti = models.CharField(
+        max_length=64, null=True, blank=True, unique=True, verbose_name='刷新令牌 ID',
+        help_text='refresh token 的 jti；隐式授权等不下发刷新令牌时为空',
+    )
     client = models.ForeignKey(
         OAuth2Client, on_delete=models.CASCADE,
-        related_name='tokens', verbose_name='客户端',
+        related_name='tokens', verbose_name='客户端', help_text='令牌所属客户端',
     )
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
-        related_name='oauth2_tokens', verbose_name='用户',
+        related_name='oauth2_tokens', verbose_name='用户', help_text='令牌对应的资源所有者；客户端凭证可为空',
     )
-    scopes = models.JSONField(default=list, blank=True, verbose_name='权限范围')
-    expires_at = models.DateTimeField(verbose_name='访问令牌过期时间')
-    refresh_expires_at = models.DateTimeField(null=True, blank=True, verbose_name='刷新令牌过期时间')
-    revoked_at = models.DateTimeField(null=True, blank=True, verbose_name='撤销时间')
-    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
+    scopes = models.JSONField(
+        default=list, blank=True, verbose_name='权限范围', help_text='令牌实际授予的 scope 列表',
+    )
+    expires_at = models.DateTimeField(verbose_name='访问令牌过期时间', help_text='access token 过期时间')
+    refresh_expires_at = models.DateTimeField(
+        null=True, blank=True, verbose_name='刷新令牌过期时间', help_text='refresh token 过期时间',
+    )
+    revoked_at = models.DateTimeField(
+        null=True, blank=True, verbose_name='撤销时间', help_text='令牌被撤销的时间，非空即不可用',
+    )
+    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间', help_text='记录创建时间')
 
     class Meta:
         db_table = 'sys_oauth2_token'
@@ -730,25 +831,42 @@ class OAuth2DeviceCode(models.Model):
     STATUS_USED = 'used'
     STATUS_EXPIRED = 'expired'
 
-    device_code = models.CharField(max_length=128, unique=True, verbose_name='设备码')
-    user_code = models.CharField(max_length=32, unique=True, verbose_name='用户码')
+    device_code = models.CharField(
+        max_length=128, unique=True, verbose_name='设备码', help_text='设备端持有的长码，用于 token 端点轮询',
+    )
+    user_code = models.CharField(
+        max_length=32, unique=True, verbose_name='用户码', help_text='用户在验证页面输入并确认的短码',
+    )
     client = models.ForeignKey(
         OAuth2Client, on_delete=models.CASCADE,
-        related_name='device_codes', verbose_name='客户端',
+        related_name='device_codes', verbose_name='客户端', help_text='设备授权请求所属客户端',
     )
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
-        related_name='oauth2_device_codes', verbose_name='用户',
+        related_name='oauth2_device_codes', verbose_name='用户', help_text='确认授权的用户，拒绝或未确认时为空',
     )
-    scopes = models.JSONField(default=list, blank=True, verbose_name='权限范围')
-    status = models.CharField(max_length=20, default=STATUS_PENDING, verbose_name='状态')
-    verification_uri = models.CharField(max_length=500, verbose_name='验证地址')
-    expires_at = models.DateTimeField(verbose_name='过期时间')
-    interval = models.PositiveSmallIntegerField(default=5, verbose_name='轮询间隔（秒）')
-    last_polled_at = models.DateTimeField(null=True, blank=True, verbose_name='最近轮询时间')
-    used_at = models.DateTimeField(null=True, blank=True, verbose_name='使用时间')
-    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
-    update_time = models.DateTimeField(auto_now=True, verbose_name='更新时间')
+    scopes = models.JSONField(
+        default=list, blank=True, verbose_name='权限范围', help_text='设备授权请求的 scope 列表',
+    )
+    status = models.CharField(
+        max_length=20, default=STATUS_PENDING, verbose_name='状态',
+        help_text='状态：pending/approved/denied/used/expired',
+    )
+    verification_uri = models.CharField(
+        max_length=500, verbose_name='验证地址', help_text='用户完成设备授权确认的页面地址',
+    )
+    expires_at = models.DateTimeField(verbose_name='过期时间', help_text='设备码过期时间')
+    interval = models.PositiveSmallIntegerField(
+        default=5, verbose_name='轮询间隔（秒）', help_text='设备端 token 轮询的最小间隔秒数',
+    )
+    last_polled_at = models.DateTimeField(
+        null=True, blank=True, verbose_name='最近轮询时间', help_text='设备端最近一次轮询时间，用于 slow_down 判定',
+    )
+    used_at = models.DateTimeField(
+        null=True, blank=True, verbose_name='使用时间', help_text='设备码被消费或拒绝的时间',
+    )
+    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间', help_text='记录创建时间')
+    update_time = models.DateTimeField(auto_now=True, verbose_name='更新时间', help_text='记录更新时间')
 
     class Meta:
         db_table = 'sys_oauth2_device_code'

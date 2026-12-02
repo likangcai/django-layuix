@@ -26,4 +26,5 @@ MENU_VIEW_PERMISSIONS = {
     '消息推送': 'message:view',
     '主题编辑器': 'theme:view',
     'OIDC 管理': 'oidc:manage',
+    'OAuth2 管理': 'oauth2:manage',
 }

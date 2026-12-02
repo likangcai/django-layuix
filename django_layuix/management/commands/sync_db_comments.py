@@ -204,8 +204,8 @@ def collect_model_comments(app_labels=None, include_auto_created=True):
             label = str(
                 getattr(field, 'db_comment', '')
                 or (AUTO_CREATED_FIELD_COMMENTS.get(field.column) if meta.auto_created else '')
-                or field.verbose_name
                 or field.help_text
+                or field.verbose_name
                 or field.name
             )
             columns.append((field.column, label, db_type, bool(field.null)))

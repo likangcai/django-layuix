@@ -575,6 +575,266 @@ def oidc_rotate_key(request):
     return success_response(oidc.public_key_payload(key), msg='OIDC 签名密钥已轮换')
 
 
+# ==================== OAuth2 管理 API ====================
+# 作者：影子
+# 说明：本段仅提供后台管理视图，使用项目统一 success_response/error_response 包装；
+# 写接口沿用 csrf_exempt + ApiOriginGuardMiddleware 的既有防护语义，不加入公开路径白名单。
+from .models import OAuth2DeviceCode, OAuth2Token  # noqa: E402  （管理段落局部导入）
+
+_OAUTH2_ADMIN_GRANT_TYPES = (
+    OAUTH2_GRANT_AUTHORIZATION_CODE, OAUTH2_GRANT_IMPLICIT,
+    OAUTH2_GRANT_CLIENT_CREDENTIALS, OAUTH2_GRANT_PASSWORD,
+    OAUTH2_GRANT_REFRESH_TOKEN, OAUTH2_GRANT_DEVICE_CODE,
+)
+
+
+def _oauth2_admin_bool(value):
+    """解析管理接口布尔值；无法识别时返回 None，由调用方转成参数错误。"""
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return None
+    normalized = str(value).strip().lower()
+    if normalized in ('true', '1', 'on', 'yes'):
+        return True
+    if normalized in ('false', '0', 'off', 'no'):
+        return False
+    return None
+
+
+def _oauth2_admin_array(value, field, allow_space=False, max_items=100):
+    """严格校验 JSON 数组字段，去重并去除首尾空白。"""
+    if not isinstance(value, (list, tuple)):
+        raise ValueError('%s 必须是 JSON 数组' % field)
+    result = []
+    for item in value:
+        if not isinstance(item, str):
+            raise ValueError('%s 数组元素必须是字符串' % field)
+        item = item.strip()
+        if not item:
+            raise ValueError('%s 数组元素不能为空' % field)
+        if len(item) > 500:
+            raise ValueError('%s 数组元素长度不能超过 500' % field)
+        if not allow_space and any(char.isspace() for char in item):
+            raise ValueError('%s 数组元素不能包含空白字符' % field)
+        if item not in result:
+            result.append(item)
+    if len(result) > max_items:
+        raise ValueError('%s 数组元素不能超过 %s 个' % (field, max_items))
+    return result
+
+
+def _oauth2_admin_client_payload(row):
+    """客户端列表载荷：secret_hash 仅以“是否已配置”布尔值暴露。"""
+    return {
+        'client_id': row.client_id,
+        'name': row.name,
+        'redirect_uris': list(row.redirect_uris or []),
+        'grant_types': list(row.grant_types or []),
+        'scopes': list(row.scopes or []),
+        'status': bool(row.status),
+        'secret_hash': bool(row.client_secret_hash),
+        'create_time': row.create_time,
+    }
+
+
+def _oauth2_admin_token_payload(row):
+    """令牌列表载荷：只返回 jti 前缀，不返回完整 jti。"""
+    access_prefix = row.access_jti[:8]
+    return {
+        'client_id': row.client.client_id,
+        'username': row.user.username if row.user_id else None,
+        'scope': ' '.join(row.scopes or []),
+        'expires_at': row.expires_at,
+        'refresh_expires_at': row.refresh_expires_at,
+        'revoked_at': row.revoked_at,
+        'status': 'revoked' if row.revoked_at else 'active',
+        'jti_prefix': access_prefix,
+        'access_jti_prefix': access_prefix,
+        'refresh_jti_prefix': row.refresh_jti[:8] if row.refresh_jti else None,
+    }
+
+
+def _oauth2_admin_device_payload(row):
+    """设备码列表载荷：user_code 可展示，device_code 只返回前缀。"""
+    return {
+        'client_id': row.client.client_id,
+        'user_code': row.user_code,
+        'device_code_prefix': row.device_code[:8],
+        'status': row.status,
+        'expires_at': row.expires_at,
+        'verification_uri': row.verification_uri,
+        'scopes': list(row.scopes or []),
+    }
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('oauth2:manage')
+def oauth2_admin_clients(request):
+    """GET|POST /oauth2/admin/clients/ - 列出或创建 OAuth2 客户端。"""
+    if request.method == 'GET':
+        queryset = OAuth2Client.objects.all().order_by('id')
+        return success_response(
+            paginate_queryset(queryset, request, _oauth2_admin_client_payload)
+        )
+    if request.method != 'POST':
+        return error_response('Method not allowed', 405)
+
+    body = get_request_body(request)
+    client_id = oauth2_param(body, 'client_id').strip()
+    name = oauth2_param(body, 'name').strip()
+    secret = oauth2_param(body, 'client_secret')
+    if not client_id or not name:
+        return error_response('client_id 和名称不能为空', 400)
+    if len(client_id) > 100 or len(name) > 150:
+        return error_response('client_id 或名称长度超限', 400)
+    if not secret:
+        return error_response('创建客户端必须提供 client_secret', 400)
+    if OAuth2Client.objects.filter(client_id=client_id).exists():
+        return error_response('Client ID 已存在', 400)
+
+    try:
+        redirect_uris = _oauth2_admin_array(
+            body.get('redirect_uris', []), 'redirect_uris', allow_space=True
+        )
+        grant_types = _oauth2_admin_array(body.get('grant_types', []), 'grant_types')
+        scopes = _oauth2_admin_array(body.get('scopes', []), 'scopes')
+    except ValueError as exc:
+        return error_response(str(exc), 400)
+    invalid_grants = [item for item in grant_types if item not in _OAUTH2_ADMIN_GRANT_TYPES]
+    if invalid_grants:
+        return error_response('不支持的 grant_types：%s' % ', '.join(invalid_grants), 400)
+    status = _oauth2_admin_bool(body.get('status', True))
+    if status is None:
+        return error_response('status 必须是布尔值', 400)
+
+    row = OAuth2Client.objects.create(
+        client_id=client_id, name=name,
+        client_secret_hash=hash_client_secret(secret),
+        redirect_uris=redirect_uris, grant_types=grant_types,
+        scopes=scopes, status=status,
+    )
+    return success_response(_oauth2_admin_client_payload(row), msg='OAuth2 客户端已创建')
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('oauth2:manage')
+def oauth2_admin_client_update(request, client_id):
+    """POST /oauth2/admin/clients/<client_id>/update/ - 更新客户端与可选密钥轮换。"""
+    if request.method != 'POST':
+        return error_response('Method not allowed', 405)
+    row = OAuth2Client.objects.filter(client_id=client_id).first()
+    if not row:
+        return error_response('客户端不存在', 404)
+
+    body = get_request_body(request)
+    update_fields = []
+    for key in ('redirect_uris', 'grant_types', 'scopes'):
+        if key not in body:
+            continue
+        try:
+            value = _oauth2_admin_array(
+                body.get(key), key, allow_space=(key == 'redirect_uris')
+            )
+        except ValueError as exc:
+            return error_response(str(exc), 400)
+        setattr(row, key, value)
+        update_fields.append(key)
+    if 'grant_types' in body:
+        invalid_grants = [item for item in row.grant_types if item not in _OAUTH2_ADMIN_GRANT_TYPES]
+        if invalid_grants:
+            return error_response('不支持的 grant_types：%s' % ', '.join(invalid_grants), 400)
+    if 'status' in body:
+        status = _oauth2_admin_bool(body.get('status'))
+        if status is None:
+            return error_response('status 必须是布尔值', 400)
+        row.status = status
+        update_fields.append('status')
+    secret = oauth2_param(body, 'client_secret')
+    if secret:
+        row.client_secret_hash = hash_client_secret(secret)
+        update_fields.append('client_secret_hash')
+    if not update_fields:
+        return error_response('没有可更新的字段', 400)
+
+    row.save(update_fields=update_fields + ['update_time'])
+    return success_response(_oauth2_admin_client_payload(row), msg='OAuth2 客户端已更新')
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('oauth2:manage')
+def oauth2_admin_tokens(request):
+    """GET /oauth2/admin/tokens/ - 列出 OAuth2 令牌，jti 仅返回前缀。"""
+    if request.method != 'GET':
+        return error_response('Method not allowed', 405)
+    queryset = OAuth2Token.objects.select_related('client', 'user').order_by('-create_time', '-id')
+    return success_response(paginate_queryset(queryset, request, _oauth2_admin_token_payload))
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('oauth2:manage')
+def oauth2_admin_token_revoke(request, jti):
+    """POST /oauth2/admin/tokens/<jti>/revoke/ - 按 jti 撤销并级联同族令牌。"""
+    if request.method != 'POST':
+        return error_response('Method not allowed', 405)
+    jti = str(jti or '').strip()
+    row = (
+        OAuth2Token.objects.filter(access_jti=jti).first()
+        or OAuth2Token.objects.filter(refresh_jti=jti).first()
+    )
+    matched_jti = jti
+    if not row:
+        # 列表只暴露 jti 前缀；前缀唯一时同样允许前端撤销，避免暴露完整 jti。
+        candidates = {
+            item.pk: (item, item.access_jti if item.access_jti.startswith(jti) else item.refresh_jti)
+            for item in OAuth2Token.objects.filter(access_jti__startswith=jti)[:5]
+        }
+        for item in OAuth2Token.objects.filter(refresh_jti__startswith=jti)[:5]:
+            candidates.setdefault(
+                item.pk,
+                (item, item.refresh_jti if item.refresh_jti and item.refresh_jti.startswith(jti) else item.access_jti),
+            )
+        if len(candidates) == 1:
+            row, matched_jti = next(iter(candidates.values()))
+        elif candidates:
+            return error_response('jti 前缀不唯一，请使用完整 jti', 400)
+    if not row:
+        return error_response('令牌不存在', 404)
+
+    family = matched_jti.split('.', 1)[0]
+    prefix = '%s.' % family
+    token_ids = set(
+        OAuth2Token.objects.filter(access_jti__startswith=prefix).values_list('pk', flat=True)
+    )
+    token_ids.update(
+        OAuth2Token.objects.filter(refresh_jti__startswith=prefix).values_list('pk', flat=True)
+    )
+    token_ids.add(row.pk)
+    revoked_count = OAuth2Token.objects.filter(
+        pk__in=token_ids, revoked_at__isnull=True
+    ).update(revoked_at=timezone.now())
+    return success_response({
+        'jti_prefix': jti[:8], 'revoked_count': revoked_count,
+    }, msg='OAuth2 令牌已撤销')
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('oauth2:manage')
+def oauth2_admin_device_codes(request):
+    """GET /oauth2/admin/device-codes/ - 列出设备授权码，device_code 仅返回前缀。"""
+    if request.method != 'GET':
+        return error_response('Method not allowed', 405)
+    queryset = OAuth2DeviceCode.objects.select_related('client').order_by('-create_time', '-id')
+    return success_response(
+        paginate_queryset(queryset, request, _oauth2_admin_device_payload)
+    )
+
+
 # ==================== 任意颜色主题 ====================
 
 @csrf_exempt

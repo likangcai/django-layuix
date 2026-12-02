@@ -15,6 +15,7 @@
 from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django_layuix.rbac.defaults import get_default_configs
 from django_layuix.rbac.models import (
     Dictionary, DictionaryItem, Menu, Role, SystemConfig,
@@ -73,6 +74,7 @@ class Command(BaseCommand):
         self._ensure_1170_menus()
         self._ensure_1180_menus()
         self._ensure_oidc_menu()
+        self._ensure_oauth2_menu()
 
         # 无论菜单是否已存在，都继续执行角色和配置的初始化
         # 这确保了即使其他 app 抢跑了菜单注册，角色和配置也能正确创建
@@ -100,7 +102,7 @@ class Command(BaseCommand):
         parent = Menu.objects.filter(name='权限管理').first()
         if not parent:
             return
-        menu, created = Menu.objects.get_or_create(
+        menu, created = self._get_or_create_menu(
             name='约束管理',
             defaults={
                 'name_en': 'Constraints',
@@ -153,7 +155,7 @@ class Command(BaseCommand):
             parent = Menu.objects.filter(name=parent_name).first()
             if not parent:
                 continue
-            menu, created = Menu.objects.get_or_create(
+            menu, created = self._get_or_create_menu(
                 name=name,
                 defaults={
                     'name_en': name_en, 'name_zh_hans': name_zh, 'icon': icon,
@@ -198,7 +200,7 @@ class Command(BaseCommand):
             parent = parents.get(parent_name)
             if not parent:
                 continue
-            menu, created = Menu.objects.get_or_create(
+            menu, created = self._get_or_create_menu(
                 name=name,
                 defaults={
                     'name_en': name_en, 'name_zh_hans': name_zh, 'icon': icon,
@@ -360,6 +362,68 @@ class Command(BaseCommand):
         if admin_role and not admin_role.menus.filter(pk=menu.pk).exists():
             admin_role.menus.add(menu)
 
+    def _ensure_oauth2_menu(self):
+        """为 OAuth2 管理补齐系统管理菜单，图标复用已验证的 layui-icon-key。"""
+        parent = Menu.objects.filter(name='系统管理', parent__isnull=True).order_by('id').first()
+        if not parent:
+            return
+        menu = Menu.objects.filter(name='OAuth2 管理').order_by('id').first()
+        if not menu:
+            menu = Menu.objects.create(
+                name='OAuth2 管理', name_en='OAuth2 Management', name_zh_hans='OAuth2 管理',
+                icon='layui-icon-key', path='/static/layui/pages/oauth2-settings.html',
+                permission='oauth2:manage', menu_type=2, sort=8, parent=parent,
+                status=True, visible=True,
+                backend_visible=True, frontend_visible=True,
+            )
+            self.stdout.write(self.style.SUCCESS('  创建菜单: OAuth2 管理'))
+        else:
+            updated = []
+            if menu.parent_id != parent.pk:
+                menu.parent = parent
+                updated.append('parent')
+            if menu.icon != 'layui-icon-key':
+                menu.icon = 'layui-icon-key'
+                updated.append('icon')
+            if menu.path != '/static/layui/pages/oauth2-settings.html':
+                menu.path = '/static/layui/pages/oauth2-settings.html'
+                updated.append('path')
+            if menu.permission != 'oauth2:manage':
+                menu.permission = 'oauth2:manage'
+                updated.append('permission')
+            if menu.sort != 8:
+                menu.sort = 8
+                updated.append('sort')
+            if updated:
+                menu.save(update_fields=updated)
+        admin_role = Role.objects.filter(code='admin').first()
+        if admin_role and not admin_role.menus.filter(pk=menu.pk).exists():
+            admin_role.menus.add(menu)
+
+    def _get_or_create_menu(self, defaults=None, **lookup):
+        """按查询条件获取或创建菜单，并合并历史重复行。
+
+        Menu.name 没有唯一约束，旧库可能出现同名按钮/菜单。直接调用
+        get_or_create 会抛出 MultipleObjectsReturned，导致 init_menu 中断。
+        这里以最小 id 为规范行，将重复行的角色关联与子菜单迁移到规范行后删除。
+        """
+        defaults = defaults or {}
+        queryset = Menu.objects.filter(**lookup).order_by('id')
+        menu = queryset.first()
+        if menu is None:
+            return Menu.objects.create(**lookup, **defaults), True
+        with transaction.atomic():
+            for duplicate in queryset.exclude(pk=menu.pk):
+                for role in duplicate.roles.all():
+                    menu.roles.add(role)
+                Menu.objects.filter(parent=duplicate).update(parent=menu)
+                self.stdout.write(
+                    '  合并重复菜单: %s (#%s -> #%s)'
+                    % (duplicate.name, duplicate.pk, menu.pk)
+                )
+                duplicate.delete()
+        return menu, False
+
     def _get_organization_group(self):
         """获取或创建组织人事分组，避免 Menu.name 无唯一约束时触发 MultipleObjectsReturned。"""
         group = Menu.objects.filter(
@@ -376,7 +440,7 @@ class Command(BaseCommand):
 
     def _ensure_data_menus(self):
         """为已有安装补齐数据管理菜单。"""
-        group, group_created = Menu.objects.get_or_create(
+        group, group_created = self._get_or_create_menu(
             name='数据管理',
             defaults={
                 'name_en': 'Data', 'name_zh_hans': '数据管理',
@@ -385,7 +449,7 @@ class Command(BaseCommand):
                 'backend_visible': True, 'frontend_visible': True,
             },
         )
-        permission_group, _ = Menu.objects.get_or_create(
+        permission_group, _ = self._get_or_create_menu(
             name='权限管理',
             defaults={
                 'name_en': 'Permission', 'name_zh_hans': '权限管理',
@@ -410,7 +474,7 @@ class Command(BaseCommand):
         admin_role = Role.objects.filter(code='admin').first()
         created_any = False
         for name, name_en, name_zh, icon, path, permission, sort, target_group in specs:
-            menu, created = Menu.objects.get_or_create(
+            menu, created = self._get_or_create_menu(
                 name=name,
                 defaults={
                     'name_en': name_en, 'name_zh_hans': name_zh,
@@ -449,7 +513,7 @@ class Command(BaseCommand):
         parent = Menu.objects.filter(name='权限管理').first()
         if not parent:
             return
-        menu, created = Menu.objects.get_or_create(
+        menu, created = self._get_or_create_menu(
             name='权限总览',
             defaults={
                 'name_en': 'Permission Catalog',
@@ -594,7 +658,7 @@ class Command(BaseCommand):
         created = {}
         for name, name_en, name_zh_hans, icon, path, menu_type, sort, parent_name in menus_data:
             parent = created.get(parent_name) if parent_name else None
-            menu, is_new = Menu.objects.get_or_create(
+            menu, is_new = self._get_or_create_menu(
                 name=name,
                 defaults={
                     'name_en': name_en,
@@ -723,7 +787,7 @@ class Command(BaseCommand):
             ('设为默认', 'Set Default', '设为默认', created['AI 配置'], 'ai_config:set_default', 5),
         ]
         for btn_name, btn_name_en, btn_name_zh_hans, parent_menu, permission, sort in buttons_data:
-            btn, is_new = Menu.objects.get_or_create(
+            btn, is_new = self._get_or_create_menu(
                 name=btn_name,
                 defaults={
                     'name_en': btn_name_en,

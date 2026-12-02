@@ -4174,6 +4174,33 @@ class RuntimeGovernanceTests(TestCase):
             self.assertNotIn('pc-eyebrow', source, page.name)
             self.assertNotIn('pc-subtitle', source, page.name)
 
+    def test_new_auth_tables_have_collectable_comments(self):
+        from django_layuix.management.commands.sync_db_comments import (
+            collect_model_comments,
+        )
+
+        rows = {
+            row[0]: row
+            for row in collect_model_comments(app_labels=['django_layuix_rbac'])
+        }
+        signing = rows['sys_oidc_signing_key']
+        self.assertEqual(signing[1], 'OIDC 签名密钥')
+        self.assertIn(
+            'JWKS 与 id_token 头部使用的密钥标识',
+            [column[1] for column in signing[2]],
+        )
+        device = rows['sys_oauth2_device_code']
+        self.assertEqual(device[1], 'OAuth2 设备码')
+        self.assertIn(
+            '用户在验证页面输入并确认的短码',
+            [column[1] for column in device[2]],
+        )
+        user = rows['sys_user']
+        self.assertIn(
+            '当前用户自定义 CSS 变量 JSON，键为白名单变量名，值为颜色字符串',
+            [column[1] for column in user[2]],
+        )
+
     def test_sync_db_comments_generates_vendor_specific_sql(self):
         from io import StringIO
         from django.core.management import call_command
@@ -4314,6 +4341,36 @@ class RuntimeGovernanceTests(TestCase):
                 encoding='utf-8-sig'
             ),
         )
+
+    def test_init_menu_force_merges_duplicate_buttons(self):
+        from io import StringIO
+        from .management.commands.init_menu import Command
+        from .models import Menu, Role
+
+        org = Menu.objects.create(name='组织人事', menu_type=1, sort=2)
+        parent = Menu.objects.create(name='调岗审批', parent=org, menu_type=2, sort=4)
+        role = Role.objects.create(name='重复菜单角色', code='dup_menu_role')
+        canonical = Menu.objects.create(
+            name='新建调岗申请', parent=parent, menu_type=3,
+            permission='position_change:add', sort=1,
+        )
+        duplicate = Menu.objects.create(
+            name='新建调岗申请', parent=parent, menu_type=3,
+            permission='position_change:add', sort=1,
+        )
+        role.menus.add(duplicate)
+        child = Menu.objects.create(name='重复子按钮', parent=duplicate, menu_type=3)
+
+        command = Command()
+        command.stdout = StringIO()
+        command._init_menus(force=True)
+
+        remaining = Menu.objects.filter(name='新建调岗申请', parent=parent).order_by('id')
+        self.assertEqual(remaining.count(), 1)
+        self.assertEqual(remaining.first().pk, canonical.pk)
+        self.assertTrue(role.menus.filter(pk=canonical.pk).exists())
+        child.refresh_from_db()
+        self.assertEqual(child.parent_id, canonical.pk)
 
     def test_init_menu_keeps_token_and_plugin_pages_visible(self):
         from io import StringIO
@@ -4672,6 +4729,23 @@ class RuntimeGovernanceTests(TestCase):
             self.assertIn("async: {enable: false}", source, page_name)
             self.assertIn("callback: {}", source, page_name)
             self.assertIn("children: 'children'", source, page_name)
+
+    def test_recent_fields_use_incremental_migration(self):
+        root = Path(__file__).resolve().parents[2]
+        base = (root / 'django_layuix/rbac/migrations/0001_initial.py').read_text(
+            encoding='utf-8-sig'
+        )
+        incremental = (root / 'django_layuix/rbac/migrations/0002_sync_recent_features.py').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertNotIn("('custom_theme',", base)
+        self.assertNotIn("name='OAuth2SigningKey'", base)
+        self.assertNotIn("name='OAuth2DeviceCode'", base)
+        self.assertIn("('django_layuix_rbac', '0001_initial')", incremental)
+        self.assertIn("name='custom_theme'", incremental)
+        self.assertIn("name='nonce'", incremental)
+        self.assertIn("name='OAuth2SigningKey'", incremental)
+        self.assertIn("name='OAuth2DeviceCode'", incremental)
 
     def test_docs_index_tracks_roadmap_and_archive(self):
         root = Path(__file__).resolve().parents[2]
@@ -5667,3 +5741,244 @@ class PluginHotSwapTests(TestCase):
         response = self.client.post('/admin/api/rbac/plugins/legacy_plugin/reload/')
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.json()['data']['code_reloaded'])
+
+
+class OAuth2AdminTests(TestCase):
+    """OAuth2 管理 API 与静态管理页：权限、脱敏、轮换和前端契约。"""
+    CLIENTS_URL = '/admin/api/rbac/oauth2/admin/clients/'
+    TOKENS_URL = '/admin/api/rbac/oauth2/admin/tokens/'
+    DEVICES_URL = '/admin/api/rbac/oauth2/admin/device-codes/'
+
+    def setUp(self):
+        import json
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from .models import OAuth2DeviceCode, OAuth2Token
+
+        self.json = json
+        self.timedelta = timedelta
+        self.timezone = timezone
+        self.OAuth2DeviceCode = OAuth2DeviceCode
+        self.OAuth2Token = OAuth2Token
+        self.User = get_user_model()
+        self.admin = self.User.objects.create_superuser(
+            username='oauth2-admin', password='pass12345',
+            email='oauth2-admin@example.com',
+        )
+        force_login_with_token(self.client, self.admin)
+
+    def _client_payload(self, client_id='managed-client', secret='plain-secret'):
+        return {
+            'client_id': client_id,
+            'name': '受管客户端',
+            'client_secret': secret,
+            'redirect_uris': ['https://client.example/callback'],
+            'grant_types': ['authorization_code', 'refresh_token'],
+            'scopes': ['openid', 'profile'],
+            'status': True,
+        }
+
+    def _create_token(self, client, family, user=None):
+        access_jti = '%s.%s' % (family, 'a' * 32)
+        refresh_jti = '%s.%s' % (family, 'r' * 32)
+        self.OAuth2Token.objects.create(
+            access_jti=access_jti, refresh_jti=refresh_jti, client=client,
+            user=user, scopes=['read'],
+            expires_at=self.timezone.now() + self.timedelta(hours=1),
+            refresh_expires_at=self.timezone.now() + self.timedelta(days=1),
+        )
+        return access_jti, refresh_jti
+
+    def test_admin_endpoints_require_oauth2_manage_permission(self):
+        """未授权用户访问客户端、令牌、设备码管理 API 均返回 403。"""
+        plain = self.User.objects.create_user(username='oauth2-plain', password='pass12345')
+        force_login_with_token(self.client, plain)
+
+        for url in (self.CLIENTS_URL, self.TOKENS_URL, self.DEVICES_URL):
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 403)
+        create = self.client.post(
+            self.CLIENTS_URL,
+            self.json.dumps(self._client_payload()),
+            content_type='application/json',
+        )
+        self.assertEqual(create.status_code, 403)
+
+    def test_create_client_hashes_secret_and_list_masks_hash(self):
+        """创建后 secret 以哈希落库，列表仅返回布尔标记不暴露原文或哈希。"""
+        payload = self._client_payload(secret='secret-to-hash')
+        response = self.client.post(
+            self.CLIENTS_URL, self.json.dumps(payload), content_type='application/json'
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['code'], 200)
+        row = OAuth2Client.objects.get(client_id=payload['client_id'])
+        self.assertEqual(row.client_secret_hash, hash_client_secret('secret-to-hash'))
+        self.assertNotEqual(row.client_secret_hash, 'secret-to-hash')
+
+        listing = self.client.get(self.CLIENTS_URL)
+        self.assertEqual(listing.status_code, 200)
+        item = listing.json()['data']['list'][0]
+        self.assertEqual(item['client_id'], payload['client_id'])
+        self.assertEqual(item['name'], payload['name'])
+        self.assertEqual(item['redirect_uris'], payload['redirect_uris'])
+        self.assertEqual(item['grant_types'], payload['grant_types'])
+        self.assertEqual(item['scopes'], payload['scopes'])
+        self.assertTrue(item['status'])
+        self.assertTrue(item['secret_hash'])
+        self.assertIn('create_time', item)
+        body = self.json.dumps(listing.json())
+        self.assertNotIn(row.client_secret_hash, body)
+        self.assertNotIn('secret-to-hash', body)
+
+        duplicate = self.client.post(
+            self.CLIENTS_URL, self.json.dumps(payload), content_type='application/json'
+        )
+        self.assertEqual(duplicate.status_code, 400)
+        invalid = self.client.post(
+            self.CLIENTS_URL,
+            self.json.dumps(dict(self._client_payload(client_id='invalid-client'), scopes='openid')),
+            content_type='application/json',
+        )
+        self.assertEqual(invalid.status_code, 400)
+
+    def test_update_client_and_rotate_secret(self):
+        """更新白名单字段；提供 secret 时轮换哈希，留空时保持不变。"""
+        row = OAuth2Client.objects.create(
+            client_id='updatable-client', name='原始名称',
+            client_secret_hash=hash_client_secret('old-secret'),
+            redirect_uris=['https://old.example/cb'],
+            grant_types=['authorization_code'], scopes=['read'], status=True,
+        )
+        old_hash = row.client_secret_hash
+        update = self.client.post(
+            '%s%s/update/' % (self.CLIENTS_URL, row.client_id),
+            self.json.dumps({
+                'redirect_uris': ['https://new.example/cb'],
+                'grant_types': ['authorization_code', 'refresh_token'],
+                'scopes': ['read', 'write'],
+                'status': False,
+                'client_secret': 'new-secret',
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(update.status_code, 200)
+        row.refresh_from_db()
+        self.assertEqual(row.redirect_uris, ['https://new.example/cb'])
+        self.assertEqual(row.grant_types, ['authorization_code', 'refresh_token'])
+        self.assertEqual(row.scopes, ['read', 'write'])
+        self.assertFalse(row.status)
+        self.assertEqual(row.client_secret_hash, hash_client_secret('new-secret'))
+        self.assertNotEqual(row.client_secret_hash, old_hash)
+
+        keep = self.client.post(
+            '%s%s/update/' % (self.CLIENTS_URL, row.client_id),
+            self.json.dumps({'status': True}), content_type='application/json',
+        )
+        self.assertEqual(keep.status_code, 200)
+        row.refresh_from_db()
+        self.assertTrue(row.status)
+        self.assertEqual(row.client_secret_hash, hash_client_secret('new-secret'))
+
+    def test_token_revoke_sets_revoked_at_and_supports_prefix(self):
+        """按完整 jti 或列表前缀撤销后，同族令牌 revoked_at 均非空。"""
+        client = OAuth2Client.objects.create(
+            client_id='token-client', name='令牌客户端',
+            client_secret_hash=hash_client_secret('token-secret'),
+        )
+        access_jti, refresh_jti = self._create_token(client, 'family-one', self.admin)
+        self.OAuth2Token.objects.create(
+            access_jti='family-one.%s' % ('b' * 32), refresh_jti=None,
+            client=client, user=self.admin, scopes=['read'],
+            expires_at=self.timezone.now() + self.timedelta(hours=1),
+        )
+        response = self.client.post(
+            '%s%s/revoke/' % (self.TOKENS_URL, refresh_jti),
+            {}, content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+        rows = list(self.OAuth2Token.objects.filter(client=client))
+        self.assertEqual(len(rows), 2)
+        self.assertTrue(all(row.revoked_at is not None for row in rows))
+
+        prefix_access_jti, _ = self._create_token(client, 'family-two', self.admin)
+        prefix_response = self.client.post(
+            '%s%s/revoke/' % (self.TOKENS_URL, prefix_access_jti[:8]),
+            {}, content_type='application/json',
+        )
+        self.assertEqual(prefix_response.status_code, 200)
+        self.assertTrue(
+            self.OAuth2Token.objects.filter(access_jti=prefix_access_jti).first().revoked_at
+        )
+        listing = self.client.get(self.TOKENS_URL)
+        self.assertEqual(listing.status_code, 200)
+        body = self.json.dumps(listing.json())
+        self.assertNotIn(access_jti, body)
+        self.assertNotIn(refresh_jti, body)
+        self.assertIn(access_jti[:8], body)
+
+    def test_device_code_list_masks_device_code(self):
+        """设备码列表允许展示 user_code，但 device_code 仅返回前缀。"""
+        client = OAuth2Client.objects.create(
+            client_id='device-client', name='设备客户端',
+            client_secret_hash=hash_client_secret('device-secret'),
+        )
+        full_device_code = 'dev-' + 'x' * 60
+        self.OAuth2DeviceCode.objects.create(
+            device_code=full_device_code, user_code='ABCD-EFGH', client=client,
+            scopes=['read'], status='pending',
+            verification_uri='http://testserver/device/verify',
+            expires_at=self.timezone.now() + self.timedelta(minutes=10),
+        )
+        response = self.client.get(self.DEVICES_URL)
+        self.assertEqual(response.status_code, 200)
+        item = response.json()['data']['list'][0]
+        self.assertEqual(item['client_id'], 'device-client')
+        self.assertEqual(item['user_code'], 'ABCD-EFGH')
+        self.assertEqual(item['device_code_prefix'], full_device_code[:8])
+        self.assertEqual(item['status'], 'pending')
+        self.assertEqual(item['verification_uri'], 'http://testserver/device/verify')
+        self.assertIn('expires_at', item)
+        body = self.json.dumps(response.json())
+        self.assertNotIn(full_device_code, body)
+
+    def test_page_dom_ids_and_i18n_keys_are_complete(self):
+        """页面关键 DOM id 存在，oauth2Settings.* 中英文键一致且全部被页面使用。"""
+        root = Path(__file__).resolve().parents[2]
+        page_path = root / 'django_layuix/static/layui/pages/oauth2-settings.html'
+        i18n_path = root / 'django_layuix/static/layui/js/i18n.js'
+        page = page_path.read_text(encoding='utf-8')
+        i18n = i18n_path.read_text(encoding='utf-8')
+
+        for dom_id in (
+            'main-content', 'oauth2LiveStatus', 'oauth2Error',
+            'oauth2ClientsHeading', 'oauth2ClientForm', 'oauth2ClientRows',
+            'oauth2ClientId', 'oauth2ClientName', 'oauth2ClientSecret',
+            'oauth2RedirectUris', 'oauth2GrantTypes', 'oauth2Scopes',
+            'oauth2ClientStatus', 'oauth2ClientSubmit', 'oauth2TokenRows',
+            'oauth2DeviceRows',
+        ):
+            self.assertIn('id="%s"' % dom_id, page)
+
+        dictionaries = {'zh': set(), 'en': set()}
+        current = None
+        key_pattern = re.compile(r"^\s*['\"](oauth2Settings\.[^'\"]+)['\"]\s*:")
+        for line in i18n.splitlines():
+            stripped = line.strip()
+            if stripped.startswith("'zh-hans': {"):
+                current = 'zh'
+                continue
+            if stripped.startswith("'en': {"):
+                current = 'en'
+                continue
+            match = key_pattern.match(line)
+            if current and match:
+                dictionaries[current].add(match.group(1))
+        self.assertTrue(dictionaries['zh'])
+        self.assertEqual(dictionaries['zh'], dictionaries['en'])
+
+        used_keys = set(re.findall(r"\bt\(\s*'(oauth2Settings\.[^']+)'", page))
+        self.assertEqual(used_keys, dictionaries['zh'])
+        self.assertNotIn('window.alert', page)

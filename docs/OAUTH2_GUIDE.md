@@ -349,3 +349,29 @@ curl -u 'device-app:secret' -X POST '.../oauth2/token/' \
 - [ ] 未含 `openid` scope 的 OAuth2 流程不返回 `id_token`。
 - [ ] 轮换后新 `kid` 立即生效，旧公钥仍在 JWKS，旧 `id_token` 仍可验证；私钥从不通过 API/JWKS 暴露。
 - [ ] `oidc:manage` 未授权用户访问 `oidc/settings/` 与 `oidc/keys/rotate/` 返回 403。
+
+## 11. 管理 API 与界面（作者：影子）
+
+管理端页面入口为「系统管理 → OAuth2 管理」，静态页面 `/static/layui/pages/oauth2-settings.html`；菜单前端路由 `/system/oauth2-settings` 由 `MENU_PATH_MAP` 与 SPA `menuPathMap` 同步映射。页面与全部管理 API 都要求 `oauth2:manage` 权限。
+
+【事实】管理 API 均使用 `{code, msg, data}` 包装，成功 `code` 为 200；写接口仍受后台 `AuthToken` 与同源 `Origin/Referer` 防护，未加入公开路径白名单。
+
+| 方法 | 完整路径 | 说明 |
+|---|---|---|
+| GET | `/admin/api/rbac/oauth2/admin/clients/` | 分页列出客户端；`secret_hash` 仅为是否已配置的布尔值，禁止返回哈希原文 |
+| POST | `/admin/api/rbac/oauth2/admin/clients/` | 创建客户端；`client_secret` 经 `hash_client_secret` 哈希落库；校验 `client_id` 唯一、数组字段类型与 `grant_types` 合法值 |
+| POST | `/admin/api/rbac/oauth2/admin/clients/<client_id>/update/` | 更新 `redirect_uris` / `grant_types` / `scopes` / `status`；`client_secret` 留空不轮换，填写则替换哈希 |
+| GET | `/admin/api/rbac/oauth2/admin/tokens/` | 分页列出令牌；返回 `client_id`、可空用户名、`scope`、过期/撤销时间与 `jti_prefix`，禁止返回完整 jti |
+| POST | `/admin/api/rbac/oauth2/admin/tokens/<jti>/revoke/` | 按 `access_jti`、`refresh_jti` 或列表中唯一前缀定位并撤销，支持同族级联 |
+| GET | `/admin/api/rbac/oauth2/admin/device-codes/` | 分页列出设备码；`user_code` 可展示，`device_code` 只返回 `device_code_prefix` |
+
+【安全】`redirect_uris` / `grant_types` / `scopes` 必须是 JSON 数组；`grant_types` 只接受协议层已支持的六种值；`scopes` 元素不允许包含空白字符。列表响应不返回密钥哈希原文、完整 jti 或完整 device_code。
+
+界面包含客户端列表（表格 + 新建/编辑表单）、令牌列表（撤销按钮）与设备码列表（状态展示）。表单中的数组字段按行输入，也支持逗号分隔；创建/编辑/撤销均二次确认，请求中按钮禁用并通过 `role="status"` / `aria-live` 反馈，错误显示在 `role="alert"` 内联区域；复制 Client ID 与用户码提供 2 秒反馈。页面文案全部来自 `oauth2Settings.*` 中英文键，无动态键拼接。
+
+- [ ] 未授予 `oauth2:manage` 的用户访问全部管理 API 返回 403。
+- [ ] 创建客户端后数据库保存 SHA-256 哈希，列表不暴露哈希原文或密钥明文。
+- [ ] 更新客户端与密钥轮换生效，留空密钥时哈希保持不变。
+- [ ] 撤销令牌后同族令牌 `revoked_at` 非空，列表只展示 jti 前缀。
+- [ ] 设备码列表可展示 `user_code`，但只返回 `device_code` 前缀。
+- [ ] 管理页面关键 DOM id 存在，中英文 i18n 键一一对应且全部被使用。

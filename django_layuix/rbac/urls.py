@@ -92,6 +92,30 @@ urlpatterns = [
     path('oauth2/device_authorize/', enterprise_views.oauth2_device_authorize, name='rbac_oauth2_device_authorize'),
     path('oauth2/device/confirm/', enterprise_views.oauth2_device_confirm, name='rbac_oauth2_device_confirm'),
 
+    # OAuth2 管理 API：仍受后台 Token/Origin 写保护，不加入公开路径白名单
+    path(
+        'oauth2/admin/clients/', enterprise_views.oauth2_admin_clients,
+        name='rbac_oauth2_admin_clients',
+    ),
+    path(
+        'oauth2/admin/clients/<str:client_id>/update/',
+        enterprise_views.oauth2_admin_client_update,
+        name='rbac_oauth2_admin_client_update',
+    ),
+    path(
+        'oauth2/admin/tokens/', enterprise_views.oauth2_admin_tokens,
+        name='rbac_oauth2_admin_tokens',
+    ),
+    path(
+        'oauth2/admin/tokens/<str:jti>/revoke/',
+        enterprise_views.oauth2_admin_token_revoke,
+        name='rbac_oauth2_admin_token_revoke',
+    ),
+    path(
+        'oauth2/admin/device-codes/', enterprise_views.oauth2_admin_device_codes,
+        name='rbac_oauth2_admin_device_codes',
+    ),
+
     # OpenID Connect：discovery/JWKS 公开，管理接口由 oidc:manage 保护
     path(
         'oidc/.well-known/openid-configuration', enterprise_views.oidc_discovery,

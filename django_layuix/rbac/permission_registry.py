@@ -39,6 +39,7 @@ PAGE_PERMISSIONS = {
     '/static/layui/pages/theme-editor.html': 'theme:view',
     '/static/layui/pages/message.html': 'message:view',
     '/static/layui/pages/oidc-settings.html': 'oidc:manage',
+    '/static/layui/pages/oauth2-settings.html': 'oauth2:manage',
     '/static/permission_demo/pages/order.html': 'permission_demo:view',
     '/static/store/pages/product.html': 'product:view',
     '/static/store/pages/category.html': 'category:view',
@@ -100,6 +101,7 @@ PERMISSION_PREFIX_LABELS = {
     'token': ('访问令牌', 'Access Token'),
     'theme': ('主题编辑器', 'Theme Editor'),
     'oidc': ('OIDC 设置', 'OIDC Settings'),
+    'oauth2': ('OAuth2 管理', 'OAuth2 Management'),
 }
 
 PERMISSION_LABELS = {
@@ -114,6 +116,7 @@ PERMISSION_LABELS = {
     'token:delete': ('撤销令牌', 'Revoke Token'),
     'tenant:manage': ('租户管理', 'Tenant Management'),
     'oidc:manage': ('OIDC 密钥管理', 'OIDC Key Management'),
+    'oauth2:manage': ('OAuth2 管理', 'OAuth2 Management'),
     'batch:view': ('批量任务', 'Batch Tasks'),
     'batch:edit': ('批量任务更新', 'Update Batch Task'),
 }
@@ -147,7 +150,7 @@ ENFORCED_PERMISSION_CODES = frozenset({
     'region:add', 'region:delete', 'region:edit', 'region:view',
     'role:add', 'role:copy', 'role:delete', 'role:edit', 'role:view',
     'scope:add', 'scope:delete', 'scope:edit', 'scope:view',
-    'tenant:manage', 'theme:view', 'oidc:manage',
+    'tenant:manage', 'theme:view', 'oidc:manage', 'oauth2:manage',
     'server:add', 'server:delete', 'server:edit', 'server:terminal',
     'server:view', 'server:view_log',
     'token:delete', 'token:view',
