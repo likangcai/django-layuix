@@ -25,4 +25,5 @@ MENU_VIEW_PERMISSIONS = {
     '插件依赖': 'plugin:view',
     '消息推送': 'message:view',
     '主题编辑器': 'theme:view',
+    'OIDC 管理': 'oidc:manage',
 }

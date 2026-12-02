@@ -5117,6 +5117,263 @@ class OAuth2CompleteServerTests(TestCase):
         self.assertEqual(rbac_userinfo.status_code, 401)
 
 
+class OIDCTests(TestCase):
+    """OIDC discovery/JWKS/id_token/RS256 密钥轮换与 oidc:manage 权限边界。"""
+    REDIRECT_URI = 'https://client.example/callback'
+    AUTHORIZE_URL = '/admin/api/rbac/oauth2/authorize/'
+    TOKEN_URL = '/admin/api/rbac/oauth2/token/'
+    DISCOVERY_URL = '/admin/api/rbac/oidc/.well-known/openid-configuration'
+    JWKS_URL = '/admin/api/rbac/oidc/jwks.json'
+    SETTINGS_URL = '/admin/api/rbac/oidc/settings/'
+    ROTATE_URL = '/admin/api/rbac/oidc/keys/rotate/'
+    ISSUER = 'http://testserver/admin/api/rbac/oidc'
+
+    def setUp(self):
+        import tempfile
+
+        from . import oidc
+        from .models import OAuth2AuthorizationCode, OAuth2Client, OAuth2SigningKey
+
+        self.oidc = oidc
+        self.OAuth2AuthorizationCode = OAuth2AuthorizationCode
+        self.OAuth2Client = OAuth2Client
+        self.OAuth2SigningKey = OAuth2SigningKey
+        self._key_dir = tempfile.TemporaryDirectory()
+        self._settings_override = override_settings(
+            LAYUI_OIDC_KEY_DIR=self._key_dir.name
+        )
+        self._settings_override.enable()
+        self.addCleanup(self._settings_override.disable)
+        self.addCleanup(self._key_dir.cleanup)
+
+        User = get_user_model()
+        self.user = User.objects.create_user(
+            username='oidc-user', password='pass12345',
+            email='oidc@example.com', nickname='OIDC 用户',
+        )
+        self.oauth_client = self._create_client(
+            'oidc-spa',
+            ['authorization_code', 'implicit', 'token'],
+            ['openid', 'profile', 'email', 'read'],
+        )
+
+    def _create_client(self, client_id, grants, scopes, secret='client-secret'):
+        return self.OAuth2Client.objects.create(
+            client_id=client_id,
+            client_secret_hash=hash_client_secret(secret),
+            name=client_id,
+            redirect_uris=[self.REDIRECT_URI],
+            grant_types=list(grants),
+            scopes=list(scopes),
+        )
+
+    def _authorization_code(self, client_row=None, scopes='openid profile email',
+                            nonce='oidc-nonce-123', state='oidc-state'):
+        client_row = client_row or self.oauth_client
+        self.client.force_login(self.user)
+        response = self.client.get(self.AUTHORIZE_URL, {
+            'response_type': 'code', 'client_id': client_row.client_id,
+            'redirect_uri': self.REDIRECT_URI, 'scope': scopes,
+            'state': state, 'nonce': nonce,
+        })
+        self.assertEqual(response.status_code, 302)
+        query = parse_qs(urlparse(response['Location']).query)
+        self.assertTrue(query['code'][0])
+        return query['code'][0]
+
+    def _exchange_code(self, code, client_row=None):
+        client_row = client_row or self.oauth_client
+        return self.client.post(self.TOKEN_URL, {
+            'grant_type': 'authorization_code', 'code': code,
+            'redirect_uri': self.REDIRECT_URI, 'client_id': client_row.client_id,
+            'client_secret': 'client-secret',
+        }, content_type='application/json')
+
+    def test_discovery_metadata_and_issuer_are_consistent(self):
+        """discovery 端点公开且 issuer 与 id_token 签发侧解析结果完全一致。"""
+        from .permission_registry import (
+            permission_catalog, permission_for_path, permission_label,
+        )
+
+        response = self.client.get(self.DISCOVERY_URL)
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data['issuer'], self.ISSUER)
+        self.assertTrue(data['issuer'].startswith('http'))
+        for field in (
+            'authorization_endpoint', 'token_endpoint', 'userinfo_endpoint',
+            'jwks_uri', 'revocation_endpoint', 'introspection_endpoint',
+            'device_authorization_endpoint',
+        ):
+            self.assertTrue(data[field], field)
+        self.assertEqual(data['id_token_signing_alg_values_supported'], ['RS256'])
+        self.assertTrue({'openid', 'profile', 'email'}.issubset(data['scopes_supported']))
+        self.assertEqual(data['code_challenge_methods_supported'], ['plain', 'S256'])
+        self.assertIn('oidc:manage', permission_catalog())
+        self.assertEqual(
+            permission_for_path('/static/layui/pages/oidc-settings.html'),
+            'oidc:manage',
+        )
+        self.assertEqual(permission_label('oidc:manage', 'zh-hans'), 'OIDC 密钥管理')
+
+    def test_jwks_exposes_only_public_fields(self):
+        """JWKS 包含 kid/alg/use/n/e，且不包含任何私钥字段。"""
+        self.oidc.ensure_active_signing_key()
+        response = self.client.get(self.JWKS_URL)
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload['keys'])
+        for jwk in payload['keys']:
+            self.assertEqual(
+                set(jwk), {'kty', 'use', 'alg', 'kid', 'n', 'e'}
+            )
+            self.assertEqual(jwk['kty'], 'RSA')
+            self.assertEqual(jwk['use'], 'sig')
+            self.assertEqual(jwk['alg'], 'RS256')
+            self.assertTrue(jwk['kid'])
+            self.assertTrue(jwk['n'])
+            self.assertTrue(jwk['e'])
+            self.assertNotIn('d', jwk)
+            self.assertFalse(any('private' in key.lower() for key in jwk))
+
+    def test_authorization_code_openid_returns_verifiable_id_token(self):
+        """授权码 + openid + nonce 返回 RS256 id_token，claims 可用 JWKS 验签。"""
+        code = self._authorization_code()
+        row = self.OAuth2AuthorizationCode.objects.get(code=code)
+        self.assertEqual(row.nonce, 'oidc-nonce-123')
+
+        response = self._exchange_code(code)
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload['access_token'])
+        self.assertTrue(payload['id_token'])
+        verified = self.oidc.verify_id_token(
+            payload['id_token'], expected_audience=self.oauth_client.client_id,
+            expected_nonce='oidc-nonce-123', expected_issuer=self.ISSUER,
+        )
+        self.assertIsNotNone(verified)
+        self.assertEqual(verified['iss'], self.ISSUER)
+        self.assertEqual(verified['sub'], str(self.user.pk))
+        self.assertEqual(verified['aud'], self.oauth_client.client_id)
+        self.assertGreater(verified['exp'], verified['iat'])
+        self.assertIn('auth_time', verified)
+        self.assertEqual(
+            verified['at_hash'], self.oidc.access_token_hash(payload['access_token'])
+        )
+        self.assertEqual(verified['c_hash'], self.oidc.code_hash(code))
+        self.assertEqual(verified['email'], 'oidc@example.com')
+        self.assertEqual(verified['preferred_username'], 'oidc-user')
+
+    def test_implicit_openid_returns_id_token_in_fragment(self):
+        """implicit + openid 在 URL fragment 同时返回 access_token 与 id_token。"""
+        self.client.force_login(self.user)
+        response = self.client.get(self.AUTHORIZE_URL, {
+            'response_type': 'token id_token',
+            'client_id': self.oauth_client.client_id,
+            'redirect_uri': self.REDIRECT_URI,
+            'scope': 'openid profile',
+            'state': 'implicit-oidc-state',
+            'nonce': 'implicit-nonce',
+        })
+        self.assertEqual(response.status_code, 302)
+        fragment = parse_qs(urlparse(response['Location']).fragment)
+        self.assertEqual(fragment['state'], ['implicit-oidc-state'])
+        self.assertTrue(fragment['access_token'][0])
+        self.assertNotIn('refresh_token', fragment)
+        verified = self.oidc.verify_id_token(
+            fragment['id_token'][0], expected_audience=self.oauth_client.client_id,
+            expected_nonce='implicit-nonce', expected_issuer=self.ISSUER,
+        )
+        self.assertIsNotNone(verified)
+        self.assertEqual(
+            verified['at_hash'],
+            self.oidc.access_token_hash(fragment['access_token'][0]),
+        )
+
+    def test_without_openid_scope_no_id_token(self):
+        """普通 OAuth2 scope 不签发 id_token，令牌仍保持 HS256 流程。"""
+        code = self._authorization_code(scopes='read', nonce='unused-nonce')
+        response = self._exchange_code(code)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn('id_token', response.json())
+        self.assertTrue(response.json()['access_token'])
+
+    def test_rotation_keeps_old_jwks_key_and_old_id_token_valid(self):
+        """轮换后新 kid 立即生效，旧公钥仍在 JWKS，旧 id_token 仍可验签。"""
+        import base64
+        import json
+        import time
+
+        old_key = self.oidc.ensure_active_signing_key()
+        code = self._authorization_code()
+        old_payload = self._exchange_code(code).json()
+        old_id_token = old_payload['id_token']
+        self.assertIsNotNone(
+            self.oidc.verify_id_token(
+                old_id_token, expected_audience=self.oauth_client.client_id,
+                expected_issuer=self.ISSUER,
+            )
+        )
+
+        admin = get_user_model().objects.create_superuser(
+            username='oidc-admin', password='pass12345', email='oidc-admin@example.com',
+        )
+        force_login_with_token(self.client, admin)
+        rotate = self.client.post(self.ROTATE_URL, {}, content_type='application/json')
+        self.assertEqual(rotate.status_code, 200)
+        new_kid = rotate.json()['data']['kid']
+        self.assertNotEqual(new_kid, old_key.kid)
+
+        current = self.oidc.ensure_active_signing_key()
+        self.assertEqual(current.kid, new_kid)
+        jwks_kids = {
+            jwk['kid'] for jwk in self.client.get(self.JWKS_URL).json()['keys']
+        }
+        self.assertIn(old_key.kid, jwks_kids)
+        self.assertIn(new_kid, jwks_kids)
+        self.assertIsNotNone(
+            self.oidc.verify_id_token(
+                old_id_token, expected_audience=self.oauth_client.client_id,
+                expected_issuer=self.ISSUER,
+            )
+        )
+
+        now_ts = int(time.time())
+        new_token = self.oidc.sign_id_token({
+            'iss': self.ISSUER, 'sub': str(self.user.pk),
+            'aud': self.oauth_client.client_id, 'iat': now_ts,
+            'exp': now_ts + 3600, 'auth_time': now_ts,
+        })
+        header = json.loads(
+            base64.urlsafe_b64decode(new_token.split('.')[0] + '==').decode('utf-8')
+        )
+        self.assertEqual(header['alg'], 'RS256')
+        self.assertEqual(header['kid'], new_kid)
+        self.assertEqual(header['typ'], 'JWT')
+
+        settings_response = self.client.get(self.SETTINGS_URL)
+        self.assertEqual(settings_response.status_code, 200)
+        settings_data = settings_response.json()['data']
+        self.assertEqual(settings_data['active_kid'], new_kid)
+        self.assertNotIn('private_key_path', json.dumps(settings_data))
+        self.assertNotIn('private_key_pem', json.dumps(settings_data))
+        self.assertEqual(
+            self.OAuth2SigningKey.objects.get(kid=old_key.kid).status, 'retired'
+        )
+
+    def test_oidc_manage_endpoints_require_permission(self):
+        """未授权用户访问 settings/rotate 返回 403，且不产生密钥文件。"""
+        plain = get_user_model().objects.create_user(
+            username='oidc-plain', password='pass12345',
+        )
+        force_login_with_token(self.client, plain)
+        settings = self.client.get(self.SETTINGS_URL)
+        self.assertEqual(settings.status_code, 403)
+        rotate = self.client.post(self.ROTATE_URL, {}, content_type='application/json')
+        self.assertEqual(rotate.status_code, 403)
+        self.assertEqual(self.OAuth2SigningKey.objects.count(), 0)
+
+
 class PluginHotSwapTests(TestCase):
     """插件完整热插拔：代码级加载/重载/卸载、URL 注册表、安装 API 与依赖环。"""
 

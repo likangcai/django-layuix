@@ -24,12 +24,15 @@ from .enterprise import (
     create_oauth2_device_code, get_active_tenant, get_active_tenant_id,
     hash_client_secret,
     introspect_oauth2_token, issue_oauth2_token_pair, multi_tenant_enabled,
-    normalize_oauth2_pkce, normalize_oauth2_scope, oauth2_param,
+    has_openid_scope, issue_oidc_id_token,
+    normalize_oauth2_pkce, normalize_oauth2_response_type,
+    normalize_oauth2_scope, oauth2_param,
     poll_oauth2_device_code, resolve_oauth2_access_token,
     resolve_oauth2_refresh_token, revoke_oauth2_token, switch_tenant,
     user_tenant_ids, validate_oauth2_grant, validate_oauth2_redirect_uri,
     validate_oauth2_response_type, validate_oauth2_scope,
 )
+from . import oidc
 from .models import (
     BatchTask, OAuth2Client, PluginConfig, Tenant, TenantMembership,
 )
@@ -185,7 +188,9 @@ def oauth2_authorize(request):
     if request.method not in ('GET', 'POST'):
         return _oauth2_error('invalid_request', 'Method not allowed', status=405)
     params = request.GET if request.method == 'GET' else get_request_body(request)
-    response_type = oauth2_param(params, 'response_type') or 'code'
+    response_type = normalize_oauth2_response_type(
+        oauth2_param(params, 'response_type') or 'code'
+    )
     client_id = oauth2_param(params, 'client_id')
     redirect_uri = oauth2_param(params, 'redirect_uri')
     state = oauth2_param(params, 'state')
@@ -194,14 +199,24 @@ def oauth2_authorize(request):
         return _oauth2_error('invalid_client', 'Client not found', status=401)
     if not validate_oauth2_redirect_uri(client, redirect_uri):
         return _oauth2_error('invalid_request', 'Invalid redirect_uri')
-    use_fragment = response_type == 'token'
+    scopes = normalize_oauth2_scope(oauth2_param(params, 'scope'))
+    response_parts = response_type.split()
+    wants_id_token = 'id_token' in response_parts
+    wants_access_token = 'token' in response_parts
+    openid_requested = has_openid_scope(scopes)
+    use_fragment = wants_access_token or wants_id_token
+    # 非 openid 的 id_token 响应类型按旧约定拒绝，错误仍走 query，避免回归。
+    if wants_id_token and not openid_requested:
+        return _oauth2_error(
+            'unsupported_response_type', 'id_token requires openid scope',
+            redirect_uri=redirect_uri, state=state,
+        )
     if (response_type not in OAUTH2_SUPPORTED_RESPONSE_TYPES
             or not validate_oauth2_response_type(client, response_type)):
         return _oauth2_error(
             'unsupported_response_type', 'Unsupported response_type',
             redirect_uri=redirect_uri, state=state, fragment=use_fragment,
         )
-    scopes = normalize_oauth2_scope(oauth2_param(params, 'scope'))
     if not validate_oauth2_scope(client, scopes):
         return _oauth2_error(
             'invalid_scope', 'Requested scope exceeds client scope',
@@ -217,9 +232,10 @@ def oauth2_authorize(request):
             redirect_uri=redirect_uri, state=state, fragment=use_fragment,
         )
 
+    nonce = oauth2_param(params, 'nonce')
     if response_type == 'code':
         row = create_oauth2_authorization_code(
-            client, request.user, redirect_uri, scopes, challenge, method
+            client, request.user, redirect_uri, scopes, challenge, method, nonce=nonce
         )
         payload = {'code': row.code, 'redirect_uri': redirect_uri}
         if state:
@@ -228,12 +244,28 @@ def oauth2_authorize(request):
             return _oauth2_redirect(redirect_uri, payload)
         return _oauth2_json(payload)
 
-    result = issue_oauth2_token_pair(
-        client, user=request.user, scopes=scopes,
-        tenant_id=get_active_tenant_id(request=request, user=request.user),
-        include_refresh=False, grant_type=OAUTH2_GRANT_IMPLICIT,
-    )
-    callback_params = dict(result)
+    tenant_id = get_active_tenant_id(request=request, user=request.user)
+    if response_type == 'id_token':
+        callback_params = {
+            'id_token': issue_oidc_id_token(
+                client, user=request.user, scopes=scopes, nonce=nonce,
+                auth_time=timezone.now(), tenant_id=tenant_id,
+                issuer=oidc.resolve_issuer(request),
+            ),
+        }
+    else:
+        result = issue_oauth2_token_pair(
+            client, user=request.user, scopes=scopes, tenant_id=tenant_id,
+            include_refresh=False, grant_type=OAUTH2_GRANT_IMPLICIT,
+        )
+        callback_params = dict(result)
+        if wants_id_token:
+            callback_params['id_token'] = issue_oidc_id_token(
+                client, user=request.user, scopes=scopes, nonce=nonce,
+                access_token=result.get('access_token', ''),
+                auth_time=timezone.now(), tenant_id=tenant_id,
+                issuer=oidc.resolve_issuer(request),
+            )
     if state:
         callback_params['state'] = state
     if request.method == 'GET':
@@ -266,6 +298,15 @@ def oauth2_token(request):
             tenant_id=get_active_tenant_id(user=row.user),
             grant_type=grant_type,
         )
+        if has_openid_scope(row.scopes):
+            code_value = oauth2_param(body, 'code')
+            result['id_token'] = issue_oidc_id_token(
+                client, user=row.user, scopes=row.scopes, nonce=row.nonce,
+                access_token=result['access_token'], code=code_value,
+                auth_time=row.create_time or timezone.now(),
+                tenant_id=get_active_tenant_id(user=row.user),
+                issuer=oidc.resolve_issuer(request),
+            )
         return _oauth2_json(result)
 
     if grant_type == OAUTH2_GRANT_CLIENT_CREDENTIALS:
@@ -449,6 +490,89 @@ def oauth2_device_confirm(request):
         'client_id': row.client_id,
         'scope': ' '.join(row.scopes or []),
     })
+
+
+# ==================== OpenID Connect ====================
+
+def oidc_discovery(request):
+    """GET /oidc/.well-known/openid-configuration - 公开 OIDC discovery 文档。"""
+    if request.method != 'GET':
+        return _oauth2_error('invalid_request', 'Method not allowed', status=405)
+    issuer = oidc.resolve_issuer(request)
+    metadata = {
+        'issuer': issuer,
+        'authorization_endpoint': request.build_absolute_uri(
+            '/admin/api/rbac/oauth2/authorize/'
+        ),
+        'token_endpoint': request.build_absolute_uri('/admin/api/rbac/oauth2/token/'),
+        'userinfo_endpoint': request.build_absolute_uri('/admin/api/rbac/oauth2/userinfo/'),
+        'jwks_uri': request.build_absolute_uri(oidc.jwks_uri(issuer)),
+        'revocation_endpoint': request.build_absolute_uri('/admin/api/rbac/oauth2/revoke/'),
+        'introspection_endpoint': request.build_absolute_uri(
+            '/admin/api/rbac/oauth2/introspect/'
+        ),
+        'device_authorization_endpoint': request.build_absolute_uri(
+            '/admin/api/rbac/oauth2/device_authorize/'
+        ),
+        'response_types_supported': list(OAUTH2_SUPPORTED_RESPONSE_TYPES),
+        'grant_types_supported': [
+            'authorization_code', 'implicit', 'client_credentials', 'password',
+            'refresh_token', 'urn:ietf:params:oauth:grant-type:device_code',
+        ],
+        'subject_types_supported': ['public'],
+        'id_token_signing_alg_values_supported': ['RS256'],
+        'scopes_supported': ['openid', 'profile', 'email', 'read', 'write'],
+        'token_endpoint_auth_methods_supported': [
+            'client_secret_basic', 'client_secret_post', 'none',
+        ],
+        'claims_supported': [
+            'iss', 'sub', 'aud', 'exp', 'iat', 'auth_time', 'nonce',
+            'at_hash', 'c_hash', 'preferred_username', 'name', 'email', 'tenant_id',
+        ],
+        'code_challenge_methods_supported': ['plain', 'S256'],
+    }
+    return _oauth2_json(metadata)
+
+
+def oidc_jwks(request):
+    """GET /oidc/jwks.json - 公开 JWKS，仅包含公钥字段。"""
+    if request.method != 'GET':
+        return _oauth2_error('invalid_request', 'Method not allowed', status=405)
+    return _oauth2_json(oidc.build_jwks())
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('oidc:manage')
+def oidc_settings(request):
+    """GET /oidc/settings/ - OIDC 配置与密钥摘要，需要 oidc:manage。"""
+    if request.method != 'GET':
+        return error_response('Method not allowed', 405)
+    issuer = oidc.resolve_issuer(request)
+    key = oidc.ensure_active_signing_key()
+    keys = [
+        oidc.public_key_payload(row)
+        for row in oidc.OAuth2SigningKey.objects.all().order_by('-create_time', '-id')
+    ]
+    return success_response({
+        'issuer': issuer,
+        'discovery_url': oidc.discovery_url(issuer),
+        'jwks_uri': oidc.jwks_uri(issuer),
+        'active_kid': key.kid,
+        'active_algorithm': key.algorithm,
+        'keys': keys,
+    })
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('oidc:manage')
+def oidc_rotate_key(request):
+    """POST /oidc/keys/rotate/ - 轮换 RS256 签名密钥，需要 oidc:manage。"""
+    if request.method != 'POST':
+        return error_response('Method not allowed', 405)
+    key = oidc.rotate_signing_key()
+    return success_response(oidc.public_key_payload(key), msg='OIDC 签名密钥已轮换')
 
 
 # ==================== 任意颜色主题 ====================

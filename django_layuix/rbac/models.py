@@ -644,6 +644,7 @@ class OAuth2AuthorizationCode(models.Model):
     scopes = models.JSONField(default=list, blank=True, verbose_name='权限范围')
     code_challenge = models.CharField(max_length=128, blank=True, default='', verbose_name='PKCE 挑战')
     code_challenge_method = models.CharField(max_length=20, blank=True, default='', verbose_name='PKCE 方法')
+    nonce = models.CharField(max_length=255, blank=True, default='', verbose_name='OIDC nonce')
     expires_at = models.DateTimeField(verbose_name='过期时间')
     used_at = models.DateTimeField(null=True, blank=True, verbose_name='使用时间')
     create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
@@ -659,6 +660,35 @@ class OAuth2AuthorizationCode(models.Model):
 
     def __str__(self):
         return self.code[:12]
+
+
+class OAuth2SigningKey(models.Model):
+    """OIDC 签名密钥：私钥只落盘，数据库仅保存公钥 PEM 与文件路径。"""
+    STATUS_ACTIVE = 'active'
+    STATUS_RETIRED = 'retired'
+
+    kid = models.CharField(max_length=64, unique=True, verbose_name='密钥 ID')
+    algorithm = models.CharField(max_length=16, default='RS256', verbose_name='签名算法')
+    status = models.CharField(max_length=16, default=STATUS_ACTIVE, verbose_name='状态')
+    public_key_pem = models.TextField(verbose_name='公钥 PEM')
+    private_key_path = models.CharField(max_length=500, verbose_name='私钥文件路径')
+    is_current = models.BooleanField(default=False, verbose_name='当前密钥')
+    activated_at = models.DateTimeField(null=True, blank=True, verbose_name='启用时间')
+    retired_at = models.DateTimeField(null=True, blank=True, verbose_name='停用时间')
+    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
+    update_time = models.DateTimeField(auto_now=True, verbose_name='更新时间')
+
+    class Meta:
+        db_table = 'sys_oidc_signing_key'
+        verbose_name = 'OIDC 签名密钥'
+        verbose_name_plural = verbose_name
+        ordering = ['-create_time']
+        indexes = [
+            models.Index(fields=['status', 'is_current'], name='idx_oidc_key_status_current'),
+        ]
+
+    def __str__(self):
+        return self.kid
 
 
 class OAuth2Token(models.Model):

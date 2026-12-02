@@ -9,8 +9,9 @@
 【事实】本项目提供完整 OAuth2 服务端能力：授权码（含 PKCE）、隐式授权、客户端凭证、密码凭证、刷新令牌、令牌自省、令牌撤销与 RFC 8628 设备码流程。
 【事实】所有 OAuth2 专用端点均返回 RFC 标准顶层字段与标准 `error` / `error_description`，不再套项目内部 `{code, msg, data}`。
 【判断】OAuth2 access token 与项目自带 `AuthToken` 是两套凭证，`token_use` 严格隔离；默认不能用 OAuth2 token 调用既有 RBAC API。
-【本期不做】OpenID Connect `id_token`、OIDC discovery（`/.well-known/openid-configuration`）、JWKS 文档（`/.well-known/jwks.json`）与任何非对称签名文档能力、动态客户端注册、租户级 OAuth2 客户端隔离。
-【边界】不存在 `/oauth/token`、OIDC discovery 或 JWKS 路径；不要向这些路径发起请求。
+【事实】OpenID Connect 已实现：discovery、JWKS、RS256 `id_token` 与 RSA 密钥轮换；`access_token` / `refresh_token` 继续保持 HS256 与 `token_use` 隔离。
+【本期不做】动态客户端注册、租户级 OAuth2 客户端隔离。
+【边界】不存在 `/oauth/token` 路径；OIDC discovery 与 JWKS 位于 `/admin/api/rbac/oidc/` 前缀下。
 
 ---
 
@@ -26,6 +27,10 @@
 | POST | `/admin/api/rbac/oauth2/revoke/` | RFC 7009 令牌撤销；成功返回 200 空响应体 |
 | POST | `/admin/api/rbac/oauth2/device_authorize/` | RFC 8628 设备授权请求 |
 | POST | `/admin/api/rbac/oauth2/device/confirm/` | RFC 8628 用户确认/拒绝设备授权；需登录 |
+| GET | `/admin/api/rbac/oidc/.well-known/openid-configuration` | OIDC discovery（公开） |
+| GET | `/admin/api/rbac/oidc/jwks.json` | OIDC JWKS（公开，仅公钥字段） |
+| GET | `/admin/api/rbac/oidc/settings/` | OIDC 配置与密钥摘要（需 `oidc:manage`） |
+| POST | `/admin/api/rbac/oidc/keys/rotate/` | 轮换 RS256 签名密钥（需 `oidc:manage`） |
 
 【事实】OAuth2 协议端点自带客户端认证，已在 `rbac/urls.py` 中登记为公开写接口以避开后台 `AuthToken` 写保护；这并不代表端点免认证，所有 token/introspect/revoke/device_authorize 请求仍需按 OAuth2 规则认证客户端。
 【判断】`authorize` 使用前必须先完成 RBAC 登录；OAuth2 不重复实现资源所有者账号密码校验。`password` grant 属于可选后端能力，使用 Django `authenticate()` 校验。
@@ -268,6 +273,35 @@ curl -u 'device-app:secret' -X POST '.../oauth2/token/' \
 
 标准中间态错误：`authorization_pending`、`slow_down`、`expired_token`、`access_denied`。收到 `slow_down` 后必须增大轮询间隔。
 
+### 6.4 OIDC discovery、JWKS 与 id_token
+
+【事实】`issuer` 默认按当前请求生成绝对 URL（路径为 `/admin/api/rbac/oidc`），可由 `settings.LAYUI_OIDC_ISSUER` 覆盖为绝对 URL；discovery 文档的 `issuer` 与 `id_token` 的 `iss` 使用同一解析结果，始终完全一致。
+【事实】discovery 文档包含 `authorization_endpoint`、`token_endpoint`、`userinfo_endpoint`、`jwks_uri`、`revocation_endpoint`、`introspection_endpoint`、`device_authorization_endpoint`、`response_types_supported`、`grant_types_supported`、`subject_types_supported`、`id_token_signing_alg_values_supported`（仅 `RS256`）、`scopes_supported`（含 `openid` / `profile` / `email`）、`token_endpoint_auth_methods_supported`、`claims_supported` 与 `code_challenge_methods_supported`。
+【事实】仅当请求 `scope` 含 `openid` 时才签发 `id_token`；`access_token` / `refresh_token` 仍为 HS256，且 `token_use` 分别为 `oauth2_access` / `oauth2_refresh`，不会与 `id_token` 混用。
+
+`id_token` 为 RS256 签名 JWT，头部包含 `alg=RS256`、`typ=JWT`、`kid`。claims 至少包含：
+
+| claim | 说明 |
+|---|---|
+| `iss` | 与 discovery `issuer` 完全相同 |
+| `sub` | 用户主键字符串；无用户时为 `client_id` |
+| `aud` | `client_id` |
+| `exp` / `iat` | 过期与签发时间；有效期由 `LAYUI_OIDC_ID_TOKEN_EXPIRE_SECONDS` 控制，默认 3600 秒 |
+| `auth_time` | 授权认证时间 |
+| `nonce` | authorize 请求携带时原样写入；授权码流程随授权码持久化 |
+| `at_hash` | `access_token` 的 OIDC 截断 SHA-256 摘要（RS256 取左半部分） |
+| `c_hash` | 授权码流程中的授权码截断哈希 |
+| `preferred_username` / `name` / `email` | 请求 `profile` / `email` scope 时按可用信息写入 |
+
+调用方式：
+
+- 授权码流程：`GET /oauth2/authorize/?response_type=code&scope=openid...&nonce=...`，随后 `POST /oauth2/token/`；响应在标准 OAuth2 字段外追加 `id_token`。
+- 隐式流程：`response_type=token id_token` 或 `response_type=id_token` 且 `scope` 含 `openid`；`id_token` 通过 URL fragment 返回，不返回 `refresh_token`。
+
+【安全】RSA 私钥 PEM 只写入 `settings.LAYUI_OIDC_KEY_DIR` 指定目录（默认 `MEDIA_ROOT/oidc_keys`），文件权限尽量设置为 `0o600`；数据库只保存相对路径与公钥 PEM。`/oidc/jwks.json` 只返回 `kty` / `use` / `alg` / `kid` / `n` / `e`，`settings` / `rotate` 管理接口也不返回私钥内容或私钥路径。
+
+【事实】首次需要签名时自动创建 active key。`POST /oidc/keys/rotate/` 生成新的 RSA 2048 密钥并立即置为当前 active key；旧 key 变为 `retired`，但公钥仍保留在 JWKS 中，因此轮换前签发的 `id_token` 仍可通过对应 `kid` 验签。
+
 ## 7. 与现有认证体系的关系
 
 - 【事实】通用认证桥接 (`django_layuix.integrations.auth`) 的协议是 `func(request) -> user|None`，注册方式见 `INTEGRATION_GUIDE.md` 第 2 节。
@@ -293,12 +327,9 @@ curl -u 'device-app:secret' -X POST '.../oauth2/token/' \
 
 ## 9. 明确不做的边界
 
-- 不做 OIDC discovery：不提供 `/.well-known/openid-configuration` 或任何 discovery 文档。
-- 不做 JWKS：不提供 `/.well-known/jwks.json`、不发布公钥集合。
-- 不签发 `id_token`，不支持 `openid` 作为 OIDC 身份声明。
-- 不提供任何非对称签名文档能力；当前 JWT 仅使用 HS256 对称签名，且签名密钥与 `AuthToken` 体系隔离。
 - 不做动态客户端注册；客户端由管理端写入 `OAuth2Client`。
 - 不做租户级 OAuth2 客户端隔离；多租户仅作为可选 `tenant_id` 声明写入令牌。
+- 不做 OIDC 动态密钥发布/删除；轮换只新增密钥并保留旧公钥用于验签。
 
 ## 10. 验收清单
 
@@ -313,4 +344,8 @@ curl -u 'device-app:secret' -X POST '.../oauth2/token/' \
 - [ ] 设备码从 `authorization_pending` 经确认后成功换 token，并支持 `slow_down` / `expired_token` / `access_denied`。
 - [ ] 所有 OAuth2 专用端点使用标准顶层字段与标准错误；`token` 带防缓存头，`invalid_client` 带 `WWW-Authenticate`。
 - [ ] OAuth2 token 不能调用项目自带 RBAC API，反向亦不成立。
-- [ ] 不存在 OIDC discovery、JWKS、`id_token` 或非对称签名文档能力。
+- [ ] discovery 的 `issuer` 与 `id_token` 的 `iss` 完全一致，JWKS 仅含公钥字段。
+- [ ] 授权码与隐式流程在含 `openid` scope 时签发可用 JWKS 验签的 RS256 `id_token`，`nonce` / `at_hash` / `c_hash` 正确。
+- [ ] 未含 `openid` scope 的 OAuth2 流程不返回 `id_token`。
+- [ ] 轮换后新 `kid` 立即生效，旧公钥仍在 JWKS，旧 `id_token` 仍可验证；私钥从不通过 API/JWKS 暴露。
+- [ ] `oidc:manage` 未授权用户访问 `oidc/settings/` 与 `oidc/keys/rotate/` 返回 403。

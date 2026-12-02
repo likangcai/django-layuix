@@ -72,6 +72,7 @@ class Command(BaseCommand):
         self._ensure_permission_menu()
         self._ensure_1170_menus()
         self._ensure_1180_menus()
+        self._ensure_oidc_menu()
 
         # 无论菜单是否已存在，都继续执行角色和配置的初始化
         # 这确保了即使其他 app 抢跑了菜单注册，角色和配置也能正确创建
@@ -315,6 +316,44 @@ class Command(BaseCommand):
             if menu.permission != 'message:view':
                 menu.permission = 'message:view'
                 updated.append('permission')
+            if updated:
+                menu.save(update_fields=updated)
+        admin_role = Role.objects.filter(code='admin').first()
+        if admin_role and not admin_role.menus.filter(pk=menu.pk).exists():
+            admin_role.menus.add(menu)
+
+    def _ensure_oidc_menu(self):
+        """为 OIDC 签名密钥管理补齐系统管理菜单。"""
+        parent = Menu.objects.filter(name='系统管理', parent__isnull=True).order_by('id').first()
+        if not parent:
+            return
+        menu = Menu.objects.filter(name='OIDC 管理').order_by('id').first()
+        if not menu:
+            menu = Menu.objects.create(
+                name='OIDC 管理', name_en='OIDC Management', name_zh_hans='OIDC 管理',
+                icon='layui-icon-key', path='/static/layui/pages/oidc-settings.html',
+                permission='oidc:manage', menu_type=2, sort=7, parent=parent,
+                status=True, visible=True,
+                backend_visible=True, frontend_visible=True,
+            )
+            self.stdout.write(self.style.SUCCESS('  创建菜单: OIDC 管理'))
+        else:
+            updated = []
+            if menu.parent_id != parent.pk:
+                menu.parent = parent
+                updated.append('parent')
+            if menu.icon != 'layui-icon-key':
+                menu.icon = 'layui-icon-key'
+                updated.append('icon')
+            if menu.path != '/static/layui/pages/oidc-settings.html':
+                menu.path = '/static/layui/pages/oidc-settings.html'
+                updated.append('path')
+            if menu.permission != 'oidc:manage':
+                menu.permission = 'oidc:manage'
+                updated.append('permission')
+            if menu.sort != 7:
+                menu.sort = 7
+                updated.append('sort')
             if updated:
                 menu.save(update_fields=updated)
         admin_role = Role.objects.filter(code='admin').first()

@@ -9,6 +9,16 @@
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-02
+
+### 🆔 OpenID Connect
+- 🟡 **Discovery** — 新增公开 `/.well-known/openid-configuration`，issuer 为按请求派生的绝对 URL，可用 `LAYUI_OIDC_ISSUER` 覆盖
+- 🟡 **JWKS** — 新增公开 `/jwks.json`，仅发布公钥字段；RSA 私钥落盘且不通过 API 暴露
+- 🟡 **id_token** — `openid` scope 签发 RS256 `id_token`，包含 `kid/nonce/at_hash/c_hash/auth_time` 等标准 claims
+- 🟡 **密钥轮换** — 支持运行时轮换 RSA 2048 密钥，旧公钥保留在 JWKS 以验证历史令牌
+- 🟡 **管理界面** — 新增“系统管理 → OIDC 管理”，展示服务地址、当前密钥与密钥列表，支持二次确认轮换
+- 🟡 **静态资源缓存** — 页面静态资源版本参数同步到 `2.1.0`
+
 ## [2.0.0] - 2026-12-01
 
 ### 🔐 完整 OAuth2 服务端

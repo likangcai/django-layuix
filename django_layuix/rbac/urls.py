@@ -20,6 +20,8 @@ _OAUTH2_PUBLIC_PATHS = [
     '/admin/api/rbac/oauth2/revoke/',
     '/admin/api/rbac/oauth2/device_authorize/',
     '/admin/api/rbac/oauth2/device/confirm/',
+    '/admin/api/rbac/oidc/.well-known/openid-configuration',
+    '/admin/api/rbac/oidc/jwks.json',
 ]
 _configured_public_paths = getattr(settings, 'LAYUIX_PUBLIC_API_PATHS', None)
 if _configured_public_paths is None:
@@ -89,6 +91,18 @@ urlpatterns = [
     path('oauth2/revoke/', enterprise_views.oauth2_revoke, name='rbac_oauth2_revoke'),
     path('oauth2/device_authorize/', enterprise_views.oauth2_device_authorize, name='rbac_oauth2_device_authorize'),
     path('oauth2/device/confirm/', enterprise_views.oauth2_device_confirm, name='rbac_oauth2_device_confirm'),
+
+    # OpenID Connect：discovery/JWKS 公开，管理接口由 oidc:manage 保护
+    path(
+        'oidc/.well-known/openid-configuration', enterprise_views.oidc_discovery,
+        name='rbac_oidc_discovery',
+    ),
+    path('oidc/jwks.json', enterprise_views.oidc_jwks, name='rbac_oidc_jwks'),
+    path('oidc/settings/', enterprise_views.oidc_settings, name='rbac_oidc_settings'),
+    path(
+        'oidc/keys/rotate/', enterprise_views.oidc_rotate_key,
+        name='rbac_oidc_rotate_key',
+    ),
 
     # 插件工具链
     path('plugins/install/', enterprise_views.plugin_install, name='rbac_plugin_install'),

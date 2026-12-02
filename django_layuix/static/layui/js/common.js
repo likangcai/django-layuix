@@ -1381,6 +1381,7 @@ var PAGE_PERMISSION_MAP = {
     '/static/layui/pages/plugin-dependencies.html': 'plugin:view',
     '/static/layui/pages/message.html': 'message:view',
     '/static/layui/pages/theme-editor.html': 'theme:view',
+    '/static/layui/pages/oidc-settings.html': 'oidc:manage',
     '/static/layui/pages/job-level.html': 'job_level:view',
     '/static/layui/pages/frontend.html': 'frontend:view',
     '/static/permission_demo/pages/order.html': 'permission_demo:view',

@@ -21,6 +21,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from . import oidc
 from .models import (
     OAuth2AuthorizationCode, OAuth2Client, OAuth2DeviceCode, OAuth2Token,
     Tenant, TenantMembership,
@@ -42,7 +43,9 @@ OAUTH2_SUPPORTED_GRANTS = (
 OAUTH2_PKCE_PLAIN = 'plain'
 OAUTH2_PKCE_S256 = 'S256'
 OAUTH2_SUPPORTED_PKCE_METHODS = (OAUTH2_PKCE_PLAIN, OAUTH2_PKCE_S256)
-OAUTH2_SUPPORTED_RESPONSE_TYPES = ('code', 'token')
+# OIDC 复用 implicit 分支：id_token 单独返回，token id_token 与 access_token 一起返回。
+OAUTH2_SUPPORTED_RESPONSE_TYPES = ('code', 'token', 'id_token', 'token id_token')
+OIDC_SCOPE = 'openid'
 
 
 def multi_tenant_enabled():
@@ -163,15 +166,33 @@ def validate_oauth2_grant(client, grant_type):
     return grant_type in (client.grant_types or [])
 
 
+def normalize_oauth2_response_type(value):
+    """规范化 response_type：去重并按协议常用顺序排列，便于统一校验。"""
+    order = {'code': 0, 'token': 1, 'id_token': 2}
+    parts = [part for part in str(value or '').split() if part]
+    unique = []
+    for part in parts:
+        if part not in unique:
+            unique.append(part)
+    unique.sort(key=lambda part: (order.get(part, 99), part))
+    return ' '.join(unique)
+
+
 def validate_oauth2_response_type(client, response_type):
     """校验 response_type 及对应授权类型。"""
-    if response_type == 'code':
+    normalized = normalize_oauth2_response_type(response_type)
+    if normalized == 'code':
         grant_type = OAUTH2_GRANT_AUTHORIZATION_CODE
-    elif response_type == 'token':
+    elif normalized in ('token', 'id_token', 'token id_token'):
         grant_type = OAUTH2_GRANT_IMPLICIT
     else:
         return False
     return validate_oauth2_grant(client, grant_type)
+
+
+def has_openid_scope(scopes):
+    """判断请求是否包含 OIDC 的 openid scope。"""
+    return OIDC_SCOPE in normalize_oauth2_scope(scopes)
 
 
 def normalize_oauth2_pkce(challenge, method):
@@ -359,6 +380,50 @@ def issue_oauth2_token_pair(client, user=None, scopes=None, tenant_id=None,
     return result
 
 
+def issue_oidc_id_token(client, user=None, scopes=None, nonce='', access_token='',
+                        code='', auth_time=None, tenant_id=None, issuer=None):
+    """签发 RS256 id_token；access/refresh token 仍由 HS256 体系独立签发。"""
+    now_ts = int(time.time())
+    try:
+        ttl = int(getattr(settings, 'LAYUI_OIDC_ID_TOKEN_EXPIRE_SECONDS', 3600))
+    except (TypeError, ValueError):
+        ttl = 3600
+    if getattr(auth_time, 'timestamp', None):
+        auth_time_ts = int(auth_time.timestamp())
+    else:
+        try:
+            auth_time_ts = int(auth_time) if auth_time else now_ts
+        except (TypeError, ValueError):
+            auth_time_ts = now_ts
+    scopes = normalize_oauth2_scope(scopes)
+    claims = {
+        'iss': issuer or oidc.resolve_issuer(),
+        'sub': str(user.pk) if user is not None else client.client_id,
+        'aud': client.client_id,
+        'exp': now_ts + ttl,
+        'iat': now_ts,
+        'auth_time': auth_time_ts,
+    }
+    if nonce:
+        claims['nonce'] = str(nonce)
+    if access_token:
+        claims['at_hash'] = oidc.access_token_hash(access_token)
+    if code:
+        claims['c_hash'] = oidc.code_hash(code)
+    if tenant_id:
+        claims['tenant_id'] = int(tenant_id)
+    if 'profile' in scopes and user is not None:
+        claims['preferred_username'] = user.username
+        nickname = getattr(user, 'nickname', '')
+        if nickname:
+            claims['name'] = nickname
+    if 'email' in scopes and user is not None:
+        email = getattr(user, 'email', '')
+        if email:
+            claims['email'] = email
+    return oidc.sign_id_token(claims)
+
+
 def resolve_oauth2_access_token(token):
     """校验 OAuth2 access token，返回 (token_record, payload)。"""
     payload = _unverified_oauth2_payload(token)
@@ -523,8 +588,9 @@ def revoke_oauth2_token(token, client=None, token_type_hint=None):
 
 
 def create_oauth2_authorization_code(client, user, redirect_uri, scopes,
-                                     code_challenge='', code_challenge_method=''):
-    """创建一次性授权码，默认有效期 10 分钟。"""
+                                     code_challenge='', code_challenge_method='',
+                                     nonce=''):
+    """创建一次性授权码，默认有效期 10 分钟；OIDC nonce 随授权码持久化。"""
     code = secrets.token_urlsafe(32)
     code_challenge_method = normalize_oauth2_pkce(code_challenge, code_challenge_method) or ''
     return OAuth2AuthorizationCode.objects.create(
@@ -533,6 +599,7 @@ def create_oauth2_authorization_code(client, user, redirect_uri, scopes,
         scopes=normalize_oauth2_scope(scopes),
         code_challenge=str(code_challenge or ''),
         code_challenge_method=code_challenge_method,
+        nonce=str(nonce or ''),
         expires_at=timezone.now() + timedelta(minutes=10),
     )
 

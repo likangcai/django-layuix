@@ -39,6 +39,7 @@ MENU_PATH_MAP = {
     "/ops/plugin-dependencies": "/static/layui/pages/plugin-dependencies.html",
     "/system/message": "/static/layui/pages/message.html",
     "/system/theme-editor": "/static/layui/pages/theme-editor.html",
+    "/system/oidc-settings": "/static/layui/pages/oidc-settings.html",
 }
 
 def _build_menu_tree(menus, parent_id=None):

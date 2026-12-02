@@ -356,6 +356,7 @@ class Migration(migrations.Migration):
                 ('scopes', models.JSONField(blank=True, default=list, verbose_name='权限范围')),
                 ('code_challenge', models.CharField(blank=True, default='', max_length=128, verbose_name='PKCE 挑战')),
                 ('code_challenge_method', models.CharField(blank=True, default='', max_length=20, verbose_name='PKCE 方法')),
+                ('nonce', models.CharField(blank=True, default='', max_length=255, verbose_name='OIDC nonce')),
                 ('expires_at', models.DateTimeField(verbose_name='过期时间')),
                 ('used_at', models.DateTimeField(blank=True, null=True, verbose_name='使用时间')),
                 ('create_time', models.DateTimeField(auto_now_add=True, verbose_name='创建时间')),
@@ -366,6 +367,28 @@ class Migration(migrations.Migration):
                 'verbose_name': 'OAuth2 授权码',
                 'verbose_name_plural': 'OAuth2 授权码',
                 'db_table': 'sys_oauth2_code',
+                'ordering': ['-create_time'],
+            },
+        ),
+        migrations.CreateModel(
+            name='OAuth2SigningKey',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('kid', models.CharField(max_length=64, unique=True, verbose_name='密钥 ID')),
+                ('algorithm', models.CharField(default='RS256', max_length=16, verbose_name='签名算法')),
+                ('status', models.CharField(default='active', max_length=16, verbose_name='状态')),
+                ('public_key_pem', models.TextField(verbose_name='公钥 PEM')),
+                ('private_key_path', models.CharField(max_length=500, verbose_name='私钥文件路径')),
+                ('is_current', models.BooleanField(default=False, verbose_name='当前密钥')),
+                ('activated_at', models.DateTimeField(blank=True, null=True, verbose_name='启用时间')),
+                ('retired_at', models.DateTimeField(blank=True, null=True, verbose_name='停用时间')),
+                ('create_time', models.DateTimeField(auto_now_add=True, verbose_name='创建时间')),
+                ('update_time', models.DateTimeField(auto_now=True, verbose_name='更新时间')),
+            ],
+            options={
+                'verbose_name': 'OIDC 签名密钥',
+                'verbose_name_plural': 'OIDC 签名密钥',
+                'db_table': 'sys_oidc_signing_key',
                 'ordering': ['-create_time'],
             },
         ),
@@ -822,6 +845,10 @@ class Migration(migrations.Migration):
         migrations.AddIndex(
             model_name='oauth2token',
             index=models.Index(fields=['client', 'revoked_at'], name='idx_oauth_token_client_revoked'),
+        ),
+        migrations.AddIndex(
+            model_name='oauth2signingkey',
+            index=models.Index(fields=['status', 'is_current'], name='idx_oidc_key_status_current'),
         ),
         migrations.AddIndex(
             model_name='operationlog',
