@@ -6247,6 +6247,9 @@ class FrontendVisibilityTests(SimpleTestCase):
         self.assertIn('.layui-layer.layui-layer-dialog .layui-layer-title', css)
         self.assertIn('.layui-layer.layui-layer-dialog .layui-layer-btn', css)
         self.assertIn('.layui-layer.layui-layer-dialog .layui-layer-btn .layui-layer-btn0', css)
+        self.assertIn('min-width: 360px', css)
+        self.assertIn('.layui-layer-dialog .layui-layer-content.layui-layer-padding', css)
+        self.assertIn('.layui-layer-dialog .layui-layer-content .layui-layer-face', css)
         self.assertIn("layer.confirm(t('oidcSettings.confirmRotateText')", oidc)
 
     def test_policy_console_cards_and_status_placement(self):
