@@ -6159,6 +6159,17 @@ class FrontendVisibilityTests(SimpleTestCase):
         self.assertIn("'/static/layui/pages/register.html'", common)
         self.assertIn("'/static/layui/pages/404.html'", common)
 
+    def test_confirm_dialogs_use_admin_visual_language(self):
+        """原生 layer.confirm 弹窗与后台统一弹窗视觉对齐。"""
+        css = (self.root / 'django_layuix/static/layui/css/admin.css').read_text(
+            encoding='utf-8-sig'
+        )
+        oidc = self._read(self.pages_dir / 'oidc-settings.html')
+        self.assertIn('.layui-layer.layui-layer-dialog .layui-layer-title', css)
+        self.assertIn('.layui-layer.layui-layer-dialog .layui-layer-btn', css)
+        self.assertIn('.layui-layer.layui-layer-dialog .layui-layer-btn .layui-layer-btn0', css)
+        self.assertIn("layer.confirm(t('oidcSettings.confirmRotateText')", oidc)
+
     def test_policy_console_cards_and_status_placement(self):
         """权限治理三页卡片同行展示，状态提示贴近对应面板。"""
         abac = self._read(self.pages_dir / 'abac.html')

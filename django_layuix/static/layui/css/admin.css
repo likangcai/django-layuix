@@ -2929,6 +2929,62 @@ textarea:focus-visible,
     border-top-color: var(--card-border);
 }
 
+/* 原生 layer.confirm / alert 弹窗对齐后台统一视觉 */
+.layui-layer.layui-layer-dialog {
+    border: 0;
+    border-radius: 12px;
+    box-shadow: 0 18px 50px rgba(15, 23, 42, .22);
+}
+.layui-layer.layui-layer-dialog .layui-layer-title {
+    height: 52px;
+    line-height: 52px;
+    padding: 0 52px 0 20px;
+    border: 0;
+    background: #1f2937;
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 600;
+}
+.layui-layer.layui-layer-dialog .layui-layer-setwin { top: 18px; right: 16px; }
+.layui-layer.layui-layer-dialog .layui-layer-setwin .layui-layer-close { filter: invert(1); opacity: .82; }
+.layui-layer.layui-layer-dialog .layui-layer-content {
+    padding: 20px 24px 12px;
+    background: var(--card-bg);
+    color: var(--text-primary);
+}
+.layui-layer.layui-layer-dialog .layui-layer-btn {
+    padding: 12px 20px;
+    border-top: 1px solid var(--card-border);
+    background: #f8fafc;
+    text-align: right;
+}
+.layui-layer.layui-layer-dialog .layui-layer-btn a {
+    height: 34px;
+    line-height: 32px;
+    margin: 0 0 0 8px;
+    padding: 0 18px;
+    border-radius: 6px;
+}
+.layui-layer.layui-layer-dialog .layui-layer-btn .layui-layer-btn0 {
+    border-color: #1E9FFF;
+    background: #1E9FFF;
+    color: #ffffff;
+}
+.layui-layer.layui-layer-dialog .layui-layer-btn .layui-layer-btn1 {
+    border-color: #dbe3ee;
+    background: #ffffff;
+    color: #475569;
+}
+[data-theme-mode="dark"] .layui-layer.layui-layer-dialog .layui-layer-btn {
+    background: var(--bg-secondary);
+    border-top-color: var(--card-border);
+}
+[data-theme-mode="dark"] .layui-layer.layui-layer-dialog .layui-layer-btn .layui-layer-btn1 {
+    border-color: var(--card-border);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+}
+
 /* ==========================================================================
    权限治理工作台：约束 / ABAC / 数据范围共用设计语言
    ========================================================================== */
