@@ -318,10 +318,40 @@ def get_mail_config():
         return {}
 
 
+def resolve_email_recipients(recipients):
+    """解析邮件收件人，兼容对象数组与历史逗号分隔字符串。
+
+    对象数组格式：[{'type': 'user', 'id': 1}, {'type': 'email', 'email': 'a@b.c'}]
+    用户类型会实时查库取 email（用户改邮箱后无需改配置），最终去重。
+    """
+    import re
+    result = []
+    items = recipients if isinstance(recipients, (list, tuple)) else (
+        [item.strip() for item in str(recipients or '').split(',') if item.strip()]
+    )
+    for item in items:
+        if isinstance(item, dict):
+            if item.get('type') == 'user' and item.get('id'):
+                try:
+                    from django.contrib.auth import get_user_model
+                    User = get_user_model()
+                    user = User.objects.filter(pk=item['id']).first()
+                    if user and getattr(user, 'email', ''):
+                        result.append(user.email)
+                except Exception:
+                    pass
+            elif item.get('type') == 'email' and item.get('email'):
+                result.append(str(item['email']).strip())
+        elif isinstance(item, str) and item.strip():
+            value = item.strip()
+            # 兼容 "用户名 (邮箱)" 历史格式
+            match = re.search(r'\(([^()]+@[^()]+\.[^()]+)\)', value)
+            result.append(match.group(1) if match else value)
+    return list(dict.fromkeys([item for item in result if item]))
+
+
 def _send_email(config, subject, content, dry_run, template_type='markdown', at=None):
-    recipients = config.get('recipients')
-    if isinstance(recipients, str):
-        recipients = [item.strip() for item in recipients.split(',') if item.strip()]
+    recipients = resolve_email_recipients(config.get('recipients'))
     if not recipients:
         raise MessagePushError('邮箱渠道缺少收件人')
     if dry_run:

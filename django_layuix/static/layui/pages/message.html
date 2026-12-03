@@ -7,8 +7,8 @@
     <title data-i18n="message.title">消息推送</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.64">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.64">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.65">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.65">
     <script>
         (function() {
             var themeMode = 'light';
@@ -140,6 +140,18 @@
         .message-target-option { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--text-primary); cursor: pointer; }
         .message-target-option .message-tpl-hint { margin-top: 0; }
         .message-send-form .is-hidden { display: none !important; }
+        /* 邮箱收件人编辑器（参考项目交互） */
+        .email-recipients-container { width: 100%; }
+        .recipients-list { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; min-height: 32px; }
+        .recipient-tag { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 4px; font-size: 12px; }
+        .recipient-tag.user { background: rgba(30, 159, 255, .12); color: var(--primary-color); }
+        .recipient-tag.email { background: rgba(95, 184, 120, .12); color: var(--success-color); }
+        .recipient-tag-remove { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 14px; line-height: 1; padding: 0 0 0 2px; opacity: .7; }
+        .recipient-tag-remove:hover { opacity: 1; }
+        .add-recipient-row { display: flex; gap: 8px; align-items: center; }
+        .add-recipient-row > select, .add-recipient-row > div { flex: 1; min-width: 0; }
+        .add-recipient-row .layui-input { height: 38px; }
+        .add-recipient-row .layui-btn { margin-left: 0; height: 38px; line-height: 38px; }
         @media (max-width: 1100px) {
             .message-form-grid { grid-template-columns: 1fr; }
         }
@@ -242,8 +254,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=2.4.64"></script>
-<script src="/static/layui/js/i18n.js?v=2.4.64"></script>
+<script src="/static/layui/js/common.js?v=2.4.65"></script>
+<script src="/static/layui/js/i18n.js?v=2.4.65"></script>
 <script>
 I18N.getLang();
 renderI18n();
@@ -420,13 +432,23 @@ layui.use(['table', 'form', 'layer'], function() {
             var value = esc(config && config[field.key] != null ? config[field.key] : '');
             var required = field.required ? ' lay-verify="required"' : '';
             if (field.type === 'recipients') {
+                // 参考项目交互：标签列表 + 类型下拉 + 用户下拉/邮箱输入 + 添加按钮
+                var rawRecipients = config && config[field.key] != null ? config[field.key] : [];
                 html += '<div class="layui-form-item message-form-full"><label class="layui-form-label">' + esc(field.label) + '</label>'
                     + '<div class="layui-input-block">'
-                    + '<div class="message-target-row"><input type="text" class="layui-input" data-config-key="recipients" value="' + value + '" placeholder="' + t('message.recipientConfigHint') + '"' + required + '></div>'
-                    + '<div class="message-chips" id="channelRecipientChips"></div>'
-                    + '<div class="message-target-row" style="margin-top:8px;"><input type="text" class="layui-input" id="channelUserKeyword" placeholder="' + t('message.userSearchHint') + '" autocomplete="off">'
-                    + '<button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="searchChannelUsersBtn">' + t('common.search') + '</button></div>'
-                    + '<div class="message-picker-list is-hidden" id="channelUserList"></div>'
+                    + '<input type="hidden" data-config-key="recipients" value="' + esc(typeof rawRecipients === 'string' ? rawRecipients : JSON.stringify(rawRecipients)) + '">'
+                    + '<div class="email-recipients-container">'
+                    + '<div class="recipients-list" id="channelRecipientTags"></div>'
+                    + '<div class="add-recipient-row">'
+                    + '<select id="newRecipientType" lay-filter="recipientTypeSelect">'
+                    + '<option value="user">' + t('message.recipientTypeUser') + '</option>'
+                    + '<option value="email"' + (rawRecipients && (typeof rawRecipients === 'string' || !rawRecipients.length) ? ' selected' : '') + '>' + t('message.recipientTypeEmail') + '</option>'
+                    + '</select>'
+                    + '<div id="recipientUserWrap"><select id="selectedUserId" lay-search><option value="">' + t('message.selectUser') + '</option></select></div>'
+                    + '<div id="recipientEmailWrap" class="is-hidden"><input type="text" id="newEmailAddress" class="layui-input" placeholder="' + t('message.emailPlaceholder') + '"></div>'
+                    + '<button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="addRecipientBtn">' + t('common.add') + '</button>'
+                    + '</div></div>'
+                    + '<div class="message-tpl-hint">' + t('message.recipientConfigHint') + '</div>'
                     + '</div></div>';
             } else if (field.type === 'from_email') {
                 html += '<div class="layui-form-item message-form-full"><label class="layui-form-label">' + esc(field.label) + '</label>'
@@ -506,26 +528,47 @@ layui.use(['table', 'form', 'layer'], function() {
     function initEmailConfigFields(config) {
         var $host = $('#messageFormHost');
         var selectedRecipients = [];
-        var recipientInput = $host.find('[data-config-key="recipients"]');
-        var chipHost = $host.find('#channelRecipientChips');
+        var hiddenInput = $host.find('[data-config-key="recipients"]');
+        var platformUsers = [];
 
-        function renderChips() {
-            chipHost.empty();
-            selectedRecipients.forEach(function(item, idx) {
-                chipHost.append('<span class="message-chip">' + esc(item.label)
-                    + '<button type="button" class="message-chip-remove" data-recipient-index="' + idx + '" aria-label="' + t('common.delete') + '">&times;</button></span>');
-            });
+        function serialize() {
+            hiddenInput.val(JSON.stringify(selectedRecipients.map(function(item) {
+                return item.type === 'user'
+                    ? {type: 'user', id: item.id}
+                    : {type: 'email', email: item.email};
+            })));
         }
-        // 预填已有收件人（逗号分隔的外部邮箱）
-        String(config && config.recipients ? config.recipients : '').split(',').forEach(function(email) {
-            email = email.trim();
-            if (email && !selectedRecipients.some(function(item) { return item.email === email; })) {
-                selectedRecipients.push({email: email, label: email});
+
+        function renderTags() {
+            var $list = $host.find('#channelRecipientTags').empty();
+            selectedRecipients.forEach(function(item, idx) {
+                var cls = item.type === 'user' ? 'user' : 'email';
+                var icon = item.type === 'user' ? '👤' : '✉';
+                $list.append('<span class="recipient-tag ' + cls + '">'
+                    + '<span>' + icon + '</span><span>' + esc(item.display) + '</span>'
+                    + '<button type="button" class="recipient-tag-remove" data-recipient-index="' + idx + '" aria-label="' + t('common.delete') + '">&times;</button></span>');
+            });
+            serialize();
+        }
+
+        // 回填：兼容对象数组 / 字符串邮箱 / "用户名 (邮箱)" 历史格式
+        var raw = config && config.recipients != null ? config.recipients : [];
+        var items = Array.isArray(raw) ? raw : String(raw).split(',').map(function(s) { return s.trim(); }).filter(Boolean);
+        items.forEach(function(item) {
+            if (typeof item === 'object') {
+                if (item.type === 'user' && item.id) {
+                    selectedRecipients.push({type: 'user', id: item.id, display: item.display || ('用户#' + item.id)});
+                } else if (item.email) {
+                    selectedRecipients.push({type: 'email', email: item.email, display: item.display || item.email});
+                }
+            } else if (item && item.indexOf('@') >= 0) {
+                var match = item.match(/\(([^()]+@[^()]+\.[^()]+)\)/);
+                selectedRecipients.push({type: 'email', email: match ? match[1] : item, display: item});
             }
         });
-        renderChips();
+        renderTags();
 
-        // 系统配置发件人预填（仅新建或未填写时）
+        // 系统配置发件人预填
         var fromInput = $host.find('[data-config-key="from_email"]');
         if (fromInput.length && !fromInput.val()) {
             getApi('/admin/api/rbac/configs/?page=1&page_size=200', function(res) {
@@ -539,55 +582,69 @@ layui.use(['table', 'form', 'layer'], function() {
             });
         }
 
-        chipHost.on('click', '[data-recipient-index]', function() {
-            selectedRecipients.splice(Number($(this).data('recipient-index')), 1);
-            recipientInput.val(selectedRecipients.map(function(item) { return item.email; }).join(','));
-            renderChips();
-        });
-
-        function searchChannelUsers() {
-            var keyword = String($host.find('#channelUserKeyword').val() || '').trim();
-            getApi('/admin/api/rbac/users/?page=1&page_size=20&keyword=' + encodeURIComponent(keyword), function(res) {
-                var $list = $host.find('#channelUserList').empty().removeClass('is-hidden');
-                if (!res || res.code !== 200) {
-                    $list.html('<div class="message-empty">' + esc((res && res.msg) || t('message.userSearchFailed')) + '</div>');
-                    return;
-                }
-                var list = (res.data && res.data.list) || [];
-                if (!list.length) {
-                    $list.html('<div class="message-empty">' + t('message.noUsers') + '</div>');
-                    return;
-                }
-                list.forEach(function(user) {
-                    var email = user.email || '';
-                    $list.append('<button type="button" class="message-picker-item" data-user-email="' + esc(email) + '" data-user-label="' + esc(user.nickname || user.username) + '">'
-                        + esc(user.nickname || user.username) + ' <span class="message-picker-email">' + esc(email || t('message.noEmail')) + '</span></button>');
-                });
+        // 一次性加载用户列表，供下拉本地过滤（lay-search）
+        getApi('/admin/api/rbac/users/?page=1&page_size=200', function(res) {
+            if (!res || res.code !== 200) return;
+            platformUsers = (res.data && res.data.list) || [];
+            var $select = $host.find('#selectedUserId').empty().append('<option value="">' + t('message.selectUser') + '</option>');
+            platformUsers.forEach(function(user) {
+                var label = (user.nickname || user.username) + (user.email ? ' (' + user.email + ')' : '');
+                $select.append('<option value="' + esc(user.id) + '">' + esc(label) + '</option>');
             });
+            // 回填用户显示名
+            selectedRecipients.forEach(function(item) {
+                if (item.type === 'user') {
+                    var user = platformUsers.find(function(u) { return String(u.id) === String(item.id); });
+                    if (user) item.display = (user.nickname || user.username) + (user.email ? ' (' + user.email + ')' : '');
+                }
+            });
+            renderTags();
+            form.render('select', 'messageChannelForm');
+        });
+
+        function toggleType() {
+            var type = $host.find('#newRecipientType').val();
+            $host.find('#recipientUserWrap').toggleClass('is-hidden', type !== 'user');
+            $host.find('#recipientEmailWrap').toggleClass('is-hidden', type !== 'email');
         }
-        $host.find('#searchChannelUsersBtn').on('click', searchChannelUsers);
-        // 回车也能搜索
-        $host.find('#channelUserKeyword').on('keydown', function(e) {
-            if (e.key === 'Enter') { e.preventDefault(); searchChannelUsers(); }
-        });
+        form.on('select(recipientTypeSelect)', toggleType);
+        toggleType();
 
-        $host.find('#channelUserList').on('click', '[data-user-email]', function() {
-            var email = $(this).data('user-email');
-            if (!email) { layer.msg(t('message.noEmail'), {icon: 2}); return; }
-            var label = $(this).data('user-label');
-            if (!selectedRecipients.some(function(item) { return item.email === email; })) {
-                selectedRecipients.push({email: email, label: label});
-                recipientInput.val(selectedRecipients.map(function(item) { return item.email; }).join(','));
-                renderChips();
+        $host.find('#addRecipientBtn').on('click', function() {
+            var type = $host.find('#newRecipientType').val();
+            if (type === 'user') {
+                var userId = $host.find('#selectedUserId').val();
+                if (!userId) { layer.msg(t('message.selectUser'), {icon: 2}); return; }
+                var user = platformUsers.find(function(u) { return String(u.id) === String(userId); });
+                if (!user) { layer.msg(t('message.selectUser'), {icon: 2}); return; }
+                if (selectedRecipients.some(function(r) { return r.type === 'user' && String(r.id) === String(userId); })) {
+                    layer.msg(t('message.recipientExists'), {icon: 2}); return;
+                }
+                selectedRecipients.push({
+                    type: 'user', id: user.id,
+                    display: (user.nickname || user.username) + (user.email ? ' (' + user.email + ')' : '')
+                });
+                $host.find('#selectedUserId').val('');
+                form.render('select', 'messageChannelForm');
+            } else {
+                var email = String($host.find('#newEmailAddress').val() || '').trim();
+                if (!email) { layer.msg(t('message.emailRequired'), {icon: 2}); return; }
+                if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { layer.msg(t('message.emailInvalid'), {icon: 2}); return; }
+                if (selectedRecipients.some(function(r) { return r.email === email; })) {
+                    layer.msg(t('message.recipientExists'), {icon: 2}); return;
+                }
+                selectedRecipients.push({type: 'email', email: email, display: email});
+                $host.find('#newEmailAddress').val('');
             }
+            renderTags();
         });
 
-        recipientInput.on('change', function() {
-            selectedRecipients = String($(this).val() || '').split(',').map(function(email) {
-                email = email.trim();
-                return email ? {email: email, label: email} : null;
-            }).filter(Boolean);
-            renderChips();
+        $host.find('#channelRecipientTags').on('click', '[data-recipient-index]', function() {
+            selectedRecipients.splice(Number($(this).data('recipient-index')), 1);
+            renderTags();
+        });
+        $host.find('#newEmailAddress').on('keydown', function(e) {
+            if (e.key === 'Enter') { e.preventDefault(); $host.find('#addRecipientBtn').trigger('click'); }
         });
     }
 

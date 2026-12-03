@@ -2648,6 +2648,29 @@ class MessageFormatTests(TestCase):
         })
         self.assertEqual(wecom_text['text']['mentioned_mobile_list'], ['13800001111'])
 
+    def test_resolve_email_recipients(self):
+        from django.contrib.auth import get_user_model
+        from .message_push import resolve_email_recipients
+
+        User = get_user_model()
+        user = User.objects.create_user(
+            username='mail_recipient', password='pass12345', email='recipient@example.com',
+        )
+        result = resolve_email_recipients([
+            {'type': 'user', 'id': user.pk},
+            {'type': 'email', 'email': 'external@example.com'},
+            '用户名 (legacy@example.com)',
+        ])
+        self.assertEqual(result, ['recipient@example.com', 'external@example.com', 'legacy@example.com'])
+
+        # 历史逗号分隔格式
+        self.assertEqual(resolve_email_recipients('a@example.com,b@example.com'),
+                         ['a@example.com', 'b@example.com'])
+        # 去重
+        self.assertEqual(resolve_email_recipients([
+            {'type': 'email', 'email': 'a@example.com'}, 'a@example.com',
+        ]), ['a@example.com'])
+
     def test_mail_config_from_system_settings(self):
         import json
         from .models import MessageChannel, SystemConfig
