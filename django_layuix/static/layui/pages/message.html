@@ -7,8 +7,8 @@
     <title data-i18n="message.title">消息推送</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.67">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.67">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.68">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.68">
     <script>
         (function() {
             var themeMode = 'light';
@@ -254,8 +254,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=2.4.67"></script>
-<script src="/static/layui/js/i18n.js?v=2.4.67"></script>
+<script src="/static/layui/js/common.js?v=2.4.68"></script>
+<script src="/static/layui/js/i18n.js?v=2.4.68"></script>
 <script>
 I18N.getLang();
 renderI18n();
@@ -294,9 +294,12 @@ layui.use(['table', 'form', 'layer'], function() {
             {key:'headers', label:t('message.config.headers'), type:'textarea'}
         ],
         api: [
-            {key:'endpoint', label:t('message.config.endpoint'), type:'text', required:true},
-            {key:'token', label:t('message.config.token')},
-            {key:'headers', label:t('message.config.headers'), type:'textarea'}
+            {key:'endpoint', label:t('message.config.endpoint'), type:'text', required:true,
+             placeholder:t('message.apiEndpointPlaceholder'), hint:t('message.apiEndpointHint')},
+            {key:'token', label:t('message.config.token'),
+             placeholder:t('message.apiTokenPlaceholder'), hint:t('message.apiTokenHint')},
+            {key:'headers', label:t('message.config.headers'), type:'textarea',
+             placeholder:t('message.apiHeadersPlaceholder'), hint:t('message.apiHeadersHint')}
         ]
     };
     var channels = [];
@@ -456,11 +459,13 @@ layui.use(['table', 'form', 'layer'], function() {
                     + '<div class="message-tpl-hint">' + t('message.fromEmailHelp') + '</div></div></div>';
             } else if (field.type === 'textarea') {
                 html += '<div class="layui-form-item message-form-full"><label class="layui-form-label">' + esc(field.label) + '</label>'
-                    + '<div class="layui-input-block"><textarea class="layui-textarea" data-config-key="' + field.key + '"' + required + '>' + value + '</textarea></div></div>';
+                    + '<div class="layui-input-block"><textarea class="layui-textarea" data-config-key="' + field.key + '" placeholder="' + esc(field.placeholder || '') + '"' + required + '>' + value + '</textarea>'
+                    + (field.hint ? '<div class="message-tpl-hint">' + esc(field.hint) + '</div>' : '') + '</div></div>';
             } else {
                 var inputType = field.key === 'secret' || field.key === 'token' ? 'password' : (field.type === 'number' ? 'number' : 'text');
                 html += '<div class="layui-form-item"><label class="layui-form-label">' + esc(field.label) + '</label>'
-                    + '<div class="layui-input-block"><input type="' + inputType + '" class="layui-input" data-config-key="' + field.key + '" value="' + value + '"' + required + '></div></div>';
+                    + '<div class="layui-input-block"><input type="' + inputType + '" class="layui-input" data-config-key="' + field.key + '" value="' + value + '" placeholder="' + esc(field.placeholder || '') + '"' + required + '>'
+                    + (field.hint ? '<div class="message-tpl-hint">' + esc(field.hint) + '</div>' : '') + '</div></div>';
             }
         });
         return html;
@@ -705,6 +710,19 @@ layui.use(['table', 'form', 'layer'], function() {
         var requiredKeys = (CONFIG_SCHEMA[body.channel_type] || []).filter(function(field) { return field.required; });
         var missing = requiredKeys.some(function(field) { return !config[field.key]; });
         if (missing) { layer.msg(t('common.fail'), {icon:2}); return; }
+        // Webhook/API 渠道校验地址格式，headers 校验 JSON，避免发送时才失败
+        var urlKey = body.channel_type === 'api' ? 'endpoint' : (body.channel_type === 'webhook' ? 'url' : null);
+        if (urlKey && config[urlKey] && !/^https?:\/\/\S+$/i.test(String(config[urlKey]).trim())) {
+            layer.msg(t('message.invalidEndpoint'), {icon:2}); return;
+        }
+        if (config.headers) {
+            try {
+                var parsedHeaders = JSON.parse(config.headers);
+                if (!parsedHeaders || typeof parsedHeaders !== 'object' || Array.isArray(parsedHeaders)) {
+                    throw new Error('invalid');
+                }
+            } catch (e) { layer.msg(t('message.invalidHeaders'), {icon:2}); return; }
+        }
         var isNew = selectedChannelId === 'new';
         var current = getSelectedChannel();
         var url = isNew
