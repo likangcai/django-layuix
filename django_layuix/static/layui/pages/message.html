@@ -7,8 +7,8 @@
     <title data-i18n="message.title">消息推送</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.56">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.56">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.57">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.57">
     <script>
         (function() {
             var themeMode = 'light';
@@ -77,6 +77,7 @@
         .message-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; }
         .message-form-full { grid-column: 1 / -1; }
         .message-form-grid .layui-form-item { margin-bottom: 14px; }
+        .message-form-row-3 { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 18px; }
         .message-empty { padding: 48px 16px; text-align: center; color: var(--text-secondary); font-size: 13px; }
         .message-detail-empty {
             flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
@@ -241,8 +242,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=2.4.56"></script>
-<script src="/static/layui/js/i18n.js?v=2.4.56"></script>
+<script src="/static/layui/js/common.js?v=2.4.57"></script>
+<script src="/static/layui/js/i18n.js?v=2.4.57"></script>
 <script>
 I18N.getLang();
 renderI18n();
@@ -360,14 +361,15 @@ layui.use(['table', 'form', 'layer'], function() {
                 return '<option value="' + fmt + '"' + (fmt === current ? ' selected' : '') + '>' + tplFormatLabel(fmt) + '</option>';
             }).join('')
             + '</select></div></div>'
-            + '<div class="layui-form-item message-form-full"><label class="layui-form-label">' + t('message.tplVariables') + '</label><div class="layui-input-block"><input name="variables" class="layui-input" value="' + esc(row && row.variables ? row.variables.join(',') : '') + '" placeholder="' + t('message.tplVariablesHint') + '"></div></div>'
             + '<div class="layui-form-item message-form-full"><label class="layui-form-label">' + t('message.subject') + '</label><div class="layui-input-block"><input name="subject" class="layui-input" lay-verify="required" value="' + esc(row ? row.subject : '') + '"></div></div>'
             + '<div class="layui-form-item message-form-full"><label class="layui-form-label">' + t('message.content') + '</label><div class="layui-input-block"><textarea name="content" class="layui-textarea" lay-verify="required" style="min-height:180px;">' + esc(row ? row.content : '') + '</textarea>'
             + '<div class="message-tpl-hint">' + t('message.tplContentHint') + '</div></div></div>'
-            + '<div class="layui-form-item message-form-full"><label class="layui-form-label">' + t('message.defaultValues') + '</label><div class="layui-input-block"><input name="default_values" class="layui-input" value="' + esc(row && row.default_values ? JSON.stringify(row.default_values) : '') + '" placeholder="' + t('message.defaultValuesHint') + '"></div></div>'
+            + '<div class="layui-form-item message-form-full"><label class="layui-form-label">' + t('message.defaultValues') + '</label><div class="layui-input-block"><input name="default_values" class="layui-input" value="' + esc(row && row.default_values ? JSON.stringify(row.default_values) : '') + '" placeholder="' + t('message.defaultValuesHint') + '"><div class="message-tpl-hint">' + t('message.defaultValuesHelp') + '</div></div></div>'
+            + '<div class="message-form-row-3">'
             + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.defaultTemplate') + '</label><div class="layui-input-block"><input type="checkbox" name="is_default" lay-skin="switch" lay-text="' + t('common.yes') + '|' + t('common.no') + '"' + (row && row.is_default ? ' checked' : '') + '></div></div>'
             + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.sort') + '</label><div class="layui-input-block"><input name="sort" type="number" class="layui-input" value="' + esc(row ? row.sort : 0) + '"></div></div>'
             + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.enabledLabel') + '</label><div class="layui-input-block"><input type="checkbox" name="enabled" lay-skin="switch" lay-text="' + t('common.yes') + '|' + t('common.no') + '"' + (!row || row.enabled ? ' checked' : '') + '></div></div>'
+            + '</div>'
             + '</div></form>';
         $('#messageFormHost').prop('hidden', false).html(html);
         $('#messageDetailEmpty').prop('hidden', true);
@@ -596,7 +598,6 @@ layui.use(['table', 'form', 'layer'], function() {
             name: $form.find('[name="name"]').val().trim(),
             code: $form.find('[name="code"]').val().trim(),
             template_type: $form.find('[name="template_type"]').val() || 'markdown',
-            variables: $form.find('[name="variables"]').val().trim(),
             subject: $form.find('[name="subject"]').val().trim(),
             content: $form.find('[name="content"]').val().trim(),
             default_values: defaultValues,
