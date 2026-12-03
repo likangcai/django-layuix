@@ -1350,10 +1350,7 @@ def message_template_delete(request, pk):
 @api_login_required
 @api_permission_required('message:send')
 def message_channel_test(request, pk):
-    """POST /api/rbac/message/channels/<pk>/test/ - 渠道配置测试。
-
-    默认发出真实请求；传入 dry_run=true 时仅生成预览、不实际投递。
-    """
+    """POST /api/rbac/message/channels/<pk>/test/ - 渠道配置测试（真实发送）。"""
     if request.method != 'POST':
         return error_response('Method not allowed', 405)
     from .models import MessageChannel
@@ -1366,11 +1363,9 @@ def message_channel_test(request, pk):
     row = queryset.first()
     if not row:
         return error_response(_('记录不存在'), 404)
-    body = get_request_body(request)
-    dry_run = body.get('dry_run') in (True, 1, '1', 'true')
     subject = _('消息推送测试')
     content = _('这是一条来自 django-layuix 的测试消息。')
-    result = send_message(row, subject, content, dry_run=dry_run)
+    result = send_message(row, subject, content)
     _record_message_log(
         row, subject, content, '', result,
         tenant_id=get_active_tenant_id(request=request, user=request.user),
@@ -1378,7 +1373,7 @@ def message_channel_test(request, pk):
     )
     payload = _message_channel_payload(row)
     payload['test'] = result
-    msg = _('预览完成') if dry_run else (_('测试完成') if result['ok'] else result['error'])
+    msg = _('测试完成') if result['ok'] else result['error']
     return success_response(payload, msg=msg)
 
 
@@ -1431,7 +1426,6 @@ def message_send(request):
 
     recipients = str(body.get('recipients') or '')
     targets = str(body.get('targets') or '')
-    dry_run = body.get('dry_run') in (True, 1, '1', 'true')
     raw_context = body.get('variables')
     context = raw_context if isinstance(raw_context, dict) else {}
     raw_at = body.get('at')
@@ -1454,7 +1448,7 @@ def message_send(request):
         template_type = template.template_type if template else str(body.get('template_type') or 'markdown')
         default_values = template.default_values if template else {}
         result = send_message(
-            row, subject, content, dry_run=dry_run,
+            row, subject, content,
             template_type=template_type, context=context,
             at=at, default_values=default_values,
         )

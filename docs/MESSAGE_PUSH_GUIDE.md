@@ -1,6 +1,6 @@
 # 消息推送管理指南
 
-作者：影子（Yingzi）　版本：v2.0　适用版本：django-layuix 2.4.74+
+作者：影子（Yingzi）　版本：v2.1　适用版本：django-layuix 2.4.75+
 
 ## 结论
 
@@ -48,7 +48,10 @@
 - `headers` 是 JSON 对象字符串，键和值必须为 ASCII（HTTP 协议限制，中文会明确报错）
 - 对外 API 的 `token` 是**目标接口要求的鉴权令牌**，发送时自动加请求头 `Authorization: Bearer <token>`
 - 请求体固定为 `{"subject":"...","content":"...","source":"django-layuix","timestamp":123}`
-- HTTP 客户端统一使用 `httpx`（连接池、重定向跟随、gzip、超时控制）
+- HTTP 客户端统一使用 `httpx` 共享连接池（重定向跟随、gzip、超时控制）
+- **SSRF 防护**：外发前解析并校验公网 IP，连接时锁定该 IP（HTTP `Host` / HTTPS `SNI` 保留原域名），防止 DNS 重绑定绕过校验
+
+【事实】消息推送始终真实投递，**不提供预览模式**（`dry_run` 已移除）。如需验证配置，用渠道"测试"按钮会真实发送一条测试消息。
 
 【安全】API 返回渠道配置时对 `token`、`secret`、`password`、`api_key`、`access_key`、`webhook`、`url`、`endpoint`、`authorization`、`cookie` 等字段脱敏为 `******`；`headers` 明文展示便于排查，但内部 `Authorization`/`Cookie`/`Token`/`Secret` 值仍脱敏。保存时若值仍为 `******`，服务端保留原值。外发 URL 仅允许 http/https，并拒绝私网、回环、链路本地与保留地址；可通过 `LAYUIX_MESSAGE_ALLOWED_HOSTS` 设置主机白名单。
 

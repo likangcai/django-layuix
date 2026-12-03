@@ -2588,13 +2588,13 @@ class MessageFormatTests(TestCase):
             channel_type='webhook',
             config={'url': 'https://example.com/hook', 'headers': '{"X-App-Id":"demo-app"}'},
         )
-        with mock.patch('django_layuix.rbac.message_push._validate_webhook_url',
-                        side_effect=lambda url: url), \
-             mock.patch('django_layuix.rbac.message_push.httpx.Client') as client_cls:
-            client_cls.return_value.__enter__.return_value.post.return_value.text = '{"ok":true}'
+        with mock.patch('django_layuix.rbac.message_push._resolve_safe_ip',
+                        side_effect=lambda url: (url, 'example.com', 443, '93.184.216.34')), \
+             mock.patch('django_layuix.rbac.message_push._HTTP_CLIENT') as client:
+            client.request.return_value.text = '{"ok":true}'
             result = send_message(channel, '标题', '正文')
         self.assertTrue(result['ok'], result)
-        headers = client_cls.return_value.__enter__.return_value.post.call_args.kwargs['headers']
+        headers = client.request.call_args.kwargs['headers']
         self.assertEqual(headers['X-App-Id'], 'demo-app')
 
     def test_parse_headers_rejects_non_ascii(self):
@@ -2622,14 +2622,14 @@ class MessageFormatTests(TestCase):
         channel = MessageChannel(channel_type='feishu', config={
             'webhook': 'https://open.feishu.cn/open-apis/bot/v2/hook/demo',
         })
-        with mock.patch('django_layuix.rbac.message_push._validate_webhook_url',
-                        side_effect=lambda url: url), \
-             mock.patch('django_layuix.rbac.message_push.httpx.Client') as client_cls:
-            client_cls.return_value.__enter__.return_value.post.return_value.text = '{}'
+        with mock.patch('django_layuix.rbac.message_push._resolve_safe_ip',
+                        side_effect=lambda url: (url, 'open.feishu.cn', 443, '1.2.3.4')), \
+             mock.patch('django_layuix.rbac.message_push._HTTP_CLIENT') as client:
+            client.request.return_value.text = '{}'
             result = send_message(channel, '标题', '正文',
                                   at={'user_ids': ['ou_abc'], 'all': True})
         self.assertTrue(result['ok'], result)
-        body = client_cls.return_value.__enter__.return_value.post.call_args.kwargs['json']
+        body = client.request.call_args.kwargs['json']
         text = body['card']['elements'][0]['text']['content']
         self.assertIn('<at id=ou_abc></at>', text)
         self.assertIn('<at id=all></at>', text)
@@ -2642,13 +2642,19 @@ class MessageFormatTests(TestCase):
         response = mock.Mock()
         response.text = '{"ok":true}'
         response.raise_for_status = mock.Mock()
-        with mock.patch('django_layuix.rbac.message_push.httpx.Client') as client_cls:
-            client_cls.return_value.__enter__.return_value.post.return_value = response
+        with mock.patch('django_layuix.rbac.message_push._resolve_safe_ip',
+                        side_effect=lambda url: (url, 'example.com', 443, '93.184.216.34')), \
+             mock.patch('django_layuix.rbac.message_push._HTTP_CLIENT') as client:
+            client.request.return_value = response
             result = _http_post('https://example.com/hook', {'a': 1}, headers={'X-Custom': 'v'})
         self.assertEqual(result, '{"ok":true}')
-        call = client_cls.return_value.__enter__.return_value.post.call_args
-        self.assertEqual(call.args[0], 'https://example.com/hook')
+        call = client.request.call_args
+        # DNS pinning：连接 IP，Host/SNI 保留原域名
+        self.assertEqual(call.args[0], 'POST')
+        self.assertEqual(call.args[1], 'https://93.184.216.34/hook')
         headers = call.kwargs['headers']
+        self.assertEqual(headers['Host'], 'example.com')
+        self.assertEqual(call.kwargs['extensions'], {'sni_hostname': 'example.com'})
         self.assertEqual(headers['User-Agent'], 'django-layuix-message-push/1.0')
         self.assertEqual(headers['X-Custom'], 'v')
 
@@ -2660,8 +2666,11 @@ class MessageFormatTests(TestCase):
         err = httpx.HTTPStatusError(
             '403', request=mock.Mock(), response=err_response,
         )
-        with mock.patch('django_layuix.rbac.message_push.httpx.Client') as client_cls:
-            client_cls.return_value.__enter__.return_value.post.return_value.raise_for_status.side_effect = err
+        response.raise_for_status.side_effect = err
+        with mock.patch('django_layuix.rbac.message_push._resolve_safe_ip',
+                        side_effect=lambda url: (url, 'example.com', 443, '93.184.216.34')), \
+             mock.patch('django_layuix.rbac.message_push._HTTP_CLIENT') as client:
+            client.request.return_value = response
             with self.assertRaises(MessagePushError) as ctx:
                 _http_post('https://example.com/hook', {})
         self.assertIn('403', str(ctx.exception))
@@ -2790,7 +2799,7 @@ class MessageFormatTests(TestCase):
 
         channel = MessageChannel(channel_type='email', config={'recipients': 'a@example.com'})
         with mock.patch('django_layuix.rbac.message_push.EmailMultiAlternatives') as email_cls:
-            result = send_message(channel, '标题', '正文', dry_run=False)
+            result = send_message(channel, '标题', '正文')
         self.assertTrue(result['ok'], result)
         self.assertEqual(email_cls.call_args[0][2], '系统发件人 <sys@example.com>')
 
@@ -2830,15 +2839,16 @@ class MessageFormatTests(TestCase):
         from unittest import mock
         from .models import MessageChannel
         channel = MessageChannel(channel_type='api', config={'endpoint': 'https://example.com/hook'})
-        with mock.patch('django_layuix.rbac.message_push._validate_webhook_url',
-                        side_effect=lambda url: url), \
-             mock.patch('django_layuix.rbac.message_push._http_post', return_value='{}'):
-            result = send_message(channel, '{{title}}', '{{content}}', dry_run=True,
+        with mock.patch('django_layuix.rbac.message_push._resolve_safe_ip',
+                        side_effect=lambda url: (url, 'example.com', 443, '93.184.216.34')), \
+             mock.patch('django_layuix.rbac.message_push._HTTP_CLIENT') as client:
+            client.request.return_value.text = '{}'
+            result = send_message(channel, '{{title}}', '{{content}}',
                                   context={'title': '显式'}, default_values={'title': '默认', 'content': '内容'})
         self.assertTrue(result['ok'], result)
-        preview = result['detail']['preview']
-        self.assertEqual(preview['subject'], '显式')
-        self.assertEqual(preview['content'], '内容')
+        payload = client.request.call_args.kwargs['json']
+        self.assertEqual(payload['subject'], '显式')
+        self.assertEqual(payload['content'], '内容')
 
     def test_default_template_lookup(self):
         from .models import MessageTemplate
@@ -2896,7 +2906,7 @@ class MessageFormatTests(TestCase):
                         side_effect=lambda url: url), \
              mock.patch('django_layuix.rbac.message_push._http_post',
                         return_value='{}') as post_mock:
-            result = send_message(channel, '标题', '正文', dry_run=False)
+            result = send_message(channel, '标题', '正文')
         self.assertTrue(result['ok'], result)
         called_url = post_mock.call_args[0][0]
         self.assertNotIn(' ', called_url)
@@ -5032,12 +5042,11 @@ class RuntimeGovernanceTests(TestCase):
 
         tested = self.client.post(
             '/admin/api/rbac/message/channels/%s/test/' % channel_id,
-            {'dry_run': True}, content_type='application/json',
+            {}, content_type='application/json',
         )
         self.assertEqual(tested.status_code, 200)
         sent = self.client.post('/admin/api/rbac/message/send/', {
             'channel_id': channel_id, 'subject': '测试', 'content': '正文',
-            'dry_run': True,
         }, content_type='application/json')
         self.assertEqual(sent.status_code, 200)
         self.assertGreaterEqual(MessageSendLog.objects.filter(channel_id=channel_id).count(), 2)

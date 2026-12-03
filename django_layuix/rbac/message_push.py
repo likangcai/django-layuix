@@ -43,8 +43,12 @@ class MessagePushError(Exception):
     """消息推送配置或发送失败。"""
 
 
-def _validate_webhook_url(url):
-    """校验外发 URL，拒绝内网地址，防止 SSRF。"""
+def _resolve_safe_ip(url):
+    """解析并校验 URL 的公网 IP，返回 (原始URL, host, port, 安全IP)。
+
+    校验与连接必须使用同一个 IP，否则存在 DNS 重绑定风险：
+    校验时返回公网 IP、实际连接时被解析到内网 IP，从而绕过 SSRF 防护。
+    """
     parsed = urllib.parse.urlparse(str(url or ''))
     if parsed.scheme not in ('http', 'https') or not parsed.hostname:
         raise MessagePushError('消息推送地址必须使用 http 或 https')
@@ -56,6 +60,7 @@ def _validate_webhook_url(url):
         infos = socket.getaddrinfo(hostname, parsed.port or None)
     except OSError as exc:
         raise MessagePushError('消息推送地址无法解析：%s' % exc) from exc
+    safe_ip = None
     for info in infos:
         try:
             address = ipaddress.ip_address(info[4][0])
@@ -64,7 +69,17 @@ def _validate_webhook_url(url):
         if address.is_private or address.is_loopback or address.is_link_local \
                 or address.is_reserved or address.is_unspecified or address.is_multicast:
             raise MessagePushError('消息推送地址不允许指向内网或保留地址')
-    return str(url)
+        if safe_ip is None:
+            safe_ip = info[4][0]
+    if not safe_ip:
+        raise MessagePushError('消息推送地址解析失败')
+    port = parsed.port or (443 if parsed.scheme == 'https' else 80)
+    return str(url), hostname, port, safe_ip
+
+
+def _validate_webhook_url(url):
+    """校验外发 URL，拒绝内网地址，防止 SSRF（保留返回 URL 字符串的接口）。"""
+    return _resolve_safe_ip(url)[0]
 
 
 def validate_config(channel_type, config):
@@ -111,20 +126,47 @@ def _parse_headers(value):
     raise MessagePushError('请求头必须是 JSON 对象')
 
 
+# 模块级共享连接池：复用 TCP/TLS 连接，降低多次推送的握手开销。
+# httpx.Client 是线程安全的，可用于 Django 多线程请求。
+_HTTP_CLIENT = httpx.Client(
+    follow_redirects=True,
+    limits=httpx.Limits(max_connections=100, max_keepalive_connections=20, keepalive_expiry=30.0),
+)
+
+
+def _pinned_request_url(url):
+    """把 URL 的 host 替换为已校验 IP，返回 (请求URL, host, port)。
+
+    HTTP 请求头 Host 与 HTTPS 的 SNI 会保留原域名，确保证书校验不受影响。
+    """
+    original, host, port, safe_ip = _resolve_safe_ip(url)
+    parsed = urllib.parse.urlparse(original)
+    netloc = '[%s]' % safe_ip if ':' in safe_ip else safe_ip
+    if port and not ((parsed.scheme == 'https' and port == 443)
+                     or (parsed.scheme == 'http' and port == 80)):
+        netloc = '%s:%s' % (netloc, port)
+    return urllib.parse.urlunparse(parsed._replace(netloc=netloc)), host, port
+
+
 def _http_post(url, payload, headers=None, timeout=10):
     """发送 JSON POST，返回响应文本。
 
-    统一使用 httpx：内置连接池、重定向、gzip 解压与超时控制，避免 urllib 的
-    CDN 拦截与边界兼容问题。用户自定义 headers 可覆盖默认请求头。
+    使用共享 httpx 连接池，并把连接目标锁定到已校验的 IP，
+    避免 DNS 重绑定绕过 SSRF 校验。用户自定义 headers 可覆盖默认请求头。
     """
     request_headers = {
         'User-Agent': 'django-layuix-message-push/1.0',
         'Accept': 'application/json, text/plain, */*',
     }
     request_headers.update(_parse_headers(headers))
+    request_url, host, _port = _pinned_request_url(url)
+    request_headers.setdefault('Host', host)
+    extensions = {'sni_hostname': host} if request_url.startswith('https://') else None
     try:
-        with httpx.Client(timeout=timeout, follow_redirects=True) as client:
-            response = client.post(url, json=payload, headers=request_headers)
+        response = _HTTP_CLIENT.request(
+            'POST', request_url, json=payload, headers=request_headers,
+            timeout=timeout, extensions=extensions,
+        )
         response.raise_for_status()
         return response.text
     except httpx.HTTPStatusError as exc:
@@ -321,18 +363,15 @@ def _dingtalk_sign(secret):
     return timestamp, urllib.parse.quote(sign)
 
 
-def _send_wecom(config, subject, content, dry_run, template_type='markdown', at=None):
-    _validate_webhook_url(config['webhook'])
+def _send_wecom(config, subject, content, template_type='markdown', at=None):
     payload = build_payload('wecom', subject, content, template_type, at=at)
-    if dry_run:
-        return {'preview': payload}
     response = _http_post(config['webhook'], payload, timeout=int(config.get('timeout') or 10))
     return {'response': response[:500]}
 
 
-def _send_dingtalk(config, subject, content, dry_run, template_type='markdown', at=None):
+def _send_dingtalk(config, subject, content, template_type='markdown', at=None):
     payload = build_payload('dingtalk', subject, content, template_type, at=at)
-    url = _validate_webhook_url(config['webhook'])
+    url = config['webhook']
     if config.get('secret'):
         timestamp, sign = _dingtalk_sign(str(config['secret']))
         url = '%s%s%s' % (
@@ -340,16 +379,11 @@ def _send_dingtalk(config, subject, content, dry_run, template_type='markdown', 
                 {'timestamp': timestamp, 'sign': sign},
             ),
         )
-    if dry_run:
-        return {'preview': payload, 'url': url.split('?')[0]}
     return {'response': _http_post(url, payload, timeout=int(config.get('timeout') or 10))[:500]}
 
 
-def _send_feishu(config, subject, content, dry_run, template_type='markdown', at=None):
-    _validate_webhook_url(config['webhook'])
+def _send_feishu(config, subject, content, template_type='markdown', at=None):
     payload = build_payload('feishu', subject, content, template_type, at=at)
-    if dry_run:
-        return {'preview': payload}
     return {'response': _http_post(config['webhook'], payload, timeout=int(config.get('timeout') or 10))[:500]}
 
 
@@ -399,18 +433,10 @@ def resolve_email_recipients(recipients):
     return list(dict.fromkeys([item for item in result if item]))
 
 
-def _send_email(config, subject, content, dry_run, template_type='markdown', at=None):
+def _send_email(config, subject, content, template_type='markdown', at=None):
     recipients = resolve_email_recipients(config.get('recipients'))
     if not recipients:
         raise MessagePushError('邮箱渠道缺少收件人')
-    if dry_run:
-        mail_config = get_mail_config()
-        preview_from = (config.get('from_email') or mail_config.get('default_from_email')
-                        or mail_config.get('username')
-                        or getattr(settings, 'DEFAULT_FROM_EMAIL', 'webmaster@localhost'))
-        return {'preview': {'recipients': recipients, 'subject': subject,
-                            'content': content, 'format': template_type,
-                            'from_email': preview_from}}
     mail_config = get_mail_config()
     from_email = (config.get('from_email') or mail_config.get('default_from_email')
                   or mail_config.get('from_email') or mail_config.get('username')
@@ -428,7 +454,7 @@ def _send_email(config, subject, content, dry_run, template_type='markdown', at=
     return {'recipients': ','.join(recipients), 'format': fmt}
 
 
-def _send_webhook(config, subject, content, dry_run, template_type='markdown', at=None):
+def _send_webhook(config, subject, content, template_type='markdown', at=None):
     payload = {
         'channel': config.get('name') or 'webhook',
         'subject': subject,
@@ -436,15 +462,13 @@ def _send_webhook(config, subject, content, dry_run, template_type='markdown', a
         'timestamp': int(time.time()),
     }
     headers = _parse_headers(config.get('headers'))
-    url = _validate_webhook_url(config['url'])
-    if dry_run:
-        return {'preview': payload, 'url': url.split('?')[0]}
+    url = config['url']
     return {'response': _http_post(
         url, payload, headers=headers, timeout=int(config.get('timeout') or 10),
     )[:500]}
 
 
-def _send_api(config, subject, content, dry_run, template_type='markdown', at=None):
+def _send_api(config, subject, content, template_type='markdown', at=None):
     payload = {
         'subject': subject,
         'content': content,
@@ -454,9 +478,7 @@ def _send_api(config, subject, content, dry_run, template_type='markdown', at=No
     headers = _parse_headers(config.get('headers'))
     if config.get('token'):
         headers['Authorization'] = 'Bearer %s' % config['token']
-    endpoint = _validate_webhook_url(config['endpoint'])
-    if dry_run:
-        return {'preview': payload, 'endpoint': endpoint.split('?')[0], 'headers': list(headers)}
+    endpoint = config['endpoint']
     return {'response': _http_post(
         endpoint, payload, headers=headers, timeout=int(config.get('timeout') or 10),
     )[:500]}
@@ -472,12 +494,13 @@ ADAPTERS = {
 }
 
 
-def send_message(channel, subject, content, dry_run=False, template_type='markdown',
+def send_message(channel, subject, content, template_type='markdown',
                  context=None, at=None, default_values=None):
     """向指定渠道发送消息，返回统一结果字典。
 
     template_type 决定富文本格式（markdown/html/text），context 用于 {{变量}} 渲染，
     default_values 为变量兜底（显式 context 优先），at 为各渠道 @人配置。
+    本函数始终真实投递，不提供预览模式。
     """
     started = time.time()
     try:
@@ -489,10 +512,10 @@ def send_message(channel, subject, content, dry_run=False, template_type='markdo
         merged.update(context or {})
         subject = render_template(subject, merged)
         content = render_template(content, merged)
-        detail = adapter(config, subject or '', content or '', dry_run, template_type, at=at)
+        detail = adapter(config, subject or '', content or '', template_type, at=at)
         return {
             'ok': True,
-            'status': 'skipped' if dry_run else 'success',
+            'status': 'success',
             'request_id': _request_id(channel.channel_type),
             'cost_ms': int((time.time() - started) * 1000),
             'detail': detail,
