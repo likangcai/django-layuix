@@ -7,8 +7,8 @@
     <title data-i18n="message.title">消息推送</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.55">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.55">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.56">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.56">
     <script>
         (function() {
             var themeMode = 'light';
@@ -138,6 +138,7 @@
         .message-targets-box { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--bg-secondary); }
         .message-target-option { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--text-primary); cursor: pointer; }
         .message-target-option .message-tpl-hint { margin-top: 0; }
+        .message-send-form .is-hidden { display: none !important; }
         @media (max-width: 1100px) {
             .message-form-grid { grid-template-columns: 1fr; }
         }
@@ -240,8 +241,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=2.4.55"></script>
-<script src="/static/layui/js/i18n.js?v=2.4.55"></script>
+<script src="/static/layui/js/common.js?v=2.4.56"></script>
+<script src="/static/layui/js/i18n.js?v=2.4.56"></script>
 <script>
 I18N.getLang();
 renderI18n();
@@ -634,7 +635,6 @@ layui.use(['table', 'form', 'layer'], function() {
     }
 
     function openSend() {
-        // 渠道类型 -> 该类型下的渠道实例（推送目标，多选）
         var typeKeys = ['wecom', 'dingtalk', 'feishu', 'email', 'webhook', 'api'];
         var enabledChannels = channels.filter(function(row) { return row.enabled; });
         if (!enabledChannels.length) { layer.msg(t('message.pleaseEnable'), {icon:2}); return; }
@@ -648,67 +648,65 @@ layui.use(['table', 'form', 'layer'], function() {
             })).join('');
 
         var html = '<div class="message-send-scroll"><form class="layui-form message-send-form" lay-filter="messageSendForm">'
-            // 1. 渠道（类型）
             + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.channelType') + '</label><div class="layui-input-block">'
             + '<select name="channel_type" lay-filter="sendTypeSelect" lay-verify="required">' + typeOptions + '</select></div></div>'
-            // 2. 推送目标（该类型下渠道实例，多选）
             + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.targets') + '</label><div class="layui-input-block">'
             + '<div class="message-targets-box" id="sendTargetsBox"></div>'
             + '<div class="message-tpl-hint">' + t('message.targetsMultiHint') + '</div></div></div>'
-            // 3. 使用模板（带出推送目标绑定模板，可改）
             + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.template') + '</label><div class="layui-input-block">'
             + '<select name="template_id" lay-filter="sendTemplateSelect">' + tplOptions + '</select>'
-            + '<div id="sendTemplateVars" class="message-tpl-hint" hidden></div></div></div>'
-            + '<div class="layui-form-item" id="sendVarsItem" hidden><label class="layui-form-label">' + t('message.variables') + '</label><div class="layui-input-block" id="sendVarsHost"></div></div>'
-            // 4. 消息标题
+            + '<div id="sendTemplateVars" class="message-tpl-hint is-hidden"></div></div></div>'
+            + '<div class="layui-form-item is-hidden" id="sendVarsItem"><label class="layui-form-label">' + t('message.variables') + '</label><div class="layui-input-block" id="sendVarsHost"></div></div>'
             + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.subject') + '</label><div class="layui-input-block"><input name="subject" class="layui-input" value="' + t('message.defaultSubject') + '"></div></div>'
-            // 5. 消息内容
-            + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.content') + '</label><div class="layui-input-block"><textarea name="content" class="layui-textarea" lay-verify="required"></textarea></div></div>'
-            // 邮箱渠道专用：收件人（用户选择 + 外部邮箱）
-            + '<div class="layui-form-item" id="sendRecipientsItem" hidden><label class="layui-form-label">' + t('message.recipients') + '</label><div class="layui-input-block">'
+            + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.content') + '</label><div class="layui-input-block"><textarea name="content" class="layui-textarea" lay-verify="required" style="min-height:96px;"></textarea></div></div>'
+            + '<div class="layui-form-item is-hidden" id="sendRecipientsItem"><label class="layui-form-label">' + t('message.recipients') + '</label><div class="layui-input-block">'
             + '<div class="message-target-row"><input name="recipients" class="layui-input" placeholder="' + t('message.recipientHint') + '"></div>'
             + '<div class="message-chips" id="recipientChips"></div>'
             + '<div class="message-target-row" style="margin-top:8px;"><input name="userKeyword" class="layui-input" placeholder="' + t('message.userSearchHint') + '" autocomplete="off"><button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="searchSendUsersBtn">' + t('common.search') + '</button></div>'
-            + '<div class="message-picker-list" id="sendUserList" hidden></div>'
+            + '<div class="message-picker-list is-hidden" id="sendUserList"></div>'
             + '</div></div>'
-            + '<div class="layui-form-item" id="sendAtItem" hidden><label class="layui-form-label">' + t('message.atPeople') + '</label><div class="layui-input-block">'
+            + '<div class="layui-form-item is-hidden" id="sendAtItem"><label class="layui-form-label">' + t('message.atPeople') + '</label><div class="layui-input-block">'
             + '<div class="message-send-at-grid">'
             + '<input name="at_user_ids" class="layui-input" placeholder="' + t('message.atUserHint') + '">'
-            + '<input name="at_mobiles" class="layui-input" placeholder="' + t('message.atMobileHint') + '" hidden>'
+            + '<input name="at_mobiles" class="layui-input is-hidden" placeholder="' + t('message.atMobileHint') + '">'
             + '</div>'
             + '<div class="message-tpl-hint" id="sendAtHint">' + t('message.atHint') + '</div>'
             + '</div></div>'
-            // 所有人（是/否）
-            + '<div class="layui-form-item" id="sendAtAllItem" hidden><label class="layui-form-label">' + t('message.atAllLabel') + '</label><div class="layui-input-block">'
+            + '<div class="layui-form-item is-hidden" id="sendAtAllItem"><label class="layui-form-label">' + t('message.atAllLabel') + '</label><div class="layui-input-block">'
             + '<select name="at_all"><option value="false">' + t('common.no') + '</option><option value="true">' + t('common.yes') + '</option></select>'
             + '</div></div>'
             + '</form></div>';
 
+        var layeroRef = null;
         layer.open({
             type: 1, title: t('message.send'), area: ['640px', '600px'], skin: 'layui-layer-admin',
             btnAlign: 'r', content: html,
             btn: [t('common.save'), t('common.cancel')],
             yes: function(layerIndex) {
-                var $form = $('form[lay-filter="messageSendForm"]');
-                var targetIds = $form.find('.message-target-check:checked').map(function() {
-                    return Number($(this).val());
-                }).get();
+                var $form = layeroRef ? layeroRef.find('form[lay-filter="messageSendForm"]') : $('form[lay-filter="messageSendForm"]');
+                var targetIds = [];
+                $form.find('.message-target-check:checked').each(function() {
+                    targetIds.push(Number($(this).val()));
+                });
                 if (!targetIds.length) { layer.msg(t('message.selectTarget'), {icon:2}); return; }
                 var variables = {};
                 $form.find('[data-tpl-var]').each(function() {
                     variables[$(this).data('tpl-var')] = $(this).val();
                 });
                 var at = {
-                    user_ids: $form.find('[name="at_user_ids"]').val().trim(),
-                    mobiles: $form.find('[name="at_mobiles"]').val().trim(),
+                    user_ids: String($form.find('[name="at_user_ids"]').val() || '').trim(),
+                    mobiles: String($form.find('[name="at_mobiles"]').val() || '').trim(),
                     all: $form.find('[name="at_all"]').val() === 'true'
                 };
+                var subject = String($form.find('[name="subject"]').val() || '').trim();
+                var content = String($form.find('[name="content"]').val() || '').trim();
+                if (!content) { layer.msg(t('message.contentRequired'), {icon:2}); return; }
                 postApi('/admin/api/rbac/message/send/', {
                     channel_ids: targetIds,
                     template_id: $form.find('[name="template_id"]').val() || null,
-                    subject: $form.find('[name="subject"]').val().trim(),
-                    content: $form.find('[name="content"]').val().trim(),
-                    recipients: $form.find('[name="recipients"]').val().trim(),
+                    subject: subject,
+                    content: content,
+                    recipients: String($form.find('[name="recipients"]').val() || '').trim(),
                     variables: variables,
                     at: at
                 }, function(res) {
@@ -719,9 +717,9 @@ layui.use(['table', 'form', 'layer'], function() {
                 });
             },
             success: function(layero) {
-                form.render();
+                layeroRef = layero;
+                form.render(null, layero);
                 var selectedRecipients = [];
-                // jQuery scoped to layer
                 function $l(selector) { return layero.find(selector); }
 
                 function renderChips() {
@@ -736,21 +734,47 @@ layui.use(['table', 'form', 'layer'], function() {
                 function renderTemplateVars(tpl) {
                     var $host = $l('#sendVarsHost').empty();
                     var vars = tpl && Array.isArray(tpl.variables) ? tpl.variables : [];
-                    $l('#sendVarsItem').prop('hidden', !vars.length);
+                    $l('#sendVarsItem').toggleClass('is-hidden', !vars.length);
                     vars.forEach(function(name) {
                         $host.append('<div class="layui-form-item" style="margin-bottom:8px;">'
                             + '<div class="layui-input-block" style="margin-left:0;">'
                             + '<input class="layui-input" data-tpl-var="' + esc(name) + '" placeholder="' + esc(name) + ': {{' + esc(name) + '}}"></div></div>');
                     });
-                    $l('#sendTemplateVars').prop('hidden', !tpl)
-                        .text(tpl ? (t('message.tplFormat') + ': ' + tplFormatLabel(tpl.template_type)) : '');
+                    var $hint = $l('#sendTemplateVars');
+                    $hint.toggleClass('is-hidden', !tpl);
+                    if (tpl) $hint.text(t('message.tplFormat') + ': ' + tplFormatLabel(tpl.template_type));
                 }
 
-                // 按渠道类型渲染推送目标（渠道实例多选）
-                function renderTargets(type, keepSelection) {
-                    var oldSelected = keepSelection ? $l('.message-target-check:checked').map(function() {
-                        return String($(this).val());
-                    }).get() : [];
+                function fillTemplate(tpl) {
+                    if (!tpl) { renderTemplateVars(null); return; }
+                    $l('[name="template_id"]').val(String(tpl.id));
+                    $l('[name="subject"]').val(tpl.subject || '');
+                    $l('[name="content"]').val(tpl.content || '');
+                    renderTemplateVars(tpl);
+                }
+
+                function getSelectedTargets() {
+                    var ids = [];
+                    $l('.message-target-check:checked').each(function() {
+                        ids.push(String($(this).val()));
+                    });
+                    return ids;
+                }
+
+                function applyTargetTemplate() {
+                    var ids = getSelectedTargets();
+                    var first = null;
+                    for (var i = 0; i < ids.length; i++) {
+                        var found = enabledChannels.find(function(row) { return String(row.id) === ids[i]; });
+                        if (found) { first = found; break; }
+                    }
+                    var tpl = first && first.template_id
+                        ? templates.find(function(row) { return String(row.id) === String(first.template_id); })
+                        : null;
+                    if (tpl) fillTemplate(tpl); else renderTemplateVars(null);
+                }
+
+                function renderTargets(type) {
                     var list = enabledChannels.filter(function(row) { return row.channel_type === type; });
                     var box = $l('#sendTargetsBox').empty();
                     if (!list.length) {
@@ -758,63 +782,38 @@ layui.use(['table', 'form', 'layer'], function() {
                         return;
                     }
                     list.forEach(function(row) {
-                        var checked = oldSelected.indexOf(String(row.id)) >= 0
-                            || (!keepSelection && String(selectedChannelId) === String(row.id)) ? ' checked' : '';
+                        var checked = String(selectedChannelId) === String(row.id) ? ' checked' : '';
                         box.append('<label class="message-target-option"><input type="checkbox" class="message-target-check" value="' + esc(row.id) + '"' + checked + '> '
                             + esc(row.name) + '<span class="message-tpl-hint"> (' + esc(row.channel_type_label || row.channel_type) + ')</span></label>');
                     });
                     applyTargetTemplate();
                 }
 
-                // 推送目标变化时带出绑定模板（取第一个选中目标的绑定模板）
-                function applyTargetTemplate() {
-                    var first = null;
-                    $l('.message-target-check:checked').each(function() {
-                        if (first) return;
-                        first = enabledChannels.find(function(row) { return String(row.id) === String($(this).val()); });
-                    });
-                    var tpl = first && first.template_id
-                        ? templates.find(function(row) { return String(row.id) === String(first.template_id); })
-                        : null;
-                    if (tpl) {
-                        $l('[name="template_id"]').val(String(tpl.id));
-                        $l('[name="subject"]').val(tpl.subject);
-                        $l('[name="content"]').val(tpl.content);
-                    }
-                    renderTemplateVars(tpl);
-                }
-
                 function updateByType() {
                     var type = $l('[name="channel_type"]').val();
-                    renderTargets(type, false);
-                    $l('#sendRecipientsItem').prop('hidden', type !== 'email');
+                    renderTargets(type);
+                    $l('#sendRecipientsItem').toggleClass('is-hidden', type !== 'email');
                     var supportAt = ['dingtalk', 'wecom', 'feishu'].indexOf(type) >= 0;
-                    $l('#sendAtItem').prop('hidden', !supportAt);
-                    $l('#sendAtAllItem').prop('hidden', !supportAt);
-                    $l('[name="at_mobiles"]').prop('hidden', type !== 'dingtalk');
+                    $l('#sendAtItem').toggleClass('is-hidden', !supportAt);
+                    $l('#sendAtAllItem').toggleClass('is-hidden', !supportAt);
+                    $l('[name="at_mobiles"]').toggleClass('is-hidden', type !== 'dingtalk');
                     $l('[name="at_user_ids"]').attr('placeholder',
                         type === 'wecom' ? t('message.atWecomUserHint')
                             : type === 'feishu' ? t('message.atFeishuUserHint') : t('message.atUserHint'));
                     $l('#sendAtHint').text(type === 'wecom' ? t('message.atWecomHint')
                         : type === 'feishu' ? t('message.atFeishuHint') : t('message.atHint'));
+                    form.render(null, layero);
                 }
 
-                // 初始化：优先当前选中渠道的类型
                 var current = getSelectedChannel();
-                var initialType = current ? current.channel_type : typeKeys[0];
-                $l('[name="channel_type"]').val(initialType);
-                form.render('select');
+                $l('[name="channel_type"]').val(current ? current.channel_type : typeKeys[0]);
                 updateByType();
 
                 form.on('select(sendTypeSelect)', function() { updateByType(); });
                 $l('#sendTargetsBox').on('change', '.message-target-check', applyTargetTemplate);
                 form.on('select(sendTemplateSelect)', function(data) {
                     var tpl = templates.find(function(row) { return String(row.id) === String(data.value); });
-                    if (tpl) {
-                        $l('[name="subject"]').val(tpl.subject);
-                        $l('[name="content"]').val(tpl.content);
-                    }
-                    renderTemplateVars(tpl);
+                    fillTemplate(tpl);
                 });
 
                 $l('#recipientChips').on('click', '[data-recipient-index]', function() {
@@ -822,10 +821,10 @@ layui.use(['table', 'form', 'layer'], function() {
                     renderChips();
                 });
                 $l('#searchSendUsersBtn').on('click', function() {
-                    var keyword = $l('[name="userKeyword"]').val().trim();
+                    var keyword = String($l('[name="userKeyword"]').val() || '').trim();
                     getApi('/admin/api/rbac/users/?page=1&page_size=20&keyword=' + encodeURIComponent(keyword), function(res) {
                         var list = (res.data && res.data.list) || [];
-                        var $list = $l('#sendUserList').empty().prop('hidden', false);
+                        var $list = $l('#sendUserList').empty().removeClass('is-hidden');
                         if (!list.length) {
                             $list.html('<div class="message-empty">' + t('message.noUsers') + '</div>');
                             return;
