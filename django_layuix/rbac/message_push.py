@@ -80,7 +80,13 @@ def validate_config(channel_type, config):
 def _http_post(url, payload, headers=None, timeout=10):
     """发送 JSON POST，返回响应文本。"""
     data = json.dumps(payload, ensure_ascii=False).encode('utf-8')
-    request_headers = {'Content-Type': 'application/json; charset=utf-8'}
+    # 默认 urllib UA（Python-urllib/x）会被部分 CDN（如 Cloudflare）拦截为机器人，
+    # 设为明确的客户端标识，同时仍允许用户在 headers 中覆盖。
+    request_headers = {
+        'Content-Type': 'application/json; charset=utf-8',
+        'User-Agent': 'django-layuix-message-push/1.0',
+        'Accept': 'application/json, text/plain, */*',
+    }
     request_headers.update(headers or {})
     request = urllib.request.Request(url, data=data, headers=request_headers, method='POST')
     with urllib.request.urlopen(request, timeout=timeout) as response:
