@@ -2627,6 +2627,43 @@ class MessageFormatTests(TestCase):
         self.assertNotIn('X-Api-Key', second_headers)
         self.assertEqual(second_headers['X-App'], 'demo')
 
+    def test_credentials_not_restored_on_redirect_back(self):
+        """A→B→A 重定向链中，凭证一旦跨域剥离就不再恢复。"""
+        from unittest import mock
+        from .message_push import _http_post
+
+        def make_redirect(location):
+            r = mock.Mock()
+            r.status_code = 302
+            r.headers = {'Location': location}
+            return r
+
+        ok = mock.Mock()
+        ok.status_code = 200
+        ok.headers = {}
+        ok.text = 'ok'
+        ok.raise_for_status = mock.Mock()
+
+        def fake_resolve(url):
+            if 'b.example' in url:
+                host = 'b.example'
+            else:
+                host = 'example.com'
+            return (url, host, 443, '93.184.216.34')
+
+        with mock.patch('django_layuix.rbac.message_push._resolve_safe_ip', side_effect=fake_resolve), \
+             mock.patch('django_layuix.rbac.message_push._HTTP_CLIENT') as client:
+            client.request.side_effect = [
+                make_redirect('https://b.example/hook'),
+                make_redirect('https://example.com/hook'),
+                ok,
+            ]
+            _http_post('https://example.com/hook', {}, headers={'Authorization': 'Bearer secret'})
+        headers_list = [call.kwargs['headers'] for call in client.request.call_args_list]
+        self.assertEqual(headers_list[0]['Authorization'], 'Bearer secret')
+        self.assertNotIn('Authorization', headers_list[1])
+        self.assertNotIn('Authorization', headers_list[2], '跳回原域名不应恢复已剥离的凭证')
+
     def test_https_to_http_redirect_is_blocked(self):
         from unittest import mock
         from .message_push import _http_post, MessagePushError

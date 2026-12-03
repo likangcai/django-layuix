@@ -17,17 +17,7 @@ from base64 import b64encode
 
 import httpx
 from django.conf import settings
-from django.core.mail import EmailMultiAlternatives, send_mail
-
-
-CHANNEL_LABELS = {
-    'wecom': '企业微信',
-    'dingtalk': '钉钉',
-    'feishu': '飞书',
-    'email': '邮箱',
-    'webhook': '通用 Webhook',
-    'api': '对外 API',
-}
+from django.core.mail import EmailMultiAlternatives
 
 REQUIRED_CONFIG = {
     'wecom': ('webhook',),
@@ -184,7 +174,6 @@ def _http_post(url, payload, headers=None, timeout=10):
     current_url = url
     method = 'POST'
     body = payload
-    original_host = urllib.parse.urlparse(url).hostname or ''
     sensitive_header_names = (
         'authorization', 'proxy-authorization', 'cookie', 'set-cookie',
         'x-api-key', 'api-key', 'x-auth-token',
@@ -193,11 +182,6 @@ def _http_post(url, payload, headers=None, timeout=10):
         pinned_url, host, _port = _pinned_request_url(current_url)
         # 每跳使用独立 headers 副本，避免修改已发出请求的引用
         hop_headers = dict(request_headers)
-        # 跨域重定向时剥离鉴权头，避免凭证泄露给第三方（与 httpx 标准行为一致）
-        if host.lower() != original_host.lower():
-            for name in list(hop_headers):
-                if name.lower() in sensitive_header_names:
-                    hop_headers.pop(name, None)
         # Host 必须由目标域名决定，禁止用户覆盖（否则可绕过虚拟主机隔离）
         hop_headers['Host'] = host
         extensions = {'sni_hostname': host} if pinned_url.startswith('https://') else None
@@ -219,6 +203,11 @@ def _http_post(url, payload, headers=None, timeout=10):
             if urllib.parse.urlparse(current_url).scheme == 'https' \
                     and urllib.parse.urlparse(location).scheme != 'https':
                 raise MessagePushError('不允许从 HTTPS 重定向到 HTTP')
+            # 跨域重定向：永久剥离鉴权头，后续跳回原域名也不恢复（与 httpx 一致）
+            if urllib.parse.urlparse(location).hostname.lower() != urllib.parse.urlparse(current_url).hostname.lower():
+                for name in list(request_headers):
+                    if name.lower() in sensitive_header_names:
+                        request_headers.pop(name, None)
             current_url = location
             if response.status_code == 303 or (response.status_code in (301, 302) and method == 'POST'):
                 method, body = 'GET', None  # 遵循标准重定向语义，避免重复投递

@@ -1194,7 +1194,7 @@ def _clear_default_template(template_type, tenant_id=None, exclude_pk=None):
         row.save(update_fields=['is_default', 'update_time'])
 
 
-def _resolve_template(template_id, tenant_id=None, allow_none=True):
+def _resolve_template(template_id, tenant_id=None):
     """按 ID 解析可用模板；空 ID 返回 None（调用方决定兜底）。"""
     from .models import MessageTemplate
     if template_id in (None, '', 0, '0'):
@@ -1453,7 +1453,7 @@ def message_send(request):
     template_id = body.get('template_id')
     if template_id:
         try:
-            explicit_template = _resolve_template(template_id, tenant_id, allow_none=False)
+            explicit_template = _resolve_template(template_id, tenant_id)
         except ValueError as exc:
             return error_response(str(exc), 400)
 
