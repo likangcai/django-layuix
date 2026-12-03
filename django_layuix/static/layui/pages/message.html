@@ -7,8 +7,8 @@
     <title data-i18n="message.title">消息推送</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.62">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.62">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.63">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.63">
     <script>
         (function() {
             var themeMode = 'light';
@@ -242,8 +242,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=2.4.62"></script>
-<script src="/static/layui/js/i18n.js?v=2.4.62"></script>
+<script src="/static/layui/js/common.js?v=2.4.63"></script>
+<script src="/static/layui/js/i18n.js?v=2.4.63"></script>
 <script>
 I18N.getLang();
 renderI18n();
@@ -729,6 +729,11 @@ layui.use(['table', 'form', 'layer'], function() {
     }
 
     function openSend() {
+        // 模板列表尚未加载完成时，先加载再打开，确保能带出渠道绑定模板
+        if (!templates.length) {
+            loadTemplates(function() { openSend(); });
+            return;
+        }
         var typeKeys = ['wecom', 'dingtalk', 'feishu', 'email', 'webhook', 'api'];
         var enabledChannels = channels.filter(function(row) { return row.enabled; });
         if (!enabledChannels.length) { layer.msg(t('message.pleaseEnable'), {icon:2}); return; }
@@ -863,12 +868,19 @@ layui.use(['table', 'form', 'layer'], function() {
                     var ids = getSelectedTargets();
                     var first = null;
                     for (var i = 0; i < ids.length; i++) {
-                        var found = enabledChannels.find(function(row) { return String(row.id) === ids[i]; });
-                        if (found) { first = found; break; }
+                        (function(id) {
+                            if (!first) {
+                                first = enabledChannels.find(function(row) { return String(row.id) === id; });
+                            }
+                        })(ids[i]);
                     }
-                    var tpl = first && first.template_id
-                        ? templates.find(function(row) { return String(row.id) === String(first.template_id); })
-                        : null;
+                    var tpl = null;
+                    if (first && first.template_id) {
+                        tpl = templates.find(function(row) { return String(row.id) === String(first.template_id); });
+                        if (!tpl && first.template_name) {
+                            tpl = templates.find(function(row) { return row.name === first.template_name; });
+                        }
+                    }
                     if (tpl) fillTemplate(tpl); else renderTemplateVars(null);
                 }
 
@@ -879,8 +891,10 @@ layui.use(['table', 'form', 'layer'], function() {
                         box.html('<div class="message-empty" style="padding:16px 0;">' + t('message.noTargets') + '</div>');
                         return;
                     }
-                    list.forEach(function(row) {
-                        var checked = String(selectedChannelId) === String(row.id) ? ' checked' : '';
+                    var anyMatch = list.some(function(row) { return String(selectedChannelId) === String(row.id); });
+                    list.forEach(function(row, idx) {
+                        // 优先选中当前渠道；否则默认选中第一个，确保能带出绑定模板
+                        var checked = (String(selectedChannelId) === String(row.id)) || (!anyMatch && idx === 0) ? ' checked' : '';
                         box.append('<label class="message-target-option"><input type="checkbox" class="message-target-check" value="' + esc(row.id) + '"' + checked + '> '
                             + esc(row.name) + '<span class="message-tpl-hint"> (' + esc(row.channel_type_label || row.channel_type) + ')</span></label>');
                     });
