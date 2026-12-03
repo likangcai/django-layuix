@@ -77,6 +77,26 @@ def validate_config(channel_type, config):
     return normalized
 
 
+def _parse_headers(value):
+    """规范化请求头配置：兼容 JSON 字符串、dict 与空值。
+
+    前端 textarea 提交的是 JSON 字符串；直接 dict(str) 会报
+    "dictionary update sequence element #0 has length 1" 错误。
+    """
+    if not value:
+        return {}
+    if isinstance(value, dict):
+        return dict(value)
+    if isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+            if isinstance(parsed, dict):
+                return {str(k): str(v) for k, v in parsed.items()}
+        except (ValueError, TypeError):
+            pass
+    raise MessagePushError('请求头必须是 JSON 对象')
+
+
 def _http_post(url, payload, headers=None, timeout=10):
     """发送 JSON POST，返回响应文本。
 
@@ -87,7 +107,7 @@ def _http_post(url, payload, headers=None, timeout=10):
         'User-Agent': 'django-layuix-message-push/1.0',
         'Accept': 'application/json, text/plain, */*',
     }
-    request_headers.update(headers or {})
+    request_headers.update(_parse_headers(headers))
     try:
         with httpx.Client(timeout=timeout, follow_redirects=True) as client:
             response = client.post(url, json=payload, headers=request_headers)
@@ -400,7 +420,7 @@ def _send_webhook(config, subject, content, dry_run, template_type='markdown', a
         'content': content,
         'timestamp': int(time.time()),
     }
-    headers = dict(config.get('headers') or {})
+    headers = _parse_headers(config.get('headers'))
     url = _validate_webhook_url(config['url'])
     if dry_run:
         return {'preview': payload, 'url': url.split('?')[0]}
@@ -416,7 +436,7 @@ def _send_api(config, subject, content, dry_run, template_type='markdown', at=No
         'source': 'django-layuix',
         'timestamp': int(time.time()),
     }
-    headers = dict(config.get('headers') or {})
+    headers = _parse_headers(config.get('headers'))
     if config.get('token'):
         headers['Authorization'] = 'Bearer %s' % config['token']
     endpoint = _validate_webhook_url(config['endpoint'])

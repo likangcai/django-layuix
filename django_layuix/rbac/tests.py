@@ -2578,6 +2578,25 @@ class RbacFinalAuditTests(TestCase):
 class MessageFormatTests(TestCase):
     """消息模板富格式与变量渲染测试。"""
 
+    def test_webhook_headers_as_json_string(self):
+        """前端提交的 headers 是 JSON 字符串，发送时应正确解析而非 dict(str) 报错。"""
+        from unittest import mock
+        from .models import MessageChannel
+        from .message_push import send_message
+
+        channel = MessageChannel(
+            channel_type='webhook',
+            config={'url': 'https://example.com/hook', 'headers': '{"X-App-Id":"demo-app"}'},
+        )
+        with mock.patch('django_layuix.rbac.message_push._validate_webhook_url',
+                        side_effect=lambda url: url), \
+             mock.patch('django_layuix.rbac.message_push.httpx.Client') as client_cls:
+            client_cls.return_value.__enter__.return_value.post.return_value.text = '{"ok":true}'
+            result = send_message(channel, '标题', '正文')
+        self.assertTrue(result['ok'], result)
+        headers = client_cls.return_value.__enter__.return_value.post.call_args.kwargs['headers']
+        self.assertEqual(headers['X-App-Id'], 'demo-app')
+
     def test_http_post_uses_httpx_with_default_headers(self):
         from unittest import mock
         import httpx
