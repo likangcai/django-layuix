@@ -7,8 +7,8 @@
     <title data-i18n="message.title">消息推送</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.65">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.65">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.66">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.66">
     <script>
         (function() {
             var themeMode = 'light';
@@ -139,7 +139,7 @@
         .message-targets-box { display: flex; flex-wrap: wrap; align-content: center; gap: 8px 16px; min-height: 38px; padding: 6px 10px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--card-bg); box-sizing: border-box; }
         .message-target-option { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--text-primary); cursor: pointer; }
         .message-target-option .message-tpl-hint { margin-top: 0; }
-        .message-send-form .is-hidden { display: none !important; }
+        .is-hidden { display: none !important; }
         /* 邮箱收件人编辑器（参考项目交互） */
         .email-recipients-container { width: 100%; }
         .recipients-list { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; min-height: 32px; }
@@ -254,8 +254,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=2.4.65"></script>
-<script src="/static/layui/js/i18n.js?v=2.4.65"></script>
+<script src="/static/layui/js/common.js?v=2.4.66"></script>
+<script src="/static/layui/js/i18n.js?v=2.4.66"></script>
 <script>
 I18N.getLang();
 renderI18n();
@@ -442,7 +442,7 @@ layui.use(['table', 'form', 'layer'], function() {
                     + '<div class="add-recipient-row">'
                     + '<select id="newRecipientType" lay-filter="recipientTypeSelect">'
                     + '<option value="user">' + t('message.recipientTypeUser') + '</option>'
-                    + '<option value="email"' + (rawRecipients && (typeof rawRecipients === 'string' || !rawRecipients.length) ? ' selected' : '') + '>' + t('message.recipientTypeEmail') + '</option>'
+                    + '<option value="email" selected>' + t('message.recipientTypeEmail') + '</option>'
                     + '</select>'
                     + '<div id="recipientUserWrap"><select id="selectedUserId" lay-search><option value="">' + t('message.selectUser') + '</option></select></div>'
                     + '<div id="recipientEmailWrap" class="is-hidden"><input type="text" id="newEmailAddress" class="layui-input" placeholder="' + t('message.emailPlaceholder') + '"></div>'
@@ -582,11 +582,15 @@ layui.use(['table', 'form', 'layer'], function() {
             });
         }
 
-        // 一次性加载用户列表，供下拉本地过滤（lay-search）
+        // 一次性加载用户列表，供下拉本地过滤（lay-search 支持输入用户名搜索）
         getApi('/admin/api/rbac/users/?page=1&page_size=200', function(res) {
-            if (!res || res.code !== 200) return;
-            platformUsers = (res.data && res.data.list) || [];
             var $select = $host.find('#selectedUserId').empty().append('<option value="">' + t('message.selectUser') + '</option>');
+            if (!res || res.code !== 200) {
+                $select.append('<option value="" disabled>' + esc((res && res.msg) || t('message.userSearchFailed')) + '</option>');
+                form.render('select', 'messageChannelForm');
+                return;
+            }
+            platformUsers = (res.data && res.data.list) || [];
             platformUsers.forEach(function(user) {
                 var label = (user.nickname || user.username) + (user.email ? ' (' + user.email + ')' : '');
                 $select.append('<option value="' + esc(user.id) + '">' + esc(label) + '</option>');
@@ -602,13 +606,12 @@ layui.use(['table', 'form', 'layer'], function() {
             form.render('select', 'messageChannelForm');
         });
 
-        function toggleType() {
-            var type = $host.find('#newRecipientType').val();
+        function toggleTypeByValue(type) {
+            type = type || 'email';
             $host.find('#recipientUserWrap').toggleClass('is-hidden', type !== 'user');
             $host.find('#recipientEmailWrap').toggleClass('is-hidden', type !== 'email');
         }
-        form.on('select(recipientTypeSelect)', toggleType);
-        toggleType();
+        toggleTypeByValue($host.find('#newRecipientType').val());
 
         $host.find('#addRecipientBtn').on('click', function() {
             var type = $host.find('#newRecipientType').val();
@@ -648,10 +651,21 @@ layui.use(['table', 'form', 'layer'], function() {
         });
     }
 
+    // 收件人类型切换：模块级绑定一次，避免重复绑定累积
+    form.on('select(recipientTypeSelect)', function(data) {
+        var $host = $('#messageFormHost');
+        $host.find('#recipientUserWrap').toggleClass('is-hidden', data.value !== 'user');
+        $host.find('#recipientEmailWrap').toggleClass('is-hidden', data.value !== 'email');
+    });
+
     form.on('select(messageChannelType)', function(data) {
         if (!$('#configFields').length) return;
         $('#configFields').html(configFields(data.value, {}));
         form.render(null, 'messageChannelForm');
+        // 切换为邮箱渠道时必须重新初始化收件人编辑器，否则用户列表/按钮事件不生效
+        if (data.value === 'email') {
+            initEmailConfigFields({});
+        }
     });
 
     function collectConfig() {
@@ -661,7 +675,10 @@ layui.use(['table', 'form', 'layer'], function() {
         $('#messageFormHost').find('[data-config-key]').each(function() {
             var key = $(this).data('config-key');
             var value = String($(this).val() || '').trim();
-            if (value === '******' && originalConfig[key]) {
+            if (key === 'recipients' && value) {
+                // 收件人是对象数组，需解析为 JSON 再提交
+                try { result[key] = JSON.parse(value); } catch (e) { result[key] = value; }
+            } else if (value === '******' && originalConfig[key]) {
                 result[key] = originalConfig[key];
             } else {
                 result[key] = value;
