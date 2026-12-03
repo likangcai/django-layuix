@@ -6,8 +6,8 @@
     <title>系统配置 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.68">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.68">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.69">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.69">
     <script>
         function syncParentTheme() {
             var themeMode = 'dark';
@@ -175,10 +175,15 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=2.4.68"></script>
-    <script src="/static/layui/js/i18n.js?v=2.4.68"></script>
+    <script src="/static/layui/js/common.js?v=2.4.69"></script>
+    <script src="/static/layui/js/i18n.js?v=2.4.69"></script>
     <script>
 inheritTheme();
+
+// 布尔配置值的真值判断：兼容 '1' / 'true' / true（历史数据多种写法并存）
+function isConfigTruthy(value) {
+    return value === true || value === 1 || value === '1' || value === 'true' || value === 'True';
+}
 
 // 初始化语言
 if (window.parent && window.parent.I18N) {
@@ -255,7 +260,7 @@ layui.use(['table', 'form', 'layer'], function(){
                             } else if (type === 'color' && val) {
                                 return '<div class="config-value-color"><span class="color-preview" style="background:' + escapeHtml(val) + ';"></span>' + escapeHtml(val) + '</div>';
                             } else if (type === 'boolean') {
-                                return val === 'true' || val === true
+                                return isConfigTruthy(val)
                                     ? '<span class="layui-badge layui-bg-green">' + t('common.yes') + '</span>'
                                     : '<span class="layui-badge layui-bg-gray">' + t('common.no') + '</span>';
                             } else if (type === 'json') {
@@ -341,7 +346,7 @@ layui.use(['table', 'form', 'layer'], function(){
         } else if (type === 'json') {
             $scope.find('[name="value_json"]').val(value || '');
         } else if (type === 'boolean') {
-            $scope.find('[name="value_boolean"]').prop('checked', value === 'true' || value === true);
+            $scope.find('[name="value_boolean"]').prop('checked', isConfigTruthy(value));
         } else if (type === 'text') {
             $scope.find('[name="value_text"]').val(value || '');
         } else {
@@ -577,9 +582,12 @@ layui.use(['table', 'form', 'layer'], function(){
         var data = obj.data;
         if (obj.event === 'view') {
             var typeName = typeNameMap[data.config_type] || (data.config_type || 'string');
+            var displayValue = data.config_type === 'boolean'
+                ? (isConfigTruthy(data.value) ? t('common.yes') : t('common.no'))
+                : (data.value || '');
             var content = '<div style="padding: 20px 30px;">' +
                 '<div class="layui-form-item"><label class="layui-form-label">' + t('config.key') + '</label><div class="layui-input-block"><input type="text" value="' + escapeHtml(data.key || '') + '" class="layui-input" readonly></div></div>' +
-                '<div class="layui-form-item"><label class="layui-form-label">' + t('config.value') + '</label><div class="layui-input-block"><textarea class="layui-textarea" readonly style="min-height:80px;">' + escapeHtml(data.value || '') + '</textarea></div></div>' +
+                '<div class="layui-form-item"><label class="layui-form-label">' + t('config.value') + '</label><div class="layui-input-block"><textarea class="layui-textarea" readonly style="min-height:80px;">' + escapeHtml(displayValue) + '</textarea></div></div>' +
                 '<div class="layui-form-item"><label class="layui-form-label">' + t('config.description') + '</label><div class="layui-input-block"><input type="text" value="' + escapeHtml(data.description || '') + '" class="layui-input" readonly></div></div>' +
                 '<div class="layui-form-item"><label class="layui-form-label">' + t('config.type') + '</label><div class="layui-input-block"><input type="text" value="' + escapeHtml(typeName) + '" class="layui-input" readonly></div></div>' +
                 '<div class="layui-form-item"><label class="layui-form-label">' + t('config.sort') + '</label><div class="layui-input-block"><input type="text" value="' + (data.sort || 0) + '" class="layui-input" readonly></div></div>' +

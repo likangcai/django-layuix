@@ -6591,6 +6591,15 @@ class FrontendVisibilityTests(SimpleTestCase):
         """读取 UTF-8 文本文件，避免测试依赖当前工作目录。"""
         return path.read_text(encoding='utf-8-sig')
 
+    def test_config_boolean_uses_shared_truthy_helper(self):
+        """系统配置列表/查看/编辑统一用真值函数，兼容 '1' 与 'true'。"""
+        source = self._read(self.pages_dir / 'config.html')
+        self.assertIn('function isConfigTruthy(value)', source)
+        self.assertIn("value === '1'", source)
+        self.assertIn("value === 'true'", source)
+        # 列表、查看弹窗、编辑回显三处都应使用统一函数
+        self.assertGreaterEqual(source.count('isConfigTruthy('), 4)
+
     def test_static_pages_exist_with_key_dom_ids(self):
         """两个静态页面存在且包含关键 DOM id。"""
         expected = {

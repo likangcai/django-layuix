@@ -608,7 +608,7 @@ class Command(BaseCommand):
         SystemConfig.objects.update_or_create(
             key=flag_key,
             defaults={
-                'value': '1',
+                'value': 'true',
                 'description': '技术标记：菜单最终分组结构已迁移，普通初始化保留自定义排序（此配置不可删除）',
                 'config_type': 'boolean',
             },
