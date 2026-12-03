@@ -6764,6 +6764,15 @@ class FrontendVisibilityTests(SimpleTestCase):
         """读取 UTF-8 文本文件，避免测试依赖当前工作目录。"""
         return path.read_text(encoding='utf-8-sig')
 
+    def test_send_dialog_events_bound_once_at_module_level(self):
+        """发送弹窗的 form.on 必须全局只绑定一次，避免重复打开累积回调。"""
+        source = self._read(self.pages_dir / 'message.html')
+        self.assertEqual(source.count("form.on('select(sendTypeSelect)'"), 1)
+        self.assertEqual(source.count("form.on('select(sendTemplateSelect)'"), 1)
+        self.assertIn('var sendDialogHandlers = {}', source)
+        self.assertIn('sendDialogHandlers.onTypeChange = updateByType', source)
+        self.assertIn('end: function()', source)
+
     def test_config_boolean_uses_shared_truthy_helper(self):
         """系统配置列表/查看/编辑统一用真值函数，兼容 '1' 与 'true'。"""
         source = self._read(self.pages_dir / 'config.html')
