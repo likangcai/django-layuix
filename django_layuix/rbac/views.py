@@ -1127,12 +1127,30 @@ def _message_template_payload(row):
         'id': row.pk,
         'name': row.name,
         'code': row.code,
+        'template_type': row.template_type,
         'subject': row.subject,
         'content': row.content,
+        'variables': row.variables or [],
         'enabled': bool(row.enabled),
         'sort': row.sort,
         'update_time': fmt_time(row.update_time),
     }
+
+
+def _normalize_template_variables(body, content):
+    """解析模板变量：显式 variables 优先，否则从内容 {{var}} 自动提取。"""
+    import re
+    raw = body.get('variables')
+    if isinstance(raw, list):
+        variables = [str(item).strip() for item in raw if str(item).strip()]
+    elif isinstance(raw, str):
+        variables = [item.strip() for item in raw.split(',') if item.strip()]
+    else:
+        variables = []
+    if not variables:
+        variables = re.findall(r'\{\{\s*(\w+)\s*\}\}', str(content or ''))
+    seen = set()
+    return [item for item in variables if not (item in seen or seen.add(item))]
 
 
 @csrf_exempt
@@ -1176,12 +1194,18 @@ def message_template_create(request):
     code = code or ('tpl_%s' % int(time.time()))
     if MessageTemplate.all_objects.filter(code=code).exists():
         return error_response(_('模板编码已存在'), 400)
+    template_type = str(body.get('template_type') or 'markdown').strip()
+    if template_type not in dict(MessageTemplate.TEMPLATE_TYPE_CHOICES):
+        return error_response(_('模板格式无效'), 400)
     try:
         sort_value = int(body.get('sort') or 0)
     except (TypeError, ValueError):
         return error_response(_('排序必须是整数'), 400)
     row = MessageTemplate.objects.create(
-        name=name, code=code, subject=subject, content=content, sort=sort_value,
+        name=name, code=code, template_type=template_type,
+        subject=subject, content=content,
+        variables=_normalize_template_variables(body, content),
+        sort=sort_value,
         enabled=body.get('enabled', True) not in (False, 0, '0', 'false'),
         tenant_id=get_active_tenant_id(request=request, user=request.user),
     )
@@ -1213,6 +1237,15 @@ def message_template_update(request, pk):
                 return error_response(_('模板名称、标题和内容均为必填'), 400)
             setattr(row, field, value)
             updated.append(field)
+    if 'template_type' in body:
+        template_type = str(body.get('template_type') or 'markdown').strip()
+        if template_type not in dict(MessageTemplate.TEMPLATE_TYPE_CHOICES):
+            return error_response(_('模板格式无效'), 400)
+        row.template_type = template_type
+        updated.append('template_type')
+    if 'variables' in body or 'content' in body:
+        row.variables = _normalize_template_variables(body, row.content)
+        updated.append('variables')
     if 'enabled' in body:
         row.enabled = body['enabled'] not in (False, 0, '0', 'false')
         updated.append('enabled')
@@ -1320,7 +1353,13 @@ def message_send(request):
     recipients = str(body.get('recipients') or '')
     targets = str(body.get('targets') or '')
     dry_run = body.get('dry_run') in (True, 1, '1', 'true')
-    result = send_message(row, subject, content, dry_run=dry_run)
+    raw_context = body.get('variables')
+    context = raw_context if isinstance(raw_context, dict) else {}
+    template_type = template.template_type if template else str(body.get('template_type') or 'markdown')
+    result = send_message(
+        row, subject, content, dry_run=dry_run,
+        template_type=template_type, context=context,
+    )
     _record_message_log(
         row, subject, content, recipients, result,
         tenant_id=tenant_id, targets=targets, template=template,

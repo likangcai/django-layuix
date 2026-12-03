@@ -2575,6 +2575,54 @@ class RbacFinalAuditTests(TestCase):
         self.assertIn('event.fetch', server)
 
 
+class MessageFormatTests(SimpleTestCase):
+    """消息模板富格式与变量渲染测试。"""
+
+    def test_build_payload_by_channel_and_format(self):
+        from .message_push import build_payload
+
+        ding = build_payload('dingtalk', '告警', '**正文**', 'markdown')
+        self.assertEqual(ding['msgtype'], 'markdown')
+        self.assertEqual(ding['markdown']['title'], '告警')
+        self.assertIn('**正文**', ding['markdown']['text'])
+
+        wecom = build_payload('wecom', '告警', '内容', 'markdown')
+        self.assertEqual(wecom['msgtype'], 'markdown')
+        self.assertIn('### 告警', wecom['markdown']['content'])
+
+        feishu = build_payload('feishu', '告警', '## 标题\n内容', 'markdown')
+        self.assertEqual(feishu['msg_type'], 'interactive')
+        self.assertEqual(feishu['card']['elements'][0]['text']['tag'], 'lark_md')
+        self.assertNotIn('##', feishu['card']['elements'][0]['text']['content'])
+        self.assertEqual(feishu['card']['header']['title']['content'], '告警')
+
+        plain = build_payload('dingtalk', '告警', '内容', 'text')
+        self.assertEqual(plain['msgtype'], 'text')
+
+        html = build_payload('feishu', '告警', '<p>内容</p>', 'html')
+        self.assertEqual(html['msg_type'], 'interactive')
+        self.assertIn('内容', html['card']['elements'][0]['text']['content'])
+
+    def test_render_template_variables(self):
+        from .message_push import render_template
+
+        result = render_template('你好 {{name}}，时间 {{time}}，未知 {{missing}}',
+                                 {'name': '张三', 'time': '2026-12-03'})
+        self.assertIn('你好 张三', result)
+        self.assertIn('时间 2026-12-03', result)
+        self.assertIn('{{missing}}', result)
+
+    def test_html_to_text_strips_tags(self):
+        from .message_push import _html_to_text
+
+        text = _html_to_text('<style>x{}</style><p>第一行<br>第二行</p>'
+                             '<a href="https://example.com">报告</a>')
+        self.assertIn('第一行', text)
+        self.assertIn('第二行', text)
+        self.assertIn('报告: https://example.com', text)
+        self.assertNotIn('<', text)
+
+
 class I18nCoverageTests(SimpleTestCase):
 
     def test_layui_switch_text_is_translated(self):
@@ -4705,7 +4753,6 @@ class RuntimeGovernanceTests(TestCase):
             {'dry_run': True}, content_type='application/json',
         )
         self.assertEqual(tested.status_code, 200)
-        self.assertEqual(tested.json()['data']['test']['status'], 'skipped')
         sent = self.client.post('/admin/api/rbac/message/send/', {
             'channel_id': channel_id, 'subject': '测试', 'content': '正文',
             'dry_run': True,

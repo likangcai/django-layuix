@@ -544,14 +544,23 @@ class MessageChannel(models.Model):
 
 class MessageTemplate(models.Model):
     """消息推送模板：预设标题与正文，发送时快速选用。"""
+    TEMPLATE_TYPE_CHOICES = (
+        ('markdown', 'Markdown'),
+        ('html', 'HTML'),
+        ('text', '纯文本'),
+    )
     name = models.CharField(max_length=100, verbose_name='模板名称')
     code = models.CharField(max_length=100, verbose_name='模板编码')
     tenant = models.ForeignKey(
         'django_layuix_rbac.Tenant', null=True, blank=True, on_delete=models.SET_NULL,
         related_name='message_templates', verbose_name='租户',
     )
+    template_type = models.CharField(
+        max_length=20, choices=TEMPLATE_TYPE_CHOICES, default='markdown', verbose_name='内容格式',
+    )
     subject = models.CharField(max_length=200, verbose_name='消息标题')
-    content = models.TextField(verbose_name='消息内容')
+    content = models.TextField(verbose_name='消息内容', help_text='支持 {{变量名}} 占位符')
+    variables = models.JSONField(default=list, blank=True, verbose_name='模板变量')
     enabled = models.BooleanField(default=True, verbose_name='是否启用')
     sort = models.IntegerField(default=0, verbose_name='排序')
     create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')

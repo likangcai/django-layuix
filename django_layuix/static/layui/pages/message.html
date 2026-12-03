@@ -7,8 +7,8 @@
     <title data-i18n="message.title">消息推送</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.50">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.50">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.51">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.51">
     <script>
         (function() {
             var themeMode = 'light';
@@ -123,6 +123,7 @@
         }
         .message-tpl-item:hover { background: var(--bg-secondary); }
         .message-tpl-item.active { border-left-color: var(--primary-color); background: var(--bg-secondary); }
+        .message-tpl-hint { margin-top: 6px; font-size: 12px; color: var(--text-muted); }
         @media (max-width: 1100px) {
             .message-form-grid { grid-template-columns: 1fr; }
         }
@@ -225,8 +226,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=2.4.50"></script>
-<script src="/static/layui/js/i18n.js?v=2.4.50"></script>
+<script src="/static/layui/js/common.js?v=2.4.51"></script>
+<script src="/static/layui/js/i18n.js?v=2.4.51"></script>
 <script>
 I18N.getLang();
 renderI18n();
@@ -242,6 +243,13 @@ layui.use(['table', 'form', 'layer'], function() {
         feishu: 'message.type.feishu', email: 'message.type.email',
         webhook: 'message.type.webhook', api: 'message.type.api'
     };
+    var TPL_FORMAT_KEYS = {
+        markdown: 'message.tplFormat.markdown', html: 'message.tplFormat.html',
+        text: 'message.tplFormat.text'
+    };
+    function tplFormatLabel(fmt) {
+        return t(TPL_FORMAT_KEYS[fmt] || TPL_FORMAT_KEYS.markdown);
+    }
     var CONFIG_SCHEMA = {
         wecom: [{key:'webhook', label:t('message.config.webhook'), type:'text', required:true}],
         dingtalk: [
@@ -332,8 +340,17 @@ layui.use(['table', 'form', 'layer'], function() {
             + '<div class="message-form-grid">'
             + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.tplName') + '</label><div class="layui-input-block"><input name="name" class="layui-input" lay-verify="required" value="' + esc(row ? row.name : '') + '"></div></div>'
             + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.tplCode') + '</label><div class="layui-input-block"><input name="code" class="layui-input" value="' + esc(row ? row.code : '') + '"' + (row ? ' disabled' : '') + '></div></div>'
+            + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.tplFormat') + '</label><div class="layui-input-block">'
+            + '<select name="template_type" lay-filter="tplFormatSelect">'
+            + ['markdown', 'html', 'text'].map(function(fmt) {
+                var current = row ? row.template_type : 'markdown';
+                return '<option value="' + fmt + '"' + (fmt === current ? ' selected' : '') + '>' + tplFormatLabel(fmt) + '</option>';
+            }).join('')
+            + '</select></div></div>'
+            + '<div class="layui-form-item message-form-full"><label class="layui-form-label">' + t('message.tplVariables') + '</label><div class="layui-input-block"><input name="variables" class="layui-input" value="' + esc(row && row.variables ? row.variables.join(',') : '') + '" placeholder="' + t('message.tplVariablesHint') + '"></div></div>'
             + '<div class="layui-form-item message-form-full"><label class="layui-form-label">' + t('message.subject') + '</label><div class="layui-input-block"><input name="subject" class="layui-input" lay-verify="required" value="' + esc(row ? row.subject : '') + '"></div></div>'
-            + '<div class="layui-form-item message-form-full"><label class="layui-form-label">' + t('message.content') + '</label><div class="layui-input-block"><textarea name="content" class="layui-textarea" lay-verify="required" style="min-height:180px;">' + esc(row ? row.content : '') + '</textarea></div></div>'
+            + '<div class="layui-form-item message-form-full"><label class="layui-form-label">' + t('message.content') + '</label><div class="layui-input-block"><textarea name="content" class="layui-textarea" lay-verify="required" style="min-height:180px;">' + esc(row ? row.content : '') + '</textarea>'
+            + '<div class="message-tpl-hint">' + t('message.tplContentHint') + '</div></div></div>'
             + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.sort') + '</label><div class="layui-input-block"><input name="sort" type="number" class="layui-input" value="' + esc(row ? row.sort : 0) + '"></div></div>'
             + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.enabledLabel') + '</label><div class="layui-input-block"><input type="checkbox" name="enabled" lay-skin="switch" lay-text="' + t('common.yes') + '|' + t('common.no') + '"' + (!row || row.enabled ? ' checked' : '') + '></div></div>'
             + '</div></form>';
@@ -541,6 +558,8 @@ layui.use(['table', 'form', 'layer'], function() {
         var body = {
             name: $form.find('[name="name"]').val().trim(),
             code: $form.find('[name="code"]').val().trim(),
+            template_type: $form.find('[name="template_type"]').val() || 'markdown',
+            variables: $form.find('[name="variables"]').val().trim(),
             subject: $form.find('[name="subject"]').val().trim(),
             content: $form.find('[name="content"]').val().trim(),
             sort: Number($form.find('[name="sort"]').val() || 0),
@@ -588,7 +607,8 @@ layui.use(['table', 'form', 'layer'], function() {
             })).join('');
         var html = '<form class="layui-form" style="padding:20px 24px;" lay-filter="messageSendForm">'
             + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.channel') + '</label><div class="layui-input-block"><select name="channel_id" lay-filter="sendChannelSelect" lay-verify="required">' + options + '</select></div></div>'
-            + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.template') + '</label><div class="layui-input-block"><select name="template_id" lay-filter="sendTemplateSelect">' + tplOptions + '</select></div></div>'
+            + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.template') + '</label><div class="layui-input-block"><select name="template_id" lay-filter="sendTemplateSelect">' + tplOptions + '</select><div id="sendTemplateVars" class="message-tpl-hint" hidden></div></div></div>'
+            + '<div class="layui-form-item" id="sendVarsItem" hidden><label class="layui-form-label">' + t('message.variables') + '</label><div class="layui-input-block" id="sendVarsHost"></div></div>'
             + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.subject') + '</label><div class="layui-input-block"><input name="subject" class="layui-input" value="' + t('message.defaultSubject') + '"></div></div>'
             + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.content') + '</label><div class="layui-input-block"><textarea name="content" class="layui-textarea" lay-verify="required" style="min-height:120px;"></textarea></div></div>'
             + '<div class="layui-form-item" id="sendRecipientsItem"><label class="layui-form-label">' + t('message.recipients') + '</label><div class="layui-input-block">'
@@ -606,6 +626,10 @@ layui.use(['table', 'form', 'layer'], function() {
             btn: [t('message.send'), t('common.cancel')],
             yes: function(layerIndex) {
                 var $form = $('form[lay-filter="messageSendForm"]');
+                var variables = {};
+                $form.find('[data-tpl-var]').each(function() {
+                    variables[$(this).data('tpl-var')] = $(this).val();
+                });
                 postApi('/admin/api/rbac/message/send/', {
                     channel_id: $form.find('[name="channel_id"]').val(),
                     template_id: $form.find('[name="template_id"]').val() || null,
@@ -613,6 +637,7 @@ layui.use(['table', 'form', 'layer'], function() {
                     content: $form.find('[name="content"]').val().trim(),
                     recipients: $form.find('[name="recipients"]').val().trim(),
                     targets: $form.find('[name="targets"]').val().trim(),
+                    variables: variables,
                     dry_run: $form.find('[name="dry_run"]').is(':checked')
                 }, function(res) {
                     if (res.code !== 200) { layer.msg(res.msg || t('common.fail'), {icon:2}); return; }
@@ -645,13 +670,29 @@ layui.use(['table', 'form', 'layer'], function() {
                 form.on('select(sendChannelSelect)', updateRecipientVisibility);
                 updateRecipientVisibility();
 
+                function renderTemplateVars(tpl) {
+                    var $host = layero.find('#sendVarsHost').empty();
+                    var vars = tpl && Array.isArray(tpl.variables) ? tpl.variables : [];
+                    layero.find('#sendVarsItem').prop('hidden', !vars.length);
+                    vars.forEach(function(name) {
+                        $host.append('<div class="layui-form-item" style="margin-bottom:8px;">'
+                            + '<label class="layui-form-label" style="width:110px;">' + esc(name) + '</label>'
+                            + '<div class="layui-input-block" style="margin-left:130px;">'
+                            + '<input class="layui-input" data-tpl-var="' + esc(name) + '" placeholder="{{' + esc(name) + '}}"></div></div>');
+                    });
+                    layero.find('#sendTemplateVars').prop('hidden', !tpl)
+                        .text(tpl ? (t('message.tplFormat') + ': ' + tplFormatLabel(tpl.template_type)) : '');
+                }
+
                 form.on('select(sendTemplateSelect)', function(data) {
                     var tpl = templates.find(function(row) { return String(row.id) === String(data.value); });
                     if (tpl) {
                         layero.find('[name="subject"]').val(tpl.subject);
                         layero.find('[name="content"]').val(tpl.content);
                     }
+                    renderTemplateVars(tpl);
                 });
+                renderTemplateVars(null);
 
                 layero.find('#recipientChips').on('click', '[data-recipient-index]', function() {
                     selectedRecipients.splice(Number($(this).data('recipient-index')), 1);
