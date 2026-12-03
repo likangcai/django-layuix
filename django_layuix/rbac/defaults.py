@@ -24,6 +24,10 @@ MAIL_CONFIG_EXAMPLE = {
 }
 
 
+# 不可删除的技术标记（不出现在常规默认配置列表，但禁止从 UI 删除）
+PROTECTED_INTERNAL_CONFIG_KEYS = frozenset({'menu_grouping_v2_applied'})
+
+
 def _json(value):
     return json.dumps(value, ensure_ascii=False, separators=(',', ':'))
 

@@ -7298,3 +7298,62 @@ class MenuImportTests(TestCase):
             yaml_path.write_text('menus: []\n', encoding='utf-8')
             with self.assertRaises(ValueError):
                 load_declarative_menus(yaml_path)
+
+
+class MenuOrderProtectionTests(TestCase):
+    """菜单排序保护标记的行为测试。"""
+
+    def setUp(self):
+        User = get_user_model()
+        self.admin = User.objects.create_superuser(
+            username='menu_order_admin', password='pass12345', email='menu_order@example.com',
+        )
+        force_login_with_token(self.client, self.admin)
+
+    def test_internal_flag_cannot_be_deleted(self):
+        from .models import SystemConfig
+
+        SystemConfig.objects.create(
+            key='menu_grouping_v2_applied', value='1', config_type='boolean',
+        )
+        row = SystemConfig.objects.get(key='menu_grouping_v2_applied')
+        res = self.client.delete('/admin/api/rbac/configs/%s/delete/' % row.pk)
+        self.assertEqual(res.status_code, 403, res.content[:200])
+        self.assertTrue(SystemConfig.objects.filter(key='menu_grouping_v2_applied').exists())
+
+    def test_init_menu_preserves_custom_order_when_flag_applied(self):
+        from django.core.management import call_command
+        from .models import SystemConfig
+
+        SystemConfig.objects.update_or_create(key='menu_grouping_v2_applied', defaults={
+            'value': '1', 'config_type': 'boolean',
+        })
+        # 给一个已有菜单设置自定义排序
+        menu = Menu.objects.filter(name='用户管理').first()
+        if not menu:
+            menu = Menu.objects.create(name='用户管理', sort=0)
+        Menu.objects.filter(pk=menu.pk).update(sort=99)
+        original_parent = menu.parent_id
+
+        call_command('init_menu', verbosity=0)
+
+        menu.refresh_from_db()
+        self.assertEqual(menu.sort, 99, '普通 init_menu 不应覆盖自定义排序')
+        self.assertEqual(menu.parent_id, original_parent)
+
+    def test_force_resets_custom_order(self):
+        from django.core.management import call_command
+        from .models import SystemConfig
+
+        SystemConfig.objects.update_or_create(key='menu_grouping_v2_applied', defaults={
+            'value': '1', 'config_type': 'boolean',
+        })
+        menu = Menu.objects.filter(name='用户管理').first()
+        if not menu:
+            menu = Menu.objects.create(name='用户管理', sort=0)
+        Menu.objects.filter(pk=menu.pk).update(sort=99)
+
+        call_command('init_menu', '--force', verbosity=0)
+
+        menu.refresh_from_db()
+        self.assertNotEqual(menu.sort, 99, '--force 应重置为标准排序')

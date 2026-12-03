@@ -50,6 +50,20 @@ class Command(BaseCommand):
             self._fix_icons()
             return
 
+        # 菜单最终分组已迁移后，保留管理员自定义的排序与分组。
+        # 通过快照实现：初始化前记录，所有 _ensure_* 执行后恢复。
+        # 只恢复仍存在的菜单，不影响新建菜单的初始排序。
+        menu_order_snapshot = None
+        if not force:
+            applied = SystemConfig.objects.filter(
+                key='menu_grouping_v2_applied', value__in=('1', 'true', 'True')
+            ).exists()
+            if applied:
+                menu_order_snapshot = {
+                    row.pk: (row.sort, row.parent_id)
+                    for row in Menu.objects.all().only('pk', 'sort', 'parent_id')
+                }
+
         # 检查 rbac 核心菜单是否已存在（通过检查'权限管理'目录菜单）
         # 不使用 Menu.objects.exists()，因为其他 app（如 store）可能已通过 auto_register_admin_apps 创建了菜单
         try:
@@ -86,6 +100,11 @@ class Command(BaseCommand):
 
         # 权限目录注册可能创建同名菜单，分组迁移放到其后统一合并与归位。
         self._ensure_menu_grouping_v2(force=force)
+
+        # 恢复管理员自定义排序：覆盖分组迁移与所有 _ensure_* 的重置，
+        # 但不影响新建菜单（快照中没有它们）。
+        if menu_order_snapshot is not None:
+            self._restore_menu_order(menu_order_snapshot)
 
         self._init_roles(force)
         self._init_default_configs(force)
@@ -473,6 +492,27 @@ class Command(BaseCommand):
                 '  创建菜单: %s' % ' / '.join(created_names)
             ))
 
+    def _restore_menu_order(self, snapshot):
+        """恢复用户自定义的菜单排序与父级，仅恢复快照中仍存在的菜单。
+
+        父级若已被删除则跳过恢复，避免产生悬空外键。
+        """
+        existing = {row.pk: row for row in Menu.objects.all().only('pk', 'sort', 'parent_id')}
+        restored = 0
+        for pk, (sort, parent_id) in snapshot.items():
+            menu = existing.get(pk)
+            if menu is None:
+                continue
+            if parent_id and parent_id not in existing:
+                continue
+            if menu.sort != sort or menu.parent_id != parent_id:
+                menu.sort = sort
+                menu.parent_id = parent_id
+                menu.save(update_fields=['sort', 'parent'])
+                restored += 1
+        if restored:
+            self.stdout.write(self.style.SUCCESS('  恢复 %s 项菜单自定义排序' % restored))
+
     def _ensure_menu_grouping_v2(self, force=False):
         """按最终信息架构统一菜单父级与排序，保持权限码和页面路径不变。
 
@@ -569,7 +609,7 @@ class Command(BaseCommand):
             key=flag_key,
             defaults={
                 'value': '1',
-                'description': '菜单最终分组结构已迁移，普通初始化不再覆盖自定义排序',
+                'description': '技术标记：菜单最终分组结构已迁移，普通初始化保留自定义排序（此配置不可删除）',
                 'config_type': 'boolean',
             },
         )

@@ -3526,7 +3526,7 @@ def config_delete(request, pk):
     if request.method != 'DELETE':
         return error_response('Method not allowed', 405)
 
-    from .defaults import get_default_configs
+    from .defaults import PROTECTED_INTERNAL_CONFIG_KEYS, get_default_configs
     from .models import SystemConfig
 
     try:
@@ -3534,7 +3534,7 @@ def config_delete(request, pk):
     except SystemConfig.DoesNotExist:
         return error_response(_('配置不存在'), 404)
 
-    protected = {row['key'] for row in get_default_configs()}
+    protected = {row['key'] for row in get_default_configs()} | PROTECTED_INTERNAL_CONFIG_KEYS
     if config.key in protected:
         return error_response(_('内置系统配置不能删除'), 403)
 
