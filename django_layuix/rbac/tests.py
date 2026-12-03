@@ -2701,20 +2701,19 @@ class MessageFormatTests(TestCase):
         # 必须只发一次请求：内网地址没有被访问
         self.assertEqual(client.request.call_count, 1)
 
-    def test_parse_headers_rejects_non_ascii(self):
-        from .message_push import _parse_headers, MessagePushError
+    def test_parse_headers_auto_encodes_non_ascii_values(self):
+        from .message_push import _parse_headers, _encoded_header_names, MessagePushError
+        from urllib.parse import unquote
 
-        # 键 ASCII、值中文：错误必须明确指出是「值」且回显具体值
+        # 键 ASCII、值中文：自动 URL 编码，而非报错
+        result = _parse_headers('{"key1":"测试验证test123"}')
+        self.assertEqual(result['key1'], '%E6%B5%8B%E8%AF%95%E9%AA%8C%E8%AF%81test123')
+        self.assertEqual(unquote(result['key1']), '测试验证test123')
+        self.assertEqual(_encoded_header_names('{"key1":"测试验证test123"}'), ['key1'])
+        # 键中文仍是协议不允许，必须报错
         with self.assertRaises(MessagePushError) as ctx:
-            _parse_headers('{"key1":"中文值"}')
-        message = str(ctx.exception)
-        self.assertIn('的值', message)
-        self.assertIn('中文值', message)
-        self.assertIn('key1', message)
-        # 键中文：错误明确指出是「名称」
-        with self.assertRaises(MessagePushError) as ctx2:
             _parse_headers('{"中文键":"value"}')
-        self.assertIn('名称', str(ctx2.exception))
+        self.assertIn('名称', str(ctx.exception))
         self.assertEqual(_parse_headers('{"X-App":"demo"}'), {'X-App': 'demo'})
 
     def test_feishu_payload_receives_at(self):

@@ -10,6 +10,7 @@ import json
 import os
 import platform
 import socket
+import uuid
 from datetime import datetime
 import time
 
@@ -1056,7 +1057,7 @@ def message_channel_create(request):
     valid_types = {key for key, _label in MessageChannel.CHANNEL_CHOICES}
     if not name or channel_type not in valid_types:
         return error_response(_('渠道名称或类型无效'), 400)
-    code = str(body.get('code') or '').strip() or ('channel_%s' % int(time.time()))
+    code = str(body.get('code') or '').strip() or ('channel_%s' % uuid.uuid4().hex[:12])
     if MessageChannel.all_objects.filter(code=code).exists():
         return error_response(_('渠道编码已存在'), 400)
     try:
@@ -1264,7 +1265,7 @@ def message_template_create(request):
     content = str(body.get('content') or '').strip()
     if not name or not subject or not content:
         return error_response(_('模板名称、标题和内容均为必填'), 400)
-    code = code or ('tpl_%s' % int(time.time()))
+    code = code or ('tpl_%s' % uuid.uuid4().hex[:12])
     if MessageTemplate.all_objects.filter(code=code).exists():
         return error_response(_('模板编码已存在'), 400)
     template_type = str(body.get('template_type') or 'markdown').strip()
@@ -1513,7 +1514,7 @@ def message_log_list(request):
         return error_response('Method not allowed', 405)
     from .models import MessageSendLog
 
-    queryset = MessageSendLog.objects.select_related('channel', 'template').all()
+    queryset = MessageSendLog.objects.select_related('channel', 'template').all().order_by('-id')
     tenant_id = get_active_tenant_id(request=request, user=request.user)
     if tenant_id:
         queryset = queryset.filter(tenant_id=tenant_id)

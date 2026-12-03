@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 # -----------------------------
 # @Author    : 影子
 # @Date      : 2026-12-01
@@ -91,47 +91,42 @@ def _parse_headers(value):
 
     前端 textarea 提交的是 JSON 字符串；直接 dict(str) 会报
     "dictionary update sequence element #0 has length 1" 错误。
+    HTTP 协议要求 header 名称为 ASCII；值中的非 ASCII 字符按 RFC 3986
+    自动做 URL 编码（如中文 -> %E6%B5%8B...），避免底层 UnicodeEncodeError。
     """
     if not value:
         return {}
-    if isinstance(value, dict):
-        # 与字符串分支统一：键和值都必须是 ASCII
-        result = {}
-        for key, item in value.items():
-            name, val = str(key), str(item)
-            if not name.isascii():
-                raise MessagePushError('请求头名称「%s」含中文等非 ASCII 字符，HTTP 协议不允许；请改用英文名称' % name)
-            if not val.isascii():
-                raise MessagePushError('请求头「%s」的值「%s」含中文等非 ASCII 字符，HTTP 协议不允许；请改用英文值，或把该内容放到消息正文' % (name, val[:60]))
-            result[name] = val
-        return result
     if isinstance(value, str):
         try:
-            parsed = json.loads(value)
-            if isinstance(parsed, dict):
-                result = {}
-                for key, item in parsed.items():
-                    name = str(key)
-                    val = str(item)
-                    # HTTP header 键/值必须是 ASCII（RFC 7230），中文会触发
-                    # UnicodeEncodeError: 'ascii' codec can't encode characters
-                    if not name.isascii():
-                        raise MessagePushError(
-                            '请求头名称「%s」含中文等非 ASCII 字符，HTTP 协议不允许；'
-                            '请改用英文名称' % name
-                        )
-                    if not val.isascii():
-                        raise MessagePushError(
-                            '请求头「%s」的值「%s」含中文等非 ASCII 字符，HTTP 协议不允许；'
-                            '请改用英文值，或把该内容放到消息正文' % (name, val[:60])
-                        )
-                    result[name] = val
-                return result
-        except MessagePushError:
-            raise
+            value = json.loads(value)
         except (ValueError, TypeError):
-            pass
-    raise MessagePushError('请求头必须是 JSON 对象')
+            raise MessagePushError('请求头必须是 JSON 对象')
+    if not isinstance(value, dict):
+        raise MessagePushError('请求头必须是 JSON 对象')
+
+    result = {}
+    for key, item in value.items():
+        name = str(key)
+        val = str(item)
+        if not name.isascii():
+            raise MessagePushError(
+                '请求头名称「%s」含中文等非 ASCII 字符，HTTP 协议不允许；'
+                '请改用英文名称' % name
+            )
+        result[name] = urllib.parse.quote(val, safe='') if not val.isascii() else val
+    return result
+
+
+def _encoded_header_names(value):
+    """返回被自动 URL 编码的请求头名称列表，用于结果提示。"""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except (ValueError, TypeError):
+            return []
+    if not isinstance(value, dict):
+        return []
+    return [str(k) for k, v in value.items() if not str(v).isascii()]
 
 
 # 模块级共享连接池：复用 TCP/TLS 连接，降低多次推送的握手开销。
@@ -438,7 +433,9 @@ def _send_feishu(config, subject, content, template_type='markdown', at=None):
 
 
 def get_mail_config():
-    """读取系统配置中的邮箱设置（JSON），解析失败返回空字典。"""
+    """读取系统配置中的邮箱设置（JSON）；DB/格式异常记录日志后返回空配置。"""
+    import logging
+    logger = logging.getLogger(__name__)
     try:
         from .models import SystemConfig
         row = SystemConfig.objects.filter(key='mail_config').first()
@@ -447,7 +444,12 @@ def get_mail_config():
             return {}
         parsed = json.loads(raw)
         return parsed if isinstance(parsed, dict) else {}
-    except Exception:
+    except (ValueError, TypeError) as exc:
+        logger.warning('邮箱系统配置 mail_config 不是合法 JSON，将使用默认发件人：%s', exc)
+        return {}
+    except Exception as exc:
+        # 数据库未迁移或连接故障时降级，但要留下可排查的日志
+        logger.warning('读取邮箱系统配置失败，将使用默认发件人：%s', exc)
         return {}
 
 
@@ -515,9 +517,13 @@ def _send_webhook(config, subject, content, template_type='markdown', at=None):
     }
     headers = _parse_headers(config.get('headers'))
     url = config['url']
-    return {'response': _http_post(
+    result = {'response': _http_post(
         url, payload, headers=headers, timeout=int(config.get('timeout') or 10),
     )[:500]}
+    encoded = _encoded_header_names(config.get('headers'))
+    if encoded:
+        result['notice'] = '以下请求头含非 ASCII 值，已按 RFC 3986 自动 URL 编码：%s' % ', '.join(encoded)
+    return result
 
 
 def _send_api(config, subject, content, template_type='markdown', at=None):
@@ -531,9 +537,13 @@ def _send_api(config, subject, content, template_type='markdown', at=None):
     if config.get('token'):
         headers['Authorization'] = 'Bearer %s' % config['token']
     endpoint = config['endpoint']
-    return {'response': _http_post(
+    result = {'response': _http_post(
         endpoint, payload, headers=headers, timeout=int(config.get('timeout') or 10),
     )[:500]}
+    encoded = _encoded_header_names(config.get('headers'))
+    if encoded:
+        result['notice'] = '以下请求头含非 ASCII 值，已按 RFC 3986 自动 URL 编码：%s' % ', '.join(encoded)
+    return result
 
 
 ADAPTERS = {
