@@ -1,11 +1,11 @@
 # 消息推送管理指南
 
-作者：影子（Yingzi）　版本：v1.0　适用版本：django-layuix 1.18.0+
+作者：影子（Yingzi）　版本：v2.0　适用版本：django-layuix 2.4.74+
 
 ## 结论
 
-【事实】1.18.0 起内置消息推送管理，支持企业微信、钉钉、飞书、邮箱、通用 Webhook 与对外 API 六种渠道。
-【事实】页面采用“渠道卡片 + 配置抽屉 + 发送记录”的交互结构，参考 testhub 等测试平台的渠道管理体验。
+【事实】内置消息推送管理，支持企业微信、钉钉、飞书、邮箱、通用 Webhook 与对外 API 六种渠道，支持模板绑定、变量替换、@人、多渠道批量发送与发送记录。
+【事实】页面采用"左侧渠道/模板列表 + 右侧配置抽屉 + 发送弹窗 + 发送记录"的交互结构。
 【判断】这是通知发送基础设施，不提供站内消息中心；现有 SSE 仅用于系统信息实时推送（`/system/info/stream/`），不是通知通道。
 
 ## 页面入口
@@ -17,53 +17,101 @@
 
 权限码：
 
-- `message:view`：查看渠道与发送记录
-- `message:edit`：新增、编辑、删除渠道
+- `message:view`：查看渠道、模板与发送记录
+- `message:edit`：新增、编辑、删除渠道与模板
 - `message:send`：测试与发送消息
 
 ## 渠道配置
 
 | 渠道 | 必填配置 | 可选配置 |
 |---|---|---|
-| 企业微信 `wecom` | `webhook` | — |
-| 钉钉 `dingtalk` | `webhook` | `secret`、`timeout` |
-| 飞书 `feishu` | `webhook` | — |
-| 邮箱 `email` | `recipients` | `from_email` |
-| 通用 Webhook `webhook` | `url` | `headers`、`timeout` |
-| 对外 API `api` | `endpoint` | `token`、`headers`、`timeout` |
+| 企业微信 `wecom` | `webhook` | 绑定模板 |
+| 钉钉 `dingtalk` | `webhook` | `secret`、`timeout`、绑定模板 |
+| 飞书 `feishu` | `webhook` | 绑定模板 |
+| 邮箱 `email` | `recipients` | `from_email`、绑定模板 |
+| 通用 Webhook `webhook` | `url` | `headers`、`timeout`、绑定模板 |
+| 对外 API `api` | `endpoint` | `token`、`headers`、`timeout`、绑定模板 |
 
-`recipients` 支持字符串逗号分隔或 JSON 数组。`headers` 使用 JSON 对象字符串。
+**邮箱收件人**支持"平台用户/自定义邮箱"标签式选择，存储格式：
 
-【安全】API 返回渠道配置时会对 `token`、`secret`、`password`、`api_key`、`access_key`、`webhook`、`url`、`endpoint`、`headers`、`authorization` 等字段脱敏为 `******`。保存时若值仍为 `******`，服务端保留原值。外发 URL 仅允许 http/https，并拒绝私网、回环、链路本地与保留地址；可通过 `LAYUIX_MESSAGE_ALLOWED_HOSTS` 设置主机白名单。生产环境建议通过环境变量注入配置，不要把敏感值提交到代码库。
+```json
+[{"type": "user", "id": 1}, {"type": "email", "email": "ops@example.com"}]
+```
+
+发送时实时查库取用户邮箱并去重。兼容历史逗号分隔字符串与"用户名 (邮箱)"格式。
+
+**发件人**默认取系统配置 `mail_config` 的 `default_from_email`（见 README 系统配置章节）。
+
+**Webhook / 对外 API**：
+
+- `url` / `endpoint` 必须是以 `http://` 或 `https://` 开头的完整接收地址（不是查看页面）
+- `headers` 是 JSON 对象字符串，键和值必须为 ASCII（HTTP 协议限制，中文会明确报错）
+- 对外 API 的 `token` 是**目标接口要求的鉴权令牌**，发送时自动加请求头 `Authorization: Bearer <token>`
+- 请求体固定为 `{"subject":"...","content":"...","source":"django-layuix","timestamp":123}`
+- HTTP 客户端统一使用 `httpx`（连接池、重定向跟随、gzip、超时控制）
+
+【安全】API 返回渠道配置时对 `token`、`secret`、`password`、`api_key`、`access_key`、`webhook`、`url`、`endpoint`、`authorization`、`cookie` 等字段脱敏为 `******`；`headers` 明文展示便于排查，但内部 `Authorization`/`Cookie`/`Token`/`Secret` 值仍脱敏。保存时若值仍为 `******`，服务端保留原值。外发 URL 仅允许 http/https，并拒绝私网、回环、链路本地与保留地址；可通过 `LAYUIX_MESSAGE_ALLOWED_HOSTS` 设置主机白名单。
+
+## 消息模板
+
+模板格式：`markdown` / `html` / `text`，正文支持 `{{变量名}}` 占位符，变量名从正文自动识别。
+
+- `is_default`：同类型同租户下只保留一个默认模板
+- `default_values`：JSON 对象，为未填变量提供兜底值；显式传入的变量优先
+- 渠道可绑定模板；发送时优先级：**显式选择 > 推送目标渠道绑定 > 默认模板**
+
+初始化默认模板：
+
+```bash
+python manage.py init_menu          # 建库后首次执行，含 mail_config 与 3 个默认模板
+python manage.py init_message_templates   # 单独补建默认模板（幂等，--force 更新）
+```
 
 ## API
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/admin/api/rbac/message/channels/` | 渠道分页列表，支持 `keyword`、`channel_type`、`enabled` |
+| GET | `/admin/api/rbac/message/channels/` | 渠道分页列表 |
 | POST | `/admin/api/rbac/message/channels/create/` | 新增渠道 |
 | POST | `/admin/api/rbac/message/channels/<id>/update/` | 更新渠道 |
 | POST | `/admin/api/rbac/message/channels/<id>/delete/` | 软删除渠道 |
-| POST | `/admin/api/rbac/message/channels/<id>/test/` | 配置测试，仅预览不发真实请求 |
-| POST | `/admin/api/rbac/message/send/` | 发送消息，可设 `dry_run=true` |
+| POST | `/admin/api/rbac/message/channels/<id>/test/` | 真实发送测试消息（已移除仅预览） |
+| GET | `/admin/api/rbac/message/templates/` | 模板分页列表 |
+| POST | `/admin/api/rbac/message/templates/create/` | 新建模板 |
+| POST | `/admin/api/rbac/message/templates/<id>/update/` | 更新模板 |
+| POST | `/admin/api/rbac/message/templates/<id>/delete/` | 软删除模板 |
+| POST | `/admin/api/rbac/message/send/` | 向一个或多个渠道发送消息 |
 | GET | `/admin/api/rbac/message/logs/` | 发送记录分页列表 |
 
-发送示例：
+批量发送示例：
 
 ```json
 {
-  "channel_id": 1,
+  "channel_ids": [1, 2],
+  "template_id": null,
   "subject": "构建失败",
   "content": "项目 demo 的构建任务失败，请及时处理。",
-  "recipients": "ops@example.com",
-  "dry_run": false
+  "variables": {"project": "demo"},
+  "at": {"user_ids": ["ou_abc"], "mobiles": [], "all": false}
 }
 ```
 
+`channel_ids` 为推送目标（渠道实例）列表；兼容单个 `channel_id` / `channel_code`。返回 `{"results": [...], "total": 2, "success": 2}`，每个渠道独立发送并记录日志。
+
 ## 发送记录
 
-每次测试或发送都会写入 `sys_message_send_log`，记录渠道、标题、内容摘要、接收人、状态、错误、请求标识与耗时。发送记录支持软删除。
+每次测试或发送都会写入 `sys_message_send_log`，记录渠道、标题、内容摘要、接收人、目标、状态、错误、请求标识与耗时。支持按渠道类型/状态筛选。
+
+## @人能力
+
+| 渠道 | 实现 |
+|---|---|
+| 钉钉 | markdown/text 均支持 `atMobiles`/`atUserIds`/`isAtAll`，正文追加 `@手机号/@userId` |
+| 企微 | markdown 用 `<@userid>`；text 用 `mentioned_list`/`mentioned_mobile_list` |
+| 飞书 | 卡片 `lark_md` 用 `<at id=ou_xxx></at>`、`<at id=all></at>`；自定义机器人仅支持 open_id |
+
+前端"是否@所有人"为开关，按渠道类型显示对应输入项。
 
 ## 实现边界
 
-【本期不做】站内消息中心、消息模板变量引擎、失败自动重试、多渠道并发群发。需要异步发送时可结合 Celery/django-Q，在 worker 中调用同一 API 或服务函数。
+【本期不做】站内消息中心、失败自动重试、异步队列。需要异步发送时可结合 Celery/django-Q，在 worker 中调用同一 API 或服务函数。

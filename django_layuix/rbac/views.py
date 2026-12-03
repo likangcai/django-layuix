@@ -1359,7 +1359,11 @@ def message_channel_test(request, pk):
     from .models import MessageChannel
     from .message_push import send_message
 
-    row = MessageChannel.objects.filter(pk=pk).first()
+    queryset = MessageChannel.objects.filter(pk=pk)
+    tenant_id = get_active_tenant_id(request=request, user=request.user)
+    if tenant_id:
+        queryset = queryset.filter(tenant_id=tenant_id)
+    row = queryset.first()
     if not row:
         return error_response(_('记录不存在'), 404)
     body = get_request_body(request)

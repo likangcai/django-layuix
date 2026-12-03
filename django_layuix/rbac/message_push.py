@@ -91,7 +91,21 @@ def _parse_headers(value):
         try:
             parsed = json.loads(value)
             if isinstance(parsed, dict):
-                return {str(k): str(v) for k, v in parsed.items()}
+                result = {}
+                for key, item in parsed.items():
+                    name = str(key)
+                    val = str(item)
+                    # HTTP header 键/值必须是 ASCII（RFC 7230），中文会触发
+                    # UnicodeEncodeError: 'ascii' codec can't encode characters
+                    if not name.isascii() or not val.isascii():
+                        raise MessagePushError(
+                            '请求头「%s」含非 ASCII 字符（如中文），HTTP 协议不允许；'
+                            '请改用英文或将其放入消息正文' % name
+                        )
+                    result[name] = val
+                return result
+        except MessagePushError:
+            raise
         except (ValueError, TypeError):
             pass
     raise MessagePushError('请求头必须是 JSON 对象')
@@ -202,7 +216,8 @@ def _normalize_at(at):
     return {
         'mobiles': _list(at.get('mobiles') or at.get('at_mobiles')),
         'user_ids': _list(at.get('user_ids') or at.get('at_user_ids')),
-        'all': at.get('all') in (True, 1, '1', 'true') or at.get('is_at_all') in (True, 1, '1', 'true'),
+        'all': at.get('all') in (True, 1, '1', 'true', 'True')
+        or at.get('is_at_all') in (True, 1, '1', 'true', 'True'),
     }
 
 
@@ -332,7 +347,7 @@ def _send_dingtalk(config, subject, content, dry_run, template_type='markdown', 
 
 def _send_feishu(config, subject, content, dry_run, template_type='markdown', at=None):
     _validate_webhook_url(config['webhook'])
-    payload = build_payload('feishu', subject, content, template_type)
+    payload = build_payload('feishu', subject, content, template_type, at=at)
     if dry_run:
         return {'preview': payload}
     return {'response': _http_post(config['webhook'], payload, timeout=int(config.get('timeout') or 10))[:500]}

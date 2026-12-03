@@ -2597,6 +2597,43 @@ class MessageFormatTests(TestCase):
         headers = client_cls.return_value.__enter__.return_value.post.call_args.kwargs['headers']
         self.assertEqual(headers['X-App-Id'], 'demo-app')
 
+    def test_parse_headers_rejects_non_ascii(self):
+        from .message_push import _parse_headers, MessagePushError
+
+        with self.assertRaises(MessagePushError) as ctx:
+            _parse_headers('{"X-Note":"中文备注"}')
+        self.assertIn('非 ASCII', str(ctx.exception))
+        self.assertEqual(_parse_headers('{"X-App":"demo"}'), {'X-App': 'demo'})
+
+    def test_feishu_payload_receives_at(self):
+        from .message_push import build_payload
+
+        payload = build_payload('feishu', '标题', '正文', 'markdown',
+                                at={'user_ids': ['ou_abc'], 'all': True})
+        text = payload['card']['elements'][0]['text']['content']
+        self.assertIn('<at id=ou_abc></at>', text)
+        self.assertIn('<at id=all></at>', text)
+
+    def test_send_feishu_passes_at_to_payload(self):
+        from unittest import mock
+        from .models import MessageChannel
+        from .message_push import send_message
+
+        channel = MessageChannel(channel_type='feishu', config={
+            'webhook': 'https://open.feishu.cn/open-apis/bot/v2/hook/demo',
+        })
+        with mock.patch('django_layuix.rbac.message_push._validate_webhook_url',
+                        side_effect=lambda url: url), \
+             mock.patch('django_layuix.rbac.message_push.httpx.Client') as client_cls:
+            client_cls.return_value.__enter__.return_value.post.return_value.text = '{}'
+            result = send_message(channel, '标题', '正文',
+                                  at={'user_ids': ['ou_abc'], 'all': True})
+        self.assertTrue(result['ok'], result)
+        body = client_cls.return_value.__enter__.return_value.post.call_args.kwargs['json']
+        text = body['card']['elements'][0]['text']['content']
+        self.assertIn('<at id=ou_abc></at>', text)
+        self.assertIn('<at id=all></at>', text)
+
     def test_http_post_uses_httpx_with_default_headers(self):
         from unittest import mock
         import httpx
