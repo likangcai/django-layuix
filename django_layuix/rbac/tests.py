@@ -2705,6 +2705,37 @@ class MessageFormatTests(TestCase):
         self.assertEqual(found.pk, template.pk)
         self.assertIsNone(MessageTemplate.get_default_template('html'))
 
+    def test_send_to_multiple_channel_targets(self):
+        from unittest import mock
+        from django.contrib.auth import get_user_model
+        from .models import MessageChannel, MessageSendLog
+
+        User = get_user_model()
+        user = User.objects.create_superuser(
+            username='multi_send_admin', password='pass12345', email='multi@example.com',
+        )
+        force_login_with_token(self.client, user)
+        ids = []
+        for name, code in (('群A', 'multi_a'), ('群B', 'multi_b')):
+            row = MessageChannel.objects.create(
+                name=name, code=code, channel_type='dingtalk',
+                config={'webhook': 'https://oapi.dingtalk.com/robot/send?access_token=demo'},
+                enabled=True,
+            )
+            ids.append(row.pk)
+
+        with mock.patch('django_layuix.rbac.message_push._validate_webhook_url',
+                        side_effect=lambda url: url), \
+             mock.patch('django_layuix.rbac.message_push._http_post', return_value='{}'):
+            res = self.client.post('/admin/api/rbac/message/send/', {
+                'channel_ids': ids, 'subject': '群发', 'content': '正文',
+            }, content_type='application/json')
+        self.assertEqual(res.status_code, 200, res.content[:200])
+        data = res.json()['data']
+        self.assertEqual(data['total'], 2)
+        self.assertEqual(data['success'], 2)
+        self.assertEqual(MessageSendLog.objects.filter(channel_id__in=ids).count(), 2)
+
     def test_dingtalk_sign_url_has_no_spaces(self):
         from unittest import mock
         from .models import MessageChannel

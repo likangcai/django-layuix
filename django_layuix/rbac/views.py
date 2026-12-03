@@ -1382,7 +1382,10 @@ def message_channel_test(request, pk):
 @api_login_required
 @api_permission_required('message:send')
 def message_send(request):
-    """POST /api/rbac/message/send/ - 向指定渠道发送消息。"""
+    """POST /api/rbac/message/send/ - 向一个或多个渠道发送消息。
+
+    channel_ids 为渠道实例列表（推送目标）；也兼容单个 channel_id / channel_code。
+    """
     if request.method != 'POST':
         return error_response('Method not allowed', 405)
     from .models import MessageChannel, MessageTemplate
@@ -1391,53 +1394,75 @@ def message_send(request):
     body = get_request_body(request)
     channel_id = body.get('channel_id')
     channel_code = str(body.get('channel_code') or '').strip()
+    raw_ids = body.get('channel_ids')
     tenant_id = get_active_tenant_id(request=request, user=request.user)
     queryset = MessageChannel.objects.filter(enabled=True)
     if tenant_id:
         queryset = queryset.filter(tenant_id=tenant_id)
     try:
-        row = queryset.filter(pk=int(channel_id)).first() if channel_id else queryset.filter(code=channel_code).first()
+        if isinstance(raw_ids, list) and raw_ids:
+            rows = list(queryset.filter(pk__in=[int(item) for item in raw_ids]))
+        elif channel_id:
+            rows = [queryset.filter(pk=int(channel_id)).first()]
+        elif channel_code:
+            rows = [queryset.filter(code=channel_code).first()]
+        else:
+            rows = []
     except (TypeError, ValueError):
         return error_response(_('渠道 ID 无效'), 400)
-    if not row:
+    rows = [row for row in rows if row]
+    if not rows:
         return error_response(_('渠道不存在或未启用'), 404)
+    if isinstance(raw_ids, list) and len(rows) != len(set(str(item) for item in raw_ids)):
+        return error_response(_('部分推送目标渠道不存在或未启用'), 400)
 
-    # 模板优先级：发送时显式指定 > 渠道绑定 > 默认模板
-    template = None
+    # 模板优先级：发送时显式指定 > 推送目标渠道绑定 > 默认模板
+    explicit_template = None
     template_id = body.get('template_id')
     if template_id:
         try:
-            template = _resolve_template(template_id, tenant_id, allow_none=False)
+            explicit_template = _resolve_template(template_id, tenant_id, allow_none=False)
         except ValueError as exc:
             return error_response(str(exc), 400)
-    elif row.template_id:
-        template = row.template
-    if template is None:
-        template = MessageTemplate.get_default_template(tenant_id=tenant_id)
 
-    subject = str(body.get('subject') or '').strip() or (template.subject if template else _('系统通知'))
-    content = str(body.get('content') or '').strip() or (template.content if template else '')
-    if not content:
-        return error_response(_('消息内容不能为空'), 400)
     recipients = str(body.get('recipients') or '')
     targets = str(body.get('targets') or '')
     dry_run = body.get('dry_run') in (True, 1, '1', 'true')
     raw_context = body.get('variables')
     context = raw_context if isinstance(raw_context, dict) else {}
-    template_type = template.template_type if template else str(body.get('template_type') or 'markdown')
-    default_values = template.default_values if template else {}
     raw_at = body.get('at')
-    result = send_message(
-        row, subject, content, dry_run=dry_run,
-        template_type=template_type, context=context,
-        at=raw_at if isinstance(raw_at, dict) else None,
-        default_values=default_values,
+    at = raw_at if isinstance(raw_at, dict) else None
+
+    # 先用首个目标渠道确定标题/正文兜底；每个渠道仍按各自绑定模板发送
+    first_template = explicit_template or (
+        rows[0].template if rows[0].template_id else MessageTemplate.get_default_template(tenant_id=tenant_id)
     )
-    _record_message_log(
-        row, subject, content, recipients, result,
-        tenant_id=tenant_id, targets=targets, template=template,
-    )
-    return success_response(result, msg=_('发送完成') if result['ok'] else result['error'])
+    subject = str(body.get('subject') or '').strip() or (first_template.subject if first_template else _('系统通知'))
+    content = str(body.get('content') or '').strip() or (first_template.content if first_template else '')
+    if not content:
+        return error_response(_('消息内容不能为空'), 400)
+
+    results = []
+    for row in rows:
+        template = explicit_template or (
+            row.template if row.template_id else MessageTemplate.get_default_template(tenant_id=tenant_id)
+        )
+        template_type = template.template_type if template else str(body.get('template_type') or 'markdown')
+        default_values = template.default_values if template else {}
+        result = send_message(
+            row, subject, content, dry_run=dry_run,
+            template_type=template_type, context=context,
+            at=at, default_values=default_values,
+        )
+        _record_message_log(
+            row, subject, content, recipients, result,
+            tenant_id=tenant_id, targets=targets or row.name, template=template,
+        )
+        results.append({'channel_id': row.pk, 'channel_name': row.name, **result})
+
+    all_ok = all(item.get('ok') for item in results)
+    payload = {'results': results, 'total': len(results), 'success': sum(1 for item in results if item.get('ok'))}
+    return success_response(payload, msg=_('发送完成') if all_ok else _('部分渠道发送失败'))
 
 
 @csrf_exempt
