@@ -3370,7 +3370,7 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('django: "Django>=6.0,<6.2"', workflow)
         self.assertIn('python -m pip install -e . "${{ matrix.django }}"', workflow)
         pyproject = (root / 'pyproject.toml').read_text(encoding='utf-8')
-        self.assertIn('requires = ["setuptools>=68.0", "wheel"]', pyproject)
+        self.assertIn('requires = ["setuptools>=82.0", "wheel"]', pyproject)
         self.assertIn('"Programming Language :: Python :: 3.14"', pyproject)
         self.assertIn('"Framework :: Django :: 6.1"', pyproject)
         compatibility = (root / 'docs/COMPATIBILITY.md').read_text(encoding='utf-8')
@@ -6557,18 +6557,23 @@ class FrontendVisibilityTests(SimpleTestCase):
         self.assertIn('.layui-select-empty', css)
 
     def test_batch_task_dashboard_visualization(self):
-        """批量任务页面提供状态分布与进度排行图表。"""
+        """概览保留状态分布与进度排行图表，任务列表使用统一表格而非分组图表。"""
         page = self._read(self.pages_dir / 'batch-task.html')
         i18n = self._read(self.js_dir / 'i18n.js')
         for marker in (
             'echarts.min.js', 'batchMetrics', 'batchStatusChart',
             'batchProgressChart', 'batchCreateButton', 'id="batchFormTpl"',
-            'function openTaskDialog', 'setOption', 'batch-task-grid',
-            'batch-task-card', 'function statusColor', 'data-edit-task'
+            'function openTaskDialog', 'setOption', 'function statusColor',
+            'data-edit-task', '<table class="batch-table">',
+            'id="batchTableRows"', 'function renderTaskRow'
         ):
             self.assertIn(marker, page)
+        for marker in (
+            'batch-task-grid', 'batch-task-card', 'renderGroupCharts',
+            'batchGroupChart', 'class="batch-group-list"'
+        ):
+            self.assertNotIn(marker, page)
         self.assertNotIn('id="batchForm" class="batch-form"', page)
-        self.assertNotIn('<table class="batch-table">', page)
         for key in (
             'batchTask.overviewTitle', 'batchTask.overviewHint',
             'batchTask.statusDistribution', 'batchTask.progressRanking',
