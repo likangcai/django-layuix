@@ -1,6 +1,6 @@
 # 消息推送管理指南
 
-作者：影子（Yingzi）　版本：v2.4　适用版本：django-layuix 2.4.80+
+作者：影子（Yingzi）　版本：v2.5　适用版本：django-layuix 2.4.81+
 
 ## 结论
 
@@ -29,8 +29,8 @@
 | 钉钉 `dingtalk` | `webhook` | `secret`、`timeout`、绑定模板 |
 | 飞书 `feishu` | `webhook` | 绑定模板 |
 | 邮箱 `email` | `recipients` | `from_email`、绑定模板 |
-| 通用 Webhook `webhook` | `url` | `headers`、`timeout`、绑定模板 |
-| 对外 API `api` | `endpoint` | `token`、`headers`、`timeout`、绑定模板 |
+| 通用 Webhook `webhook` | `url` | `headers`、`body_json`、`timeout`、绑定模板 |
+| 对外 API `api` | `endpoint` | `token`、`headers`、`body_json`、`timeout`、绑定模板 |
 
 **邮箱收件人**支持"平台用户/自定义邮箱"标签式选择，存储格式：
 
@@ -47,7 +47,8 @@
 - `url` / `endpoint` 必须是以 `http://` 或 `https://` 开头的完整接收地址（不是查看页面）
 - `headers` 是 JSON 对象字符串；键必须是 ASCII（HTTP 协议限制），值中的非 ASCII 字符会自动按 RFC 3986 URL 编码（如 `测试验证test123` → `%E6%B5%8B%E8%AF%95%E9%AA%8C%E8%AF%81test123`），发送结果中提示已编码的键名
 - 对外 API 的 `token` 是**目标接口要求的鉴权令牌**，发送时自动加请求头 `Authorization: Bearer <token>`
-- 请求体固定为 `{"subject":"...","content":"...","source":"django-layuix","timestamp":123}`
+- **请求头与 JSON 正文在表单中左右并排显式输入**
+- 请求体：留空 `body_json` 时使用标准消息体 `{"subject":"...","content":"...","source":"django-layuix","timestamp":123}`；填写 `body_json` 后完全替代标准消息体，支持 `{{变量}}`，中文正文 UTF-8 正常传输
 - HTTP 客户端统一使用 `httpx` 共享连接池（重定向跟随、gzip、超时控制）
 - **SSRF 防护**：外发前解析并校验公网 IP，连接时锁定该 IP（HTTP `Host` / HTTPS `SNI` 保留原域名），防止 DNS 重绑定绕过校验；重定向默认关闭，若目标返回 3xx 会逐跳重新校验协议与内网 IP（最多 5 跳），跨域时剥离鉴权头，且禁止 HTTPS→HTTP 降级
 - **Headers 编码**：键必须 ASCII；中文等值自动 URL 编码（RFC 3986），接收方需 URL decode 才能还原原文；如需原样中文请放入消息正文

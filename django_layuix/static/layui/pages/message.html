@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <!-- 作者：影子（Yingzi） -->
 <html lang="zh-CN">
 <head>
@@ -7,8 +7,8 @@
     <title data-i18n="message.title">消息推送</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.80">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.80">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.81">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.81">
     <script>
         (function() {
             var themeMode = 'light';
@@ -78,6 +78,7 @@
         .message-form-full { grid-column: 1 / -1; }
         .message-form-grid .layui-form-item { margin-bottom: 14px; }
         .message-form-row-3 { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 18px; }
+        .message-form-row-2 { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; }
         .message-empty { padding: 48px 16px; text-align: center; color: var(--text-secondary); font-size: 13px; }
         .message-detail-empty {
             flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
@@ -254,8 +255,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=2.4.80"></script>
-<script src="/static/layui/js/i18n.js?v=2.4.80"></script>
+<script src="/static/layui/js/common.js?v=2.4.81"></script>
+<script src="/static/layui/js/i18n.js?v=2.4.81"></script>
 <script>
 I18N.getLang();
 renderI18n();
@@ -291,15 +292,20 @@ layui.use(['table', 'form', 'layer'], function() {
         ],
         webhook: [
             {key:'url', label:t('message.config.webhook'), type:'text', required:true},
-            {key:'headers', label:t('message.config.headers'), type:'textarea'}
+            {key:'headers', label:t('message.config.headers'), type:'headers',
+             placeholder:t('message.apiHeadersPlaceholder'), hint:t('message.headersHint')},
+            {key:'body_json', label:t('message.config.bodyJson'), type:'body_json',
+             placeholder:t('message.bodyJsonPlaceholder'), hint:t('message.bodyJsonHint')}
         ],
         api: [
             {key:'endpoint', label:t('message.config.endpoint'), type:'text', required:true,
              placeholder:t('message.apiEndpointPlaceholder'), hint:t('message.apiEndpointHint')},
             {key:'token', label:t('message.config.token'),
              placeholder:t('message.apiTokenPlaceholder'), hint:t('message.apiTokenHint')},
-            {key:'headers', label:t('message.config.headers'), type:'textarea',
-             placeholder:t('message.apiHeadersPlaceholder'), hint:t('message.apiHeadersHint')}
+            {key:'headers', label:t('message.config.headers'), type:'headers',
+             placeholder:t('message.apiHeadersPlaceholder'), hint:t('message.headersHint')},
+            {key:'body_json', label:t('message.config.bodyJson'), type:'body_json',
+             placeholder:t('message.bodyJsonPlaceholder'), hint:t('message.bodyJsonHint')}
         ]
     };
     var channels = [];
@@ -431,7 +437,26 @@ layui.use(['table', 'form', 'layer'], function() {
     function configFields(type, config) {
         var fields = CONFIG_SCHEMA[type] || [];
         var html = '';
+        var pairFields = fields.filter(function(f) { return f.type === 'headers' || f.type === 'body_json'; });
+        var handledPair = false;
         fields.forEach(function(field) {
+            // 请求头与 JSON 正文成对渲染为左右两列
+            if (field.type === 'headers' || field.type === 'body_json') {
+                if (handledPair) return;
+                handledPair = true;
+                var left = pairFields.find(function(f) { return f.type === 'headers'; });
+                var right = pairFields.find(function(f) { return f.type === 'body_json'; });
+                html += '<div class="message-form-row-2">';
+                [left, right].forEach(function(f) {
+                    if (!f) return;
+                    var fv = esc(config && config[f.key] != null ? config[f.key] : '');
+                    html += '<div class="message-form-item"><label class="layui-form-label">' + esc(f.label) + '</label>'
+                        + '<div class="layui-input-block"><textarea class="layui-textarea" data-config-key="' + f.key + '" placeholder="' + esc(f.placeholder || '') + '" style="min-height:120px;">' + fv + '</textarea>'
+                        + (f.hint ? '<div class="message-tpl-hint">' + esc(f.hint) + '</div>' : '') + '</div></div>';
+                });
+                html += '</div>';
+                return;
+            }
             var value = esc(config && config[field.key] != null ? config[field.key] : '');
             var required = field.required ? ' lay-verify="required"' : '';
             if (field.type === 'recipients') {
@@ -733,6 +758,14 @@ layui.use(['table', 'form', 'layer'], function() {
                     throw new Error('invalid');
                 }
             } catch (e) { layer.msg(t('message.invalidHeaders'), {icon:2}); return; }
+        }
+        if (config.body_json) {
+            try {
+                var parsedBody = JSON.parse(config.body_json);
+                if (!parsedBody || typeof parsedBody !== 'object' || Array.isArray(parsedBody)) {
+                    throw new Error('invalid');
+                }
+            } catch (e) { layer.msg(t('message.invalidBodyJson'), {icon:2}); return; }
         }
         var isNew = selectedChannelId === 'new';
         var current = getSelectedChannel();

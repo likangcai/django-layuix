@@ -117,6 +117,23 @@ def _parse_headers(value):
     return result
 
 
+def _parse_body_json(value):
+    """解析自定义 JSON 请求体；空值返回 None，非法 JSON 抛出明确错误。"""
+    if value is None or value == '':
+        return None
+    if isinstance(value, dict):
+        return dict(value)
+    if isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+        except (ValueError, TypeError) as exc:
+            raise MessagePushError('JSON 正文不是合法 JSON：%s' % exc) from exc
+        if not isinstance(parsed, dict):
+            raise MessagePushError('JSON 正文必须是 JSON 对象')
+        return parsed
+    raise MessagePushError('JSON 正文必须是 JSON 对象')
+
+
 def _encoded_header_names(value):
     """返回被自动 URL 编码的请求头名称列表，用于结果提示。"""
     if isinstance(value, str):
@@ -509,12 +526,14 @@ def _send_email(config, subject, content, template_type='markdown', at=None):
 
 
 def _send_webhook(config, subject, content, template_type='markdown', at=None):
-    payload = {
-        'channel': config.get('name') or 'webhook',
-        'subject': subject,
-        'content': content,
-        'timestamp': int(time.time()),
-    }
+    payload = _parse_body_json(config.get('body_json'))
+    if payload is None:
+        payload = {
+            'channel': config.get('name') or 'webhook',
+            'subject': subject,
+            'content': content,
+            'timestamp': int(time.time()),
+        }
     headers = _parse_headers(config.get('headers'))
     url = config['url']
     result = {'response': _http_post(
@@ -527,12 +546,14 @@ def _send_webhook(config, subject, content, template_type='markdown', at=None):
 
 
 def _send_api(config, subject, content, template_type='markdown', at=None):
-    payload = {
-        'subject': subject,
-        'content': content,
-        'source': 'django-layuix',
-        'timestamp': int(time.time()),
-    }
+    payload = _parse_body_json(config.get('body_json'))
+    if payload is None:
+        payload = {
+            'subject': subject,
+            'content': content,
+            'source': 'django-layuix',
+            'timestamp': int(time.time()),
+        }
     headers = _parse_headers(config.get('headers'))
     if config.get('token'):
         headers['Authorization'] = 'Bearer %s' % config['token']
@@ -577,6 +598,9 @@ def send_message(channel, subject, content, template_type='markdown',
         merged.update(context or {})
         subject = render_template(subject, merged)
         content = render_template(content, merged)
+        # 自定义 JSON 正文同样支持 {{变量}} 渲染
+        if config.get('body_json') and isinstance(config['body_json'], str):
+            config['body_json'] = render_template(config['body_json'], merged)
         detail = adapter(config, subject or '', content or '', template_type, at=at)
         return {
             'ok': True,
