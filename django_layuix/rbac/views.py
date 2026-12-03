@@ -949,13 +949,17 @@ def _message_channel_payload(row):
 
 
 def _message_log_payload(row):
+    from .models import MessageChannel
     return {
         'id': row.pk,
         'channel_name': row.channel.name if row.channel_id else '',
         'channel_type': row.channel_type,
+        'channel_type_label': dict(MessageChannel.CHANNEL_CHOICES).get(row.channel_type, row.channel_type),
         'subject': row.subject,
         'content_preview': row.content_preview,
         'recipients': row.recipients,
+        'targets': row.targets,
+        'template_name': row.template.name if row.template_id else '',
         'status': row.status,
         'error': row.error,
         'request_id': row.request_id,
@@ -964,15 +968,18 @@ def _message_log_payload(row):
     }
 
 
-def _record_message_log(channel, subject, content, recipients, result, tenant_id=None):
+def _record_message_log(channel, subject, content, recipients, result, tenant_id=None,
+                        targets='', template=None):
     from .models import MessageSendLog
     return MessageSendLog.objects.create(
         channel=channel,
         tenant_id=tenant_id,
+        template=template,
         channel_type=channel.channel_type if channel else '',
         subject=str(subject or '')[:200],
         content_preview=str(content or '')[:500],
         recipients=str(recipients or '')[:500],
+        targets=str(targets or '')[:500],
         status=result.get('status', 'failed'),
         error=result.get('error', ''),
         request_id=result.get('request_id', ''),
@@ -1115,11 +1122,139 @@ def message_channel_delete(request, pk):
     return success_response(msg=_('删除成功'))
 
 
+def _message_template_payload(row):
+    return {
+        'id': row.pk,
+        'name': row.name,
+        'code': row.code,
+        'subject': row.subject,
+        'content': row.content,
+        'enabled': bool(row.enabled),
+        'sort': row.sort,
+        'update_time': fmt_time(row.update_time),
+    }
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('message:view')
+def message_template_list(request):
+    """GET /api/rbac/message/templates/ - 消息模板列表。"""
+    if request.method != 'GET':
+        return error_response('Method not allowed', 405)
+    from .models import MessageTemplate
+
+    queryset = MessageTemplate.objects.all().order_by('sort', 'id')
+    tenant_id = get_active_tenant_id(request=request, user=request.user)
+    if tenant_id:
+        queryset = queryset.filter(tenant_id=tenant_id)
+    keyword = str(request.GET.get('keyword') or '').strip()
+    if keyword:
+        from django.db.models import Q
+        queryset = queryset.filter(
+            Q(name__icontains=keyword) | Q(code__icontains=keyword) | Q(subject__icontains=keyword)
+        )
+    return success_response(paginate_queryset(queryset, request, _message_template_payload))
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('message:edit')
+def message_template_create(request):
+    """POST /api/rbac/message/templates/create/ - 新建消息模板。"""
+    if request.method != 'POST':
+        return error_response('Method not allowed', 405)
+    from .models import MessageTemplate
+
+    body = get_request_body(request)
+    name = str(body.get('name') or '').strip()
+    code = str(body.get('code') or '').strip()
+    subject = str(body.get('subject') or '').strip()
+    content = str(body.get('content') or '').strip()
+    if not name or not subject or not content:
+        return error_response(_('模板名称、标题和内容均为必填'), 400)
+    code = code or ('tpl_%s' % int(time.time()))
+    if MessageTemplate.all_objects.filter(code=code).exists():
+        return error_response(_('模板编码已存在'), 400)
+    try:
+        sort_value = int(body.get('sort') or 0)
+    except (TypeError, ValueError):
+        return error_response(_('排序必须是整数'), 400)
+    row = MessageTemplate.objects.create(
+        name=name, code=code, subject=subject, content=content, sort=sort_value,
+        enabled=body.get('enabled', True) not in (False, 0, '0', 'false'),
+        tenant_id=get_active_tenant_id(request=request, user=request.user),
+    )
+    return success_response(_message_template_payload(row), msg=_('创建成功'))
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('message:edit')
+def message_template_update(request, pk):
+    """POST /api/rbac/message/templates/<pk>/update/ - 更新消息模板。"""
+    if request.method not in ('POST', 'PUT', 'PATCH'):
+        return error_response('Method not allowed', 405)
+    from .models import MessageTemplate
+
+    queryset = MessageTemplate.objects.filter(pk=pk)
+    tenant_id = get_active_tenant_id(request=request, user=request.user)
+    if tenant_id:
+        queryset = queryset.filter(tenant_id=tenant_id)
+    row = queryset.first()
+    if not row:
+        return error_response(_('记录不存在'), 404)
+    body = get_request_body(request)
+    updated = []
+    for field in ('name', 'subject', 'content'):
+        if field in body:
+            value = str(body[field] or '').strip()
+            if not value:
+                return error_response(_('模板名称、标题和内容均为必填'), 400)
+            setattr(row, field, value)
+            updated.append(field)
+    if 'enabled' in body:
+        row.enabled = body['enabled'] not in (False, 0, '0', 'false')
+        updated.append('enabled')
+    if 'sort' in body:
+        try:
+            row.sort = int(body.get('sort') or 0)
+        except (TypeError, ValueError):
+            return error_response(_('排序必须是整数'), 400)
+        updated.append('sort')
+    if updated:
+        row.save(update_fields=set(updated) | {'update_time'})
+    return success_response(_message_template_payload(row), msg=_('更新成功'))
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('message:edit')
+def message_template_delete(request, pk):
+    """POST /api/rbac/message/templates/<pk>/delete/ - 软删除消息模板。"""
+    if request.method != 'POST':
+        return error_response('Method not allowed', 405)
+    from .models import MessageTemplate
+
+    queryset = MessageTemplate.objects.filter(pk=pk)
+    tenant_id = get_active_tenant_id(request=request, user=request.user)
+    if tenant_id:
+        queryset = queryset.filter(tenant_id=tenant_id)
+    row = queryset.first()
+    if not row:
+        return error_response(_('记录不存在'), 404)
+    row.soft_delete()
+    return success_response(msg=_('删除成功'))
+
+
 @csrf_exempt
 @api_login_required
 @api_permission_required('message:send')
 def message_channel_test(request, pk):
-    """POST /api/rbac/message/channels/<pk>/test/ - 渠道配置测试（不发出真实请求）。"""
+    """POST /api/rbac/message/channels/<pk>/test/ - 渠道配置测试。
+
+    默认发出真实请求；传入 dry_run=true 时仅生成预览、不实际投递。
+    """
     if request.method != 'POST':
         return error_response('Method not allowed', 405)
     from .models import MessageChannel
@@ -1128,11 +1263,20 @@ def message_channel_test(request, pk):
     row = MessageChannel.objects.filter(pk=pk).first()
     if not row:
         return error_response(_('记录不存在'), 404)
-    result = send_message(row, _('消息推送测试'), _('这是一条来自 django-layuix 的测试消息。'), dry_run=True)
-    _record_message_log(row, _('消息推送测试'), _('这是一条来自 django-layuix 的测试消息。'), '', result)
+    body = get_request_body(request)
+    dry_run = body.get('dry_run') in (True, 1, '1', 'true')
+    subject = _('消息推送测试')
+    content = _('这是一条来自 django-layuix 的测试消息。')
+    result = send_message(row, subject, content, dry_run=dry_run)
+    _record_message_log(
+        row, subject, content, '', result,
+        tenant_id=get_active_tenant_id(request=request, user=request.user),
+        targets=_('渠道测试'),
+    )
     payload = _message_channel_payload(row)
     payload['test'] = result
-    return success_response(payload, msg=_('测试完成') if result['ok'] else result['error'])
+    msg = _('预览完成') if dry_run else (_('测试完成') if result['ok'] else result['error'])
+    return success_response(payload, msg=msg)
 
 
 @csrf_exempt
@@ -1142,7 +1286,7 @@ def message_send(request):
     """POST /api/rbac/message/send/ - 向指定渠道发送消息。"""
     if request.method != 'POST':
         return error_response('Method not allowed', 405)
-    from .models import MessageChannel
+    from .models import MessageChannel, MessageTemplate
     from .message_push import send_message
 
     body = get_request_body(request)
@@ -1158,14 +1302,29 @@ def message_send(request):
         return error_response(_('渠道 ID 无效'), 400)
     if not row:
         return error_response(_('渠道不存在或未启用'), 404)
-    subject = str(body.get('subject') or '').strip() or _('系统通知')
-    content = str(body.get('content') or '').strip()
+
+    template = None
+    template_id = body.get('template_id')
+    if template_id:
+        try:
+            template = MessageTemplate.objects.filter(pk=int(template_id), enabled=True).first()
+        except (TypeError, ValueError):
+            return error_response(_('模板 ID 无效'), 400)
+        if not template:
+            return error_response(_('模板不存在或未启用'), 404)
+
+    subject = str(body.get('subject') or '').strip() or (template.subject if template else _('系统通知'))
+    content = str(body.get('content') or '').strip() or (template.content if template else '')
     if not content:
         return error_response(_('消息内容不能为空'), 400)
     recipients = str(body.get('recipients') or '')
+    targets = str(body.get('targets') or '')
     dry_run = body.get('dry_run') in (True, 1, '1', 'true')
     result = send_message(row, subject, content, dry_run=dry_run)
-    _record_message_log(row, subject, content, recipients, result, tenant_id=tenant_id)
+    _record_message_log(
+        row, subject, content, recipients, result,
+        tenant_id=tenant_id, targets=targets, template=template,
+    )
     return success_response(result, msg=_('发送完成') if result['ok'] else result['error'])
 
 
@@ -1178,7 +1337,7 @@ def message_log_list(request):
         return error_response('Method not allowed', 405)
     from .models import MessageSendLog
 
-    queryset = MessageSendLog.objects.select_related('channel').all()
+    queryset = MessageSendLog.objects.select_related('channel', 'template').all()
     tenant_id = get_active_tenant_id(request=request, user=request.user)
     if tenant_id:
         queryset = queryset.filter(tenant_id=tenant_id)

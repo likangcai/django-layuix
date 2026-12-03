@@ -4702,9 +4702,10 @@ class RuntimeGovernanceTests(TestCase):
 
         tested = self.client.post(
             '/admin/api/rbac/message/channels/%s/test/' % channel_id,
-            {}, content_type='application/json',
+            {'dry_run': True}, content_type='application/json',
         )
         self.assertEqual(tested.status_code, 200)
+        self.assertEqual(tested.json()['data']['test']['status'], 'skipped')
         sent = self.client.post('/admin/api/rbac/message/send/', {
             'channel_id': channel_id, 'subject': '测试', 'content': '正文',
             'dry_run': True,
@@ -4718,6 +4719,75 @@ class RuntimeGovernanceTests(TestCase):
         )
         for marker in ('id="tokenKeyword"', 'id="searchTokensBtn"', 'id="tokenStatusFilter"'):
             self.assertIn(marker, page)
+
+    def test_message_template_and_realtime_test_send(self):
+        """消息模板 CRUD、测试接口真实发送、发送记录字段映射完整。"""
+        from unittest import mock
+        from django.contrib.auth import get_user_model
+        from .models import MessageChannel, MessageSendLog, MessageTemplate
+
+        User = get_user_model()
+        user = User.objects.create_superuser(
+            username='msg_tpl_admin', password='pass12345', email='msg@example.com',
+        )
+        force_login_with_token(self.client, user)
+
+        created = self.client.post('/admin/api/rbac/message/templates/create/', {
+            'name': '运维告警', 'code': 'ops_alert',
+            'subject': '告警通知', 'content': '系统出现异常，请及时处理。', 'sort': 5,
+        }, content_type='application/json')
+        self.assertEqual(created.status_code, 200, created.content[:200])
+        tpl_id = created.json()['data']['id']
+
+        listed = self.client.get('/admin/api/rbac/message/templates/')
+        self.assertEqual(listed.status_code, 200)
+        self.assertIn('ops_alert', [row['code'] for row in listed.json()['data']['list']])
+
+        updated = self.client.post('/admin/api/rbac/message/templates/%s/update/' % tpl_id, {
+            'subject': '紧急告警',
+        }, content_type='application/json')
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(updated.json()['data']['subject'], '紧急告警')
+
+        channel = self.client.post('/admin/api/rbac/message/channels/create/', {
+            'name': '测试群机器人', 'code': 'test_ding',
+            'channel_type': 'dingtalk',
+            'config': {'webhook': 'https://oapi.dingtalk.com/robot/send?access_token=demo'},
+            'enabled': True,
+        }, content_type='application/json')
+        self.assertEqual(channel.status_code, 200, channel.content[:200])
+        ch_id = channel.json()['data']['id']
+
+        # 测试接口默认真实发送：mock 掉 HTTP，验证适配器确实走到 _http_post
+        with mock.patch('django_layuix.rbac.message_push._http_post', return_value='{"ok":true}') as post_mock:
+            tested = self.client.post('/admin/api/rbac/message/channels/%s/test/' % ch_id,
+                                      {}, content_type='application/json')
+        self.assertEqual(tested.status_code, 200)
+        self.assertEqual(tested.json()['data']['test']['status'], 'success')
+        self.assertEqual(post_mock.call_count, 1)
+
+        # 模板发送：目标与模板信息写入日志
+        sent = self.client.post('/admin/api/rbac/message/send/', {
+            'channel_id': ch_id, 'template_id': tpl_id,
+            'targets': '运维群', 'recipients': 'user@example.com',
+        }, content_type='application/json')
+        self.assertEqual(sent.status_code, 200, sent.content[:200])
+        log = MessageSendLog.objects.filter(channel_id=ch_id).order_by('-id').first()
+        self.assertEqual(log.subject, '紧急告警')
+        self.assertEqual(log.targets, '运维群')
+        self.assertEqual(log.template_id, tpl_id)
+
+        logs = self.client.get('/admin/api/rbac/message/logs/')
+        self.assertEqual(logs.status_code, 200)
+        log_row = next(row for row in logs.json()['data']['list'] if row['id'] == log.pk)
+        self.assertEqual(log_row['channel_type_label'], '钉钉')
+        self.assertEqual(log_row['targets'], '运维群')
+        self.assertEqual(log_row['template_name'], '运维告警')
+
+        removed = self.client.post('/admin/api/rbac/message/templates/%s/delete/' % tpl_id,
+                                   {}, content_type='application/json')
+        self.assertEqual(removed.status_code, 200)
+        self.assertFalse(MessageTemplate.objects.filter(pk=tpl_id).exists())
 
     def test_review_security_and_data_fixes(self):
         from pathlib import Path

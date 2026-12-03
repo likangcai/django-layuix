@@ -149,6 +149,10 @@ urlpatterns = [
     path('message/channels/<int:pk>/update/', views.message_channel_update, name='rbac_message_channel_update'),
     path('message/channels/<int:pk>/delete/', views.message_channel_delete, name='rbac_message_channel_delete'),
     path('message/channels/<int:pk>/test/', views.message_channel_test, name='rbac_message_channel_test'),
+    path('message/templates/', views.message_template_list, name='rbac_message_template_list'),
+    path('message/templates/create/', views.message_template_create, name='rbac_message_template_create'),
+    path('message/templates/<int:pk>/update/', views.message_template_update, name='rbac_message_template_update'),
+    path('message/templates/<int:pk>/delete/', views.message_template_delete, name='rbac_message_template_delete'),
     path('message/send/', views.message_send, name='rbac_message_send'),
     path('message/logs/', views.message_log_list, name='rbac_message_log_list'),
 

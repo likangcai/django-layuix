@@ -7,8 +7,8 @@
     <title data-i18n="message.title">消息推送</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.49">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.49">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.50">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.50">
     <script>
         (function() {
             var themeMode = 'light';
@@ -84,6 +84,45 @@
         .message-detail-empty-title { font-size: 15px; font-weight: 600; color: var(--text-primary); }
         .message-log-card { margin-top: 16px; }
         .message-log-title { font-size: 14px; font-weight: 600; color: var(--text-primary); margin-bottom: 10px; }
+        .message-tabs { display: flex; gap: 4px; padding: 0 14px; border-bottom: 1px solid var(--card-border); }
+        .message-tab {
+            padding: 11px 16px; border: 0; border-bottom: 2px solid transparent; background: transparent;
+            color: var(--text-secondary); font: inherit; font-size: 13px; cursor: pointer;
+        }
+        .message-tab:hover { color: var(--text-primary); }
+        .message-tab.active { color: var(--primary-color); border-bottom-color: var(--primary-color); font-weight: 600; }
+        .message-target-row { display: flex; align-items: center; gap: 8px; }
+        .message-target-row .layui-input { flex: 1; }
+        .message-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+        .message-chip {
+            display: inline-flex; align-items: center; gap: 6px; padding: 3px 6px 3px 10px;
+            border: 1px solid var(--border-color); border-radius: 999px; background: var(--bg-secondary);
+            color: var(--text-primary); font-size: 12px;
+        }
+        .message-chip-remove {
+            border: 0; background: transparent; color: var(--text-muted); cursor: pointer;
+            font-size: 15px; line-height: 1; padding: 0 2px;
+        }
+        .message-chip-remove:hover { color: var(--danger-color); }
+        .message-picker-list {
+            max-height: 200px; overflow-y: auto; margin-top: 6px; border: 1px solid var(--border-color);
+            border-radius: 6px; background: var(--card-bg);
+        }
+        .message-picker-item {
+            display: block; width: 100%; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--border-color);
+            background: transparent; text-align: left; cursor: pointer; color: var(--text-primary); font: inherit; font-size: 12px;
+        }
+        .message-picker-item:last-child { border-bottom: 0; }
+        .message-picker-item:hover, .message-picker-item.is-active { background: var(--bg-secondary); }
+        .message-picker-email { color: var(--text-muted); }
+        .message-tpl-item {
+            display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 16px;
+            border: 0; border-bottom: 1px solid var(--border-color); border-left: 3px solid transparent;
+            background: transparent; text-align: left; cursor: pointer; color: var(--text-primary);
+            transition: background-color .2s, border-color .2s;
+        }
+        .message-tpl-item:hover { background: var(--bg-secondary); }
+        .message-tpl-item.active { border-left-color: var(--primary-color); background: var(--bg-secondary); }
         @media (max-width: 1100px) {
             .message-form-grid { grid-template-columns: 1fr; }
         }
@@ -105,38 +144,60 @@
     <div class="message-layout">
         <section class="message-panel message-panel-side">
             <div class="message-panel-head">
-                <div class="message-panel-title">{{ t('message.channels') }}</div>
-                <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="addMessageChannelBtn" data-ui-action="add" data-permission="message:edit">{{ t('common.add') }}</button>
+                <div class="message-panel-title">{{ t('message.title') }}</div>
             </div>
-            <form class="layui-form message-filter" lay-filter="messageSearchForm">
-                <input type="text" id="messageKeyword" class="layui-input message-filter-keyword" placeholder="{{ t('message.searchPlaceholder') }}" autocomplete="off">
-                <select id="messageTypeFilter" aria-label="{{ t('message.allChannels') }}">
-                    <option value="">{{ t('message.allChannels') }}</option>
-                    <option value="wecom">{{ t('message.type.wecom') }}</option>
-                    <option value="dingtalk">{{ t('message.type.dingtalk') }}</option>
-                    <option value="feishu">{{ t('message.type.feishu') }}</option>
-                    <option value="email">{{ t('message.type.email') }}</option>
-                    <option value="webhook">{{ t('message.type.webhook') }}</option>
-                    <option value="api">{{ t('message.type.api') }}</option>
-                </select>
-                <div class="message-filter-actions">
-                    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="searchMessageBtn" data-ui-action="search">{{ t('common.search') }}</button>
-                    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="resetMessageBtn" data-ui-action="reset">{{ t('common.reset') }}</button>
+            <div class="message-tabs" role="tablist">
+                <button type="button" class="message-tab active" data-message-tab="channels" role="tab" aria-selected="true">{{ t('message.channels') }}</button>
+                <button type="button" class="message-tab" data-message-tab="templates" role="tab" aria-selected="false">{{ t('message.templates') }}</button>
+            </div>
+            <div id="messageChannelsPane">
+                <form class="layui-form message-filter" lay-filter="messageSearchForm">
+                    <input type="text" id="messageKeyword" class="layui-input message-filter-keyword" placeholder="{{ t('message.searchPlaceholder') }}" autocomplete="off">
+                    <select id="messageTypeFilter" aria-label="{{ t('message.allChannels') }}">
+                        <option value="">{{ t('message.allChannels') }}</option>
+                        <option value="wecom">{{ t('message.type.wecom') }}</option>
+                        <option value="dingtalk">{{ t('message.type.dingtalk') }}</option>
+                        <option value="feishu">{{ t('message.type.feishu') }}</option>
+                        <option value="email">{{ t('message.type.email') }}</option>
+                        <option value="webhook">{{ t('message.type.webhook') }}</option>
+                        <option value="api">{{ t('message.type.api') }}</option>
+                    </select>
+                    <div class="message-filter-actions">
+                        <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="searchMessageBtn" data-ui-action="search">{{ t('common.search') }}</button>
+                        <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="resetMessageBtn" data-ui-action="reset">{{ t('common.reset') }}</button>
+                    </div>
+                </form>
+                <div class="message-panel-head" style="padding:8px 14px;border-bottom:1px solid var(--card-border);">
+                    <span class="message-panel-title" style="font-size:13px;">{{ t('message.channels') }}</span>
+                    <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="addMessageChannelBtn" data-ui-action="add" data-permission="message:edit">{{ t('common.add') }}</button>
                 </div>
-            </form>
-            <div class="message-channel-list" id="messageChannelList"></div>
-            <div class="message-empty" id="messageEmpty" hidden>{{ t('message.noChannels') }}</div>
+                <div class="message-channel-list" id="messageChannelList"></div>
+                <div class="message-empty" id="messageEmpty" hidden>{{ t('message.noChannels') }}</div>
+            </div>
+            <div id="messageTemplatesPane" hidden>
+                <div class="message-panel-head" style="padding:8px 14px;border-bottom:1px solid var(--card-border);">
+                    <span class="message-panel-title" style="font-size:13px;">{{ t('message.templates') }}</span>
+                    <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="addMessageTemplateBtn" data-permission="message:edit">{{ t('common.add') }}</button>
+                </div>
+                <div class="message-channel-list" id="messageTemplateList"></div>
+                <div class="message-empty" id="messageTemplateEmpty" hidden>{{ t('message.noTemplates') }}</div>
+            </div>
         </section>
 
         <section class="message-panel message-panel-detail">
             <div class="message-detail-head" id="messageDetailHead" hidden>
                 <div class="message-panel-title" id="messageDetailTitle">{{ t('message.editChannel') }}</div>
-                <div class="message-detail-actions">
+                <div class="message-detail-actions" id="channelActions">
                     <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="sendMessageBtn" data-ui-action="add" data-permission="message:send">{{ t('message.send') }}</button>
                     <button type="button" class="layui-btn layui-btn-sm layui-btn-warm" id="testMessageBtn" data-permission="message:send">{{ t('message.test') }}</button>
                     <button type="button" class="layui-btn layui-btn-sm" id="saveMessageBtn" data-permission="message:edit">{{ t('common.save') }}</button>
                     <button type="button" class="layui-btn layui-btn-sm layui-btn-danger" id="deleteMessageBtn" data-permission="message:edit">{{ t('common.delete') }}</button>
                     <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="cancelMessageBtn">{{ t('common.cancel') }}</button>
+                </div>
+                <div class="message-detail-actions" id="templateActions" hidden>
+                    <button type="button" class="layui-btn layui-btn-sm" id="saveTemplateBtn" data-permission="message:edit">{{ t('common.save') }}</button>
+                    <button type="button" class="layui-btn layui-btn-sm layui-btn-danger" id="deleteTemplateBtn" data-permission="message:edit">{{ t('common.delete') }}</button>
+                    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="cancelTemplateBtn">{{ t('common.cancel') }}</button>
                 </div>
             </div>
             <div class="message-detail-body" id="messageFormHost" hidden></div>
@@ -164,8 +225,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=2.4.49"></script>
-<script src="/static/layui/js/i18n.js?v=2.4.49"></script>
+<script src="/static/layui/js/common.js?v=2.4.50"></script>
+<script src="/static/layui/js/i18n.js?v=2.4.50"></script>
 <script>
 I18N.getLang();
 renderI18n();
@@ -206,7 +267,10 @@ layui.use(['table', 'form', 'layer'], function() {
         ]
     };
     var channels = [];
+    var templates = [];
     var selectedChannelId = null;
+    var selectedTemplateId = null;
+    var activeTab = 'channels';
 
     function typeLabel(type) {
         return t(TYPE_LABEL_KEYS[type] || '') || type;
@@ -225,6 +289,57 @@ layui.use(['table', 'form', 'layer'], function() {
     function getSelectedChannel() {
         if (selectedChannelId === null || selectedChannelId === 'new') return null;
         return channels.find(function(row) { return String(row.id) === String(selectedChannelId); }) || null;
+    }
+
+    function getSelectedTemplate() {
+        if (selectedTemplateId === null || selectedTemplateId === 'new') return null;
+        return templates.find(function(row) { return String(row.id) === String(selectedTemplateId); }) || null;
+    }
+
+    function loadTemplates(onLoaded) {
+        getApi('/admin/api/rbac/message/templates/?page=1&page_size=100', function(res) {
+            templates = (res.data && res.data.list) || [];
+            if (selectedTemplateId !== null && selectedTemplateId !== 'new' && !getSelectedTemplate()) {
+                selectedTemplateId = null;
+            }
+            renderTemplates();
+            if (typeof onLoaded === 'function') onLoaded();
+        });
+    }
+
+    function renderTemplates() {
+        var html = templates.map(function(row) {
+            var active = String(selectedTemplateId) === String(row.id) ? ' active' : '';
+            return '<button type="button" class="message-tpl-item' + active + '" data-template-id="' + esc(row.id) + '">'
+                + '<span class="message-channel-info">'
+                + '<span class="message-channel-name">' + esc(row.name) + '</span>'
+                + '<span class="message-channel-type">' + esc(row.subject) + '</span></span>'
+                + (row.enabled ? '<span class="message-badge on">' + t('message.enabled') + '</span>' : '<span class="message-badge off">' + t('message.disabled') + '</span>')
+                + '</button>';
+        }).join('');
+        $('#messageTemplateList').html(html);
+        $('#messageTemplateEmpty').prop('hidden', templates.length > 0);
+    }
+
+    function renderTemplateDetail() {
+        $('#channelActions').prop('hidden', true);
+        $('#templateActions').prop('hidden', false);
+        $('#messageDetailHead').prop('hidden', false);
+        var row = getSelectedTemplate();
+        var isNew = selectedTemplateId === 'new';
+        $('#messageDetailTitle').text(isNew ? t('message.newTemplate') : (row ? row.name : t('message.templates')));
+        var html = '<form class="layui-form" lay-filter="messageTemplateForm">'
+            + '<div class="message-form-grid">'
+            + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.tplName') + '</label><div class="layui-input-block"><input name="name" class="layui-input" lay-verify="required" value="' + esc(row ? row.name : '') + '"></div></div>'
+            + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.tplCode') + '</label><div class="layui-input-block"><input name="code" class="layui-input" value="' + esc(row ? row.code : '') + '"' + (row ? ' disabled' : '') + '></div></div>'
+            + '<div class="layui-form-item message-form-full"><label class="layui-form-label">' + t('message.subject') + '</label><div class="layui-input-block"><input name="subject" class="layui-input" lay-verify="required" value="' + esc(row ? row.subject : '') + '"></div></div>'
+            + '<div class="layui-form-item message-form-full"><label class="layui-form-label">' + t('message.content') + '</label><div class="layui-input-block"><textarea name="content" class="layui-textarea" lay-verify="required" style="min-height:180px;">' + esc(row ? row.content : '') + '</textarea></div></div>'
+            + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.sort') + '</label><div class="layui-input-block"><input name="sort" type="number" class="layui-input" value="' + esc(row ? row.sort : 0) + '"></div></div>'
+            + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.enabledLabel') + '</label><div class="layui-input-block"><input type="checkbox" name="enabled" lay-skin="switch" lay-text="' + t('common.yes') + '|' + t('common.no') + '"' + (!row || row.enabled ? ' checked' : '') + '></div></div>'
+            + '</div></form>';
+        $('#messageFormHost').prop('hidden', false).html(html);
+        $('#messageDetailEmpty').prop('hidden', true);
+        form.render(null, 'messageTemplateForm');
     }
 
     function loadChannels(onLoaded) {
@@ -283,6 +398,18 @@ layui.use(['table', 'form', 'layer'], function() {
     }
 
     function renderDetail() {
+        if (activeTab === 'templates') {
+            if (selectedTemplateId === null) {
+                $('#messageDetailHead').prop('hidden', true);
+                $('#messageFormHost').prop('hidden', true).empty();
+                $('#messageDetailEmpty').prop('hidden', false);
+                return;
+            }
+            renderTemplateDetail();
+            return;
+        }
+        $('#channelActions').prop('hidden', false);
+        $('#templateActions').prop('hidden', true);
         var head = $('#messageDetailHead');
         var host = $('#messageFormHost');
         var empty = $('#messageDetailEmpty');
@@ -369,12 +496,27 @@ layui.use(['table', 'form', 'layer'], function() {
         });
     }
 
+    function doTestChannel(dryRun) {
+        var current = getSelectedChannel();
+        if (!current) return;
+        postApi('/admin/api/rbac/message/channels/' + channelId(current.id) + '/test/', {dry_run: dryRun}, function(res) {
+            layer.msg(res.msg || t('common.fail'), {icon: res.code === 200 ? 1 : 2});
+            logTable.reload();
+        });
+    }
+
     function testChannel() {
         var current = getSelectedChannel();
         if (!current) return;
-        postApi('/admin/api/rbac/message/channels/' + channelId(current.id) + '/test/', {}, function(res) {
-            layer.msg(res.msg || t('common.fail'), {icon: res.code === 200 ? 1 : 2});
-            logTable.reload();
+        layer.confirm(t('message.testConfirm'), {
+            icon: 3, title: t('common.confirm'),
+            btn: [t('message.testReal'), t('message.testPreview'), t('common.cancel')]
+        }, function(index) {
+            layer.close(index);
+            doTestChannel(false);
+        }, function(index) {
+            layer.close(index);
+            doTestChannel(true);
         });
     }
 
@@ -392,30 +534,85 @@ layui.use(['table', 'form', 'layer'], function() {
         });
     }
 
+    function saveTemplate() {
+        var $form = $('form[lay-filter="messageTemplateForm"]');
+        if (!$form.length) return;
+        var current = getSelectedTemplate();
+        var body = {
+            name: $form.find('[name="name"]').val().trim(),
+            code: $form.find('[name="code"]').val().trim(),
+            subject: $form.find('[name="subject"]').val().trim(),
+            content: $form.find('[name="content"]').val().trim(),
+            sort: Number($form.find('[name="sort"]').val() || 0),
+            enabled: $form.find('[name="enabled"]').is(':checked')
+        };
+        if (!body.name || !body.subject || !body.content) {
+            layer.msg(t('message.tplRequired'), {icon: 2});
+            return;
+        }
+        var isNew = selectedTemplateId === 'new';
+        var url = isNew
+            ? '/admin/api/rbac/message/templates/create/'
+            : '/admin/api/rbac/message/templates/' + channelId(current.id) + '/update/';
+        postApi(url, body, function(res) {
+            layer.msg(res.msg || t('common.fail'), {icon: res.code === 200 ? 1 : 2});
+            if (res.code === 200) {
+                if (isNew) selectedTemplateId = res.data && res.data.id;
+                loadTemplates(function() { renderDetail(); });
+            }
+        });
+    }
+
+    function deleteTemplate() {
+        var current = getSelectedTemplate();
+        if (!current) return;
+        layer.confirm(t('message.confirmDelete'), {icon:3, title:t('common.confirm')}, function(index) {
+            layer.close(index);
+            postApi('/admin/api/rbac/message/templates/' + channelId(current.id) + '/delete/', {}, function(res) {
+                layer.msg(res.msg || t('common.fail'), {icon: res.code === 200 ? 1 : 2});
+                if (String(selectedTemplateId) === String(current.id)) selectedTemplateId = null;
+                loadTemplates(function() { renderDetail(); });
+            });
+        });
+    }
+
     function openSend() {
         var options = channels.filter(function(row) { return row.enabled; }).map(function(row) {
             var selected = String(selectedChannelId) === String(row.id) ? ' selected' : '';
             return '<option value="' + esc(row.id) + '"' + selected + '>' + esc(row.name) + '</option>';
         }).join('');
         if (!options) { layer.msg(t('message.pleaseEnable'), {icon:2}); return; }
+        var tplOptions = ['<option value="">' + t('message.noTemplate') + '</option>']
+            .concat(templates.filter(function(row) { return row.enabled; }).map(function(row) {
+                return '<option value="' + esc(row.id) + '">' + esc(row.name) + '</option>';
+            })).join('');
         var html = '<form class="layui-form" style="padding:20px 24px;" lay-filter="messageSendForm">'
-            + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.channel') + '</label><div class="layui-input-block"><select name="channel_id" lay-verify="required">' + options + '</select></div></div>'
+            + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.channel') + '</label><div class="layui-input-block"><select name="channel_id" lay-filter="sendChannelSelect" lay-verify="required">' + options + '</select></div></div>'
+            + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.template') + '</label><div class="layui-input-block"><select name="template_id" lay-filter="sendTemplateSelect">' + tplOptions + '</select></div></div>'
             + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.subject') + '</label><div class="layui-input-block"><input name="subject" class="layui-input" value="' + t('message.defaultSubject') + '"></div></div>'
-            + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.content') + '</label><div class="layui-input-block"><textarea name="content" class="layui-textarea" lay-verify="required"></textarea></div></div>'
-            + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.recipients') + '</label><div class="layui-input-block"><input name="recipients" class="layui-input" placeholder="' + t('message.recipientHint') + '"></div></div>'
+            + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.content') + '</label><div class="layui-input-block"><textarea name="content" class="layui-textarea" lay-verify="required" style="min-height:120px;"></textarea></div></div>'
+            + '<div class="layui-form-item" id="sendRecipientsItem"><label class="layui-form-label">' + t('message.recipients') + '</label><div class="layui-input-block">'
+            + '<div class="message-target-row"><input name="recipients" class="layui-input" placeholder="' + t('message.recipientHint') + '"></div>'
+            + '<div class="message-chips" id="recipientChips"></div>'
+            + '<div class="message-target-row" style="margin-top:8px;"><input name="userKeyword" class="layui-input" placeholder="' + t('message.userSearchHint') + '" autocomplete="off"><button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="searchSendUsersBtn">' + t('common.search') + '</button></div>'
+            + '<div class="message-picker-list" id="sendUserList" hidden></div>'
+            + '</div></div>'
+            + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.targets') + '</label><div class="layui-input-block"><input name="targets" class="layui-input" placeholder="' + t('message.targetHint') + '"></div></div>'
             + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.dryRun') + '</label><div class="layui-input-block"><input type="checkbox" name="dry_run" lay-skin="switch" lay-text="' + t('common.yes') + '|' + t('common.no') + '"></div></div>'
             + '</form>';
         layer.open({
-            type: 1, title: t('message.send'), area: ['560px', 'auto'], skin: 'layui-layer-admin',
-            btnAlign: 'r', maxHeight: '80vh', content: html,
+            type: 1, title: t('message.send'), area: ['620px', 'auto'], skin: 'layui-layer-admin',
+            btnAlign: 'r', maxHeight: '86vh', content: html,
             btn: [t('message.send'), t('common.cancel')],
             yes: function(layerIndex) {
                 var $form = $('form[lay-filter="messageSendForm"]');
                 postApi('/admin/api/rbac/message/send/', {
                     channel_id: $form.find('[name="channel_id"]').val(),
+                    template_id: $form.find('[name="template_id"]').val() || null,
                     subject: $form.find('[name="subject"]').val().trim(),
                     content: $form.find('[name="content"]').val().trim(),
                     recipients: $form.find('[name="recipients"]').val().trim(),
+                    targets: $form.find('[name="targets"]').val().trim(),
                     dry_run: $form.find('[name="dry_run"]').is(':checked')
                 }, function(res) {
                     if (res.code !== 200) { layer.msg(res.msg || t('common.fail'), {icon:2}); return; }
@@ -424,7 +621,70 @@ layui.use(['table', 'form', 'layer'], function() {
                     logTable.reload();
                 });
             },
-            success: function() { form.render(); }
+            success: function(layero) {
+                form.render();
+                var selectedRecipients = [];
+
+                function renderChips() {
+                    var $chips = $('#recipientChips').empty();
+                    selectedRecipients.forEach(function(item, idx) {
+                        $chips.append('<span class="message-chip">' + esc(item.label)
+                            + '<button type="button" class="message-chip-remove" data-recipient-index="' + idx + '" aria-label="' + t('common.delete') + '">&times;</button></span>');
+                    });
+                    var joined = selectedRecipients.map(function(item) { return item.email; }).join(',');
+                    layero.find('[name="recipients"]').val(joined);
+                }
+
+                function updateRecipientVisibility() {
+                    var channel = channels.find(function(row) {
+                        return String(row.id) === String(layero.find('[name="channel_id"]').val());
+                    });
+                    $('#sendRecipientsItem').prop('hidden', !(channel && channel.channel_type === 'email'));
+                }
+
+                form.on('select(sendChannelSelect)', updateRecipientVisibility);
+                updateRecipientVisibility();
+
+                form.on('select(sendTemplateSelect)', function(data) {
+                    var tpl = templates.find(function(row) { return String(row.id) === String(data.value); });
+                    if (tpl) {
+                        layero.find('[name="subject"]').val(tpl.subject);
+                        layero.find('[name="content"]').val(tpl.content);
+                    }
+                });
+
+                layero.find('#recipientChips').on('click', '[data-recipient-index]', function() {
+                    selectedRecipients.splice(Number($(this).data('recipient-index')), 1);
+                    renderChips();
+                });
+
+                layero.find('#searchSendUsersBtn').on('click', function() {
+                    var keyword = layero.find('[name="userKeyword"]').val().trim();
+                    getApi('/admin/api/rbac/users/?page=1&page_size=20&keyword=' + encodeURIComponent(keyword), function(res) {
+                        var list = (res.data && res.data.list) || [];
+                        var $list = layero.find('#sendUserList').empty().prop('hidden', false);
+                        if (!list.length) {
+                            $list.html('<div class="message-empty">' + t('message.noUsers') + '</div>');
+                            return;
+                        }
+                        list.forEach(function(user) {
+                            var email = user.email || '';
+                            $list.append('<button type="button" class="message-picker-item" data-user-email="' + esc(email) + '" data-user-label="' + esc(user.nickname || user.username) + '">'
+                                + esc(user.nickname || user.username) + ' <span class="message-picker-email">' + esc(email || t('message.noEmail')) + '</span></button>');
+                        });
+                    });
+                });
+
+                layero.find('#sendUserList').on('click', '[data-user-email]', function() {
+                    var email = $(this).data('user-email');
+                    if (!email) { layer.msg(t('message.noEmail'), {icon: 2}); return; }
+                    var label = $(this).data('user-label');
+                    if (!selectedRecipients.some(function(item) { return item.email === email; })) {
+                        selectedRecipients.push({email: email, label: label});
+                        renderChips();
+                    }
+                });
+            }
         });
     }
 
@@ -446,8 +706,11 @@ layui.use(['table', 'form', 'layer'], function() {
         defaultToolbar: [],
         cols: [[
             {field:'create_time', title:t('message.time'), width:170},
-            {field:'channel_name', title:t('message.channel'), width:140},
-            {field:'channel_type', title:t('message.type'), width:110},
+            {field:'channel_name', title:t('message.channelName'), width:140},
+            {field:'channel_type_label', title:t('message.type'), width:110},
+            {field:'targets', title:t('message.targets'), width:130},
+            {field:'recipients', title:t('message.recipients'), width:160},
+            {field:'template_name', title:t('message.template'), width:120},
             {field:'subject', title:t('message.subject'), minWidth:160},
             {field:'status', title:t('message.result'), width:90, align:'center', templet:'#messageLogStatusTpl'},
             {field:'cost_ms', title:t('message.cost'), width:100, align:'center'},
@@ -475,6 +738,38 @@ layui.use(['table', 'form', 'layer'], function() {
         selectedChannelId = null;
         renderChannels();
         renderDetail();
+    });
+    $('#saveTemplateBtn').on('click', saveTemplate);
+    $('#deleteTemplateBtn').on('click', deleteTemplate);
+    $('#cancelTemplateBtn').on('click', function() {
+        selectedTemplateId = null;
+        renderTemplates();
+        renderDetail();
+    });
+    $('#addMessageTemplateBtn').on('click', function() {
+        selectedTemplateId = 'new';
+        renderTemplates();
+        renderDetail();
+    });
+    $('#messageTemplateList').on('click', '[data-template-id]', function() {
+        selectedTemplateId = $(this).data('template-id');
+        renderTemplates();
+        renderDetail();
+    });
+    $('.message-tab').on('click', function() {
+        activeTab = $(this).data('message-tab');
+        $('.message-tab').removeClass('active').attr('aria-selected', 'false');
+        $(this).addClass('active').attr('aria-selected', 'true');
+        $('#messageChannelsPane').prop('hidden', activeTab !== 'channels');
+        $('#messageTemplatesPane').prop('hidden', activeTab !== 'templates');
+        if (activeTab === 'templates') {
+            selectedChannelId = null;
+            loadTemplates(function() { renderDetail(); });
+        } else {
+            selectedTemplateId = null;
+            renderChannels();
+            renderDetail();
+        }
     });
     $('#sendMessageBtn').on('click', openSend);
     $('#searchMessageBtn').on('click', function() { loadChannels(); });

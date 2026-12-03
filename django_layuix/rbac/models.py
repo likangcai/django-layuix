@@ -542,6 +542,46 @@ class MessageChannel(models.Model):
         return self
 
 
+class MessageTemplate(models.Model):
+    """消息推送模板：预设标题与正文，发送时快速选用。"""
+    name = models.CharField(max_length=100, verbose_name='模板名称')
+    code = models.CharField(max_length=100, verbose_name='模板编码')
+    tenant = models.ForeignKey(
+        'django_layuix_rbac.Tenant', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='message_templates', verbose_name='租户',
+    )
+    subject = models.CharField(max_length=200, verbose_name='消息标题')
+    content = models.TextField(verbose_name='消息内容')
+    enabled = models.BooleanField(default=True, verbose_name='是否启用')
+    sort = models.IntegerField(default=0, verbose_name='排序')
+    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
+    update_time = models.DateTimeField(auto_now=True, verbose_name='更新时间')
+    deleted_at = models.DateTimeField(null=True, blank=True, verbose_name='删除时间')
+
+    objects = SoftDeleteManager()
+    all_objects = AllObjectsManager()
+
+    class Meta:
+        db_table = 'sys_message_template'
+        verbose_name = '消息推送模板'
+        verbose_name_plural = verbose_name
+        base_manager_name = 'all_objects'
+        ordering = ['sort', 'id']
+        indexes = [
+            models.Index(fields=['deleted_at', 'enabled', 'sort'], name='idx_msg_tpl_deleted_enabled'),
+        ]
+
+    def __str__(self):
+        return self.name
+
+    def soft_delete(self, save=True):
+        self.deleted_at = timezone.now()
+        self.enabled = False
+        if save:
+            self.save(update_fields=['deleted_at', 'enabled', 'update_time'])
+        return self
+
+
 class MessageSendLog(models.Model):
     """消息推送发送记录。"""
     STATUS_CHOICES = (
@@ -554,6 +594,10 @@ class MessageSendLog(models.Model):
         MessageChannel, null=True, blank=True, on_delete=models.SET_NULL,
         related_name='send_logs', verbose_name='渠道',
     )
+    template = models.ForeignKey(
+        MessageTemplate, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='send_logs', verbose_name='使用模板',
+    )
     tenant = models.ForeignKey(
         'django_layuix_rbac.Tenant', null=True, blank=True, on_delete=models.SET_NULL,
         related_name='message_send_logs', verbose_name='租户',
@@ -562,6 +606,7 @@ class MessageSendLog(models.Model):
     subject = models.CharField(max_length=200, blank=True, default='', verbose_name='消息标题')
     content_preview = models.CharField(max_length=500, blank=True, default='', verbose_name='内容摘要')
     recipients = models.CharField(max_length=500, blank=True, default='', verbose_name='接收人')
+    targets = models.CharField(max_length=500, blank=True, default='', verbose_name='推送目标')
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='failed', verbose_name='发送状态')
     error = models.TextField(blank=True, default='', verbose_name='错误信息')
     request_id = models.CharField(max_length=100, blank=True, default='', verbose_name='请求标识')
