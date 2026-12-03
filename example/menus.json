@@ -357,6 +357,17 @@
       "sort": 4,
       "parent": "数据管理",
       "permission": "batch:view"
+    },
+    {
+      "name": "ABAC 调试",
+      "name_en": "ABAC Debugger",
+      "name_zh_hans": "ABAC 调试",
+      "icon": "layui-icon-auz",
+      "path": "/static/layui/pages/abac-debug.html",
+      "menu_type": 2,
+      "sort": 12,
+      "parent": "权限管理",
+      "permission": "abac:debug"
     }
   ],
   "buttons": [

@@ -18,6 +18,7 @@ MENU_VIEW_PERMISSIONS = {
     '服务器管理': 'server:view',
     'AI 配置': 'ai_config:view',
     'ABAC 策略': 'abac:view',
+    'ABAC 调试': 'abac:debug',
     '数据范围': 'scope:view',
     '约束管理': 'constraint:view',
     '访问令牌': 'token:view',

@@ -1089,7 +1089,7 @@ def plugin_install_status(request):
 
 @csrf_exempt
 @api_login_required
-@api_permission_required('abac:view')
+@api_permission_required('abac:debug')
 def abac_debug(request):
     """POST /abac/debug/ - 策略模拟与命中日志。"""
     if request.method != 'POST':
@@ -1131,6 +1131,16 @@ def current_user_routes(request):
     return success_response({'routes': routes})
 
 
+def _batch_task_tenant_id(request):
+    """当前请求可操作的租户；单租户模式返回 None。"""
+    if not multi_tenant_enabled():
+        return None
+    tenant_id = get_active_tenant_id(request=request, user=request.user)
+    if not tenant_id or not can_access_tenant(request.user, tenant_id):
+        return None
+    return tenant_id
+
+
 @csrf_exempt
 @api_login_required
 @api_permission_required('batch:view')
@@ -1139,6 +1149,9 @@ def batch_task_list(request):
     if request.method != 'GET':
         return error_response('Method not allowed', 405)
     queryset = BatchTask.objects.all()
+    tenant_id = _batch_task_tenant_id(request)
+    if multi_tenant_enabled():
+        queryset = queryset.filter(tenant_id=tenant_id) if tenant_id else queryset.none()
     status = request.GET.get('status')
     if status:
         queryset = queryset.filter(status=status)
@@ -1146,6 +1159,7 @@ def batch_task_list(request):
         'task_key': row.task_key, 'name': row.name, 'status': row.status,
         'total': row.total, 'completed': row.completed, 'percent': row.percent,
         'message': row.message, 'update_time': row.update_time.isoformat(),
+        'tenant_id': row.tenant_id,
     }))
 
 
@@ -1182,7 +1196,14 @@ def batch_task_update(request):
         'completed': completed, 'percent': percent,
         'message': message, 'owner': request.user,
     }
-    row, _created = BatchTask.objects.update_or_create(task_key=task_key, defaults=defaults)
+    lookup = {'task_key': task_key, 'tenant_id__isnull': True}
+    if multi_tenant_enabled():
+        tenant_id = _batch_task_tenant_id(request)
+        if not tenant_id:
+            return error_response('当前请求没有可用租户', 403)
+        lookup = {'task_key': task_key, 'tenant_id': tenant_id}
+        defaults['tenant_id'] = tenant_id
+    row, _created = BatchTask.objects.update_or_create(defaults=defaults, **lookup)
     return success_response({
         'task_key': row.task_key, 'status': row.status,
         'percent': row.percent, 'message': row.message,

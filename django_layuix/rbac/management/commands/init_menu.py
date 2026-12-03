@@ -417,7 +417,7 @@ class Command(BaseCommand):
             admin_role.menus.add(menu)
 
     def _ensure_tenant_and_batch_menus(self):
-        """补齐租户管理与批量任务的后台菜单，按最终结构分组。"""
+        """补齐租户管理、批量任务与 ABAC 调试的后台菜单，按最终结构分组。"""
         parents = {
             name: Menu.objects.filter(name=name, parent__isnull=True).order_by('id').first()
             for name in ('权限管理', '数据管理')
@@ -427,6 +427,8 @@ class Command(BaseCommand):
              '/static/layui/pages/tenant-settings.html', 'tenant:manage', 9, '权限管理'),
             ('批量任务', 'Batch Tasks', '批量任务', 'layui-icon-table',
              '/static/layui/pages/batch-task.html', 'batch:view', 4, '数据管理'),
+            ('ABAC 调试', 'ABAC Debugger', 'ABAC 调试', 'layui-icon-auz',
+             '/static/layui/pages/abac-debug.html', 'abac:debug', 12, '权限管理'),
         ]
         admin_role = Role.objects.filter(code='admin').first()
         created_names = []
@@ -522,6 +524,7 @@ class Command(BaseCommand):
             ('租户管理', '权限管理', 9, None, None),
             ('OIDC 管理', '权限管理', 10, None, None),
             ('OAuth2 管理', '权限管理', 11, None, None),
+            ('ABAC 调试', '权限管理', 12, None, None),
             ('部门管理', '组织人事', 1, None, None),
             ('岗位管理', '组织人事', 2, None, None),
             ('职级管理', '组织人事', 3, None, None),
@@ -805,6 +808,7 @@ class Command(BaseCommand):
             ('租户管理', 'Tenant Management', '租户管理', 'layui-icon-group', '/static/layui/pages/tenant-settings.html', 2, 9, '权限管理'),
             ('OIDC 管理', 'OIDC Management', 'OIDC 管理', 'layui-icon-key', '/static/layui/pages/oidc-settings.html', 2, 10, '权限管理'),
             ('OAuth2 管理', 'OAuth2 Management', 'OAuth2 管理', 'layui-icon-key', '/static/layui/pages/oauth2-settings.html', 2, 11, '权限管理'),
+            ('ABAC 调试', 'ABAC Debugger', 'ABAC 调试', 'layui-icon-auz', '/static/layui/pages/abac-debug.html', 2, 12, '权限管理'),
 
             # ---- 组织人事 ----
             ('组织人事', 'Organization', '组织人事', 'layui-icon-group', '', 1, 2, None),

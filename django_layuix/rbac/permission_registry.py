@@ -28,6 +28,7 @@ PAGE_PERMISSIONS = {
     '/static/layui/pages/server.html': 'server:view',
     '/static/layui/pages/log-analysis.html': 'server:view_log',
     '/static/layui/pages/abac.html': 'abac:view',
+    '/static/layui/pages/abac-debug.html': 'abac:debug',
     '/static/layui/pages/scope.html': 'scope:view',
     '/static/layui/pages/constraints.html': 'constraint:view',
     '/static/layui/pages/profile.html': 'profile:view',
@@ -107,6 +108,7 @@ PERMISSION_PREFIX_LABELS = {
 }
 
 PERMISSION_LABELS = {
+    'abac:debug': ('ABAC 策略调试', 'ABAC Policy Debugger'),
     'server:view_log': ('查看服务器日志', 'View Server Log'),
     'server:terminal': ('服务器终端', 'Server Terminal'),
     'position_change:approve': ('审批调岗申请', 'Approve Position Change'),

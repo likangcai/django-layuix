@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<!-- 作者：影子 -->
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title data-i18n="abac.debugTitle">ABAC 策略调试</title>
+    <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
+    <link rel="stylesheet" href="/static/layui/lib/layui.css">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.48">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.48">
+    <style>
+        body { margin: 0; padding: 0; background: var(--bg-primary); color: var(--text-primary); }
+        .page-container { padding: 18px; }
+        .abac-debug-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+        .abac-debug-card { padding: 18px; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); }
+        .abac-debug-card h2 { margin: 0 0 6px; font-size: 1.125rem; }
+        .abac-debug-hint { margin: 0 0 16px; color: var(--text-secondary); font-size: 0.8125rem; }
+        .abac-debug-field { margin-bottom: 14px; }
+        .abac-debug-field label { display: block; margin-bottom: 6px; font-size: 0.8125rem; font-weight: 600; }
+        .abac-debug-field textarea { width: 100%; box-sizing: border-box; min-height: 120px; }
+        .abac-debug-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+        .abac-debug-result { min-height: 120px; margin: 0; padding: 12px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-md); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.8125rem; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+        .abac-hit-list { display: grid; gap: 8px; max-height: 320px; overflow-y: auto; }
+        .abac-hit-item { padding: 10px 12px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-md); font-size: 0.8125rem; }
+        .abac-hit-item code { color: var(--primary-color); }
+        @media (max-width: 980px) { .abac-debug-grid { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+<div class="page-container">
+    <div class="abac-debug-grid">
+        <section class="abac-debug-card">
+            <h2>{{ t('abac.debugTitle') }}</h2>
+            <p class="abac-debug-hint">{{ t('abac.debugHint') }}</p>
+            <form class="layui-form" id="abacDebugForm">
+                <div class="abac-debug-field">
+                    <label for="abacDebugExpression">{{ t('abac.expression') }}</label>
+                    <textarea class="layui-textarea" id="abacDebugExpression" placeholder="resource.amount <= 10000 and user.department == 'sales'">resource.amount &lt;= 10000</textarea>
+                </div>
+                <div class="abac-debug-field">
+                    <label for="abacDebugContext">{{ t('abac.context') }}</label>
+                    <textarea class="layui-textarea" id="abacDebugContext">{&quot;resource&quot;:{&quot;amount&quot;:5000},&quot;user&quot;:{&quot;department&quot;:&quot;sales&quot;}}</textarea>
+                </div>
+                <div class="abac-debug-field">
+                    <label for="abacDebugDecision">{{ t('abac.decision') }}</label>
+                    <select id="abacDebugDecision" class="layui-input">
+                        <option value="permit">permit</option>
+                        <option value="deny">deny</option>
+                    </select>
+                </div>
+                <div class="abac-debug-actions">
+                    <button type="button" class="layui-btn layui-btn-sm" id="abacDebugRun" data-permission="abac:debug">{{ t('abac.simulate') }}</button>
+                    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="abacDebugReset">{{ t('common.reset') }}</button>
+                </div>
+            </form>
+        </section>
+        <section class="abac-debug-card">
+            <h2>{{ t('abac.debugResult') }}</h2>
+            <p class="abac-debug-hint" id="abacDebugStatus">{{ t('abac.debugReady') }}</p>
+            <pre class="abac-debug-result" id="abacDebugOutput"></pre>
+            <h2 style="margin-top:18px;">{{ t('abac.hitLog') }}</h2>
+            <div class="abac-hit-list" id="abacHitList">
+                <div class="abac-debug-hint">{{ t('abac.noHits') }}</div>
+            </div>
+        </section>
+    </div>
+</div>
+<script src="/static/layui/lib/layui.js"></script>
+<script src="/static/layui/js/common.js?v=2.4.48"></script>
+<script src="/static/layui/js/i18n.js?v=2.4.48"></script>
+<script>
+if (typeof inheritTheme === 'function') inheritTheme();
+I18N.getLang();
+renderI18n();
+document.title = t('abac.debugTitle');
+layui.use(['form', 'layer'], function() {
+    var form = layui.form;
+    var layer = layui.layer;
+    var $ = layui.$;
+    var output = $('#abacDebugOutput');
+    var status = $('#abacDebugStatus');
+    var hitList = $('#abacHitList');
+
+    function escapeHtml(value) {
+        return String(value == null ? '' : value).replace(/[&<>"']/g, function(ch) {
+            return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];
+        });
+    }
+
+    function renderHits(hits) {
+        if (!Array.isArray(hits) || !hits.length) {
+            hitList.html('<div class="abac-debug-hint">' + escapeHtml(t('abac.noHits')) + '</div>');
+            return;
+        }
+        hitList.html(hits.map(function(hit) {
+            var text = typeof hit === 'string' ? hit : JSON.stringify(hit);
+            return '<div class="abac-hit-item"><code>' + escapeHtml(text) + '</code></div>';
+        }).join(''));
+    }
+
+    $('#abacDebugRun').on('click', function() {
+        var expression = String($('#abacDebugExpression').val() || '').trim();
+        if (!expression) {
+            layer.msg(t('common.required'), {icon: 2});
+            return;
+        }
+        var context;
+        try {
+            context = JSON.parse(String($('#abacDebugContext').val() || '{}'));
+        } catch (error) {
+            status.text(t('abac.invalidContext'));
+            layer.msg(t('abac.invalidContext'), {icon: 2});
+            return;
+        }
+        status.text(t('common.loading'));
+        postApi('/admin/api/rbac/abac/debug/', {
+            expression: expression,
+            context: context,
+            decision: $('#abacDebugDecision').val()
+        }, function(res) {
+            status.text(t('abac.debugReady'));
+            if (!res || res.code !== 200) {
+                output.text((res && res.msg) || t('common.fail'));
+                return;
+            }
+            output.text(JSON.stringify(res.data.result || {}, null, 2));
+            renderHits(res.data.hits || []);
+        });
+    });
+
+    $('#abacDebugReset').on('click', function() {
+        $('#abacDebugExpression').val('resource.amount <= 10000');
+        $('#abacDebugContext').val('{"resource":{"amount":5000},"user":{"department":"sales"}}');
+        $('#abacDebugDecision').val('permit');
+        output.text('');
+        status.text(t('abac.debugReady'));
+        renderHits([]);
+        form.render(null, 'abacDebugForm');
+    });
+    form.render(null, 'abacDebugForm');
+});
+</script>
+</body>
+</html>

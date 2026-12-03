@@ -2540,6 +2540,26 @@ class RbacFinalAuditTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(Menu.objects.filter(parent=menu, permission='auditgen:add').exists())
 
+    def test_generate_permissions_ui_is_available_for_menu_editors(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/static/layui/pages/menu.html').read_text(encoding='utf-8')
+        self.assertIn("event: 'generatePermissions'", source)
+        self.assertIn("LayuiUI.hasPerm('menu:edit')", source)
+        self.assertIn("/generate-permissions/", source)
+        self.assertIn('actions: values', source)
+        self.assertIn('replace: true', source)
+
+    def test_abac_debug_page_is_registered_and_wired(self):
+        from .permission_registry import PAGE_PERMISSIONS
+
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/static/layui/pages/abac-debug.html').read_text(encoding='utf-8')
+        command = (root / 'django_layuix/rbac/management/commands/init_menu.py').read_text(encoding='utf-8')
+        self.assertEqual(PAGE_PERMISSIONS['/static/layui/pages/abac-debug.html'], 'abac:debug')
+        self.assertIn('/admin/api/rbac/abac/debug/', source)
+        self.assertIn("t('abac.debugTitle')", source)
+        self.assertIn('/static/layui/pages/abac-debug.html', command)
+
     def test_virtual_table_supports_server_paging_and_persisted_widths(self):
         root = Path(__file__).resolve().parents[2]
         source = (root / 'django_layuix/static/layui/js/common.js').read_text(encoding='utf-8')
@@ -2855,6 +2875,50 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn(keep.pk, ids)
         self.assertNotIn(excluded.pk, ids)
         self.assertNotIn(child.pk, ids)
+
+    @override_settings(LAYUIX_ENABLE_MULTI_TENANT=True)
+    def test_batch_tasks_are_tenant_isolated(self):
+        from .models import BatchTask, Tenant, TenantMembership
+        tenant_a = Tenant.objects.create(name='租户A', code='tenant-a')
+        tenant_b = Tenant.objects.create(name='租户B', code='tenant-b')
+        TenantMembership.objects.create(
+            tenant=tenant_a, user=self.admin, is_default=True, status=True,
+        )
+        TenantMembership.objects.create(
+            tenant=tenant_b, user=self.admin, status=True,
+        )
+        session = self.client.session
+        session['layuix_active_tenant_id'] = tenant_a.pk
+        session.save()
+
+        created = self.client.post('/admin/api/rbac/batch-tasks/update/', {
+            'task_key': 'shared-key', 'name': 'A任务', 'status': 'running',
+            'total': 10, 'completed': 1,
+        }, content_type='application/json')
+        self.assertEqual(created.status_code, 200)
+        self.assertEqual(BatchTask.objects.count(), 1)
+        self.assertEqual(BatchTask.objects.first().tenant_id, tenant_a.pk)
+
+        listed = self.client.get('/admin/api/rbac/batch-tasks/').json()['data']['list']
+        self.assertEqual(len(listed), 1)
+        self.assertEqual(listed[0]['name'], 'A任务')
+
+        session = self.client.session
+        session['layuix_active_tenant_id'] = tenant_b.pk
+        session.save()
+        listed = self.client.get('/admin/api/rbac/batch-tasks/').json()['data']['list']
+        self.assertEqual(listed, [])
+
+        created_b = self.client.post('/admin/api/rbac/batch-tasks/update/', {
+            'task_key': 'shared-key', 'name': 'B任务', 'status': 'pending',
+            'total': 5, 'completed': 0,
+        }, content_type='application/json')
+        self.assertEqual(created_b.status_code, 200)
+        self.assertEqual(BatchTask.objects.count(), 2)
+        self.assertEqual(
+            set(BatchTask.objects.values_list('tenant_id', flat=True)),
+            {tenant_a.pk, tenant_b.pk},
+        )
 
     @override_settings(LAYUI_CONFIG={'webssh_url': 'http://localhost:8897/'})
     def test_webssh_proxy_does_not_redirect_to_itself(self):

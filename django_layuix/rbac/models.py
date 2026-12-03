@@ -908,7 +908,11 @@ class BatchTask(models.Model):
         ('success', '成功'),
         ('failed', '失败'),
     )
-    task_key = models.CharField(max_length=100, unique=True, verbose_name='任务标识')
+    task_key = models.CharField(max_length=100, verbose_name='任务标识')
+    tenant = models.ForeignKey(
+        'Tenant', null=True, blank=True, on_delete=models.CASCADE,
+        related_name='batch_tasks', verbose_name='租户',
+    )
     name = models.CharField(max_length=200, verbose_name='任务名称')
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending', verbose_name='状态')
     total = models.PositiveIntegerField(default=0, verbose_name='总数')
@@ -929,6 +933,12 @@ class BatchTask(models.Model):
         ordering = ['-create_time']
         indexes = [
             models.Index(fields=['status', 'create_time'], name='idx_batch_task_status_time'),
+            models.Index(fields=['tenant', 'status', 'create_time'], name='idx_batch_task_tenant_status'),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=['tenant', 'task_key'], name='uniq_batch_task_tenant_key'
+            ),
         ]
 
     def __str__(self):
