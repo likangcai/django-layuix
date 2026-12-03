@@ -2701,6 +2701,32 @@ class MessageFormatTests(TestCase):
         # 必须只发一次请求：内网地址没有被访问
         self.assertEqual(client.request.call_count, 1)
 
+    def test_custom_body_json_as_payload(self):
+        from unittest import mock
+        from .models import MessageChannel
+        from .message_push import send_message, _parse_body_json, MessagePushError
+
+        ch = MessageChannel(channel_type='webhook', config={
+            'url': 'https://example.com/hook',
+            'body_json': '{"event":"test","msg":"中文正文","who":"{{user}}"}',
+        })
+        with mock.patch('django_layuix.rbac.message_push._resolve_safe_ip',
+                        side_effect=lambda url: (url, 'example.com', 443, '93.184.216.34')), \
+             mock.patch('django_layuix.rbac.message_push._HTTP_CLIENT') as client:
+            client.request.return_value.text = '{}'
+            result = send_message(ch, '标题', '正文', context={'user': '张三'})
+        self.assertTrue(result['ok'], result)
+        payload = client.request.call_args.kwargs['json']
+        self.assertEqual(payload['event'], 'test')
+        self.assertEqual(payload['msg'], '中文正文')
+        self.assertEqual(payload['who'], '张三')
+        self.assertNotIn('subject', payload)  # 自定义 body 完全替代标准消息体
+
+        with self.assertRaises(MessagePushError):
+            _parse_body_json('not json')
+        with self.assertRaises(MessagePushError):
+            _parse_body_json('[1,2]')
+
     def test_parse_headers_auto_encodes_non_ascii_values(self):
         from .message_push import _parse_headers, _encoded_header_names, MessagePushError
         from urllib.parse import unquote
