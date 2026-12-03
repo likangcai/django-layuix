@@ -927,6 +927,28 @@ def _merge_masked_config(old_config, new_config):
             return {key: merge(old.get(key), value) for key, value in new.items()}
         if new == '******' and old not in (None, ''):
             return old
+        # headers 等字段以 JSON 字符串存储：内部敏感键被脱敏成 ******，
+        # 用户仅修改其他字段时也要恢复真实值，否则密钥被覆盖丢失。
+        if isinstance(new, str) and '******' in new:
+            try:
+                new_obj = json.loads(new)
+            except (ValueError, TypeError):
+                new_obj = None
+            if isinstance(new_obj, dict):
+                old_obj = None
+                if isinstance(old, dict):
+                    old_obj = old
+                elif isinstance(old, str):
+                    try:
+                        old_obj = json.loads(old)
+                    except (ValueError, TypeError):
+                        old_obj = None
+                if isinstance(old_obj, dict):
+                    restored = {
+                        k: (old_obj[k] if v == '******' and k in old_obj else v)
+                        for k, v in new_obj.items()
+                    }
+                    return json.dumps(restored, ensure_ascii=False)
         return new
 
     return {key: merge(old_config.get(key), value) for key, value in new_config.items()}
@@ -1128,7 +1150,11 @@ def message_channel_delete(request, pk):
         return error_response('Method not allowed', 405)
     from .models import MessageChannel
 
-    row = MessageChannel.objects.filter(pk=pk).first()
+    queryset = MessageChannel.objects.filter(pk=pk)
+    tenant_id = get_active_tenant_id(request=request, user=request.user)
+    if tenant_id:
+        queryset = queryset.filter(tenant_id=tenant_id)
+    row = queryset.first()
     if not row:
         return error_response(_('记录不存在'), 404)
     row.soft_delete()
@@ -1153,12 +1179,14 @@ def _message_template_payload(row):
 
 
 def _clear_default_template(template_type, tenant_id=None, exclude_pk=None):
-    """同类型同租户下只保留一个默认模板。"""
+    """同类型同租户下只保留一个默认模板；全局模板与租户模板互不影响。"""
     from .models import MessageTemplate
     queryset = MessageTemplate.objects.filter(is_default=True, template_type=template_type)
     if tenant_id:
-        from django.db.models import Q
-        queryset = queryset.filter(Q(tenant_id=tenant_id) | Q(tenant_id__isnull=True))
+        # 只清本租户的默认，不动全局模板（其他租户仍依赖它兜底）
+        queryset = queryset.filter(tenant_id=tenant_id)
+    else:
+        queryset = queryset.filter(tenant_id__isnull=True)
     if exclude_pk:
         queryset = queryset.exclude(pk=exclude_pk)
     for row in queryset:
@@ -1293,6 +1321,9 @@ def message_template_update(request, pk):
         template_type = str(body.get('template_type') or 'markdown').strip()
         if template_type not in dict(MessageTemplate.TEMPLATE_TYPE_CHOICES):
             return error_response(_('模板格式无效'), 400)
+        if template_type != row.template_type and row.is_default:
+            # 换类型后仍是默认：需保证新类型下同租户只有一个默认
+            _clear_default_template(template_type, row.tenant_id, exclude_pk=row.pk)
         row.template_type = template_type
         updated.append('template_type')
     if 'variables' in body or 'content' in body:
@@ -1451,6 +1482,7 @@ def message_send(request):
             row, subject, content,
             template_type=template_type, context=context,
             at=at, default_values=default_values,
+            recipients_override=recipients or None,
         )
         _record_message_log(
             row, subject, content, recipients, result,
@@ -1458,9 +1490,16 @@ def message_send(request):
         )
         results.append({'channel_id': row.pk, 'channel_name': row.name, **result})
 
-    all_ok = all(item.get('ok') for item in results)
-    payload = {'results': results, 'total': len(results), 'success': sum(1 for item in results if item.get('ok'))}
-    return success_response(payload, msg=_('发送完成') if all_ok else _('部分渠道发送失败'))
+    success_count = sum(1 for item in results if item.get('ok'))
+    all_ok = success_count == len(results)
+    payload = {'results': results, 'total': len(results), 'success': success_count}
+    if success_count == 0:
+        return error_response(
+            _('所有渠道发送失败：%s') % (results[0].get('error') or ''), 500,
+        )
+    return success_response(
+        payload, msg=_('发送完成') if all_ok else _('部分渠道发送失败（%s/%s）') % (success_count, len(results)),
+    )
 
 
 @csrf_exempt

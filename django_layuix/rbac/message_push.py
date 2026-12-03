@@ -52,12 +52,16 @@ def _resolve_safe_ip(url):
     parsed = urllib.parse.urlparse(str(url or ''))
     if parsed.scheme not in ('http', 'https') or not parsed.hostname:
         raise MessagePushError('消息推送地址必须使用 http 或 https')
-    hostname = parsed.hostname
+    hostname = parsed.hostname.lower()
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise MessagePushError('消息推送地址端口无效：%s' % exc) from exc
     allowed = getattr(settings, 'LAYUIX_MESSAGE_ALLOWED_HOSTS', None)
-    if allowed and hostname not in set(allowed):
+    if allowed and hostname not in {str(item).lower() for item in set(allowed)}:
         raise MessagePushError('消息推送地址不在允许主机列表中')
     try:
-        infos = socket.getaddrinfo(hostname, parsed.port or None)
+        infos = socket.getaddrinfo(hostname, port)
     except OSError as exc:
         raise MessagePushError('消息推送地址无法解析：%s' % exc) from exc
     safe_ip = None
@@ -73,7 +77,7 @@ def _resolve_safe_ip(url):
             safe_ip = info[4][0]
     if not safe_ip:
         raise MessagePushError('消息推送地址解析失败')
-    port = parsed.port or (443 if parsed.scheme == 'https' else 80)
+    port = port or (443 if parsed.scheme == 'https' else 80)
     return str(url), hostname, port, safe_ip
 
 
@@ -101,7 +105,16 @@ def _parse_headers(value):
     if not value:
         return {}
     if isinstance(value, dict):
-        return dict(value)
+        # 与字符串分支统一：键和值都必须是 ASCII
+        result = {}
+        for key, item in value.items():
+            name, val = str(key), str(item)
+            if not name.isascii():
+                raise MessagePushError('请求头名称「%s」含中文等非 ASCII 字符，HTTP 协议不允许；请改用英文名称' % name)
+            if not val.isascii():
+                raise MessagePushError('请求头「%s」的值「%s」含中文等非 ASCII 字符，HTTP 协议不允许；请改用英文值，或把该内容放到消息正文' % (name, val[:60]))
+            result[name] = val
+        return result
     if isinstance(value, str):
         try:
             parsed = json.loads(value)
@@ -112,10 +125,15 @@ def _parse_headers(value):
                     val = str(item)
                     # HTTP header 键/值必须是 ASCII（RFC 7230），中文会触发
                     # UnicodeEncodeError: 'ascii' codec can't encode characters
-                    if not name.isascii() or not val.isascii():
+                    if not name.isascii():
                         raise MessagePushError(
-                            '请求头「%s」含非 ASCII 字符（如中文），HTTP 协议不允许；'
-                            '请改用英文或将其放入消息正文' % name
+                            '请求头名称「%s」含中文等非 ASCII 字符，HTTP 协议不允许；'
+                            '请改用英文名称' % name
+                        )
+                    if not val.isascii():
+                        raise MessagePushError(
+                            '请求头「%s」的值「%s」含中文等非 ASCII 字符，HTTP 协议不允许；'
+                            '请改用英文值，或把该内容放到消息正文' % (name, val[:60])
                         )
                     result[name] = val
                 return result
@@ -128,10 +146,12 @@ def _parse_headers(value):
 
 # 模块级共享连接池：复用 TCP/TLS 连接，降低多次推送的握手开销。
 # httpx.Client 是线程安全的，可用于 Django 多线程请求。
+# 注意：不启用 follow_redirects，重定向由 _http_post 手动逐跳校验 SSRF。
 _HTTP_CLIENT = httpx.Client(
-    follow_redirects=True,
+    follow_redirects=False,
     limits=httpx.Limits(max_connections=100, max_keepalive_connections=20, keepalive_expiry=30.0),
 )
+MAX_REDIRECTS = 5
 
 
 def _pinned_request_url(url):
@@ -152,29 +172,50 @@ def _http_post(url, payload, headers=None, timeout=10):
     """发送 JSON POST，返回响应文本。
 
     使用共享 httpx 连接池，并把连接目标锁定到已校验的 IP，
-    避免 DNS 重绑定绕过 SSRF 校验。用户自定义 headers 可覆盖默认请求头。
+    避免 DNS 重绑定绕过 SSRF 校验。重定向逐跳重新校验，杜绝跳转到内网。
     """
+    custom_headers = _parse_headers(headers)
     request_headers = {
         'User-Agent': 'django-layuix-message-push/1.0',
         'Accept': 'application/json, text/plain, */*',
     }
-    request_headers.update(_parse_headers(headers))
-    request_url, host, _port = _pinned_request_url(url)
-    request_headers.setdefault('Host', host)
-    extensions = {'sni_hostname': host} if request_url.startswith('https://') else None
-    try:
-        response = _HTTP_CLIENT.request(
-            'POST', request_url, json=payload, headers=request_headers,
-            timeout=timeout, extensions=extensions,
-        )
-        response.raise_for_status()
+    request_headers.update(custom_headers)
+
+    current_url = url
+    method = 'POST'
+    body = payload
+    for _hop in range(MAX_REDIRECTS + 1):
+        pinned_url, host, _port = _pinned_request_url(current_url)
+        # Host 必须由目标域名决定，禁止用户覆盖（否则可绕过虚拟主机隔离）
+        request_headers['Host'] = host
+        extensions = {'sni_hostname': host} if pinned_url.startswith('https://') else None
+        request_kwargs = {'json': body} if method == 'POST' and body is not None else {}
+        try:
+            response = _HTTP_CLIENT.request(
+                method, pinned_url, headers=request_headers,
+                timeout=timeout, extensions=extensions, **request_kwargs,
+            )
+        except httpx.HTTPError as exc:
+            raise MessagePushError('请求失败：%s' % exc) from exc
+
+        if response.status_code in (301, 302, 303, 307, 308) and response.headers.get('Location'):
+            if _hop >= MAX_REDIRECTS:
+                raise MessagePushError('重定向次数超过 %s 次' % MAX_REDIRECTS)
+            location = urllib.parse.urljoin(current_url, response.headers['Location'])
+            _validate_webhook_url(location)  # 逐跳校验协议与内网 IP
+            current_url = location
+            if response.status_code == 303 or (response.status_code in (301, 302) and method == 'POST'):
+                method, body = 'GET', None  # 遵循标准重定向语义，避免重复投递
+                request_headers.pop('Content-Type', None)
+            continue
+
+        try:
+            response.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            text = exc.response.text if exc.response is not None else ''
+            raise MessagePushError('HTTP %s: %s' % (exc.response.status_code, text[:300])) from exc
         return response.text
-    except httpx.HTTPStatusError as exc:
-        # 保留响应体，便于用户排查目标端返回的具体错误
-        body = exc.response.text if exc.response is not None else ''
-        raise MessagePushError('HTTP %s: %s' % (exc.response.status_code, body[:300])) from exc
-    except httpx.HTTPError as exc:
-        raise MessagePushError('请求失败：%s' % exc) from exc
+    raise MessagePushError('重定向次数超过 %s 次' % MAX_REDIRECTS)
 
 
 def _request_id(channel_type):
@@ -211,12 +252,15 @@ def _markdown_to_html(text, subject=''):
     参考成熟项目做法，但修正了换行替换顺序并去掉硬编码业务文案。
     """
     import html as html_lib
+    import uuid
     raw = str(text or '')
-    # 链接与加粗先转成占位符，避免 escape 破坏标签
+    # 链接与加粗先转成占位符，避免 escape 破坏标签。
+    # 用随机 token 而非固定 NUL 序列，避免正文含相同字面量时被误替换。
+    token = 'LNK%s' % uuid.uuid4().hex
     links = []
     def _keep_link(match):
         links.append((match.group(1), match.group(2)))
-        return '\x00LINK%d\x00' % (len(links) - 1)
+        return '\x00%s%d\x00' % (token, len(links) - 1)
     raw = re.sub(r'\[([^\]]+)\]\(([^)]+)\)', _keep_link, raw)
     raw = html_lib.escape(raw)
     raw = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', raw)
@@ -228,9 +272,9 @@ def _markdown_to_html(text, subject=''):
     )
     for idx, (label, url) in enumerate(links):
         body = body.replace(
-            '\x00LINK%d\x00' % idx,
+            '\x00%s%d\x00' % (token, idx),
             '<a href="%s" style="color:#1890ff;">%s</a>' % (
-                html_lib.escape(url, quote=True), label,
+                html_lib.escape(url, quote=True), html_lib.escape(label),
             ),
         )
     title = html_lib.escape(str(subject or '系统通知'))
@@ -360,7 +404,8 @@ def _dingtalk_sign(secret):
     sign = b64encode(
         hmac.new(secret.encode(), sign_string.encode(), hashlib.sha256).digest()
     ).decode()
-    return timestamp, urllib.parse.quote(sign)
+    # 返回原始 base64，由 urlencode 统一编码一次；提前 quote 会导致 %25 双重编码
+    return timestamp, sign
 
 
 def _send_wecom(config, subject, content, template_type='markdown', at=None):
@@ -415,14 +460,15 @@ def resolve_email_recipients(recipients):
     for item in items:
         if isinstance(item, dict):
             if item.get('type') == 'user' and item.get('id'):
+                from django.contrib.auth import get_user_model
                 try:
-                    from django.contrib.auth import get_user_model
-                    User = get_user_model()
-                    user = User.objects.filter(pk=item['id']).first()
-                    if user and getattr(user, 'email', ''):
-                        result.append(user.email)
-                except Exception:
-                    pass
+                    user_id = int(item['id'])
+                except (TypeError, ValueError):
+                    raise MessagePushError('邮件收件人用户 ID 无效：%s' % item['id'])
+                User = get_user_model()
+                user = User.objects.filter(pk=user_id).first()
+                if user and getattr(user, 'email', ''):
+                    result.append(user.email)
             elif item.get('type') == 'email' and item.get('email'):
                 result.append(str(item['email']).strip())
         elif isinstance(item, str) and item.strip():
@@ -434,7 +480,8 @@ def resolve_email_recipients(recipients):
 
 
 def _send_email(config, subject, content, template_type='markdown', at=None):
-    recipients = resolve_email_recipients(config.get('recipients'))
+    # _recipients_override 由 send_message 临时注入，仅本次发送生效，不落库
+    recipients = resolve_email_recipients(config.get('_recipients_override') or config.get('recipients'))
     if not recipients:
         raise MessagePushError('邮箱渠道缺少收件人')
     mail_config = get_mail_config()
@@ -495,16 +542,19 @@ ADAPTERS = {
 
 
 def send_message(channel, subject, content, template_type='markdown',
-                 context=None, at=None, default_values=None):
+                 context=None, at=None, default_values=None, recipients_override=None):
     """向指定渠道发送消息，返回统一结果字典。
 
     template_type 决定富文本格式（markdown/html/text），context 用于 {{变量}} 渲染，
     default_values 为变量兜底（显式 context 优先），at 为各渠道 @人配置。
+    recipients_override 仅对邮箱渠道生效，临时覆盖渠道默认收件人（不落库）。
     本函数始终真实投递，不提供预览模式。
     """
     started = time.time()
     try:
         config = validate_config(channel.channel_type, channel.config)
+        if recipients_override and channel.channel_type == 'email':
+            config['_recipients_override'] = recipients_override
         adapter = ADAPTERS.get(channel.channel_type)
         if not adapter:
             raise MessagePushError('不支持的渠道类型：%s' % channel.channel_type)

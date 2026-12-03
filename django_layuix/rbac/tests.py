@@ -2597,12 +2597,42 @@ class MessageFormatTests(TestCase):
         headers = client.request.call_args.kwargs['headers']
         self.assertEqual(headers['X-App-Id'], 'demo-app')
 
+    def test_redirect_to_internal_is_blocked(self):
+        from unittest import mock
+        import httpx
+        from .message_push import _http_post, MessagePushError
+
+        redirect = mock.Mock()
+        redirect.status_code = 302
+        redirect.headers = {'Location': 'http://127.0.0.1:8080/admin'}
+        def fake_resolve(url):
+            if '127.0.0.1' in url or '169.254' in url:
+                raise MessagePushError('消息推送地址不允许指向内网或保留地址')
+            return (url, 'example.com', 443, '93.184.216.34')
+
+        with mock.patch('django_layuix.rbac.message_push._resolve_safe_ip', side_effect=fake_resolve), \
+             mock.patch('django_layuix.rbac.message_push._HTTP_CLIENT') as client:
+            client.request.return_value = redirect
+            with self.assertRaises(MessagePushError) as ctx:
+                _http_post('https://example.com/hook', {})
+        self.assertIn('内网或保留地址', str(ctx.exception))
+        # 必须只发一次请求：内网地址没有被访问
+        self.assertEqual(client.request.call_count, 1)
+
     def test_parse_headers_rejects_non_ascii(self):
         from .message_push import _parse_headers, MessagePushError
 
+        # 键 ASCII、值中文：错误必须明确指出是「值」且回显具体值
         with self.assertRaises(MessagePushError) as ctx:
-            _parse_headers('{"X-Note":"中文备注"}')
-        self.assertIn('非 ASCII', str(ctx.exception))
+            _parse_headers('{"key1":"中文值"}')
+        message = str(ctx.exception)
+        self.assertIn('的值', message)
+        self.assertIn('中文值', message)
+        self.assertIn('key1', message)
+        # 键中文：错误明确指出是「名称」
+        with self.assertRaises(MessagePushError) as ctx2:
+            _parse_headers('{"中文键":"value"}')
+        self.assertIn('名称', str(ctx2.exception))
         self.assertEqual(_parse_headers('{"X-App":"demo"}'), {'X-App': 'demo'})
 
     def test_feishu_payload_receives_at(self):
@@ -2675,6 +2705,19 @@ class MessageFormatTests(TestCase):
                 _http_post('https://example.com/hook', {})
         self.assertIn('403', str(ctx.exception))
         self.assertIn('blocked by cdn', str(ctx.exception))
+
+    def test_merge_masked_config_restores_string_headers_secrets(self):
+        import json
+        from django_layuix.rbac.views import _merge_masked_config
+
+        real = json.dumps({'Authorization': 'Bearer real-secret', 'X-App': 'demo'})
+        old = {'headers': real, 'token': 'real-token'}
+        masked = {'headers': '{"Authorization":"******","X-App":"demo"}', 'token': '******'}
+        merged = _merge_masked_config(old, masked)
+        restored = json.loads(merged['headers'])
+        self.assertEqual(restored['Authorization'], 'Bearer real-secret')
+        self.assertEqual(restored['X-App'], 'demo')
+        self.assertEqual(merged['token'], 'real-token')
 
     def test_mask_config_keeps_headers_visible_but_masks_sensitive_inner_keys(self):
         import json
@@ -2784,6 +2827,16 @@ class MessageFormatTests(TestCase):
         self.assertEqual(resolve_email_recipients([
             {'type': 'email', 'email': 'a@example.com'}, 'a@example.com',
         ]), ['a@example.com'])
+
+    def test_send_message_recipients_override(self):
+        from unittest import mock
+        from .models import MessageChannel
+        from .message_push import send_message
+
+        channel = MessageChannel(channel_type='email', config={'recipients': 'default@example.com'})
+        with mock.patch('django_layuix.rbac.message_push.EmailMultiAlternatives') as email_cls:
+            send_message(channel, '标题', '正文', recipients_override='override@example.com')
+        self.assertEqual(email_cls.call_args[0][3], ['override@example.com'])
 
     def test_mail_config_from_system_settings(self):
         import json
@@ -2913,6 +2966,12 @@ class MessageFormatTests(TestCase):
         self.assertIn('timestamp=', called_url)
         self.assertIn('sign=', called_url)
         self.assertEqual(called_url.count('&'), 2)
+        # 签名只能 URL 编码一次，不能出现 %25（双重编码）
+        from urllib.parse import parse_qs, urlparse
+        query = parse_qs(urlparse(called_url).query)
+        sign_value = query['sign'][0]
+        self.assertNotIn('%', sign_value, '签名被双重 URL 编码')
+        self.assertTrue(sign_value.endswith('='), 'base64 填充丢失')
 
 
 class I18nCoverageTests(SimpleTestCase):

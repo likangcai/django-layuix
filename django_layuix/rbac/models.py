@@ -532,7 +532,8 @@ class MessageChannel(models.Model):
                 parsed = json.loads(value)
                 if isinstance(parsed, dict):
                     masked = {k: ('******' if any(
-                        word in str(k).lower() for word in ('authorization', 'cookie', 'token', 'secret')
+                        word in str(k).lower().replace('-', '_')
+                        for word in ('authorization', 'cookie', 'token', 'secret', 'api_key', 'apikey')
                     ) and v else v) for k, v in parsed.items()}
                     return json.dumps(masked, ensure_ascii=False)
             except (ValueError, TypeError):
@@ -607,14 +608,24 @@ class MessageTemplate(models.Model):
 
     @classmethod
     def get_default_template(cls, template_type=None, tenant_id=None):
-        """取默认模板；按类型与租户过滤，无匹配时返回 None。"""
+        """取默认模板；租户自己的默认优先于全局默认。
+
+        tenant_id 为空时只取全局模板，避免系统级任务误用某个租户的私有模板。
+        """
         queryset = cls.objects.filter(is_default=True, enabled=True)
         if template_type:
             queryset = queryset.filter(template_type=template_type)
         if tenant_id:
-            from django.db.models import Q
+            from django.db.models import Case, IntegerField, Q, When
             queryset = queryset.filter(Q(tenant_id=tenant_id) | Q(tenant_id__isnull=True))
-        return queryset.order_by('sort', 'id').first()
+            # 租户自己的模板排前面
+            queryset = queryset.order_by(
+                Case(When(tenant_id=tenant_id, then=0), default=1, output_field=IntegerField()),
+                'sort', 'id',
+            )
+        else:
+            queryset = queryset.filter(tenant_id__isnull=True).order_by('sort', 'id')
+        return queryset.first()
 
     def soft_delete(self, save=True):
         self.deleted_at = timezone.now()
