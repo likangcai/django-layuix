@@ -1,6 +1,6 @@
 # 消息推送管理指南
 
-作者：影子（Yingzi）　版本：v2.2　适用版本：django-layuix 2.4.76+
+作者：影子（Yingzi）　版本：v2.3　适用版本：django-layuix 2.4.78+
 
 ## 结论
 
@@ -49,7 +49,7 @@
 - 对外 API 的 `token` 是**目标接口要求的鉴权令牌**，发送时自动加请求头 `Authorization: Bearer <token>`
 - 请求体固定为 `{"subject":"...","content":"...","source":"django-layuix","timestamp":123}`
 - HTTP 客户端统一使用 `httpx` 共享连接池（重定向跟随、gzip、超时控制）
-- **SSRF 防护**：外发前解析并校验公网 IP，连接时锁定该 IP（HTTP `Host` / HTTPS `SNI` 保留原域名），防止 DNS 重绑定绕过校验；重定向默认关闭，若目标返回 3xx 会逐跳重新校验协议与内网 IP（最多 5 跳）
+- **SSRF 防护**：外发前解析并校验公网 IP，连接时锁定该 IP（HTTP `Host` / HTTPS `SNI` 保留原域名），防止 DNS 重绑定绕过校验；重定向默认关闭，若目标返回 3xx 会逐跳重新校验协议与内网 IP（最多 5 跳），跨域时剥离鉴权头，且禁止 HTTPS→HTTP 降级
 - **Headers 限制**：键与值都必须是 ASCII；中文值会明确提示「请求头 X 的值 Y 含中文」，请改用英文或放入正文
 
 【事实】消息推送始终真实投递，**不提供预览模式**（`dry_run` 已移除）。如需验证配置，用渠道"测试"按钮会真实发送一条测试消息。

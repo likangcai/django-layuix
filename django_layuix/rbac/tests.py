@@ -2597,6 +2597,51 @@ class MessageFormatTests(TestCase):
         headers = client.request.call_args.kwargs['headers']
         self.assertEqual(headers['X-App-Id'], 'demo-app')
 
+    def test_cross_domain_redirect_strips_auth_headers(self):
+        from unittest import mock
+        from .message_push import _http_post
+
+        redirect = mock.Mock()
+        redirect.status_code = 302
+        redirect.headers = {'Location': 'https://other.example/hook'}
+        ok = mock.Mock()
+        ok.status_code = 200
+        ok.headers = {}
+        ok.text = 'ok'
+        ok.raise_for_status = mock.Mock()
+
+        def fake_resolve(url):
+            host = 'other.example' if 'other.example' in url else 'example.com'
+            return (url, host, 443, '93.184.216.34')
+
+        with mock.patch('django_layuix.rbac.message_push._resolve_safe_ip', side_effect=fake_resolve), \
+             mock.patch('django_layuix.rbac.message_push._HTTP_CLIENT') as client:
+            client.request.side_effect = [redirect, ok]
+            _http_post('https://example.com/hook', {}, headers={
+                'Authorization': 'Bearer secret', 'X-Api-Key': 'key123', 'X-App': 'demo',
+            })
+        first_headers = client.request.call_args_list[0].kwargs['headers']
+        second_headers = client.request.call_args_list[1].kwargs['headers']
+        self.assertEqual(first_headers['Authorization'], 'Bearer secret')
+        self.assertNotIn('Authorization', second_headers)
+        self.assertNotIn('X-Api-Key', second_headers)
+        self.assertEqual(second_headers['X-App'], 'demo')
+
+    def test_https_to_http_redirect_is_blocked(self):
+        from unittest import mock
+        from .message_push import _http_post, MessagePushError
+
+        redirect = mock.Mock()
+        redirect.status_code = 302
+        redirect.headers = {'Location': 'http://example.com/hook'}
+        with mock.patch('django_layuix.rbac.message_push._resolve_safe_ip',
+                        side_effect=lambda url: (url, 'example.com', 80, '93.184.216.34')), \
+             mock.patch('django_layuix.rbac.message_push._HTTP_CLIENT') as client:
+            client.request.return_value = redirect
+            with self.assertRaises(MessagePushError) as ctx:
+                _http_post('https://example.com/hook', {})
+        self.assertIn('HTTPS', str(ctx.exception))
+
     def test_redirect_to_internal_is_blocked(self):
         from unittest import mock
         import httpx

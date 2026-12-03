@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "django-layuix"
-version = "2.4.77"
+version = "2.4.78"
 description = "基于 Layui 的 Django Admin 主题：基础安装包含权限管理、组织人事、数据管理与 Dashboard（仪表盘），可选运维与 AI 扩展"
 readme = "README.md"
 license = {file = "LICENSE"}

@@ -184,15 +184,27 @@ def _http_post(url, payload, headers=None, timeout=10):
     current_url = url
     method = 'POST'
     body = payload
+    original_host = urllib.parse.urlparse(url).hostname or ''
+    sensitive_header_names = (
+        'authorization', 'proxy-authorization', 'cookie', 'set-cookie',
+        'x-api-key', 'api-key', 'x-auth-token',
+    )
     for _hop in range(MAX_REDIRECTS + 1):
         pinned_url, host, _port = _pinned_request_url(current_url)
+        # 每跳使用独立 headers 副本，避免修改已发出请求的引用
+        hop_headers = dict(request_headers)
+        # 跨域重定向时剥离鉴权头，避免凭证泄露给第三方（与 httpx 标准行为一致）
+        if host.lower() != original_host.lower():
+            for name in list(hop_headers):
+                if name.lower() in sensitive_header_names:
+                    hop_headers.pop(name, None)
         # Host 必须由目标域名决定，禁止用户覆盖（否则可绕过虚拟主机隔离）
-        request_headers['Host'] = host
+        hop_headers['Host'] = host
         extensions = {'sni_hostname': host} if pinned_url.startswith('https://') else None
         request_kwargs = {'json': body} if method == 'POST' and body is not None else {}
         try:
             response = _HTTP_CLIENT.request(
-                method, pinned_url, headers=request_headers,
+                method, pinned_url, headers=hop_headers,
                 timeout=timeout, extensions=extensions, **request_kwargs,
             )
         except httpx.HTTPError as exc:
@@ -203,10 +215,14 @@ def _http_post(url, payload, headers=None, timeout=10):
                 raise MessagePushError('重定向次数超过 %s 次' % MAX_REDIRECTS)
             location = urllib.parse.urljoin(current_url, response.headers['Location'])
             _validate_webhook_url(location)  # 逐跳校验协议与内网 IP
+            # 禁止 HTTPS → HTTP 降级，避免明文传输鉴权信息
+            if urllib.parse.urlparse(current_url).scheme == 'https' \
+                    and urllib.parse.urlparse(location).scheme != 'https':
+                raise MessagePushError('不允许从 HTTPS 重定向到 HTTP')
             current_url = location
             if response.status_code == 303 or (response.status_code in (301, 302) and method == 'POST'):
                 method, body = 'GET', None  # 遵循标准重定向语义，避免重复投递
-                request_headers.pop('Content-Type', None)
+                request_headers.pop('Content-Type', None)  # GET 无需 Content-Type
             continue
 
         try:

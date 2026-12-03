@@ -1394,13 +1394,15 @@ def message_channel_test(request, pk):
     row = queryset.first()
     if not row:
         return error_response(_('记录不存在'), 404)
+    # 用渠道绑定模板的格式与内容测试，确保测试与真实发送效果一致
+    template = row.template if row.template_id else None
+    template_type = template.template_type if template else 'markdown'
     subject = _('消息推送测试')
     content = _('这是一条来自 django-layuix 的测试消息。')
-    result = send_message(row, subject, content)
+    result = send_message(row, subject, content, template_type=template_type)
     _record_message_log(
         row, subject, content, '', result,
-        tenant_id=get_active_tenant_id(request=request, user=request.user),
-        targets=_('渠道测试'),
+        tenant_id=tenant_id, targets=_('渠道测试'), template=template,
     )
     payload = _message_channel_payload(row)
     payload['test'] = result
