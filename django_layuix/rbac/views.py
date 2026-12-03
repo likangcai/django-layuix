@@ -941,6 +941,8 @@ def _message_channel_payload(row):
         'channel_type': row.channel_type,
         'channel_type_label': dict(MessageChannel.CHANNEL_CHOICES).get(row.channel_type, row.channel_type),
         'config': MessageChannel.mask_config(row.config),
+        'template_id': row.template_id,
+        'template_name': row.template.name if row.template_id else '',
         'enabled': bool(row.enabled),
         'description': row.description,
         'sort': row.sort,
@@ -997,7 +999,7 @@ def message_channel_list(request):
     from django.db.models import Q
     from .models import MessageChannel
 
-    queryset = MessageChannel.objects.all().order_by('sort', 'id')
+    queryset = MessageChannel.objects.select_related('template').all().order_by('sort', 'id')
     tenant_id = get_active_tenant_id(request=request, user=request.user)
     if tenant_id:
         queryset = queryset.filter(tenant_id=tenant_id)
@@ -1042,9 +1044,14 @@ def message_channel_create(request):
         return error_response(str(exc), 400)
     except (TypeError, ValueError):
         return error_response(_('排序必须是整数'), 400)
+    tenant_id = get_active_tenant_id(request=request, user=request.user)
+    try:
+        template = _resolve_template(body.get('template_id'), tenant_id)
+    except ValueError as exc:
+        return error_response(str(exc), 400)
     row = MessageChannel.objects.create(
         name=name, code=code, channel_type=channel_type, config=config,
-        tenant_id=get_active_tenant_id(request=request, user=request.user),
+        template=template, tenant_id=tenant_id,
         enabled=body.get('enabled', True) not in (False, 0, '0', 'false'),
         description=str(body.get('description') or '')[:500],
         sort=sort_value,
@@ -1086,6 +1093,12 @@ def message_channel_update(request, pk):
     if 'enabled' in body:
         row.enabled = body['enabled'] not in (False, 0, '0', 'false')
         updated.append('enabled')
+    if 'template_id' in body:
+        try:
+            row.template = _resolve_template(body.get('template_id'), tenant_id)
+        except ValueError as exc:
+            return error_response(str(exc), 400)
+        updated.append('template')
     if 'channel_type' in body:
         channel_type = str(body['channel_type'] or '')
         if channel_type not in valid_types:
@@ -1131,10 +1144,42 @@ def _message_template_payload(row):
         'subject': row.subject,
         'content': row.content,
         'variables': row.variables or [],
+        'default_values': row.default_values or {},
+        'is_default': bool(row.is_default),
         'enabled': bool(row.enabled),
         'sort': row.sort,
         'update_time': fmt_time(row.update_time),
     }
+
+
+def _clear_default_template(template_type, tenant_id=None, exclude_pk=None):
+    """同类型同租户下只保留一个默认模板。"""
+    from .models import MessageTemplate
+    queryset = MessageTemplate.objects.filter(is_default=True, template_type=template_type)
+    if tenant_id:
+        from django.db.models import Q
+        queryset = queryset.filter(Q(tenant_id=tenant_id) | Q(tenant_id__isnull=True))
+    if exclude_pk:
+        queryset = queryset.exclude(pk=exclude_pk)
+    for row in queryset:
+        row.is_default = False
+        row.save(update_fields=['is_default', 'update_time'])
+
+
+def _resolve_template(template_id, tenant_id=None, allow_none=True):
+    """按 ID 解析可用模板；空 ID 返回 None（调用方决定兜底）。"""
+    from .models import MessageTemplate
+    if template_id in (None, '', 0, '0'):
+        return None
+    try:
+        row = MessageTemplate.objects.filter(pk=int(template_id), enabled=True).first()
+    except (TypeError, ValueError):
+        raise ValueError(_('模板 ID 无效'))
+    if not row:
+        raise ValueError(_('模板不存在或未启用'))
+    if tenant_id and row.tenant_id not in (None, tenant_id):
+        raise ValueError(_('模板不存在或未启用'))
+    return row
 
 
 def _normalize_template_variables(body, content):
@@ -1201,13 +1246,20 @@ def message_template_create(request):
         sort_value = int(body.get('sort') or 0)
     except (TypeError, ValueError):
         return error_response(_('排序必须是整数'), 400)
+    raw_defaults = body.get('default_values')
+    default_values = raw_defaults if isinstance(raw_defaults, dict) else {}
+    is_default = body.get('is_default') in (True, 1, '1', 'true')
+    tenant_id = get_active_tenant_id(request=request, user=request.user)
+    if is_default:
+        _clear_default_template(template_type, tenant_id)
     row = MessageTemplate.objects.create(
         name=name, code=code, template_type=template_type,
         subject=subject, content=content,
         variables=_normalize_template_variables(body, content),
+        default_values=default_values, is_default=is_default,
         sort=sort_value,
         enabled=body.get('enabled', True) not in (False, 0, '0', 'false'),
-        tenant_id=get_active_tenant_id(request=request, user=request.user),
+        tenant_id=tenant_id,
     )
     return success_response(_message_template_payload(row), msg=_('创建成功'))
 
@@ -1246,9 +1298,23 @@ def message_template_update(request, pk):
     if 'variables' in body or 'content' in body:
         row.variables = _normalize_template_variables(body, row.content)
         updated.append('variables')
+    if 'default_values' in body:
+        raw_defaults = body.get('default_values')
+        row.default_values = raw_defaults if isinstance(raw_defaults, dict) else {}
+        updated.append('default_values')
+    if 'is_default' in body:
+        is_default = body['is_default'] in (True, 1, '1', 'true')
+        row.is_default = is_default
+        updated.append('is_default')
+        if is_default:
+            _clear_default_template(row.template_type, tenant_id, exclude_pk=row.pk)
     if 'enabled' in body:
         row.enabled = body['enabled'] not in (False, 0, '0', 'false')
         updated.append('enabled')
+        if not row.enabled:
+            row.is_default = False
+            if 'is_default' not in updated:
+                updated.append('is_default')
     if 'sort' in body:
         try:
             row.sort = int(body.get('sort') or 0)
@@ -1336,15 +1402,18 @@ def message_send(request):
     if not row:
         return error_response(_('渠道不存在或未启用'), 404)
 
+    # 模板优先级：发送时显式指定 > 渠道绑定 > 默认模板
     template = None
     template_id = body.get('template_id')
     if template_id:
         try:
-            template = MessageTemplate.objects.filter(pk=int(template_id), enabled=True).first()
-        except (TypeError, ValueError):
-            return error_response(_('模板 ID 无效'), 400)
-        if not template:
-            return error_response(_('模板不存在或未启用'), 404)
+            template = _resolve_template(template_id, tenant_id, allow_none=False)
+        except ValueError as exc:
+            return error_response(str(exc), 400)
+    elif row.template_id:
+        template = row.template
+    if template is None:
+        template = MessageTemplate.get_default_template(tenant_id=tenant_id)
 
     subject = str(body.get('subject') or '').strip() or (template.subject if template else _('系统通知'))
     content = str(body.get('content') or '').strip() or (template.content if template else '')
@@ -1356,11 +1425,13 @@ def message_send(request):
     raw_context = body.get('variables')
     context = raw_context if isinstance(raw_context, dict) else {}
     template_type = template.template_type if template else str(body.get('template_type') or 'markdown')
+    default_values = template.default_values if template else {}
     raw_at = body.get('at')
     result = send_message(
         row, subject, content, dry_run=dry_run,
         template_type=template_type, context=context,
         at=raw_at if isinstance(raw_at, dict) else None,
+        default_values=default_values,
     )
     _record_message_log(
         row, subject, content, recipients, result,

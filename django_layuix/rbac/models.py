@@ -493,6 +493,10 @@ class MessageChannel(models.Model):
     )
     channel_type = models.CharField(max_length=20, choices=CHANNEL_CHOICES, verbose_name='渠道类型')
     config = models.JSONField(default=dict, blank=True, verbose_name='渠道配置')
+    template = models.ForeignKey(
+        'django_layuix_rbac.MessageTemplate', null=True, blank=True,
+        on_delete=models.SET_NULL, related_name='channels', verbose_name='绑定模板',
+    )
     enabled = models.BooleanField(default=True, verbose_name='是否启用')
     description = models.TextField(blank=True, default='', verbose_name='说明')
     sort = models.IntegerField(default=0, verbose_name='排序')
@@ -561,6 +565,9 @@ class MessageTemplate(models.Model):
     subject = models.CharField(max_length=200, verbose_name='消息标题')
     content = models.TextField(verbose_name='消息内容', help_text='支持 {{变量名}} 占位符')
     variables = models.JSONField(default=list, blank=True, verbose_name='模板变量')
+    default_values = models.JSONField(default=dict, blank=True, verbose_name='变量默认值',
+                                      help_text='未填变量时使用的兜底值，JSON 键值对')
+    is_default = models.BooleanField(default=False, verbose_name='默认模板')
     enabled = models.BooleanField(default=True, verbose_name='是否启用')
     sort = models.IntegerField(default=0, verbose_name='排序')
     create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
@@ -583,11 +590,23 @@ class MessageTemplate(models.Model):
     def __str__(self):
         return self.name
 
+    @classmethod
+    def get_default_template(cls, template_type=None, tenant_id=None):
+        """取默认模板；按类型与租户过滤，无匹配时返回 None。"""
+        queryset = cls.objects.filter(is_default=True, enabled=True)
+        if template_type:
+            queryset = queryset.filter(template_type=template_type)
+        if tenant_id:
+            from django.db.models import Q
+            queryset = queryset.filter(Q(tenant_id=tenant_id) | Q(tenant_id__isnull=True))
+        return queryset.order_by('sort', 'id').first()
+
     def soft_delete(self, save=True):
         self.deleted_at = timezone.now()
         self.enabled = False
+        self.is_default = False
         if save:
-            self.save(update_fields=['deleted_at', 'enabled', 'update_time'])
+            self.save(update_fields=['deleted_at', 'enabled', 'is_default', 'update_time'])
         return self
 
 

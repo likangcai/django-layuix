@@ -2575,7 +2575,7 @@ class RbacFinalAuditTests(TestCase):
         self.assertIn('event.fetch', server)
 
 
-class MessageFormatTests(SimpleTestCase):
+class MessageFormatTests(TestCase):
     """消息模板富格式与变量渲染测试。"""
 
     def test_build_payload_by_channel_and_format(self):
@@ -2647,6 +2647,63 @@ class MessageFormatTests(SimpleTestCase):
             'mobiles': ['13800001111'],
         })
         self.assertEqual(wecom_text['text']['mentioned_mobile_list'], ['13800001111'])
+
+    def test_feishu_at_tags(self):
+        from .message_push import build_payload
+
+        payload = build_payload('feishu', '告警', '内容', 'markdown', at={
+            'user_ids': ['ou_abc123'], 'all': True,
+        })
+        text = payload['card']['elements'][0]['text']['content']
+        self.assertIn('<at id=ou_abc123></at>', text)
+        self.assertIn('<at id=all></at>', text)
+
+    def test_email_markdown_wrapped_as_html_card(self):
+        from unittest import mock
+        from .models import MessageChannel
+        from .message_push import send_message
+
+        channel = MessageChannel(
+            channel_type='email', config={'recipients': 'a@example.com'},
+        )
+        with mock.patch('django_layuix.rbac.message_push.EmailMultiAlternatives') as email_cls:
+            result = send_message(channel, '标题', '**正文**', template_type='markdown')
+        self.assertTrue(result['ok'], result)
+        email_cls.assert_called_once()
+        attach_args = email_cls.return_value.attach_alternative.call_args[0]
+        html_body = attach_args[0]
+        self.assertEqual(attach_args[1], 'text/html')
+        self.assertIn('<strong>正文</strong>', html_body)
+        self.assertIn('标题', html_body)
+
+    def test_default_values_fallback(self):
+        from .message_push import render_template, send_message
+
+        self.assertEqual(render_template('{{title}}:{{name}}', {'title': 'A'}), 'A:{{name}}')
+
+        from unittest import mock
+        from .models import MessageChannel
+        channel = MessageChannel(channel_type='api', config={'endpoint': 'https://example.com/hook'})
+        with mock.patch('django_layuix.rbac.message_push._validate_webhook_url',
+                        side_effect=lambda url: url), \
+             mock.patch('django_layuix.rbac.message_push._http_post', return_value='{}'):
+            result = send_message(channel, '{{title}}', '{{content}}', dry_run=True,
+                                  context={'title': '显式'}, default_values={'title': '默认', 'content': '内容'})
+        self.assertTrue(result['ok'], result)
+        preview = result['detail']['preview']
+        self.assertEqual(preview['subject'], '显式')
+        self.assertEqual(preview['content'], '内容')
+
+    def test_default_template_lookup(self):
+        from .models import MessageTemplate
+
+        template = MessageTemplate.objects.create(
+            name='默认测试模板', code='default_test', template_type='markdown',
+            subject='标题', content='内容', is_default=True,
+        )
+        found = MessageTemplate.get_default_template('markdown')
+        self.assertEqual(found.pk, template.pk)
+        self.assertIsNone(MessageTemplate.get_default_template('html'))
 
     def test_dingtalk_sign_url_has_no_spaces(self):
         from unittest import mock

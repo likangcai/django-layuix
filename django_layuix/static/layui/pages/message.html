@@ -7,8 +7,8 @@
     <title data-i18n="message.title">消息推送</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.53">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.53">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.54">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.54">
     <script>
         (function() {
             var themeMode = 'light';
@@ -157,6 +157,7 @@
         <section class="message-panel message-panel-side">
             <div class="message-panel-head">
                 <div class="message-panel-title">{{ t('message.title') }}</div>
+                <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="sendMessageBtn" data-ui-action="add" data-permission="message:send">{{ t('message.send') }}</button>
             </div>
             <div class="message-tabs" role="tablist">
                 <button type="button" class="message-tab active" data-message-tab="channels" role="tab" aria-selected="true">{{ t('message.channels') }}</button>
@@ -200,7 +201,6 @@
             <div class="message-detail-head" id="messageDetailHead" hidden>
                 <div class="message-panel-title" id="messageDetailTitle">{{ t('message.editChannel') }}</div>
                 <div class="message-detail-actions" id="channelActions">
-                    <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="sendMessageBtn" data-ui-action="add" data-permission="message:send">{{ t('message.send') }}</button>
                     <button type="button" class="layui-btn layui-btn-sm layui-btn-warm" id="testMessageBtn" data-permission="message:send">{{ t('message.test') }}</button>
                     <button type="button" class="layui-btn layui-btn-sm" id="saveMessageBtn" data-permission="message:edit">{{ t('common.save') }}</button>
                     <button type="button" class="layui-btn layui-btn-sm layui-btn-danger" id="deleteMessageBtn" data-permission="message:edit">{{ t('common.delete') }}</button>
@@ -237,8 +237,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=2.4.53"></script>
-<script src="/static/layui/js/i18n.js?v=2.4.53"></script>
+<script src="/static/layui/js/common.js?v=2.4.54"></script>
+<script src="/static/layui/js/i18n.js?v=2.4.54"></script>
 <script>
 I18N.getLang();
 renderI18n();
@@ -328,7 +328,8 @@ layui.use(['table', 'form', 'layer'], function() {
             var active = String(selectedTemplateId) === String(row.id) ? ' active' : '';
             return '<button type="button" class="message-tpl-item' + active + '" data-template-id="' + esc(row.id) + '">'
                 + '<span class="message-channel-info">'
-                + '<span class="message-channel-name">' + esc(row.name) + '</span>'
+                + '<span class="message-channel-name">' + esc(row.name)
+                + (row.is_default ? ' <span class="message-badge on">' + t('message.defaultShort') + '</span>' : '') + '</span>'
                 + '<span class="message-channel-type">' + esc(row.subject) + '</span></span>'
                 + (row.enabled ? '<span class="message-badge on">' + t('message.enabled') + '</span>' : '<span class="message-badge off">' + t('message.disabled') + '</span>')
                 + '</button>';
@@ -359,6 +360,8 @@ layui.use(['table', 'form', 'layer'], function() {
             + '<div class="layui-form-item message-form-full"><label class="layui-form-label">' + t('message.subject') + '</label><div class="layui-input-block"><input name="subject" class="layui-input" lay-verify="required" value="' + esc(row ? row.subject : '') + '"></div></div>'
             + '<div class="layui-form-item message-form-full"><label class="layui-form-label">' + t('message.content') + '</label><div class="layui-input-block"><textarea name="content" class="layui-textarea" lay-verify="required" style="min-height:180px;">' + esc(row ? row.content : '') + '</textarea>'
             + '<div class="message-tpl-hint">' + t('message.tplContentHint') + '</div></div></div>'
+            + '<div class="layui-form-item message-form-full"><label class="layui-form-label">' + t('message.defaultValues') + '</label><div class="layui-input-block"><input name="default_values" class="layui-input" value="' + esc(row && row.default_values ? JSON.stringify(row.default_values) : '') + '" placeholder="' + t('message.defaultValuesHint') + '"></div></div>'
+            + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.defaultTemplate') + '</label><div class="layui-input-block"><input type="checkbox" name="is_default" lay-skin="switch" lay-text="' + t('common.yes') + '|' + t('common.no') + '"' + (row && row.is_default ? ' checked' : '') + '></div></div>'
             + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.sort') + '</label><div class="layui-input-block"><input name="sort" type="number" class="layui-input" value="' + esc(row ? row.sort : 0) + '"></div></div>'
             + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.enabledLabel') + '</label><div class="layui-input-block"><input type="checkbox" name="enabled" lay-skin="switch" lay-text="' + t('common.yes') + '|' + t('common.no') + '"' + (!row || row.enabled ? ' checked' : '') + '></div></div>'
             + '</div></form>';
@@ -456,6 +459,14 @@ layui.use(['table', 'form', 'layer'], function() {
             + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.name') + '</label><div class="layui-input-block"><input name="name" class="layui-input" lay-verify="required" value="' + esc(row ? row.name : '') + '"></div></div>'
             + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.code') + '</label><div class="layui-input-block"><input name="code" class="layui-input" value="' + esc(row ? row.code : '') + '"' + (row ? ' disabled' : '') + '></div></div>'
             + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.channel') + '</label><div class="layui-input-block"><select name="channel_type" lay-filter="messageChannelType">' + typeOptions + '</select></div></div>'
+            + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.bindTemplate') + '</label><div class="layui-input-block"><select name="template_id">'
+            + '<option value="">' + t('message.noTemplate') + '</option>'
+            + templates.filter(function(tpl) { return tpl.enabled; }).map(function(tpl) {
+                var selected = row && String(row.template_id) === String(tpl.id) ? ' selected' : '';
+                return '<option value="' + esc(tpl.id) + '"' + selected + '>' + esc(tpl.name)
+                    + (tpl.is_default ? ' (' + t('message.defaultShort') + ')' : '') + '</option>';
+            }).join('')
+            + '</select></div></div>'
             + '<div class="layui-form-item"><label class="layui-form-label">' + t('message.sort') + '</label><div class="layui-input-block"><input name="sort" type="number" class="layui-input" value="' + esc(row ? row.sort : 0) + '"></div></div>'
             + '<div class="layui-form-item message-form-full"><label class="layui-form-label">' + t('message.description') + '</label><div class="layui-input-block"><input name="description" class="layui-input" value="' + esc(row ? row.description : '') + '"></div></div>'
             + '<div class="layui-form-item message-form-full"><label class="layui-form-label">' + t('message.enabledLabel') + '</label><div class="layui-input-block"><input type="checkbox" name="enabled" lay-skin="switch" lay-text="' + t('common.yes') + '|' + t('common.no') + '"' + (!row || row.enabled ? ' checked' : '') + '></div></div>'
@@ -499,6 +510,7 @@ layui.use(['table', 'form', 'layer'], function() {
             name: $form.find('[name="name"]').val().trim(),
             code: $form.find('[name="code"]').val().trim(),
             channel_type: $form.find('[name="channel_type"]').val(),
+            template_id: $form.find('[name="template_id"]').val() || null,
             sort: $form.find('[name="sort"]').val(),
             description: $form.find('[name="description"]').val().trim(),
             enabled: $form.find('[name="enabled"]').is(':checked'),
@@ -563,6 +575,19 @@ layui.use(['table', 'form', 'layer'], function() {
         var $form = $('form[lay-filter="messageTemplateForm"]');
         if (!$form.length) return;
         var current = getSelectedTemplate();
+        var defaultsText = $form.find('[name="default_values"]').val().trim();
+        var defaultValues = {};
+        if (defaultsText) {
+            try {
+                defaultValues = JSON.parse(defaultsText);
+                if (!defaultValues || typeof defaultValues !== 'object' || Array.isArray(defaultValues)) {
+                    throw new Error('invalid');
+                }
+            } catch (e) {
+                layer.msg(t('message.defaultValuesInvalid'), {icon: 2});
+                return;
+            }
+        }
         var body = {
             name: $form.find('[name="name"]').val().trim(),
             code: $form.find('[name="code"]').val().trim(),
@@ -570,6 +595,8 @@ layui.use(['table', 'form', 'layer'], function() {
             variables: $form.find('[name="variables"]').val().trim(),
             subject: $form.find('[name="subject"]').val().trim(),
             content: $form.find('[name="content"]').val().trim(),
+            default_values: defaultValues,
+            is_default: $form.find('[name="is_default"]').is(':checked'),
             sort: Number($form.find('[name="sort"]').val() || 0),
             enabled: $form.find('[name="enabled"]').is(':checked')
         };
@@ -609,7 +636,7 @@ layui.use(['table', 'form', 'layer'], function() {
             return '<option value="' + esc(row.id) + '"' + selected + '>' + esc(row.name) + '</option>';
         }).join('');
         if (!options) { layer.msg(t('message.pleaseEnable'), {icon:2}); return; }
-        var tplOptions = ['<option value="">' + t('message.noTemplate') + '</option>']
+        var tplOptions = ['<option value="">' + t('message.useChannelTemplate') + '</option>']
             .concat(templates.filter(function(row) { return row.enabled; }).map(function(row) {
                 return '<option value="' + esc(row.id) + '">' + esc(row.name) + '</option>';
             })).join('');
@@ -688,12 +715,24 @@ layui.use(['table', 'form', 'layer'], function() {
                     });
                     var type = channel ? channel.channel_type : '';
                     layero.find('#sendRecipientsItem').prop('hidden', type !== 'email');
-                    layero.find('#sendAtItem').prop('hidden', type !== 'dingtalk' && type !== 'wecom');
+                    var supportAt = ['dingtalk', 'wecom', 'feishu'].indexOf(type) >= 0;
+                    layero.find('#sendAtItem').prop('hidden', !supportAt);
                     layero.find('[name="at_mobiles"]').prop('hidden', type !== 'dingtalk');
                     layero.find('[name="at_user_ids"]').attr('placeholder',
-                        type === 'wecom' ? t('message.atWecomUserHint') : t('message.atUserHint'));
+                        type === 'wecom' ? t('message.atWecomUserHint')
+                            : type === 'feishu' ? t('message.atFeishuUserHint') : t('message.atUserHint'));
                     layero.find('#sendAtHint')
-                        .text(type === 'wecom' ? t('message.atWecomHint') : t('message.atHint'));
+                        .text(type === 'wecom' ? t('message.atWecomHint')
+                            : type === 'feishu' ? t('message.atFeishuHint') : t('message.atHint'));
+                    // 带出渠道绑定模板，用户仍可在发送时修改
+                    if (channel && channel.template_id) {
+                        layero.find('[name="template_id"]').val(String(channel.template_id));
+                        form.render('select', 'messageSendForm');
+                        var boundTpl = templates.find(function(tpl) {
+                            return String(tpl.id) === String(channel.template_id);
+                        });
+                        renderTemplateVars(boundTpl);
+                    }
                 }
 
                 form.on('select(sendChannelSelect)', updateRecipientVisibility);
@@ -849,6 +888,7 @@ layui.use(['table', 'form', 'layer'], function() {
         form.render('select');
         loadChannels();
     });
+    loadTemplates();
     loadChannels();
 });
 </script>

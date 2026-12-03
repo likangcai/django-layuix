@@ -115,26 +115,44 @@ def _html_to_text(html):
     return re.sub(r'\n{3,}', '\n\n', text).strip()
 
 
-def _markdown_to_html(text):
-    """把 Markdown 正文包装成带样式的 HTML 邮件卡片。"""
+def _markdown_to_html(text, subject=''):
+    """把 Markdown / 纯文本正文包装成带标题的 HTML 邮件卡片。
+
+    参考成熟项目做法，但修正了换行替换顺序并去掉硬编码业务文案。
+    """
     import html as html_lib
-    import re
-    body = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', str(text or ''))
-    body = re.sub(r'\[([^\]]+)\]\(([^)]+)\)',
-                  r'<a href="\2">\1</a>', body)
-    body = html_lib.escape(body)
-    # 恢复刚才生成的标签（escape 会转义尖括号），用占位符方式处理更稳妥
-    body = re.sub(r'&lt;strong&gt;(.+?)&lt;/strong&gt;', r'<strong>\1</strong>', body)
-    body = re.sub(r'&lt;a href=&quot;([^&]+)&quot;&gt;(.+?)&lt;/a&gt;',
-                  r'<a href="\1">\2</a>', body)
-    body = '<br>'.join(line for line in body.split('\n'))
+    raw = str(text or '')
+    # 链接与加粗先转成占位符，避免 escape 破坏标签
+    links = []
+    def _keep_link(match):
+        links.append((match.group(1), match.group(2)))
+        return '\x00LINK%d\x00' % (len(links) - 1)
+    raw = re.sub(r'\[([^\]]+)\]\(([^)]+)\)', _keep_link, raw)
+    raw = html_lib.escape(raw)
+    raw = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', raw)
+    # 先处理双换行，再处理单换行，避免顺序错误
+    paragraphs = re.split(r'\n{2,}', raw)
+    body = ''.join(
+        '<p style="margin:0 0 10px;">%s</p>' % '<br>'.join(p.split('\n'))
+        for p in paragraphs if p.strip()
+    )
+    for idx, (label, url) in enumerate(links):
+        body = body.replace(
+            '\x00LINK%d\x00' % idx,
+            '<a href="%s" style="color:#1890ff;">%s</a>' % (
+                html_lib.escape(url, quote=True), label,
+            ),
+        )
+    title = html_lib.escape(str(subject or '系统通知'))
     return (
-        '<div style="max-width:680px;margin:0 auto;padding:20px;'
-        'font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif;'
-        'color:#1f2937;line-height:1.6;">'
-        '<div style="border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;padding:20px;">'
+        '<div style="max-width:680px;margin:0 auto;border:1px solid #e2e8f0;'
+        'border-radius:8px;overflow:hidden;font-family:Arial,sans-serif;color:#333;">'
+        '<div style="background:#1E9FFF;color:#fff;padding:16px 20px;font-size:18px;font-weight:bold;">'
+        + title +
+        '</div><div style="padding:20px;background:#f9f9f9;">'
         + body +
-        '</div></div>'
+        '</div><div style="padding:12px 20px;background:#f0f0f0;border-top:1px solid #e0e0e0;'
+        'text-align:center;color:#666;font-size:12px;">django-layuix 消息推送</div></div>'
     )
 
 
@@ -215,8 +233,19 @@ def build_payload(channel_type, subject, content, template_type='markdown', at=N
     if channel_type == 'feishu':
         # 飞书卡片 lark_md 对标题支持有限，剥掉行首 # 号
         card_text = re.sub(r'^#{1,6}\s*', '', content, flags=re.MULTILINE) if fmt != 'html' else _html_to_text(content)
+        # 官方 at 标签：自定义机器人只支持 open_id（ou_ 开头）或 all
+        at_tags = []
+        if mention['all']:
+            at_tags.append('<at id=all></at>')
+        for user_id in mention['user_ids']:
+            at_tags.append('<at id=%s></at>' % user_id)
+        if at_tags:
+            card_text = '%s\n\n%s' % (card_text, ' '.join(at_tags))
         if fmt == 'text':
-            return {'msg_type': 'text', 'content': {'text': '%s\n%s' % (subject, content)}}
+            text_content = '%s\n%s' % (subject, content)
+            if at_tags:
+                text_content = '%s\n%s' % (text_content, ' '.join(at_tags))
+            return {'msg_type': 'text', 'content': {'text': text_content}}
         return {
             'msg_type': 'interactive',
             'card': {
@@ -285,13 +314,17 @@ def _send_email(config, subject, content, dry_run, template_type='markdown', at=
         return {'preview': {'recipients': recipients, 'subject': subject,
                             'content': content, 'format': template_type}}
     from_email = config.get('from_email') or getattr(settings, 'DEFAULT_FROM_EMAIL', 'webmaster@localhost')
-    if str(template_type).lower() == 'html':
-        email = EmailMultiAlternatives(subject, _html_to_text(content), from_email, recipients)
-        email.attach_alternative(content, 'text/html')
-        email.send(fail_silently=False)
+    fmt = str(template_type or 'markdown').lower()
+    if fmt == 'html':
+        html_body = content
+    elif fmt == 'text':
+        html_body = _markdown_to_html(content, subject)
     else:
-        send_mail(subject, content, from_email, recipients, fail_silently=False)
-    return {'recipients': ','.join(recipients)}
+        html_body = _markdown_to_html(content, subject)
+    email = EmailMultiAlternatives(subject, _html_to_text(html_body), from_email, recipients)
+    email.attach_alternative(html_body, 'text/html')
+    email.send(fail_silently=False)
+    return {'recipients': ','.join(recipients), 'format': fmt}
 
 
 def _send_webhook(config, subject, content, dry_run, template_type='markdown', at=None):
@@ -339,11 +372,11 @@ ADAPTERS = {
 
 
 def send_message(channel, subject, content, dry_run=False, template_type='markdown',
-                 context=None, at=None):
+                 context=None, at=None, default_values=None):
     """向指定渠道发送消息，返回统一结果字典。
 
     template_type 决定富文本格式（markdown/html/text），context 用于 {{变量}} 渲染，
-    at 为钉钉/企微的 @人配置。
+    default_values 为变量兜底（显式 context 优先），at 为各渠道 @人配置。
     """
     started = time.time()
     try:
@@ -351,8 +384,10 @@ def send_message(channel, subject, content, dry_run=False, template_type='markdo
         adapter = ADAPTERS.get(channel.channel_type)
         if not adapter:
             raise MessagePushError('不支持的渠道类型：%s' % channel.channel_type)
-        subject = render_template(subject, context)
-        content = render_template(content, context)
+        merged = dict(default_values or {})
+        merged.update(context or {})
+        subject = render_template(subject, merged)
+        content = render_template(content, merged)
         detail = adapter(config, subject or '', content or '', dry_run, template_type, at=at)
         return {
             'ok': True,
