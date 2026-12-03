@@ -2701,6 +2701,55 @@ class MessageFormatTests(TestCase):
         # 必须只发一次请求：内网地址没有被访问
         self.assertEqual(client.request.call_count, 1)
 
+    def test_body_json_variable_with_quotes_and_backslash(self):
+        from unittest import mock
+        from .models import MessageChannel
+        from .message_push import send_message
+
+        ch = MessageChannel(channel_type='webhook', config={
+            'url': 'https://example.com/hook',
+            'body_json': '{"text":"{{msg}}"}',
+        })
+        with mock.patch('django_layuix.rbac.message_push._resolve_safe_ip',
+                        side_effect=lambda url: (url, 'example.com', 443, '93.184.216.34')), \
+             mock.patch('django_layuix.rbac.message_push._HTTP_CLIENT') as client:
+            client.request.return_value.text = '{}'
+            result = send_message(ch, '标题', '正文', context={'msg': '他说"你好"\\path'})
+        self.assertTrue(result['ok'], result)
+        payload = client.request.call_args.kwargs['json']
+        self.assertEqual(payload['text'], '他说"你好"\\path')
+
+    def test_header_value_keeps_ascii_symbols(self):
+        from .message_push import _parse_headers
+
+        headers = _parse_headers('{"X-Path":"/api/中文?a=1&b=2"}')
+        self.assertEqual(headers['X-Path'], '/api/%E4%B8%AD%E6%96%87?a=1&b=2')
+
+    def test_custom_auth_header_stripped_on_cross_domain(self):
+        from unittest import mock
+        from .message_push import _http_post
+
+        redirect = mock.Mock()
+        redirect.status_code = 302
+        redirect.headers = {'Location': 'https://other.example/hook'}
+        ok = mock.Mock()
+        ok.status_code = 200
+        ok.headers = {}
+        ok.text = 'ok'
+        ok.raise_for_status = mock.Mock()
+
+        def fake_resolve(url):
+            host = 'other.example' if 'other.example' in url else 'example.com'
+            return (url, host, 443, '93.184.216.34')
+
+        with mock.patch('django_layuix.rbac.message_push._resolve_safe_ip', side_effect=fake_resolve), \
+             mock.patch('django_layuix.rbac.message_push._HTTP_CLIENT') as client:
+            client.request.side_effect = [redirect, ok]
+            _http_post('https://example.com/hook', {}, headers={'X-Api-Token': 'SECRET', 'X-App': 'demo'})
+        second = client.request.call_args_list[1].kwargs['headers']
+        self.assertNotIn('X-Api-Token', second)
+        self.assertEqual(second['X-App'], 'demo')
+
     def test_custom_body_json_as_payload(self):
         from unittest import mock
         from .models import MessageChannel

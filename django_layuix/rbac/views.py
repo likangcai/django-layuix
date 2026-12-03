@@ -1407,8 +1407,9 @@ def message_channel_test(request, pk):
     )
     payload = _message_channel_payload(row)
     payload['test'] = result
-    msg = _('测试完成') if result['ok'] else result['error']
-    return success_response(payload, msg=msg)
+    if not result['ok']:
+        return error_response(result['error'] or _('测试失败'), 500)
+    return success_response(payload, msg=_('测试完成'))
 
 
 @csrf_exempt
@@ -1465,20 +1466,32 @@ def message_send(request):
     raw_at = body.get('at')
     at = raw_at if isinstance(raw_at, dict) else None
 
-    # 先用首个目标渠道确定标题/正文兜底；每个渠道仍按各自绑定模板发送
-    first_template = explicit_template or (
-        rows[0].template if rows[0].template_id else MessageTemplate.get_default_template(tenant_id=tenant_id)
-    )
-    subject = str(body.get('subject') or '').strip() or (first_template.subject if first_template else _('系统通知'))
-    content = str(body.get('content') or '').strip() or (first_template.content if first_template else '')
-    if not content:
-        return error_response(_('消息内容不能为空'), 400)
+    subject_input = str(body.get('subject') or '').strip()
+    content_input = str(body.get('content') or '').strip()
+
+    # 预检：请求未给内容时，至少有一个渠道模板能提供正文，否则直接报错
+    if not content_input:
+        has_content = explicit_template or any(
+            (row.template if row.template_id else MessageTemplate.get_default_template(tenant_id=tenant_id))
+            for row in rows
+        )
+        if not has_content:
+            return error_response(_('消息内容不能为空'), 400)
 
     results = []
     for row in rows:
+        # 每个渠道完整使用自身绑定模板的标题/正文/格式/变量默认值
         template = explicit_template or (
             row.template if row.template_id else MessageTemplate.get_default_template(tenant_id=tenant_id)
         )
+        subject = subject_input or (template.subject if template else _('系统通知'))
+        content = content_input or (template.content if template else '')
+        if not content:
+            results.append({
+                'channel_id': row.pk, 'channel_name': row.name, 'ok': False,
+                'status': 'failed', 'error': str(_('消息内容不能为空')),
+            })
+            continue
         template_type = template.template_type if template else str(body.get('template_type') or 'markdown')
         default_values = template.default_values if template else {}
         result = send_message(

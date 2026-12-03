@@ -113,7 +113,11 @@ def _parse_headers(value):
                 '请求头名称「%s」含中文等非 ASCII 字符，HTTP 协议不允许；'
                 '请改用英文名称' % name
             )
-        result[name] = urllib.parse.quote(val, safe='') if not val.isascii() else val
+        # 仅编码非 ASCII 字符，保留 / ? & = + 等合法 ASCII 字符语义
+        result[name] = ''.join(
+            ch if ord(ch) < 128 else urllib.parse.quote(ch, safe='')
+            for ch in val
+        )
     return result
 
 
@@ -186,16 +190,16 @@ def _http_post(url, payload, headers=None, timeout=10):
     current_url = url
     method = 'POST'
     body = payload
-    sensitive_header_names = (
-        'authorization', 'proxy-authorization', 'cookie', 'set-cookie',
-        'x-api-key', 'api-key', 'x-auth-token',
+    # 与模型层脱敏规则保持一致：头名含这些关键词即视为凭证，跨域时剥离
+    sensitive_header_keywords = (
+        'authorization', 'cookie', 'token', 'secret', 'api_key', 'apikey', 'key',
     )
     for _hop in range(MAX_REDIRECTS + 1):
-        pinned_url, host, _port = _pinned_request_url(current_url)
+        pinned_url, host, port = _pinned_request_url(current_url)
         # 每跳使用独立 headers 副本，避免修改已发出请求的引用
         hop_headers = dict(request_headers)
-        # Host 必须由目标域名决定，禁止用户覆盖（否则可绕过虚拟主机隔离）
-        hop_headers['Host'] = host
+        # Host 必须由目标域名决定，禁止用户覆盖；非标准端口需带端口号
+        hop_headers['Host'] = host if port in (80, 443) else '%s:%s' % (host, port)
         extensions = {'sni_hostname': host} if pinned_url.startswith('https://') else None
         request_kwargs = {'json': body} if method == 'POST' and body is not None else {}
         try:
@@ -218,7 +222,8 @@ def _http_post(url, payload, headers=None, timeout=10):
             # 跨域重定向：永久剥离鉴权头，后续跳回原域名也不恢复（与 httpx 一致）
             if urllib.parse.urlparse(location).hostname.lower() != urllib.parse.urlparse(current_url).hostname.lower():
                 for name in list(request_headers):
-                    if name.lower() in sensitive_header_names:
+                    lowered = name.lower()
+                    if any(word in lowered for word in sensitive_header_keywords):
                         request_headers.pop(name, None)
             current_url = location
             if response.status_code == 303 or (response.status_code in (301, 302) and method == 'POST'):
@@ -249,6 +254,29 @@ def render_template(text, context=None):
             value = context[key]
             result = re.sub(r'\{\{\s*%s\s*\}\}' % re.escape(key),
                             lambda _m, v=value: '' if v is None else str(v), result)
+    return result
+
+
+def _render_json_values(value, context):
+    """递归渲染 JSON 对象中的字符串值，保持 JSON 结构合法。
+
+    变量值含引号/反斜杠时通过 render_template 注入会被当作 JSON 语法，
+    这里对变量值做 JSON 转义后再替换，确保结构不被破坏。
+    """
+    if isinstance(value, dict):
+        return {k: _render_json_values(v, context) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_render_json_values(v, context) for v in value]
+    if not isinstance(value, str):
+        return value
+    result = value
+    for key in re.findall(r'\{\{\s*(\w+)\s*\}\}', result):
+        if key not in context:
+            continue
+        raw = '' if context[key] is None else str(context[key])
+        # 值已是解析后的 Python 字符串，最终由 httpx json= 统一序列化，
+        # 此处直接替换即可；自动序列化会正确转义引号与反斜杠。
+        result = re.sub(r'\{\{\s*%s\s*\}\}' % re.escape(key), lambda _m, v=raw: v, result)
     return result
 
 
@@ -598,9 +626,10 @@ def send_message(channel, subject, content, template_type='markdown',
         merged.update(context or {})
         subject = render_template(subject, merged)
         content = render_template(content, merged)
-        # 自定义 JSON 正文同样支持 {{变量}} 渲染
+        # 自定义 JSON 正文：先解析为对象再渲染值，避免变量含引号/反斜杠破坏 JSON 结构
         if config.get('body_json') and isinstance(config['body_json'], str):
-            config['body_json'] = render_template(config['body_json'], merged)
+            parsed_body = _parse_body_json(config['body_json'])
+            config['body_json'] = _render_json_values(parsed_body, merged)
         detail = adapter(config, subject or '', content or '', template_type, at=at)
         return {
             'ok': True,
