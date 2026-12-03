@@ -138,26 +138,80 @@ def _markdown_to_html(text):
     )
 
 
-def build_payload(channel_type, subject, content, template_type='markdown'):
-    """按渠道类型构建消息体，模板格式决定富文本呈现方式。"""
+def _normalize_at(at):
+    """规范化 @ 参数：手机号/userid 列表与 @所有人开关。"""
+    at = at if isinstance(at, dict) else {}
+    def _list(value):
+        if isinstance(value, (list, tuple)):
+            return [str(item).strip() for item in value if str(item).strip()]
+        if isinstance(value, str):
+            return [item.strip() for item in re.split(r'[,;，；\s]+', value) if item.strip()]
+        return []
+    return {
+        'mobiles': _list(at.get('mobiles') or at.get('at_mobiles')),
+        'user_ids': _list(at.get('user_ids') or at.get('at_user_ids')),
+        'all': at.get('all') in (True, 1, '1', 'true') or at.get('is_at_all') in (True, 1, '1', 'true'),
+    }
+
+
+def build_payload(channel_type, subject, content, template_type='markdown', at=None):
+    """按渠道类型构建消息体，模板格式决定富文本呈现方式，at 控制 @人。"""
     subject = str(subject or '')
     content = str(content or '')
     fmt = str(template_type or 'markdown').lower()
     if fmt not in ('markdown', 'html', 'text'):
         fmt = 'markdown'
+    mention = _normalize_at(at)
     if channel_type == 'dingtalk':
-        if fmt == 'text':
-            return {'msgtype': 'text', 'text': {'content': '%s\n%s' % (subject, content)}}
-        markdown_text = _html_to_text(content) if fmt == 'html' else content
-        return {
-            'msgtype': 'markdown',
-            'markdown': {'title': subject[:64], 'text': '### %s\n\n%s' % (subject, markdown_text)},
+        # 官方要求：text 内容里也要出现 @手机号/@userid，配合 at 字段才生效
+        at_text = ' '.join(
+            ['@all' if mention['all'] else '']
+            + ['@%s' % item for item in mention['mobiles']]
+            + ['@%s' % item for item in mention['user_ids']]
+        ).strip()
+        at_field = {}
+        if mention['all']:
+            at_field['isAtAll'] = True
+        if mention['mobiles']:
+            at_field['atMobiles'] = mention['mobiles']
+        if mention['user_ids']:
+            at_field['atUserIds'] = mention['user_ids']
+        body_text = '%s\n%s' % (subject, content)
+        if at_text:
+            body_text = '%s\n%s' % (body_text, at_text)
+        payload = {
+            'msgtype': 'text', 'text': {'content': body_text},
         }
+        if fmt != 'text':
+            markdown_text = _html_to_text(content) if fmt == 'html' else content
+            if at_text:
+                markdown_text = '%s\n\n%s' % (markdown_text, at_text)
+            payload = {
+                'msgtype': 'markdown',
+                'markdown': {'title': subject[:64], 'text': '### %s\n\n%s' % (subject, markdown_text)},
+            }
+        if at_field:
+            payload['at'] = at_field
+        return payload
     if channel_type == 'wecom':
-        if fmt == 'text':
-            return {'msgtype': 'text', 'text': {'content': '%s\n%s' % (subject, content)}}
-        markdown_text = _html_to_text(content) if fmt == 'html' else content
-        return {'msgtype': 'markdown', 'markdown': {'content': '### %s\n\n%s' % (subject, markdown_text)}}
+        body_text = '### %s\n\n%s' % (subject, content)
+        if fmt != 'text':
+            markdown_text = _html_to_text(content) if fmt == 'html' else content
+            # 企微 markdown 用 <@userid> 扩展语法 @人，markdown_v2 才不支持
+            at_text = ' '.join(
+                (['<@all>'] if mention['all'] else [])
+                + ['<@%s>' % item for item in (mention['user_ids'] or mention['mobiles'])]
+            )
+            markdown_text = '%s\n\n%s' % (markdown_text, at_text) if at_text else markdown_text
+            return {'msgtype': 'markdown', 'markdown': {'content': '### %s\n\n%s' % (subject, markdown_text)}}
+        payload = {'msgtype': 'text', 'text': {'content': '%s\n%s' % (subject, content)}}
+        if mention['all']:
+            payload['text']['mentioned_list'] = ['@all']
+        elif mention['user_ids']:
+            payload['text']['mentioned_list'] = mention['user_ids']
+        elif mention['mobiles']:
+            payload['text']['mentioned_mobile_list'] = mention['mobiles']
+        return payload
     if channel_type == 'feishu':
         # 飞书卡片 lark_md 对标题支持有限，剥掉行首 # 号
         card_text = re.sub(r'^#{1,6}\s*', '', content, flags=re.MULTILINE) if fmt != 'html' else _html_to_text(content)
@@ -189,29 +243,31 @@ def _dingtalk_sign(secret):
     return timestamp, urllib.parse.quote(sign)
 
 
-def _send_wecom(config, subject, content, dry_run, template_type='markdown'):
+def _send_wecom(config, subject, content, dry_run, template_type='markdown', at=None):
     _validate_webhook_url(config['webhook'])
-    payload = build_payload('wecom', subject, content, template_type)
+    payload = build_payload('wecom', subject, content, template_type, at=at)
     if dry_run:
         return {'preview': payload}
     response = _http_post(config['webhook'], payload, timeout=int(config.get('timeout') or 10))
     return {'response': response[:500]}
 
 
-def _send_dingtalk(config, subject, content, dry_run, template_type='markdown'):
-    payload = build_payload('dingtalk', subject, content, template_type)
+def _send_dingtalk(config, subject, content, dry_run, template_type='markdown', at=None):
+    payload = build_payload('dingtalk', subject, content, template_type, at=at)
     url = _validate_webhook_url(config['webhook'])
     if config.get('secret'):
         timestamp, sign = _dingtalk_sign(str(config['secret']))
-        url = '%s%s timestamp=%s&sign=%s' % (
-            url, '&' if '?' in url else '?', timestamp, sign,
+        url = '%s%s%s' % (
+            url, '&' if '?' in url else '?', urllib.parse.urlencode(
+                {'timestamp': timestamp, 'sign': sign},
+            ),
         )
     if dry_run:
         return {'preview': payload, 'url': url.split('?')[0]}
     return {'response': _http_post(url, payload, timeout=int(config.get('timeout') or 10))[:500]}
 
 
-def _send_feishu(config, subject, content, dry_run, template_type='markdown'):
+def _send_feishu(config, subject, content, dry_run, template_type='markdown', at=None):
     _validate_webhook_url(config['webhook'])
     payload = build_payload('feishu', subject, content, template_type)
     if dry_run:
@@ -219,7 +275,7 @@ def _send_feishu(config, subject, content, dry_run, template_type='markdown'):
     return {'response': _http_post(config['webhook'], payload, timeout=int(config.get('timeout') or 10))[:500]}
 
 
-def _send_email(config, subject, content, dry_run, template_type='markdown'):
+def _send_email(config, subject, content, dry_run, template_type='markdown', at=None):
     recipients = config.get('recipients')
     if isinstance(recipients, str):
         recipients = [item.strip() for item in recipients.split(',') if item.strip()]
@@ -238,7 +294,7 @@ def _send_email(config, subject, content, dry_run, template_type='markdown'):
     return {'recipients': ','.join(recipients)}
 
 
-def _send_webhook(config, subject, content, dry_run):
+def _send_webhook(config, subject, content, dry_run, template_type='markdown', at=None):
     payload = {
         'channel': config.get('name') or 'webhook',
         'subject': subject,
@@ -254,7 +310,7 @@ def _send_webhook(config, subject, content, dry_run):
     )[:500]}
 
 
-def _send_api(config, subject, content, dry_run):
+def _send_api(config, subject, content, dry_run, template_type='markdown', at=None):
     payload = {
         'subject': subject,
         'content': content,
@@ -282,10 +338,12 @@ ADAPTERS = {
 }
 
 
-def send_message(channel, subject, content, dry_run=False, template_type='markdown', context=None):
+def send_message(channel, subject, content, dry_run=False, template_type='markdown',
+                 context=None, at=None):
     """向指定渠道发送消息，返回统一结果字典。
 
-    template_type 决定富文本格式（markdown/html/text），context 用于 {{变量}} 渲染。
+    template_type 决定富文本格式（markdown/html/text），context 用于 {{变量}} 渲染，
+    at 为钉钉/企微的 @人配置。
     """
     started = time.time()
     try:
@@ -295,7 +353,7 @@ def send_message(channel, subject, content, dry_run=False, template_type='markdo
             raise MessagePushError('不支持的渠道类型：%s' % channel.channel_type)
         subject = render_template(subject, context)
         content = render_template(content, context)
-        detail = adapter(config, subject or '', content or '', dry_run, template_type)
+        detail = adapter(config, subject or '', content or '', dry_run, template_type, at=at)
         return {
             'ok': True,
             'status': 'skipped' if dry_run else 'success',

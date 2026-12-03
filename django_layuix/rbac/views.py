@@ -1356,9 +1356,11 @@ def message_send(request):
     raw_context = body.get('variables')
     context = raw_context if isinstance(raw_context, dict) else {}
     template_type = template.template_type if template else str(body.get('template_type') or 'markdown')
+    raw_at = body.get('at')
     result = send_message(
         row, subject, content, dry_run=dry_run,
         template_type=template_type, context=context,
+        at=raw_at if isinstance(raw_at, dict) else None,
     )
     _record_message_log(
         row, subject, content, recipients, result,

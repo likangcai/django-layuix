@@ -2622,6 +2622,54 @@ class MessageFormatTests(SimpleTestCase):
         self.assertIn('报告: https://example.com', text)
         self.assertNotIn('<', text)
 
+    def test_at_mentions_payload(self):
+        from .message_push import build_payload
+
+        ding = build_payload('dingtalk', '告警', '内容', 'markdown', at={
+            'mobiles': '13800001111', 'user_ids': ['user1'], 'all': False,
+        })
+        self.assertEqual(ding['at']['atMobiles'], ['13800001111'])
+        self.assertEqual(ding['at']['atUserIds'], ['user1'])
+        self.assertIn('@13800001111', ding['markdown']['text'])
+        self.assertIn('@user1', ding['markdown']['text'])
+
+        ding_all = build_payload('dingtalk', '告警', '内容', 'text', at={'all': True})
+        self.assertTrue(ding_all['at']['isAtAll'])
+        self.assertIn('@all', ding_all['text']['content'])
+
+        wecom = build_payload('wecom', '告警', '内容', 'markdown', at={
+            'user_ids': ['zhangsan', 'lisi'],
+        })
+        self.assertIn('<@zhangsan>', wecom['markdown']['content'])
+        self.assertIn('<@lisi>', wecom['markdown']['content'])
+
+        wecom_text = build_payload('wecom', '告警', '内容', 'text', at={
+            'mobiles': ['13800001111'],
+        })
+        self.assertEqual(wecom_text['text']['mentioned_mobile_list'], ['13800001111'])
+
+    def test_dingtalk_sign_url_has_no_spaces(self):
+        from unittest import mock
+        from .models import MessageChannel
+        from .message_push import send_message
+
+        channel = MessageChannel(
+            channel_type='dingtalk',
+            config={'webhook': 'https://oapi.dingtalk.com/robot/send?access_token=demo',
+                    'secret': 'SEC'},
+        )
+        with mock.patch('django_layuix.rbac.message_push._validate_webhook_url',
+                        side_effect=lambda url: url), \
+             mock.patch('django_layuix.rbac.message_push._http_post',
+                        return_value='{}') as post_mock:
+            result = send_message(channel, '标题', '正文', dry_run=False)
+        self.assertTrue(result['ok'], result)
+        called_url = post_mock.call_args[0][0]
+        self.assertNotIn(' ', called_url)
+        self.assertIn('timestamp=', called_url)
+        self.assertIn('sign=', called_url)
+        self.assertEqual(called_url.count('&'), 2)
+
 
 class I18nCoverageTests(SimpleTestCase):
 

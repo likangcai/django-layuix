@@ -9,6 +9,14 @@
 
 ## [Unreleased]
 
+## [2.4.52] - 2026-12-03
+
+### 🐛 消息推送修复与 @提醒
+- 🔴 **修复签名 URL** — 钉钉加签 URL 的 `timestamp`/`sign` 参数前不再带空格，解决 `URL can't contain control characters` 导致发送失败
+- 🔴 **@ 提醒** — 钉钉 markdown/text 支持 `atMobiles`/`atUserIds`/`isAtAll` 并在正文追加 `@手机号/@userId`；企微 markdown 用 `<@userid>`、text 用 `mentioned_list/mobile_list`，界面按渠道显示输入项
+- 🟡 **移除超时字段** — 渠道表单取消"超时(秒)"输入（易误导且邮件渠道无效），后端固定 10 秒并兼容已有配置
+- 🟡 **静态资源版本** — 页面缓存参数与包版本同步升级到 `2.4.52`
+
 ## [2.4.51] - 2026-12-03
 
 ### 🎨 消息模板富格式
