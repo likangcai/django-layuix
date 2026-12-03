@@ -7,8 +7,8 @@
     <title data-i18n="message.title">消息推送</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.60">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.60">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.61">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.61">
     <script>
         (function() {
             var themeMode = 'light';
@@ -126,14 +126,14 @@
         .message-tpl-item.active { border-left-color: var(--primary-color); background: var(--bg-secondary); }
         .message-tpl-hint { margin-top: 6px; font-size: 12px; color: var(--text-muted); }
         /* 发送消息弹窗：固定高度下内容区独立滚动，避免底部按钮遮挡表单 */
-        .message-send-scroll { max-height: 470px; overflow-y: auto; overscroll-behavior: contain; }
+        .message-send-scroll { max-height: 520px; overflow-y: auto; overscroll-behavior: contain; }
         .message-send-form { padding: 18px 22px 8px; }
         .message-send-form .layui-form-item { margin-bottom: 14px; }
         .message-send-form .layui-form-label { width: 92px; padding: 9px 8px; box-sizing: border-box; }
         .message-send-form .layui-input-block { margin-left: 122px; min-height: 36px; }
         .message-send-form .layui-textarea { min-height: 96px; }
         .message-send-form [hidden] { display: none !important; }
-        .message-send-at-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+        .message-send-at-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
         .message-send-at-row { display: flex; align-items: center; gap: 10px; min-height: 36px; }
         .message-send-at-row .message-tpl-hint { margin-top: 0; }
         .message-targets-box { display: flex; flex-wrap: wrap; align-content: center; gap: 8px 16px; min-height: 38px; padding: 6px 10px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--card-bg); box-sizing: border-box; }
@@ -242,8 +242,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=2.4.60"></script>
-<script src="/static/layui/js/i18n.js?v=2.4.60"></script>
+<script src="/static/layui/js/common.js?v=2.4.61"></script>
+<script src="/static/layui/js/i18n.js?v=2.4.61"></script>
 <script>
 I18N.getLang();
 renderI18n();
@@ -767,13 +767,13 @@ layui.use(['table', 'form', 'layer'], function() {
             + '<div class="message-tpl-hint" id="sendAtHint">' + t('message.atHint') + '</div>'
             + '</div></div>'
             + '<div class="layui-form-item is-hidden" id="sendAtAllItem"><label class="layui-form-label">' + t('message.atAllLabel') + '</label><div class="layui-input-block">'
-            + '<select name="at_all"><option value="false">' + t('common.no') + '</option><option value="true">' + t('common.yes') + '</option></select>'
+            + '<input type="checkbox" name="at_all" lay-skin="switch" lay-text="' + t('common.yes') + '|' + t('common.no') + '">'
             + '</div></div>'
             + '</form></div>';
 
         var layeroRef = null;
         layer.open({
-            type: 1, title: t('message.send'), area: ['640px', '600px'], skin: 'layui-layer-admin',
+            type: 1, title: t('message.send'), area: ['660px', '640px'], skin: 'layui-layer-admin',
             btnAlign: 'r', content: html,
             btn: [t('common.save'), t('common.cancel')],
             yes: function(layerIndex) {
@@ -790,7 +790,7 @@ layui.use(['table', 'form', 'layer'], function() {
                 var at = {
                     user_ids: String($form.find('[name="at_user_ids"]').val() || '').trim(),
                     mobiles: String($form.find('[name="at_mobiles"]').val() || '').trim(),
-                    all: $form.find('[name="at_all"]').val() === 'true'
+                    all: $form.find('[name="at_all"]').is(':checked')
                 };
                 var subject = String($form.find('[name="subject"]').val() || '').trim();
                 var content = String($form.find('[name="content"]').val() || '').trim();
@@ -812,7 +812,7 @@ layui.use(['table', 'form', 'layer'], function() {
             },
             success: function(layero) {
                 layeroRef = layero;
-                form.render(null, layero);
+                form.render(null, 'messageSendForm');
                 var selectedRecipients = [];
                 function $l(selector) { return layero.find(selector); }
 
@@ -896,7 +896,7 @@ layui.use(['table', 'form', 'layer'], function() {
                             : type === 'feishu' ? t('message.atFeishuUserHint') : t('message.atUserHint'));
                     $l('#sendAtHint').text(type === 'wecom' ? t('message.atWecomHint')
                         : type === 'feishu' ? t('message.atFeishuHint') : t('message.atHint'));
-                    form.render(null, layero);
+                    form.render('select', 'messageSendForm');
                 }
 
                 var current = getSelectedChannel();
