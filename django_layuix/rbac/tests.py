@@ -2578,6 +2578,39 @@ class RbacFinalAuditTests(TestCase):
 class MessageFormatTests(TestCase):
     """消息模板富格式与变量渲染测试。"""
 
+    def test_http_post_uses_httpx_with_default_headers(self):
+        from unittest import mock
+        import httpx
+        from .message_push import _http_post
+
+        response = mock.Mock()
+        response.text = '{"ok":true}'
+        response.raise_for_status = mock.Mock()
+        with mock.patch('django_layuix.rbac.message_push.httpx.Client') as client_cls:
+            client_cls.return_value.__enter__.return_value.post.return_value = response
+            result = _http_post('https://example.com/hook', {'a': 1}, headers={'X-Custom': 'v'})
+        self.assertEqual(result, '{"ok":true}')
+        call = client_cls.return_value.__enter__.return_value.post.call_args
+        self.assertEqual(call.args[0], 'https://example.com/hook')
+        headers = call.kwargs['headers']
+        self.assertEqual(headers['User-Agent'], 'django-layuix-message-push/1.0')
+        self.assertEqual(headers['X-Custom'], 'v')
+
+        # HTTP 错误应转成 MessagePushError 且保留响应体
+        from .message_push import MessagePushError
+        err_response = mock.Mock()
+        err_response.status_code = 403
+        err_response.text = 'blocked by cdn'
+        err = httpx.HTTPStatusError(
+            '403', request=mock.Mock(), response=err_response,
+        )
+        with mock.patch('django_layuix.rbac.message_push.httpx.Client') as client_cls:
+            client_cls.return_value.__enter__.return_value.post.return_value.raise_for_status.side_effect = err
+            with self.assertRaises(MessagePushError) as ctx:
+                _http_post('https://example.com/hook', {})
+        self.assertIn('403', str(ctx.exception))
+        self.assertIn('blocked by cdn', str(ctx.exception))
+
     def test_mask_config_keeps_headers_visible_but_masks_sensitive_inner_keys(self):
         import json
         from .models import MessageChannel

@@ -4,7 +4,7 @@
 # @Date      : 2026-12-01
 # @FileName  : message_push.py
 # -----------------------------
-"""消息推送渠道适配器。仅使用标准库与 Django 内置邮件能力，不新增第三方依赖。"""
+"""消息推送渠道适配器。使用 httpx 作为统一 HTTP 客户端，邮件走 Django 内置能力。"""
 import hashlib
 import hmac
 import ipaddress
@@ -13,9 +13,9 @@ import re
 import socket
 import time
 import urllib.parse
-import urllib.request
 from base64 import b64encode
 
+import httpx
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives, send_mail
 
@@ -78,19 +78,27 @@ def validate_config(channel_type, config):
 
 
 def _http_post(url, payload, headers=None, timeout=10):
-    """发送 JSON POST，返回响应文本。"""
-    data = json.dumps(payload, ensure_ascii=False).encode('utf-8')
-    # 默认 urllib UA（Python-urllib/x）会被部分 CDN（如 Cloudflare）拦截为机器人，
-    # 设为明确的客户端标识，同时仍允许用户在 headers 中覆盖。
+    """发送 JSON POST，返回响应文本。
+
+    统一使用 httpx：内置连接池、重定向、gzip 解压与超时控制，避免 urllib 的
+    CDN 拦截与边界兼容问题。用户自定义 headers 可覆盖默认请求头。
+    """
     request_headers = {
-        'Content-Type': 'application/json; charset=utf-8',
         'User-Agent': 'django-layuix-message-push/1.0',
         'Accept': 'application/json, text/plain, */*',
     }
     request_headers.update(headers or {})
-    request = urllib.request.Request(url, data=data, headers=request_headers, method='POST')
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        return response.read().decode('utf-8', errors='replace')
+    try:
+        with httpx.Client(timeout=timeout, follow_redirects=True) as client:
+            response = client.post(url, json=payload, headers=request_headers)
+        response.raise_for_status()
+        return response.text
+    except httpx.HTTPStatusError as exc:
+        # 保留响应体，便于用户排查目标端返回的具体错误
+        body = exc.response.text if exc.response is not None else ''
+        raise MessagePushError('HTTP %s: %s' % (exc.response.status_code, body[:300])) from exc
+    except httpx.HTTPError as exc:
+        raise MessagePushError('请求失败：%s' % exc) from exc
 
 
 def _request_id(channel_type):
