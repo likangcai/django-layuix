@@ -482,8 +482,10 @@ class MessageChannel(models.Model):
     )
     SENSITIVE_KEYS = (
         'token', 'secret', 'password', 'api_key', 'apikey', 'access_key',
-        'webhook', 'url', 'endpoint', 'headers', 'authorization',
+        'webhook', 'url', 'endpoint', 'authorization', 'cookie',
     )
+    # 请求头本身是排查配置，允许明文查看；仅其内部敏感键脱敏。
+    # 注意：不要将 'headers' 加入 SENSITIVE_KEYS，否则整个 JSON 会被打码。
 
     name = models.CharField(max_length=100, verbose_name='渠道名称')
     code = models.CharField(max_length=100, unique=True, verbose_name='渠道编码')
@@ -523,6 +525,19 @@ class MessageChannel(models.Model):
     @classmethod
     def _mask_value(cls, key, value):
         lower = str(key).lower()
+        # 请求头整体明文展示便于排查，仅对内部敏感键（Authorization/Cookie/Token）打码
+        if lower == 'headers' and isinstance(value, str) and value.strip():
+            try:
+                import json
+                parsed = json.loads(value)
+                if isinstance(parsed, dict):
+                    masked = {k: ('******' if any(
+                        word in str(k).lower() for word in ('authorization', 'cookie', 'token', 'secret')
+                    ) and v else v) for k, v in parsed.items()}
+                    return json.dumps(masked, ensure_ascii=False)
+            except (ValueError, TypeError):
+                pass
+            return value
         if isinstance(value, dict):
             return cls.mask_config(value)
         if isinstance(value, list):

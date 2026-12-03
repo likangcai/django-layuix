@@ -2578,6 +2578,22 @@ class RbacFinalAuditTests(TestCase):
 class MessageFormatTests(TestCase):
     """消息模板富格式与变量渲染测试。"""
 
+    def test_mask_config_keeps_headers_visible_but_masks_sensitive_inner_keys(self):
+        import json
+        from .models import MessageChannel
+
+        headers = json.dumps({
+            'X-App-Id': 'demo-app',
+            'Authorization': 'Bearer secret-token',
+            'Cookie': 'session=abc',
+        })
+        masked = MessageChannel.mask_config({'headers': headers, 'token': 'abc'})
+        shown = json.loads(masked['headers'])
+        self.assertEqual(shown['X-App-Id'], 'demo-app', '普通请求头应明文展示便于排查')
+        self.assertEqual(shown['Authorization'], '******')
+        self.assertEqual(shown['Cookie'], '******')
+        self.assertEqual(masked['token'], '******')
+
     def test_build_payload_by_channel_and_format(self):
         from .message_push import build_payload
 
