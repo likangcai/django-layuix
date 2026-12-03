@@ -151,9 +151,9 @@ python manage.py init_permission_demo
 | **按钮权限** | 33 个显式业务按钮 + 90 项真实权限目录项 | `init_menu` 显式创建 33 个业务按钮；`register_page_permissions` 仅注册实际鉴权码与页面权限码 |
 | **管理员角色** | `管理员` | 绑定所有菜单和按钮权限 |
 | **注册角色** | `注册用户` | 仅个人中心权限（前端注册用户默认绑定） |
-| **系统配置** | 17 个配置项 | 系统信息、Logo、登录背景、首页卡片/链接、WebSSH、RBAC 策略等 |
+| **系统配置** | 18 个配置项 | 系统信息、Logo、登录背景、首页卡片/链接、WebSSH、RBAC 策略、邮箱配置等 |
 
-> 统计口径：仅安装库并执行 `init_menu` 后，`Menu` 表 153 条；同时启用 `example/store` 与 `example/permission_demo` 时为 172 条。权限目录 92 条（2 个目录节点 + 90 个实际权限项）；显式业务按钮 33 个；系统配置 17 项。
+> 统计口径：仅安装库并执行 `init_menu` 后，`Menu` 表 153 条；同时启用 `example/store` 与 `example/permission_demo` 时为 172 条。权限目录 92 条（2 个目录节点 + 90 个实际权限项）；显式业务按钮 33 个；系统配置 18 项。
 
 #### Step 4: 创建管理员账号
 
@@ -190,7 +190,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '2.4.58',        # 系统版本号（显示在侧边栏）
+    'system_version': '2.4.59',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -308,7 +308,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 2.4.58） |
+| `system_version` | 版本号 | 包版本（当前 2.4.59） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -324,6 +324,23 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | `rbac_max_roles_per_user` | 每用户最多角色数 | 0（不限） |
 | `rbac_prerequisite_strategy` | 前置角色策略 | auto_grant |
 | `rbac_dsd_strategy` | DSD 激活策略 | greedy |
+| `mail_config` | 邮箱推送配置（JSON） | 见下方示例 |
+
+**邮箱配置示例**（系统管理 → 系统配置 → `mail_config`，类型选 JSON）：
+
+```json
+{
+  "host": "smtp.example.com",
+  "port": 587,
+  "username": "notify@example.com",
+  "password": "请填写授权码或密码",
+  "use_tls": true,
+  "use_ssl": false,
+  "default_from_email": "django-layuix <notify@example.com>"
+}
+```
+
+其中 `default_from_email` 是消息推送邮箱渠道的默认发件人；渠道表单中的"发件人"为空时自动取该值。
 
 独立的 settings 变量（不写入 `sys_config`）：
 

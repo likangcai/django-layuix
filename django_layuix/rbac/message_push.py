@@ -304,6 +304,20 @@ def _send_feishu(config, subject, content, dry_run, template_type='markdown', at
     return {'response': _http_post(config['webhook'], payload, timeout=int(config.get('timeout') or 10))[:500]}
 
 
+def get_mail_config():
+    """读取系统配置中的邮箱设置（JSON），解析失败返回空字典。"""
+    try:
+        from .models import SystemConfig
+        row = SystemConfig.objects.filter(key='mail_config').first()
+        raw = row.value if row else ''
+        if not raw:
+            return {}
+        parsed = json.loads(raw)
+        return parsed if isinstance(parsed, dict) else {}
+    except Exception:
+        return {}
+
+
 def _send_email(config, subject, content, dry_run, template_type='markdown', at=None):
     recipients = config.get('recipients')
     if isinstance(recipients, str):
@@ -311,9 +325,17 @@ def _send_email(config, subject, content, dry_run, template_type='markdown', at=
     if not recipients:
         raise MessagePushError('邮箱渠道缺少收件人')
     if dry_run:
+        mail_config = get_mail_config()
+        preview_from = (config.get('from_email') or mail_config.get('default_from_email')
+                        or mail_config.get('username')
+                        or getattr(settings, 'DEFAULT_FROM_EMAIL', 'webmaster@localhost'))
         return {'preview': {'recipients': recipients, 'subject': subject,
-                            'content': content, 'format': template_type}}
-    from_email = config.get('from_email') or getattr(settings, 'DEFAULT_FROM_EMAIL', 'webmaster@localhost')
+                            'content': content, 'format': template_type,
+                            'from_email': preview_from}}
+    mail_config = get_mail_config()
+    from_email = (config.get('from_email') or mail_config.get('default_from_email')
+                  or mail_config.get('from_email') or mail_config.get('username')
+                  or getattr(settings, 'DEFAULT_FROM_EMAIL', 'webmaster@localhost'))
     fmt = str(template_type or 'markdown').lower()
     if fmt == 'html':
         html_body = content

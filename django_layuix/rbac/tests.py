@@ -2648,6 +2648,24 @@ class MessageFormatTests(TestCase):
         })
         self.assertEqual(wecom_text['text']['mentioned_mobile_list'], ['13800001111'])
 
+    def test_mail_config_from_system_settings(self):
+        import json
+        from .models import MessageChannel, SystemConfig
+        from .message_push import get_mail_config, send_message
+
+        SystemConfig.objects.update_or_create(key='mail_config', defaults={
+            'value': json.dumps({'default_from_email': '系统发件人 <sys@example.com>'}),
+            'config_type': 'json',
+        })
+        self.assertEqual(get_mail_config().get('default_from_email'),
+                         '系统发件人 <sys@example.com>')
+
+        channel = MessageChannel(channel_type='email', config={'recipients': 'a@example.com'})
+        with mock.patch('django_layuix.rbac.message_push.EmailMultiAlternatives') as email_cls:
+            result = send_message(channel, '标题', '正文', dry_run=False)
+        self.assertTrue(result['ok'], result)
+        self.assertEqual(email_cls.call_args[0][2], '系统发件人 <sys@example.com>')
+
     def test_feishu_at_tags(self):
         from .message_push import build_payload
 
