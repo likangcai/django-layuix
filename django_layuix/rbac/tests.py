@@ -7198,20 +7198,20 @@ class FrontendVisibilityTests(SimpleTestCase):
         self.assertIn('.layui-select-empty', css)
 
     def test_batch_task_dashboard_visualization(self):
-        """概览保留状态分布与进度排行图表，任务列表使用统一表格而非分组图表。"""
+        """概览保留状态分布与进度排行图表，任务列表使用卡片网格而非分组图表。"""
         page = self._read(self.pages_dir / 'batch-task.html')
         i18n = self._read(self.js_dir / 'i18n.js')
         for marker in (
             'echarts.min.js', 'batchMetrics', 'batchStatusChart',
             'batchProgressChart', 'batchCreateButton', 'id="batchFormTpl"',
             'function openTaskDialog', 'setOption', 'function statusColor',
-            'data-edit-task', '<table class="batch-table">',
-            'id="batchTableRows"', 'function renderTaskRow'
+            'data-edit-task', 'id="batchTableRows"',
+            'batch-task-grid', 'batch-task-card', 'function renderTaskCard'
         ):
             self.assertIn(marker, page)
         for marker in (
-            'batch-task-grid', 'batch-task-card', 'renderGroupCharts',
-            'batchGroupChart', 'class="batch-group-list"'
+            '<table class="batch-table">', 'function renderTaskRow',
+            'renderGroupCharts', 'batchGroupChart', 'class="batch-group-list"'
         ):
             self.assertNotIn(marker, page)
         self.assertNotIn('id="batchForm" class="batch-form"', page)
