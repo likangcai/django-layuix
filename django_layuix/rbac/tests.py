@@ -5255,15 +5255,25 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(row['config']['token'], '******')
         self.assertEqual(row['config']['endpoint'], '******')
 
-        tested = self.client.post(
-            '/admin/api/rbac/message/channels/%s/test/' % channel_id,
-            {}, content_type='application/json',
-        )
-        self.assertEqual(tested.status_code, 200)
-        sent = self.client.post('/admin/api/rbac/message/send/', {
-            'channel_id': channel_id, 'subject': '测试', 'content': '正文',
-        }, content_type='application/json')
-        self.assertEqual(sent.status_code, 200)
+        # 外发 HTTP 必须 mock，避免集成测试依赖外网可用性
+        from unittest import mock
+        with mock.patch('django_layuix.rbac.message_push._resolve_safe_ip',
+                        side_effect=lambda url: (url, 'example.com', 443, '93.184.216.34')), \
+             mock.patch('django_layuix.rbac.message_push._HTTP_CLIENT') as client:
+            client.request.return_value.text = '{}'
+            tested = self.client.post(
+                '/admin/api/rbac/message/channels/%s/test/' % channel_id,
+                {}, content_type='application/json',
+            )
+        self.assertEqual(tested.status_code, 200, tested.content[:200])
+        with mock.patch('django_layuix.rbac.message_push._resolve_safe_ip',
+                        side_effect=lambda url: (url, 'example.com', 443, '93.184.216.34')), \
+             mock.patch('django_layuix.rbac.message_push._HTTP_CLIENT') as client:
+            client.request.return_value.text = '{}'
+            sent = self.client.post('/admin/api/rbac/message/send/', {
+                'channel_id': channel_id, 'subject': '测试', 'content': '正文',
+            }, content_type='application/json')
+        self.assertEqual(sent.status_code, 200, sent.content[:200])
         self.assertGreaterEqual(MessageSendLog.objects.filter(channel_id=channel_id).count(), 2)
 
         root = Path(__file__).resolve().parents[2]

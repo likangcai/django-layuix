@@ -13,9 +13,11 @@
 ## 2. 触发方式
 
 ```bash
-# 先确认 pyproject.toml 的 version，例如 2.4.84
-git tag v2.4.84
-git push origin v2.4.84
+# 先确认 pyproject.toml 的 version，把 <X.Y.Z> 换成实际版本号
+VERSION=$(python -c "import tomllib,pathlib; print(tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']['version'])")
+echo "将发布版本：v$VERSION"
+git tag "v$VERSION"
+git push origin "v$VERSION"
 ```
 
 Tag 版本必须符合 `X.Y.Z` 格式（三段均为非负整数），且必须与 `pyproject.toml` 的 `[project].version`、包内 `__version__` 完全一致，否则构建任务会失败。每次代码、页面或文档功能修改后，先按 X.Y.Z 规则升版再提交：不兼容变更为 X，向后兼容功能新增为 Y，向后兼容修复为 Z。

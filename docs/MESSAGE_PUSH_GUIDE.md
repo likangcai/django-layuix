@@ -1,6 +1,6 @@
 # 消息推送管理指南
 
-作者：影子（Yingzi）　版本：v2.5　适用版本：django-layuix 2.4.81+
+作者：影子（Yingzi）　版本：v2.6　适用版本：django-layuix 2.4.85+
 
 ## 结论
 
@@ -52,6 +52,42 @@
 - HTTP 客户端统一使用 `httpx` 共享连接池（重定向跟随、gzip、超时控制）
 - **SSRF 防护**：外发前解析并校验公网 IP，连接时锁定该 IP（HTTP `Host` / HTTPS `SNI` 保留原域名），防止 DNS 重绑定绕过校验；重定向默认关闭，若目标返回 3xx 会逐跳重新校验协议与内网 IP（最多 5 跳），跨域时剥离鉴权头，且禁止 HTTPS→HTTP 降级
 - **Headers 编码**：键必须 ASCII；中文等值自动 URL 编码（RFC 3986），接收方需 URL decode 才能还原原文；如需原样中文请放入消息正文
+
+**Webhook 自定义请求体示例**（渠道配置 → 左侧请求头、右侧 JSON 正文）：
+
+```json
+// 请求头（左侧输入框）：键英文，值含中文时自动编码
+{"X-App": "demo", "X-Env": "production"}
+
+// JSON 正文（右侧输入框）：中文直接写，{{变量}} 在发送时替换
+{
+  "event": "task.finished",
+  "message": "任务 {{task_name}} 已完成，负责人 {{owner}}",
+  "result": {"total": "{{total}}", "status": "success"}
+}
+```
+
+发送时传入变量（POST `/admin/api/rbac/message/send/`）：
+
+```json
+{
+  "channel_ids": [12],
+  "variables": {"task_name": "数据同步", "owner": "张三", "total": "128"},
+  "content": "兜底正文（body_json 有值时不会发送标准消息体）"
+}
+```
+
+实际发出的 HTTP 请求体（中文原样保留，变量已替换）：
+
+```json
+{
+  "event": "task.finished",
+  "message": "任务 数据同步 已完成，负责人 张三",
+  "result": {"total": "128", "status": "success"}
+}
+```
+
+【事实】`body_json` 先解析为 JSON 对象再渲染变量，变量值含引号、反斜杠时不会破坏 JSON 结构；接收方需按 JSON 解析请求体。留空 `body_json` 时发送标准消息体。
 
 【事实】消息推送始终真实投递，**不提供预览模式**（`dry_run` 已移除）。如需验证配置，用渠道"测试"按钮会真实发送一条测试消息。
 
