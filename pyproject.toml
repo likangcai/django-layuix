@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "django-layuix"
-version = "2.4.91"
+version = "2.4.92"
 description = "基于 Layui 的 Django Admin 主题：基础安装包含权限管理、组织人事、数据管理与 Dashboard（仪表盘），可选运维与 AI 扩展"
 readme = "README.md"
 license = {file = "LICENSE"}
@@ -42,6 +42,7 @@ dependencies = [
     "psutil>=5.9.0",
     "Pillow>=9.0.0",
     "openpyxl>=3.1.0",
+    "tomli>=2.0; python_version < '3.11'",
 ]
 
 [project.optional-dependencies]
