@@ -1,9 +1,9 @@
 # 国际化 (i18n) 使用指南
 
 ## 结论（TL;DR）
-【事实】当前支持 `zh-hans` 与 `en` 两种语言，覆盖 Django 模板、前端 JS、数据库菜单和用户偏好。
-【判断】新增文案必须同时补齐两种语言的翻译键，否则前端会回退显示 key。
-【待确认】是否后续扩展繁体中文；当前 Menu 模型没有 `name_zh_hant` 字段，不支持 `zh-hant`。
+【事实】当前支持 `zh-hans` 与 `en` 两种语言，覆盖 Django 模板、前端 JS、数据库菜单、用户偏好与后端 API 响应文案。
+【判断】新增文案必须同时补齐两种语言的翻译键；后端 API 文案统一使用 `gettext_lazy` 包裹并维护英文翻译目录。
+【明确不做】不扩展繁体中文；当前 Menu 模型没有 `name_zh_hant` 字段，不支持 `zh-hant`。
 
 ---
 
@@ -13,6 +13,7 @@ django-layuix 支持完整的中英文双语切换，包括：
 - **前端界面**：所有 HTML 页面文本通过 i18n.js 翻译
 - **后端菜单**：数据库存储多语言字段，根据用户语言偏好动态返回
 - **系统提示**：操作成功/失败等提示信息自动适配语言
+- **API 文案**：核心 API 错误信息使用 `gettext_lazy`，英文语言环境下返回英文消息
 
 ---
 
@@ -538,16 +539,16 @@ t('user.greeting', [username]);
 | 数据库菜单 | `zh-hans` / `en` | `name_zh_hans` / `name_en`，缺失回退 `name` |
 | 用户偏好 | `zh-hans` / `en` | 个人中心 → 基本信息 → 语言设置 |
 
-> 【事实】当前版本**不支持繁体中文 `zh-hant`**，Menu 模型没有 `name_zh_hant` 字段。旧文档中的相关描述已移除。
-- 【待确认】是否扩展繁体中文或日语，需要同时设计数据库菜单字段与前端字典。
-- 【待确认】是否为第三方插件提供独立 i18n 字典注册接口，避免插件文案侵入核心 `i18n.js`。
+> 【事实】当前版本**不支持繁体中文 `zh-hant`**，Menu 模型没有 `name_zh_hant` 字段；繁体中文已明确不做。
+- 【判断】日语仍未实现，需要同时设计数据库菜单字段与前端字典。
+- 【已实现】第三方插件可通过 `django_layuix.i18n_registry.register_plugin_messages()` 注册独立文案。
 
 ### 已验证链路
 
 1. **Django 模板翻译**
    - `login.html`、`base.html` 使用 `{% load i18n %}` 与 `{% trans %}`。
    - `django_layuix/locale/zh_Hans/LC_MESSAGES/django.po` 已补齐后台模板 msgid（保存、删除、错误页、历史、摘要等），`django.mo` 已同步编译。
-   - Python API 的中文文案目前仍以字面量返回，尚未进入 `django.po`；后续若需英文化，应先用 `gettext_lazy` 包裹并重新提取。
+   - Python API 文案已使用 `gettext_lazy` 包裹，`locale/en/LC_MESSAGES/django.po` 与 `django.mo` 已提供英文翻译。
 
 2. **前端 i18n key 覆盖**
    - 扫描所有 HTML/JS 中的 `t('key')` 与 `data-i18n="key"`。

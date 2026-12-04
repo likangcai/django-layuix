@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title></title>
+    <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
+    <link rel="stylesheet" href="/static/layui/lib/layui.css">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.88">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.88">
+    <script src="/static/layui/lib/layui.js"></script>
+    <script src="/static/layui/js/common.js?v=2.4.88"></script>
+    <script src="/static/layui/js/i18n.js?v=2.4.88"></script>
+    <style>
+        body { margin: 0; background: var(--bg-primary); color: var(--text-primary); font-size: 0.875rem; line-height: 1.6; }
+        .oidc-page { padding: 24px; }
+        .oidc-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+        .oidc-card-head-copy { min-width: 0; }
+        .oidc-page :focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+        .oidc-card { min-width: 0; padding: 20px; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 8px; box-shadow: var(--shadow-sm); }
+        .oidc-card h2 { margin: 0; font-size: 1.25rem; line-height: 1.3; font-weight: 600; color: var(--text-primary); }
+        .oidc-card-hint { margin: 8px 0 20px; font-size: 0.8125rem; color: var(--text-secondary); }
+        .oidc-summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+        .oidc-keys-card { margin-top: 24px; }
+        .oidc-kv { display: grid; gap: 16px; margin: 0; }
+        .oidc-kv > div { display: grid; gap: 6px; min-width: 0; }
+        .oidc-kv dt { font-size: 0.75rem; color: var(--text-muted); }
+        .oidc-kv dd { margin: 0; font-size: 0.875rem; color: var(--text-primary); }
+        .oidc-endpoint-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+        .oidc-value { flex: 1; min-width: 0; display: block; padding: 8px 10px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-primary); word-break: break-all; }
+        .oidc-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.8125rem; }
+        .oidc-copy-btn, .oidc-rotate-btn { flex: none; }
+        .oidc-copy-btn[disabled], .oidc-rotate-btn[disabled] { opacity: 0.6; cursor: not-allowed; }
+        .oidc-spinner { display: inline-block; width: 0.75rem; height: 0.75rem; margin-right: 8px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: oidc-spin 0.8s linear infinite; vertical-align: -1px; }
+        .oidc-spinner[hidden] { display: none; }
+        @keyframes oidc-spin { to { transform: rotate(360deg); } }
+        .oidc-badge { display: inline-flex; align-items: center; padding: 2px 8px; border: 1px solid var(--border-color); border-radius: 999px; background: var(--bg-secondary); color: var(--text-secondary); font-size: 0.75rem; line-height: 1.5; }
+        .oidc-badge.is-active { border-color: var(--success-color); color: var(--success-color); }
+        .oidc-badge.is-retired { color: var(--text-muted); }
+        .oidc-badge.is-current { border-color: var(--primary-color); color: var(--primary-color); }
+        .oidc-badge.is-unknown { border-color: var(--warning-color); color: var(--warning-color); }
+        .oidc-inline-error { margin-bottom: 24px; padding: 12px 16px; border: 1px solid var(--danger-color); border-radius: 8px; background: var(--bg-secondary); color: var(--danger-color); font-size: 0.875rem; }
+        .oidc-inline-error[hidden] { display: none; }
+        .oidc-table-scroll { overflow-x: auto; border: 1px solid var(--border-color); border-radius: 8px; }
+        .oidc-table { width: 100%; min-width: 880px; border-collapse: collapse; }
+        .oidc-table th, .oidc-table td { padding: 12px 14px; border-bottom: 1px solid var(--border-color); text-align: left; white-space: nowrap; }
+        .oidc-table thead th { background: var(--bg-secondary); color: var(--text-secondary); font-size: 0.75rem; font-weight: 600; }
+        .oidc-table tbody tr:last-child td { border-bottom: 0; }
+        .oidc-empty-cell { text-align: center; color: var(--text-secondary); }
+        .oidc-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+        @media (max-width: 900px) {
+            .oidc-page { padding: 16px; }
+            .oidc-summary-grid { grid-template-columns: 1fr; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .oidc-spinner { animation: none; border-right-color: currentColor; }
+        }
+    </style>
+</head>
+<body>
+<main class="oidc-page" id="main-content" aria-busy="true">
+    <p class="oidc-sr-only" id="oidcLiveStatus" role="status" aria-live="polite">{{ t('oidcSettings.loading') }}</p>
+    <div class="oidc-inline-error" id="oidcError" role="alert" hidden></div>
+
+    <div class="oidc-summary-grid">
+        <section class="oidc-card" aria-labelledby="oidcServiceHeading">
+            <h2 id="oidcServiceHeading">{{ t('oidcSettings.serviceTitle') }}</h2>
+            <p class="oidc-card-hint">{{ t('oidcSettings.serviceHint') }}</p>
+            <dl class="oidc-kv">
+                <div>
+                    <dt>{{ t('oidcSettings.issuer') }}</dt>
+                    <dd>
+                        <div class="oidc-endpoint-line">
+                            <code class="oidc-value oidc-mono" id="oidcIssuer">{{ t('oidcSettings.loading') }}</code>
+                            <button type="button" class="layui-btn layui-btn-xs layui-btn-primary oidc-copy-btn" id="oidcIssuerCopy" data-copy-target="oidcIssuer" aria-label="{{ t('oidcSettings.copyIssuerAria') }}" disabled>{{ t('oidcSettings.copy') }}</button>
+                        </div>
+                    </dd>
+                </div>
+                <div>
+                    <dt>{{ t('oidcSettings.discoveryUrl') }}</dt>
+                    <dd>
+                        <div class="oidc-endpoint-line">
+                            <code class="oidc-value oidc-mono" id="oidcDiscoveryUrl">{{ t('oidcSettings.loading') }}</code>
+                            <button type="button" class="layui-btn layui-btn-xs layui-btn-primary oidc-copy-btn" id="oidcDiscoveryCopy" data-copy-target="oidcDiscoveryUrl" aria-label="{{ t('oidcSettings.copyDiscoveryAria') }}" disabled>{{ t('oidcSettings.copy') }}</button>
+                        </div>
+                    </dd>
+                </div>
+                <div>
+                    <dt>{{ t('oidcSettings.jwksUri') }}</dt>
+                    <dd>
+                        <div class="oidc-endpoint-line">
+                            <code class="oidc-value oidc-mono" id="oidcJwksUri">{{ t('oidcSettings.loading') }}</code>
+                            <button type="button" class="layui-btn layui-btn-xs layui-btn-primary oidc-copy-btn" id="oidcJwksCopy" data-copy-target="oidcJwksUri" aria-label="{{ t('oidcSettings.copyJwksAria') }}" disabled>{{ t('oidcSettings.copy') }}</button>
+                        </div>
+                    </dd>
+                </div>
+            </dl>
+        </section>
+
+        <section class="oidc-card" aria-labelledby="oidcCurrentKeyHeading">
+            <div class="oidc-card-head">
+                <div class="oidc-card-head-copy">
+                    <h2 id="oidcCurrentKeyHeading">{{ t('oidcSettings.currentKeyTitle') }}</h2>
+                    <p class="oidc-card-hint">{{ t('oidcSettings.currentKeyHint') }}</p>
+                </div>
+                <button type="button" class="layui-btn layui-btn-sm oidc-rotate-btn" id="oidcRotateBtn" aria-label="{{ t('oidcSettings.rotateKeyAria') }}">
+                    <span class="oidc-spinner" id="oidcRotateSpinner" hidden aria-hidden="true"></span>
+                    <span id="oidcRotateLabel">{{ t('oidcSettings.rotateKey') }}</span>
+                </button>
+            </div>
+            <dl class="oidc-kv">
+                <div>
+                    <dt>{{ t('oidcSettings.kid') }}</dt>
+                    <dd class="oidc-mono" id="oidcActiveKid">{{ t('oidcSettings.loading') }}</dd>
+                </div>
+                <div>
+                    <dt>{{ t('oidcSettings.algorithm') }}</dt>
+                    <dd id="oidcActiveAlgorithm">{{ t('oidcSettings.loading') }}</dd>
+                </div>
+                <div>
+                    <dt>{{ t('oidcSettings.status') }}</dt>
+                    <dd><span class="oidc-badge is-unknown" id="oidcActiveStatus">{{ t('oidcSettings.statusUnknown') }}</span></dd>
+                </div>
+                <div>
+                    <dt>{{ t('oidcSettings.activatedAt') }}</dt>
+                    <dd id="oidcActiveActivatedAt">{{ t('oidcSettings.loading') }}</dd>
+                </div>
+            </dl>
+        </section>
+    </div>
+
+    <section class="oidc-card oidc-keys-card" aria-labelledby="oidcKeysHeading">
+        <h2 id="oidcKeysHeading">{{ t('oidcSettings.keysTitle') }}</h2>
+        <p class="oidc-card-hint">{{ t('oidcSettings.keysHint') }}</p>
+        <div class="oidc-table-scroll" role="region" tabindex="0" aria-label="{{ t('oidcSettings.keyTableRegion') }}">
+            <table class="oidc-table">
+                <caption class="oidc-sr-only">{{ t('oidcSettings.keyTableCaption') }}</caption>
+                <thead>
+                <tr>
+                    <th scope="col">{{ t('oidcSettings.colKid') }}</th>
+                    <th scope="col">{{ t('oidcSettings.colAlgorithm') }}</th>
+                    <th scope="col">{{ t('oidcSettings.colStatus') }}</th>
+                    <th scope="col">{{ t('oidcSettings.colCurrent') }}</th>
+                    <th scope="col">{{ t('oidcSettings.colActivatedAt') }}</th>
+                    <th scope="col">{{ t('oidcSettings.colRetiredAt') }}</th>
+                    <th scope="col">{{ t('oidcSettings.colCreatedAt') }}</th>
+                </tr>
+                </thead>
+                <tbody id="oidcKeyRows">
+                <tr><td class="oidc-empty-cell" colspan="7">{{ t('oidcSettings.loading') }}</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
+
+<script>
+if (typeof inheritTheme === 'function') inheritTheme();
+I18N.getLang();
+renderI18n();
+document.title = t('oidcSettings.title');
+
+layui.use(['layer'], function() {
+    'use strict';
+
+    var layer = layui.layer;
+    var SETTINGS_URL = '/admin/api/rbac/oidc/settings/';
+    var ROTATE_URL = '/admin/api/rbac/oidc/keys/rotate/';
+    var STATUS_META = {
+        active: {labelKey: 'oidcSettings.statusActive', className: 'is-active'},
+        retired: {labelKey: 'oidcSettings.statusRetired', className: 'is-retired'},
+        unknown: {labelKey: 'oidcSettings.statusUnknown', className: 'is-unknown'}
+    };
+    var main = document.getElementById('main-content');
+    var errorBox = document.getElementById('oidcError');
+    var liveStatus = document.getElementById('oidcLiveStatus');
+    var rotateBtn = document.getElementById('oidcRotateBtn');
+    var rotateSpinner = document.getElementById('oidcRotateSpinner');
+    var rotateLabel = document.getElementById('oidcRotateLabel');
+
+    function text(value) {
+        return value == null ? '' : String(value);
+    }
+
+    function escapeHtml(value) {
+        return text(value).replace(/[&<>"']/g, function(ch) {
+            return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch];
+        });
+    }
+
+    function isTrue(value) {
+        return value === true || value === 1 || value === '1' || text(value).toLowerCase() === 'true';
+    }
+
+    function announce(message) {
+        liveStatus.textContent = message;
+    }
+
+    function clearError() {
+        errorBox.hidden = true;
+        errorBox.textContent = '';
+    }
+
+    function showError(message) {
+        errorBox.textContent = text(message).trim() || t('oidcSettings.loadFailed');
+        errorBox.hidden = false;
+    }
+
+    function formatTime(value) {
+        var raw = text(value);
+        if (!raw) return escapeHtml(t('oidcSettings.notAvailable'));
+        var parsed = new Date(raw);
+        if (isNaN(parsed.getTime())) return escapeHtml(raw);
+        return escapeHtml(parsed.toLocaleString());
+    }
+
+    function setEndpoint(buttonId, targetId, value) {
+        var raw = text(value);
+        var target = document.getElementById(targetId);
+        var button = document.getElementById(buttonId);
+        target.textContent = raw || t('oidcSettings.notAvailable');
+        button.disabled = !raw;
+    }
+
+    function setBadge(elementId, meta) {
+        var badge = document.getElementById(elementId);
+        badge.className = 'oidc-badge ' + meta.className;
+        badge.textContent = t(meta.labelKey);
+    }
+
+    function renderEndpoints(data) {
+        setEndpoint('oidcIssuerCopy', 'oidcIssuer', data.issuer);
+        setEndpoint('oidcDiscoveryCopy', 'oidcDiscoveryUrl', data.discovery_url);
+        setEndpoint('oidcJwksCopy', 'oidcJwksUri', data.jwks_uri);
+    }
+
+    function renderCurrentKey(data) {
+        var keys = Array.isArray(data.keys) ? data.keys : [];
+        var kid = text(data.active_kid);
+        var active = null;
+        var i;
+        for (i = 0; i < keys.length; i++) {
+            if (keys[i] && keys[i].kid === kid && isTrue(keys[i].is_current)) {
+                active = keys[i];
+                break;
+            }
+        }
+        if (!active) {
+            for (i = 0; i < keys.length; i++) {
+                if (keys[i] && keys[i].kid === kid) {
+                    active = keys[i];
+                    break;
+                }
+            }
+        }
+        document.getElementById('oidcActiveKid').textContent = kid || t('oidcSettings.notAvailable');
+        document.getElementById('oidcActiveAlgorithm').textContent = text(data.active_algorithm) || t('oidcSettings.notAvailable');
+        setBadge('oidcActiveStatus', STATUS_META[active && active.status] || STATUS_META.unknown);
+        document.getElementById('oidcActiveActivatedAt').textContent = active
+            ? formatTime(active.activated_at || active.create_time)
+            : t('oidcSettings.notAvailable');
+    }
+
+    function renderKeyRows(keys) {
+        var rows = document.getElementById('oidcKeyRows');
+        var list = Array.isArray(keys) ? keys.filter(function(item) { return !!item; }) : [];
+        if (!list.length) {
+            rows.innerHTML = '<tr><td class="oidc-empty-cell" colspan="7">' + escapeHtml(t('oidcSettings.noKeys')) + '</td></tr>';
+            return;
+        }
+        rows.innerHTML = list.map(function(item) {
+            var meta = STATUS_META[item.status] || STATUS_META.unknown;
+            return '<tr>'
+                + '<td class="oidc-mono">' + escapeHtml(text(item.kid) || t('oidcSettings.notAvailable')) + '</td>'
+                + '<td>' + escapeHtml(text(item.algorithm) || t('oidcSettings.notAvailable')) + '</td>'
+                + '<td><span class="oidc-badge ' + meta.className + '">' + escapeHtml(t(meta.labelKey)) + '</span></td>'
+                + '<td>' + escapeHtml(isTrue(item.is_current) ? t('oidcSettings.yes') : t('oidcSettings.no')) + '</td>'
+                + '<td>' + formatTime(item.activated_at) + '</td>'
+                + '<td>' + formatTime(item.retired_at) + '</td>'
+                + '<td>' + formatTime(item.create_time) + '</td>'
+                + '</tr>';
+        }).join('');
+    }
+
+    function loadSettings(message) {
+        clearError();
+        main.setAttribute('aria-busy', 'true');
+        announce(message || t('oidcSettings.loading'));
+        getApi(SETTINGS_URL, function(res) {
+            main.setAttribute('aria-busy', 'false');
+            if (!res || res.code !== 200) {
+                showError((res && res.msg) || t('oidcSettings.loadFailed'));
+                announce(t('oidcSettings.loadFailed'));
+                return;
+            }
+            var data = res.data || {};
+            renderEndpoints(data);
+            renderCurrentKey(data);
+            renderKeyRows(data.keys);
+            announce(t('oidcSettings.liveReady'));
+        });
+    }
+
+    function writeToClipboard(value) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            return navigator.clipboard.writeText(value);
+        }
+        return new Promise(function(resolve, reject) {
+            var input = document.createElement('textarea');
+            input.value = value;
+            input.setAttribute('readonly', '');
+            input.style.position = 'fixed';
+            input.style.top = '-9999px';
+            document.body.appendChild(input);
+            input.select();
+            try {
+                var copied = document.execCommand('copy');
+                document.body.removeChild(input);
+                if (copied) resolve(); else reject(new Error('copy failed'));
+            } catch (error) {
+                document.body.removeChild(input);
+                reject(error);
+            }
+        });
+    }
+
+    function flashCopy(button, feedback) {
+        clearTimeout(button._oidcCopyTimer);
+        button.textContent = feedback;
+        button._oidcCopyTimer = setTimeout(function() {
+            button.textContent = t('oidcSettings.copy');
+        }, 2000);
+    }
+
+    Array.prototype.forEach.call(document.querySelectorAll('[data-copy-target]'), function(button) {
+        button.addEventListener('click', function() {
+            var target = document.getElementById(button.getAttribute('data-copy-target'));
+            var value = target ? target.textContent : '';
+            if (!value) return;
+            writeToClipboard(value).then(function() {
+                flashCopy(button, t('oidcSettings.copied'));
+                announce(t('oidcSettings.copied'));
+            }).catch(function() {
+                flashCopy(button, t('oidcSettings.copyFailed'));
+                announce(t('oidcSettings.copyFailed'));
+            });
+        });
+    });
+
+    function setRotating(active) {
+        rotateBtn.disabled = active;
+        rotateBtn.setAttribute('aria-busy', active ? 'true' : 'false');
+        rotateSpinner.hidden = !active;
+        rotateLabel.textContent = active ? t('oidcSettings.rotating') : t('oidcSettings.rotateKey');
+    }
+
+    rotateBtn.addEventListener('click', function() {
+        layer.confirm(t('oidcSettings.confirmRotateText'), {
+            icon: 3,
+            title: t('oidcSettings.confirmRotateTitle'),
+            btn: [t('oidcSettings.confirmRotate'), t('oidcSettings.cancelRotate')]
+        }, function(index) {
+            layer.close(index);
+            clearError();
+            setRotating(true);
+            announce(t('oidcSettings.rotating'));
+            postApi(ROTATE_URL, null, function(res) {
+                setRotating(false);
+                if (!res || res.code !== 200) {
+                    showError((res && res.msg) || t('oidcSettings.rotateFailed'));
+                    announce(t('oidcSettings.rotateFailed'));
+                    return;
+                }
+                loadSettings(t('oidcSettings.rotateSuccess'));
+            });
+        });
+    });
+
+    loadSettings();
+});
+</script>
+</body>
+</html>

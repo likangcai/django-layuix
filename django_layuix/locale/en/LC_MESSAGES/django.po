@@ -1,0 +1,569 @@
+# Django Layuix Admin - English API messages
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: django-layuix 2.4.48\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-30 00:00+0000\n"
+"PO-Revision-Date: 2026-11-30 00:00+0000\n"
+"Last-Translator: Yingzi\n"
+"Language-Team: English\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "API Key 不能为空"
+msgstr "API key is required"
+
+msgid "API Key 无效或已过期，请检查并更新您的 API 密钥"
+msgstr "API key is invalid or expired; check and update your API key"
+
+msgid "DSD 策略必须是 greedy 或 explicit"
+msgstr "DSD strategy must be greedy or explicit"
+
+msgid "ID 必须是整数"
+msgstr "ID must be an integer"
+
+msgid "Token 已刷新"
+msgstr "Token refreshed"
+
+msgid "level 必须是整数"
+msgstr "level must be an integer"
+
+msgid "max_level 必须是整数"
+msgstr "max_level must be an integer"
+
+msgid "上传成功"
+msgstr "Upload succeeded"
+
+msgid "上级节点不能是自身或后代"
+msgstr "Parent node cannot be itself or a descendant"
+
+msgid "上级节点参数无效"
+msgstr "Invalid parent node parameter"
+
+msgid "上级节点或排序参数无效"
+msgstr "Invalid parent node or sort parameter"
+
+msgid "上级菜单不存在"
+msgstr "Parent menu not found"
+
+msgid "上级菜单不存在或不可授权"
+msgstr "Parent menu not found or cannot be authorized"
+
+msgid "上级菜单不能形成循环"
+msgstr "Parent menu cannot form a cycle"
+
+msgid "上级角色不能是自身"
+msgstr "Parent role cannot be itself"
+
+msgid "上级角色必须是整数"
+msgstr "Parent role must be an integer"
+
+msgid "不支持的语言"
+msgstr "Unsupported language"
+
+msgid "不能删除当前登录用户"
+msgstr "Cannot delete the current user"
+
+msgid "不能删除超级管理员或内置管理员"
+msgstr "Cannot delete a superuser or built-in administrator"
+
+msgid "不能禁用当前登录用户"
+msgstr "Cannot disable the current user"
+
+msgid "不能禁用超级管理员或内置管理员"
+msgstr "Cannot disable a superuser or built-in administrator"
+
+msgid "不能重置超级管理员或内置管理员密码"
+msgstr "Cannot reset a superuser or built-in administrator password"
+
+msgid "业务按钮权限不存在或不可删除"
+msgstr "Business button permission not found or cannot be deleted"
+
+msgid "两次密码不一致"
+msgstr "Passwords do not match"
+
+msgid "主题已切换"
+msgstr "Theme switched"
+
+msgid "互斥权限不存在或未配置权限标识"
+msgstr "Mutex permission not found or has no permission code"
+
+msgid "互斥类型必须是 ssd 或 dsd"
+msgstr "Mutex type must be ssd or dsd"
+
+msgid "互斥约束至少包含两个角色"
+msgstr "Mutex constraint requires at least two roles"
+
+msgid "互斥组不存在"
+msgstr "Mutex group not found"
+
+msgid "互斥组名称不能为空"
+msgstr "Mutex group name is required"
+
+msgid "互斥组名称已存在"
+msgstr "Mutex group name already exists"
+
+msgid "互斥组至少需要两个角色或权限"
+msgstr "Mutex group requires at least two roles or permissions"
+
+msgid "人数上限/作用域层数必须是整数"
+msgstr "Role limit and scope depth must be integers"
+
+msgid "人数上限必须是整数"
+msgstr "Role limit must be an integer"
+
+msgid "仅支持 JPG、PNG、GIF、WebP 格式"
+msgstr "Only JPG, PNG, GIF and WebP are supported"
+
+msgid "仅支持 JPG、PNG、GIF、WebP、ICO 格式"
+msgstr "Only JPG, PNG, GIF, WebP and ICO are supported"
+
+msgid "以下权限码已由内置目录管理，不能重复创建：%s"
+msgstr "The following permission codes are managed by the built-in catalog and cannot be created again: %s"
+
+msgid "任职已结束"
+msgstr "Assignment ended"
+
+msgid "任职记录不存在"
+msgstr "Assignment record not found"
+
+msgid "会员等级不存在"
+msgstr "Member level not found"
+
+msgid "作用域层数必须是非负整数"
+msgstr "Scope depth must be a non-negative integer"
+
+msgid "保存成功"
+msgstr "Saved"
+
+msgid "内置系统配置不能删除"
+msgstr "Built-in system configuration cannot be deleted"
+
+msgid "分页参数必须是整数"
+msgstr "Pagination parameters must be integers"
+
+msgid "分页参数超出范围"
+msgstr "Pagination parameters out of range"
+
+msgid "创建成功"
+msgstr "Created"
+
+msgid "删除成功"
+msgstr "Deleted"
+
+msgid "前置策略必须是 auto_grant 或 reject"
+msgstr "Prerequisite strategy must be auto_grant or reject"
+
+msgid "前置角色不存在"
+msgstr "Prerequisite role not found"
+
+msgid "单次最多操作 500 条"
+msgstr "At most 500 records can be processed at once"
+
+msgid "原密码错误"
+msgstr "Current password is incorrect"
+
+msgid "只能为目录或菜单生成按钮权限"
+msgstr "Button permissions can only be generated for directories or menus"
+
+msgid "同一字典下的数据值不能重复"
+msgstr "Value must be unique within the dictionary"
+
+msgid "命令不能为空"
+msgstr "Command is required"
+
+msgid "图片文件不能超过 2MB"
+msgstr "Image file cannot exceed 2MB"
+
+msgid "地区不存在"
+msgstr "Region not found"
+
+msgid "地区名称和行政编码不能为空"
+msgstr "Region name and code are required"
+
+msgid "地区节点不存在"
+msgstr "Region node not found"
+
+msgid "复制成功"
+msgstr "Copied"
+
+msgid "头像上传成功"
+msgstr "Avatar uploaded"
+
+msgid "头像文件不是有效图片"
+msgstr "Avatar file is not a valid image"
+
+msgid "头像文件不能超过 2MB"
+msgstr "Avatar file cannot exceed 2MB"
+
+msgid "字典不存在"
+msgstr "Dictionary not found"
+
+msgid "字典不存在或已停用"
+msgstr "Dictionary not found or disabled"
+
+msgid "字典名称不能为空"
+msgstr "Dictionary name is required"
+
+msgid "字典编码已存在"
+msgstr "Dictionary code already exists"
+
+msgid "字典编码格式不正确"
+msgstr "Invalid dictionary code format"
+
+msgid "字典编码需以小写字母开头，仅支持字母、数字、点、下划线和短横线"
+msgstr "Dictionary code must start with a lowercase letter and contain only letters, digits, dots, underscores and hyphens"
+
+msgid "字典项不存在"
+msgstr "Dictionary item not found"
+
+msgid "密码不能为空"
+msgstr "Password is required"
+
+msgid "密码修改成功"
+msgstr "Password changed"
+
+msgid "密码重置成功"
+msgstr "Password reset"
+
+msgid "密码长度不能少于6位"
+msgstr "Password must be at least 6 characters"
+
+msgid "导入完成"
+msgstr "Import completed"
+
+msgid "导入模式无效"
+msgstr "Invalid import mode"
+
+msgid "导出格式必须是 csv 或 xlsx"
+msgstr "Export format must be csv or xlsx"
+
+msgid "岗位不存在"
+msgstr "Position not found"
+
+msgid "岗位名称和编码不能为空"
+msgstr "Position name and code are required"
+
+msgid "岗位编码已存在"
+msgstr "Position code already exists"
+
+msgid "已设为默认"
+msgstr "Set as default"
+
+msgid "已退出登录"
+msgstr "Logged out"
+
+msgid "当前用户模型不支持头像"
+msgstr "Current user model does not support avatars"
+
+msgid "按钮权限已删除"
+msgstr "Button permission deleted"
+
+msgid "按钮权限已生成"
+msgstr "Button permissions generated"
+
+msgid "排序参数无效"
+msgstr "Invalid sort parameter"
+
+msgid "排序必须是整数"
+msgstr "Sort must be an integer"
+
+msgid "数据作用域节点不存在或已停用"
+msgstr "Data scope node not found or disabled"
+
+msgid "文件内容不是有效图片"
+msgstr "File content is not a valid image"
+
+msgid "新密码不能为空"
+msgstr "New password is required"
+
+msgid "新密码长度不能少于6位"
+msgstr "New password must be at least 6 characters"
+
+msgid "无权以超级管理员上下文调试策略"
+msgstr "No permission to debug policies in superuser context"
+
+msgid "无权限"
+msgstr "Permission denied"
+
+msgid "无权限设置超级管理员"
+msgstr "No permission to set superuser"
+
+msgid "日志内容不能为空"
+msgstr "Log content is required"
+
+msgid "日志路径包含非法字符"
+msgstr "Log path contains illegal characters"
+
+msgid "显示名称和数据值不能为空"
+msgstr "Display name and value are required"
+
+msgid "更新成功"
+msgstr "Updated"
+
+msgid "服务器不存在"
+msgstr "Server not found"
+
+msgid "服务器不存在，请刷新页面后重试"
+msgstr "Server not found; refresh and retry"
+
+msgid "服务器未安装 openpyxl，无法导出 Excel"
+msgstr "openpyxl is not installed; Excel export unavailable"
+
+msgid "未安装 openai 库，请运行: pip install openai"
+msgstr "openai is not installed; run: pip install openai"
+
+msgid "未登录"
+msgstr "Not logged in"
+
+msgid "未配置 API Key，请在配置中填写有效的 API 密钥"
+msgstr "API key is not configured; provide a valid API key in settings"
+
+msgid "未配置模型名称，请填写正确的模型名称（如：gpt-4o-mini, qwen-turbo, deepseek-chat 等）"
+msgstr "Model name is not configured; provide a valid model name (for example gpt-4o-mini, qwen-turbo, deepseek-chat)"
+
+msgid "权限不存在"
+msgstr "Permission not found"
+
+msgid "核心权限不能停用"
+msgstr "Core permission cannot be disabled"
+
+msgid "核心权限不能删除"
+msgstr "Core permission cannot be deleted"
+
+msgid "模型名称不能为空"
+msgstr "Model name is required"
+
+msgid "每用户角色数必须是整数"
+msgstr "Maximum roles per user must be an integer"
+
+msgid "注册功能未开放"
+msgstr "Registration is disabled"
+
+msgid "注册成功"
+msgstr "Registered"
+
+msgid "状态值无效"
+msgstr "Invalid status"
+
+msgid "状态已更新"
+msgstr "Status updated"
+
+msgid "用户 ID 列表无效"
+msgstr "Invalid user ID list"
+
+msgid "用户 ID 必须是整数"
+msgstr "User ID must be an integer"
+
+msgid "用户不存在"
+msgstr "User not found"
+
+msgid "用户名不能为空"
+msgstr "Username is required"
+
+msgid "用户名已存在"
+msgstr "Username already exists"
+
+msgid "用户名或密码错误"
+msgstr "Invalid username or password"
+
+msgid "用户已被禁用"
+msgstr "User is disabled"
+
+msgid "目标用户不存在"
+msgstr "Target user not found"
+
+msgid "等级名称和编码不能为空"
+msgstr "Level name and code are required"
+
+msgid "等级编码已存在"
+msgstr "Level code already exists"
+
+msgid "策略不存在"
+msgstr "Policy not found"
+
+msgid "策略名称和资源不能为空"
+msgstr "Policy name and resource are required"
+
+msgid "系统内置字典不允许修改编码"
+msgstr "Built-in dictionary code cannot be changed"
+
+msgid "系统内置字典不可删除"
+msgstr "Built-in dictionary cannot be deleted"
+
+msgid "系统内置角色不能修改状态"
+msgstr "Built-in role status cannot be changed"
+
+msgid "系统内置角色不能删除：%s"
+msgstr "Built-in role cannot be deleted: %s"
+
+msgid "系统内置角色不能复制"
+msgstr "Built-in role cannot be copied"
+
+msgid "系统内置角色无法删除"
+msgstr "Built-in role cannot be deleted"
+
+msgid "约束不存在"
+msgstr "Constraint not found"
+
+msgid "约束名称不能为空"
+msgstr "Constraint name is required"
+
+msgid "约束名称已存在"
+msgstr "Constraint name already exists"
+
+msgid "缺少目标状态"
+msgstr "Target status is required"
+
+msgid "节点不存在"
+msgstr "Node not found"
+
+msgid "节点编码和名称不能为空"
+msgstr "Node code and name are required"
+
+msgid "节点编码已存在"
+msgstr "Node code already exists"
+
+msgid "菜单不存在"
+msgstr "Menu not found"
+
+msgid "菜单名称不能为空"
+msgstr "Menu name is required"
+
+msgid "行政编码已存在"
+msgstr "Administrative code already exists"
+
+msgid "表达式无效：%s"
+msgstr "Invalid expression: %s"
+
+msgid "角色 ID 格式错误"
+msgstr "Invalid role ID"
+
+msgid "角色不存在"
+msgstr "Role not found"
+
+msgid "角色名称不能为空"
+msgstr "Role name is required"
+
+msgid "角色名称和编码不能为空"
+msgstr "Role name and code are required"
+
+msgid "角色名称或编码已存在"
+msgstr "Role name or code already exists"
+
+msgid "角色编码不能为空"
+msgstr "Role code is required"
+
+msgid "角色编码已存在"
+msgstr "Role code already exists"
+
+msgid "记录不存在"
+msgstr "Record not found"
+
+msgid "该任职记录已结束"
+msgstr "Assignment record has ended"
+
+msgid "该命令存在安全风险，已被拦截"
+msgstr "Command was blocked for security reasons"
+
+msgid "该用户名为系统保留名称"
+msgstr "Username is reserved"
+
+msgid "该节点已被角色数据范围引用，不能删除"
+msgstr "Node is referenced by a role data scope and cannot be deleted"
+
+msgid "该菜单下有子菜单，无法删除"
+msgstr "Menu has child menus and cannot be deleted"
+
+msgid "语言已切换"
+msgstr "Language switched"
+
+msgid "请先删除下级地区"
+msgstr "Delete child regions first"
+
+msgid "请先删除下级部门"
+msgstr "Delete child departments first"
+
+msgid "请填写完整密码信息"
+msgstr "Provide complete password information"
+
+msgid "请求频率超限，请稍后重试或升级您的 API 套餐"
+msgstr "Rate limit exceeded; retry later or upgrade your API plan"
+
+msgid "请至少选择一个按钮动作"
+msgstr "Select at least one button action"
+
+msgid "请输入用户名和密码"
+msgstr "Enter username and password"
+
+msgid "请选择 CSV 或 Excel 文件"
+msgstr "Select a CSV or Excel file"
+
+msgid "请选择图片文件"
+msgstr "Select an image file"
+
+msgid "请选择头像文件"
+msgstr "Select an avatar file"
+
+msgid "请选择数据"
+msgstr "Select data"
+
+msgid "请选择有效的上级菜单"
+msgstr "Select a valid parent menu"
+
+msgid "请选择要删除的数据"
+msgstr "Select data to delete"
+
+msgid "请选择要删除的用户"
+msgstr "Select users to delete"
+
+msgid "请选择要删除的角色"
+msgstr "Select roles to delete"
+
+msgid "连接成功"
+msgstr "Connection succeeded"
+
+msgid "连接超时，请检查网络或 Base URL 是否正确"
+msgstr "Connection timed out; check network or Base URL"
+
+msgid "邮箱格式不正确"
+msgstr "Invalid email format"
+
+msgid "部分角色不存在"
+msgstr "Some roles do not exist"
+
+msgid "部门不存在"
+msgstr "Department not found"
+
+msgid "部门名称和编码不能为空"
+msgstr "Department name and code are required"
+
+msgid "部门编码已存在"
+msgstr "Department code already exists"
+
+msgid "配置不存在"
+msgstr "Configuration not found"
+
+msgid "配置不存在，请刷新页面后重试"
+msgstr "Configuration not found; refresh and retry"
+
+msgid "配置已删除"
+msgstr "Configuration deleted"
+
+msgid "配置更新成功"
+msgstr "Configuration updated"
+
+msgid "配置添加成功"
+msgstr "Configuration created"
+
+msgid "配置键不能为空"
+msgstr "Configuration key is required"
+
+msgid "配置键已存在"
+msgstr "Configuration key already exists"
+
+msgid "任职生效日期格式必须为 YYYY-MM-DD"
+msgstr "Effective date must be in YYYY-MM-DD format"

@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title data-i18n="token.title">访问令牌</title>
+    <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
+    <link rel="stylesheet" href="/static/layui/lib/layui.css">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.88">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.88">
+    <script>
+        (function() {
+            var themeMode = 'light';
+            try {
+                themeMode = window.parent.document.documentElement.getAttribute('data-theme-mode') || localStorage.getItem('theme') || 'light';
+            } catch (e) {
+                themeMode = localStorage.getItem('theme') || 'light';
+            }
+            if (['light', 'dark', 'high-contrast'].indexOf(themeMode) < 0) themeMode = 'light';
+            document.documentElement.setAttribute('data-theme-mode', themeMode);
+        })();
+    </script>
+    <style>
+        .token-toolbar {
+            display: flex; flex-wrap: wrap; align-items: center;
+            gap: 12px; padding: 16px 18px;
+        }
+        .token-toolbar > .layui-input,
+        .token-toolbar > .layui-form-select { flex: 1 1 280px; min-width: 220px; }
+        .token-toolbar > .layui-form-select { flex: 0 0 168px; width: 168px; }
+        .token-toolbar .layui-btn { margin-left: 0; height: 36px; line-height: 36px; }
+        .token-toolbar-actions { display: flex; gap: 8px; margin-left: auto; }
+        @media (max-width: 768px) {
+            .token-toolbar > .layui-input,
+            .token-toolbar > .layui-form-select { flex-basis: 100%; width: 100%; }
+            .token-toolbar-actions { margin-left: 0; width: 100%; }
+            .token-toolbar-actions .layui-btn { flex: 1; }
+        }
+    </style>
+</head>
+<body>
+<div class="page-container policy-console">
+    <div class="search-card">
+        <form class="layui-form token-toolbar" lay-filter="tokenSearchForm">
+            <input type="text" id="tokenKeyword" class="layui-input" placeholder="{{ t('token.searchPlaceholder') }}" autocomplete="off">
+            <select id="tokenStatusFilter" aria-label="{{ t('token.status') }}">
+                <option value="">{{ t('token.allStatus') }}</option>
+                <option value="1">{{ t('token.active') }}</option>
+                <option value="2">{{ t('token.expired') }}</option>
+                <option value="0">{{ t('token.revoked') }}</option>
+            </select>
+            <div class="token-toolbar-actions">
+                <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="searchTokensBtn" data-ui-action="search">{{ t('common.search') }}</button>
+                <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="resetTokensBtn" data-ui-action="reset">{{ t('common.reset') }}</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="table-card">
+        <table id="tokenTable" lay-filter="tokenTable"></table>
+    </div>
+</div>
+
+<script type="text/html" id="tokenStatusTpl">
+    {{# if(d.display_status === 2){ }}
+    <span class="layui-badge layui-bg-orange">{{ t('token.expired') }}</span>
+    {{# } else if(d.display_status === 1){ }}
+    <span class="layui-badge layui-bg-green">{{ t('token.active') }}</span>
+    {{# } else { }}
+    <span class="layui-badge layui-bg-gray">{{ t('token.revoked') }}</span>
+    {{# } }}
+</script>
+
+<script type="text/html" id="tokenDeviceTpl">
+    {{ escapeHtml(d.device || '') }}
+    {{# if(d.is_current){ }}
+    <span class="layui-badge layui-bg-blue">当前设备</span>
+    {{# } }}
+</script>
+
+<!-- 撤销按钮不再由 LayuiUI.hasPerm('token:delete') 控制：用户可撤销自己的令牌 -->
+<script type="text/html" id="tokenOperateTpl">
+    {{# if(d.display_status === 1){ }}
+    <button type="button" class="layui-btn layui-btn-xs layui-btn-danger" lay-event="revoke">{{ t('token.revoke') }}</button>
+    {{# } }}
+</script>
+
+<script src="/static/layui/lib/layui.js"></script>
+<script src="/static/layui/js/common.js?v=2.4.88"></script>
+<script src="/static/layui/js/i18n.js?v=2.4.88"></script>
+<script>
+I18N.getLang();
+renderI18n();
+document.title = t('token.title');
+layui.use(['table', 'layer', 'form'], function() {
+    var table = layui.table;
+    var layer = layui.layer;
+    var form = layui.form;
+    var $ = layui.$;
+
+    function queryParams() {
+        return {
+            keyword: $('#tokenKeyword').val().trim(),
+            status: $('#tokenStatusFilter').val() || ''
+        };
+    }
+
+    // 后端未补充 i18n 键时，这里提供中文/英文兜底文案
+    function tokenText(key, zh, en) {
+        var value = t(key);
+        if (value && value !== key) return value;
+        return (window.I18N && window.I18N.currentLang === 'en') ? en : zh;
+    }
+
+    var tableIns = LayuiUI.table({
+        elem: '#tokenTable',
+        id: 'tokenTable',
+        url: '/admin/api/rbac/tokens/',
+        where: queryParams(),
+        request: {pageName: 'page', limitName: 'page_size'},
+        parseData: function(res) {
+            return {
+                code: res.code === 200 ? 0 : res.code,
+                msg: res.msg,
+                count: (res.data && res.data.total) || 0,
+                data: (res.data && res.data.list) || []
+            };
+        },
+        page: LayuiUI.standardPage(),
+        height: LayuiUI.listHeight(),
+        defaultToolbar: [],
+        cols: [[
+            {field: 'device', title: t('token.device'), minWidth: 120, templet: '#tokenDeviceTpl'},
+            {field: 'client_ip', title: t('token.clientIp'), width: 140},
+            {field: 'user_agent', title: t('token.userAgent'), minWidth: 220},
+            {field: 'issued_at', title: t('token.issuedAt'), width: 170},
+            {field: 'expires_at', title: t('token.expiresAt'), width: 170},
+            {field: 'last_used_at', title: t('token.lastUsedAt'), width: 170},
+            {field: 'status', title: t('token.status'), width: 90, align: 'center', templet: '#tokenStatusTpl'},
+            {title: t('common.operation'), width: 90, align: 'center', fixed: 'right', toolbar: '#tokenOperateTpl'}
+        ]]
+    });
+
+    function reload() {
+        tableIns.reload({
+            where: queryParams(),
+            page: LayuiUI.standardPage({curr: 1})
+        });
+    }
+
+    table.on('tool(tokenTable)', function(obj) {
+        if (obj.event !== 'revoke') return;
+        var hint = tokenText('token.revokeCurrentHint', '撤销当前令牌会退出登录', 'Revoking the current token will sign you out');
+        var message = obj.data.is_current
+            ? tokenText('token.confirmRevokeCurrent', '撤销当前令牌会退出登录，确定继续吗？', 'Revoking the current token will sign you out. Continue?')
+            : t('token.confirmRevoke') + ' ' + hint;
+        layer.confirm(message, {icon: 3, title: t('common.confirm')}, function(index) {
+            layer.close(index);
+            postApi('/admin/api/rbac/tokens/' + obj.data.id + '/revoke/', {}, function(res) {
+                if (res.code === 200) {
+                    layer.msg(t('token.revokeSuccess'), {icon: 1});
+                    if (obj.data.is_current) {
+                        // 当前令牌已撤销，本地凭据立即失效并跳转登录
+                        clearToken();
+                        clearRefreshToken();
+                        setTimeout(function() { window.location.href = '/admin/login/'; }, 800);
+                        return;
+                    }
+                } else {
+                    layer.msg(res.msg || t('common.fail'), {icon: 2});
+                }
+                tableIns.reload();
+            });
+        });
+    });
+
+    $('#searchTokensBtn').on('click', reload);
+    $('#tokenKeyword').on('keydown', function(event) {
+        if (event.key === 'Enter') { event.preventDefault(); reload(); }
+    });
+    $('#resetTokensBtn').on('click', function() {
+        $('#tokenKeyword').val('');
+        $('#tokenStatusFilter').val('');
+        form.render('select');
+        reload();
+    });
+});
+</script>
+</body>
+</html>

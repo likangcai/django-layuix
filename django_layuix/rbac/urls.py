@@ -4,8 +4,35 @@
 # @Date      : 2026-11-26 22:19
 # @FileName  : urls.py
 # -----------------------------
+from django.conf import settings
 from django.urls import path
-from . import data_admin_views, dictionary_views, permission_catalog_views, views
+from . import (
+    data_admin_views, dictionary_views, enterprise_views,
+    permission_catalog_views, views,
+)
+
+# OAuth2 协议端点自带客户端认证，不依赖后台 AuthToken 写保护。
+# 仅把这些路径加入公开写接口白名单，避免外部客户端的 Basic/body 认证被通用中间件拦截。
+_OAUTH2_PUBLIC_PATHS = [
+    '/admin/api/rbac/oauth2/authorize/',
+    '/admin/api/rbac/oauth2/token/',
+    '/admin/api/rbac/oauth2/introspect/',
+    '/admin/api/rbac/oauth2/revoke/',
+    '/admin/api/rbac/oauth2/device_authorize/',
+    '/admin/api/rbac/oauth2/device/confirm/',
+    '/admin/api/rbac/oidc/.well-known/openid-configuration',
+    '/admin/api/rbac/oidc/jwks.json',
+]
+_configured_public_paths = getattr(settings, 'LAYUIX_PUBLIC_API_PATHS', None)
+if _configured_public_paths is None:
+    _api_prefixes = getattr(settings, 'LAYUIX_API_PREFIXES', ['/admin/api/']) or ['/admin/api/']
+    _configured_public_paths = (
+        [str(prefix).rstrip('/') + '/rbac/login/' for prefix in _api_prefixes]
+        + [str(prefix).rstrip('/') + '/rbac/register/' for prefix in _api_prefixes]
+    )
+settings.LAYUIX_PUBLIC_API_PATHS = list(dict.fromkeys(
+    list(_configured_public_paths) + _OAUTH2_PUBLIC_PATHS
+))
 
 urlpatterns = [
     # 用户信息与菜单
@@ -36,12 +63,98 @@ urlpatterns = [
 
     # 登录（CSRF 豁免回退）
     path('login/', views.api_login, name='rbac_api_login'),
+    path('token/refresh/', views.api_token_refresh, name='rbac_token_refresh'),
 
     # 登出
     path('logout/', views.logout, name='rbac_logout'),
 
     # 会话换取 Token（同源写请求 Token 自动恢复）
     path('token/issue/', views.api_token_issue, name='rbac_token_issue'),
+    path('tokens/', views.api_token_list, name='rbac_token_list'),
+    path('tokens/<int:pk>/revoke/', views.api_token_revoke, name='rbac_token_revoke'),
+    path('plugins/dependencies/', views.plugin_dependencies, name='rbac_plugin_dependencies'),
+
+    # 多租户
+    path('tenants/', enterprise_views.tenant_list, name='rbac_tenant_list'),
+    path('tenants/current/', enterprise_views.tenant_current, name='rbac_tenant_current'),
+    path('tenants/switch/', enterprise_views.tenant_switch, name='rbac_tenant_switch'),
+    path('tenants/manage/', enterprise_views.tenant_manage, name='rbac_tenant_manage'),
+
+    # 任意颜色主题
+    path('theme/custom/', enterprise_views.custom_theme, name='rbac_custom_theme'),
+
+    # 完整 OAuth2 服务端
+    path('oauth2/authorize/', enterprise_views.oauth2_authorize, name='rbac_oauth2_authorize'),
+    path('oauth2/token/', enterprise_views.oauth2_token, name='rbac_oauth2_token'),
+    path('oauth2/userinfo/', enterprise_views.oauth2_userinfo, name='rbac_oauth2_userinfo'),
+    path('oauth2/introspect/', enterprise_views.oauth2_introspect, name='rbac_oauth2_introspect'),
+    path('oauth2/revoke/', enterprise_views.oauth2_revoke, name='rbac_oauth2_revoke'),
+    path('oauth2/device_authorize/', enterprise_views.oauth2_device_authorize, name='rbac_oauth2_device_authorize'),
+    path('oauth2/device/confirm/', enterprise_views.oauth2_device_confirm, name='rbac_oauth2_device_confirm'),
+
+    # OAuth2 管理 API：仍受后台 Token/Origin 写保护，不加入公开路径白名单
+    path(
+        'oauth2/admin/clients/', enterprise_views.oauth2_admin_clients,
+        name='rbac_oauth2_admin_clients',
+    ),
+    path(
+        'oauth2/admin/clients/<str:client_id>/update/',
+        enterprise_views.oauth2_admin_client_update,
+        name='rbac_oauth2_admin_client_update',
+    ),
+    path(
+        'oauth2/admin/tokens/', enterprise_views.oauth2_admin_tokens,
+        name='rbac_oauth2_admin_tokens',
+    ),
+    path(
+        'oauth2/admin/tokens/<str:jti>/revoke/',
+        enterprise_views.oauth2_admin_token_revoke,
+        name='rbac_oauth2_admin_token_revoke',
+    ),
+    path(
+        'oauth2/admin/device-codes/', enterprise_views.oauth2_admin_device_codes,
+        name='rbac_oauth2_admin_device_codes',
+    ),
+
+    # OpenID Connect：discovery/JWKS 公开，管理接口由 oidc:manage 保护
+    path(
+        'oidc/.well-known/openid-configuration', enterprise_views.oidc_discovery,
+        name='rbac_oidc_discovery',
+    ),
+    path('oidc/jwks.json', enterprise_views.oidc_jwks, name='rbac_oidc_jwks'),
+    path('oidc/settings/', enterprise_views.oidc_settings, name='rbac_oidc_settings'),
+    path(
+        'oidc/keys/rotate/', enterprise_views.oidc_rotate_key,
+        name='rbac_oidc_rotate_key',
+    ),
+
+    # 插件工具链
+    path('plugins/install/', enterprise_views.plugin_install, name='rbac_plugin_install'),
+    path('plugins/install-status/', enterprise_views.plugin_install_status, name='rbac_plugin_install_status'),
+    path('plugins/<str:plugin_key>/config/', enterprise_views.plugin_config_save, name='rbac_plugin_config_save'),
+    path('plugins/<str:plugin_key>/enable/', enterprise_views.plugin_enable, name='rbac_plugin_enable'),
+    path('plugins/<str:plugin_key>/disable/', enterprise_views.plugin_disable, name='rbac_plugin_disable'),
+    path('plugins/<str:plugin_key>/reload/', enterprise_views.plugin_reload, name='rbac_plugin_reload'),
+    path('plugins/<str:plugin_key>/unload/', enterprise_views.plugin_unload, name='rbac_plugin_unload'),
+
+    # 高级能力
+    path('abac/debug/', enterprise_views.abac_debug, name='rbac_abac_debug'),
+    path('current-user/routes/', enterprise_views.current_user_routes, name='rbac_current_user_routes'),
+    path('batch-tasks/', enterprise_views.batch_task_list, name='rbac_batch_task_list'),
+    path('batch-tasks/update/', enterprise_views.batch_task_update, name='rbac_batch_task_update'),
+
+    # 消息推送管理
+    path('message/channels/', views.message_channel_list, name='rbac_message_channel_list'),
+    path('message/channels/create/', views.message_channel_create, name='rbac_message_channel_create'),
+    path('message/channels/<int:pk>/update/', views.message_channel_update, name='rbac_message_channel_update'),
+    path('message/channels/<int:pk>/delete/', views.message_channel_delete, name='rbac_message_channel_delete'),
+    path('message/channels/<int:pk>/test/', views.message_channel_test, name='rbac_message_channel_test'),
+    path('message/templates/', views.message_template_list, name='rbac_message_template_list'),
+    path('message/templates/create/', views.message_template_create, name='rbac_message_template_create'),
+    path('message/templates/<int:pk>/update/', views.message_template_update, name='rbac_message_template_update'),
+    path('message/templates/<int:pk>/delete/', views.message_template_delete, name='rbac_message_template_delete'),
+    path('message/send/', views.message_send, name='rbac_message_send'),
+    path('message/logs/', views.message_log_list, name='rbac_message_log_list'),
 
     # 统计
     path('stats/', views.stats_data, name='rbac_stats_data'),
@@ -50,6 +163,8 @@ urlpatterns = [
     path('menus/tree/', views.menu_tree, name='rbac_menu_tree'),
     path('menus/frontend/', views.frontend_menu_tree, name='rbac_frontend_menu_tree'),
     path('menus/create/', views.menu_create, name='rbac_menu_create'),
+    path('menus/import/preview/', views.menu_import_preview, name='rbac_menu_import_preview'),
+    path('menus/import/', views.menu_import, name='rbac_menu_import'),
     path('menus/<int:pk>/', views.menu_detail, name='rbac_menu_detail'),
     path('menus/<int:pk>/generate-permissions/', views.menu_generate_permissions, name='rbac_menu_generate_permissions'),
 
@@ -76,6 +191,12 @@ urlpatterns = [
     path('users/<int:pk>/status/', views.user_toggle_status, name='rbac_user_toggle_status'),
     path('users/<int:pk>/position-assignments/', views.user_position_assignments, name='rbac_user_position_assignments'),
     path('position-assignments/<int:pk>/end/', views.end_position_assignment, name='rbac_end_position_assignment'),
+    path('position-assignments/export/', data_admin_views.position_assignment_export, name='rbac_position_assignment_export'),
+    path('position-changes/', views.position_change_create, name='rbac_position_change_create'),
+    path('position-changes/list/', views.position_change_list, name='rbac_position_change_list'),
+    path('position-changes/<int:pk>/approve/', views.position_change_decide, {'decision': 'approve'}, name='rbac_position_change_approve'),
+    path('position-changes/<int:pk>/reject/', views.position_change_decide, {'decision': 'reject'}, name='rbac_position_change_reject'),
+    path('position-changes/<int:pk>/attachments/', views.position_change_attachment, name='rbac_position_change_attachment'),
 
     # 插件注册
     path('plugins/manifest/', views.plugin_manifest, name='rbac_plugin_manifest'),
@@ -133,6 +254,9 @@ urlpatterns = [
     path('member-levels/', data_admin_views.member_level_list, name='rbac_member_level_list'),
     path('member-levels/create/', data_admin_views.member_level_create, name='rbac_member_level_create'),
     path('member-levels/<int:pk>/', data_admin_views.member_level_detail, name='rbac_member_level_detail'),
+    path('job-levels/', data_admin_views.job_level_list, name='rbac_job_level_list'),
+    path('job-levels/create/', data_admin_views.job_level_create, name='rbac_job_level_create'),
+    path('job-levels/<int:pk>/', data_admin_views.job_level_detail, name='rbac_job_level_detail'),
 
     # 通用数据导入导出与批量操作
     path('data-export/', data_admin_views.data_export, name='rbac_data_export'),

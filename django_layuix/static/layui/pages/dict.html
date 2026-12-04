@@ -6,7 +6,8 @@
     <title data-i18n="dict.title">数据字典</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.66">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.88">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.88">
     <script>
         function syncParentTheme() {
             var themeMode = 'light';
@@ -27,7 +28,7 @@
     <style>
         body { margin: 0; padding: 0; background: var(--bg-primary); }
         .page-container { padding: 16px 18px; min-height: 100%; box-sizing: border-box; }
-        .dict-layout { display: flex; gap: 16px; height: calc(100vh - 120px); min-height: 480px; }
+        .dict-layout { display: flex; gap: 16px; height: calc(100vh - 32px); min-height: 480px; }
         .dict-panel {
             display: flex; flex-direction: column; min-width: 0; height: 100%;
             background: var(--card-bg); border: 1px solid var(--card-border);
@@ -43,11 +44,14 @@
         .dict-panel-subtitle { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
         .dict-panel-body { flex: 1; min-height: 0; padding: 12px 14px 0; display: flex; flex-direction: column; }
         .dict-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+        .dict-panel-left .dict-toolbar { flex-wrap: nowrap; }
         .dict-toolbar .layui-input { height: 34px; }
-        .dict-toolbar .dict-keyword { width: auto; flex: 1 1 150px; min-width: 120px; }
-        .dict-toolbar .dict-status { width: 110px; flex: 0 0 110px; }
-        .dict-toolbar .layui-btn { height: 34px; line-height: 34px; margin-left: 0; }
+        .dict-toolbar .dict-keyword { width: auto; flex: 1 1 120px; min-width: 100px; }
+        .dict-toolbar .dict-status,
+        .dict-toolbar .layui-form-select { width: 96px; flex: 0 0 96px; }
+        .dict-toolbar .layui-btn { height: 34px; line-height: 34px; margin-left: 0; flex: 0 0 auto; }
         .dict-table-host { flex: 1; min-height: 0; }
+        .dict-panel-left .dict-table-host .layui-table-body { overflow-x: auto; }
         .dict-code { color: var(--text-muted); font-size: 12px; margin-top: 2px; }
         .dict-system-tag { color: #b45309; background: #fffbeb; border: 1px solid #fde68a; border-radius: 4px; padding: 0 5px; font-size: 11px; }
         .dict-default-tag { color: #1d4ed8; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 4px; padding: 0 5px; font-size: 11px; }
@@ -77,9 +81,6 @@
                     <div class="dict-panel-title" data-i18n="dict.dictionaries">字典列表</div>
                     <div class="dict-panel-subtitle" data-i18n="dict.manageHint">统一维护下拉选项、状态值和业务枚举</div>
                 </div>
-                <button type="button" class="layui-btn layui-btn-sm" id="addDictBtn" data-perm="dict:add">
-                    <i class="layui-icon layui-icon-add-1"></i> <span data-i18n="dict.addDictionary">新增字典</span>
-                </button>
             </div>
             <div class="dict-panel-body">
                 <form class="layui-form dict-toolbar" lay-filter="dictSearchForm">
@@ -89,8 +90,11 @@
                         <option value="1">启用</option>
                         <option value="0">禁用</option>
                     </select>
-                    <button type="button" class="layui-btn layui-btn-sm" id="searchDictBtn">{{ t('common.search') }}</button>
-                    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="resetDictBtn">{{ t('common.reset') }}</button>
+                    <button type="button" class="layui-btn layui-btn-sm" id="searchDictBtn" data-ui-action="search">{{ t('common.search') }}</button>
+                    <button type="button" class="layui-btn layui-btn-sm" id="addDictBtn" data-ui-action="add" data-perm="dict:add">
+                        <span data-i18n="common.add">新增</span>
+                    </button>
+                    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="resetDictBtn" data-ui-action="reset">{{ t('common.reset') }}</button>
                 </form>
                 <div class="dict-table-host"><table id="dictTable" lay-filter="dictTable"></table></div>
             </div>
@@ -101,11 +105,6 @@
                 <div class="dict-current" id="currentDictTitle">
                     <span data-i18n="dict.items">字典项</span>
                 </div>
-                <div>
-                    <button type="button" class="layui-btn layui-btn-sm" id="addItemBtn" data-perm="dict:edit" disabled>
-                        <i class="layui-icon layui-icon-add-1"></i> <span data-i18n="dict.addItem">新增字典项</span>
-                    </button>
-                </div>
             </div>
             <div class="dict-panel-body">
                 <form class="layui-form dict-toolbar" lay-filter="dictItemSearchForm">
@@ -115,8 +114,11 @@
                         <option value="1">启用</option>
                         <option value="0">禁用</option>
                     </select>
-                    <button type="button" class="layui-btn layui-btn-sm" id="searchItemBtn">{{ t('common.search') }}</button>
-                    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="resetItemBtn">{{ t('common.reset') }}</button>
+                    <button type="button" class="layui-btn layui-btn-sm" id="searchItemBtn" data-ui-action="search">{{ t('common.search') }}</button>
+                    <button type="button" class="layui-btn layui-btn-sm" id="addItemBtn" data-ui-action="add" data-perm="dict:edit" disabled>
+                        <span data-i18n="common.add">新增</span>
+                    </button>
+                    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="resetItemBtn" data-ui-action="reset">{{ t('common.reset') }}</button>
                 </form>
                 <div class="dict-table-host"><table id="dictItemTable" lay-filter="dictItemTable"></table></div>
             </div>
@@ -126,6 +128,13 @@
 
 <script type="text/html" id="dictToolTpl">
     {{# var actions = []; }}
+    {{# if(LayuiUI.hasPerm('dict:edit')){ }}
+    {{# if(d.status){ }}
+    {{# actions.push({event: 'toggleStatus', label: t('common.disable'), className: 'layui-btn-primary'}); }}
+    {{# } else { }}
+    {{# actions.push({event: 'toggleStatus', label: t('common.enable'), className: 'layui-btn-normal'}); }}
+    {{# } }}
+    {{# } }}
     {{# if(LayuiUI.hasPerm('dict:edit')){ actions.push({event: 'edit', label: t('common.edit')}); } }}
     {{# if(!d.is_system && LayuiUI.hasPerm('dict:delete')){ actions.push({event: 'delete', label: t('common.delete'), className: 'layui-btn-danger'}); } }}
     {{- LayuiUI.rowActions(actions) }}
@@ -204,8 +213,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=1.10.66"></script>
-<script src="/static/layui/js/i18n.js?v=1.10.66"></script>
+<script src="/static/layui/js/common.js?v=2.4.88"></script>
+<script src="/static/layui/js/i18n.js?v=2.4.88"></script>
 <script>
 inheritTheme();
 renderI18n();
@@ -223,16 +232,6 @@ layui.use(['form', 'table', 'layer'], function () {
     var dictPageSize = 10;
     var itemPage = 1;
     var itemPageSize = 10;
-    var dictResizeTimer = null;
-
-    function dictHostHeight(selector) {
-        return Math.max(220, Math.floor($(selector).height() || 320) - 2);
-    }
-
-    function syncDictTableHeights() {
-        table.reload('dictTable', {height: dictHostHeight('.dict-panel-left .dict-table-host')});
-        table.reload('dictItemTable', {height: dictHostHeight('.dict-panel-right .dict-table-host')});
-    }
     var loadingDict = false;
     var loadingItem = false;
 
@@ -305,7 +304,7 @@ layui.use(['form', 'table', 'layer'], function () {
             elem: '#dictTable',
             id: 'dictTable',
             data: rows,
-            height: dictHostHeight('.dict-panel-left .dict-table-host'),
+            height: LayuiUI.containerTableHeight('.dict-panel-left .dict-table-host'),
             page: LayuiUI.standardPage({
                 limit: dictPageSize,
                 curr: dictPage,
@@ -322,12 +321,14 @@ layui.use(['form', 'table', 'layer'], function () {
                 {field: 'name', title: t('dict.name'), minWidth: 170, templet: function (d) {
                     var title = '<div>' + escapeHtml(d.name);
                     if (d.is_system) title += ' <span class="dict-system-tag">' + t('dict.system') + '</span>';
-                    if (!d.status) title += ' <span class="layui-badge layui-bg-gray">' + t('common.disable') + '</span>';
-                    title += '</div>';
-                    return title + '<div class="dict-code">' + escapeHtml(d.code) + '</div>';
+                    return title + '</div>';
                 }},
+                {field: 'code', title: t('dict.code'), width: 120},
                 {field: 'item_count', title: t('dict.itemCount'), width: 78, align: 'center'},
-                {title: t('common.operation'), width: 120, align: 'center', fixed: 'right', toolbar: '#dictToolTpl'}
+                {field: 'status', title: t('dict.status'), width: 72, align: 'center', templet: statusBadge},
+                {field: 'create_time', title: t('common.createTime'), width: 180, align: 'center'},
+                {field: 'update_time', title: t('common.updateTime'), width: 180, align: 'center'},
+                {title: t('common.operation'), width: 160, align: 'center', fixed: 'right', toolbar: '#dictToolTpl'}
             ]]
         });
         form.render('checkbox');
@@ -377,7 +378,7 @@ layui.use(['form', 'table', 'layer'], function () {
             elem: '#dictItemTable',
             id: 'dictItemTable',
             data: rows,
-            height: dictHostHeight('.dict-panel-right .dict-table-host'),
+            height: LayuiUI.containerTableHeight('.dict-panel-right .dict-table-host'),
             page: LayuiUI.standardPage({
                 limit: itemPageSize,
                 curr: itemPage,
@@ -403,6 +404,8 @@ layui.use(['form', 'table', 'layer'], function () {
                 {field: 'remark', title: t('dict.remark'), width: 110, templet: function (d) {
                     return d.remark ? escapeHtml(d.remark) : '<span style="color:var(--text-muted);">-</span>';
                 }},
+                {field: 'create_time', title: t('common.createTime'), width: 180, align: 'center'},
+                {field: 'update_time', title: t('common.updateTime'), width: 180, align: 'center'},
                 {title: t('common.operation'), width: 120, align: 'center', fixed: 'right', toolbar: '#dictItemToolTpl'}
             ]]
         });
@@ -500,7 +503,24 @@ layui.use(['form', 'table', 'layer'], function () {
     });
 
     table.on('tool(dictTable)', function (obj) {
-        if (obj.event === 'edit') {
+        if (obj.event === 'toggleStatus') {
+            var nextStatus = !obj.data.status;
+            var payload = {
+                name: obj.data.name,
+                code: obj.data.code,
+                description: obj.data.description || '',
+                sort: obj.data.sort || 0,
+                status: nextStatus
+            };
+            putApi('/admin/api/rbac/dictionaries/' + obj.data.id + '/', payload, function (res) {
+                if (res.code !== 200) {
+                    layer.msg(res.msg || t('common.fail'), {icon: 2});
+                    return;
+                }
+                layer.msg(t('common.updateSuccess'), {icon: 1});
+                loadDictionaries(obj.data.id);
+            });
+        } else if (obj.event === 'edit') {
             openDictDialog(obj.data);
         } else if (obj.event === 'delete') {
             if (obj.data.is_system) {
@@ -545,6 +565,7 @@ layui.use(['form', 'table', 'layer'], function () {
     $('#resetDictBtn').on('click', function () {
         $('#dictKeyword').val('');
         $('#dictStatus').val('');
+        form.render('select');
         dictPage = 1;
         loadDictionaries();
     });
@@ -552,6 +573,7 @@ layui.use(['form', 'table', 'layer'], function () {
     $('#resetItemBtn').on('click', function () {
         $('#itemKeyword').val('');
         $('#itemStatus').val('');
+        form.render('select');
         itemPage = 1;
         loadItems();
     });
@@ -560,11 +582,6 @@ layui.use(['form', 'table', 'layer'], function () {
             event.preventDefault();
             $(this).is('#dictKeyword') ? $('#searchDictBtn').click() : $('#searchItemBtn').click();
         }
-    });
-
-    $(window).on('resize.dictTables', function () {
-        if (dictResizeTimer) clearTimeout(dictResizeTimer);
-        dictResizeTimer = setTimeout(syncDictTableHeights, 120);
     });
 
     bootstrapCurrentUser(function () {

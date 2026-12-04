@@ -9,7 +9,8 @@
     <script>
         (function() {
             var theme = localStorage.getItem('theme') || 'light';
-            document.documentElement.setAttribute('data-theme-mode', theme === 'dark' ? 'dark' : 'light');
+            if (['light', 'dark', 'high-contrast'].indexOf(theme) < 0) theme = 'light';
+            document.documentElement.setAttribute('data-theme-mode', theme);
         })();
     </script>
     {% favicon_url as favicon %}
@@ -20,6 +21,7 @@
     {% endif %}
     <link rel="stylesheet" href="{% static 'layui/lib/layui.css' %}?v={{ sv }}">
     <link rel="stylesheet" href="{% static 'layui/css/themes.css' %}?v={{ sv }}">
+    <link rel="stylesheet" href="{% static 'layui/css/high-contrast.css' %}?v={{ sv }}">
     <link rel="stylesheet" href="{% static 'layui/css/admin.css' %}?v={{ sv }}">
     <style>
         .layui-form-checkbox[lay-skin="primary"] span { color: var(--text-primary); }
@@ -281,10 +283,15 @@
                 currentUser = res.data;
                 window.currentUser = currentUser;
                 var rawTheme = res.data.theme || 'light';
-                var themeAliasMap = {'默认深色': 'dark', '默认浅色': 'light'};
+                var themeAliasMap = {'默认深色': 'dark', '默认浅色': 'light', '高对比度': 'high-contrast'};
                 currentTheme = themeAliasMap[rawTheme] || rawTheme;
+                if (['light', 'dark', 'high-contrast'].indexOf(currentTheme) < 0) currentTheme = 'light';
                 renderMenu(res.data.menus);
-                applyThemeMode(currentTheme === 'dark');
+                window.currentCustomTheme = res.data.custom_theme || {};
+                if (typeof window.applyCustomThemeVars === 'function') {
+                    window.applyCustomThemeVars(window.currentCustomTheme);
+                }
+                applyThemeMode(currentTheme);
                 updateUserInfo(res.data);
                 // Default open dashboard
                 openTab(t('header.home'), '/static/layui/pages/dashboard.html');
@@ -351,8 +358,9 @@
             var children = menu.children || [];
             // 检查可见子菜单（考虑 backend_visible）
             var hasVisibleChildren = children.some(function(c) {
-
-                return c.visible !== false && (c.backend_visible === undefined || c.backend_visible === true);
+                if (c.visible === false) return false;
+                if (c.backend_visible !== undefined && c.backend_visible === false) return false;
+                return c.menu_type === 1 || c.menu_type === 2;
             });
             if (!hasVisibleChildren) return '';
             // 如果目录本身不可见，也不显示
@@ -409,6 +417,11 @@
             '/data/member-level': '/static/layui/pages/member-level.html',
             '/ops/server': '/static/layui/pages/server.html',
             '/ops/ai-config': '/static/layui/pages/ai-config.html',
+            '/ops/plugin-dependencies': '/static/layui/pages/plugin-dependencies.html',
+            '/system/message': '/static/layui/pages/message.html',
+            '/system/theme-editor': '/static/layui/pages/theme-editor.html',
+            '/system/oidc-settings': '/static/layui/pages/oidc-settings.html',
+            '/system/oauth2-settings': '/static/layui/pages/oauth2-settings.html',
         };
 
         function renderMenuItem(menu) {
@@ -568,39 +581,39 @@
             }
         }
 
-        // ==================== Theme (Dark/Light only) ====================
-        function applyThemeMode(isDark) {
-            currentTheme = isDark ? 'dark' : 'light';
-            document.documentElement.setAttribute('data-theme-mode', isDark ? 'dark' : 'light');
+        // ==================== Theme (Light/Dark/High Contrast) ====================
+        function applyThemeMode(mode) {
+            currentTheme = ['light', 'dark', 'high-contrast'].indexOf(mode) >= 0 ? mode : 'light';
+            document.documentElement.setAttribute('data-theme-mode', currentTheme);
             localStorage.setItem('theme', currentTheme);
 
-            // Update theme icon
-            if (isDark) {
-                $('#themeIcon').removeClass('layui-icon-moon').addClass('layui-icon-light');
-            } else {
-                $('#themeIcon').removeClass('layui-icon-light').addClass('layui-icon-moon');
-            }
+            var $icon = $('#themeIcon');
+            $icon.removeClass('layui-icon-moon layui-icon-light layui-icon-contrast');
+            $icon.addClass(currentTheme === 'light' ? 'layui-icon-moon'
+                : (currentTheme === 'dark' ? 'layui-icon-light' : 'layui-icon-contrast'));
 
-            // Notify all iframes
-            var themeMode = isDark ? 'dark' : 'light';
             $('iframe[id^="iframe_"]').each(function() {
                 var iframe = this;
                 try {
-                    iframe.contentWindow.postMessage({ type: 'themeChange', themeMode: themeMode, theme: currentTheme }, '*');
+                    iframe.contentWindow.postMessage({
+                        type: 'themeChange', themeMode: currentTheme, theme: currentTheme,
+                        customTheme: window.currentCustomTheme || {}
+                    }, '*');
                 } catch(e) {}
             });
         }
 
         $('#sidebarToggle').attr('title', t('header.toggleSidebar') || '收起/展开');
-        $('#themeToggle').attr('title', t('header.toggleTheme') || '浅色/深色');
+        $('#themeToggle').attr('title', t('header.toggleTheme') || '浅色/深色/高对比度');
         $('#frontendBtn').attr('title', t('header.viewSite') || '访问前台');
         $('#fullscreenBtn').attr('title', t('header.fullscreen') || '全屏');
 
-        // Quick dark/light toggle
+        // Cycle light -> dark -> high contrast
         $('#themeToggle').on('click', function() {
-            var isDark = currentTheme === 'dark';
-            applyThemeMode(!isDark);
-            putApi('/admin/api/rbac/profile/theme/', {theme: !isDark ? 'dark' : 'light'}, function(res) {
+            var modes = ['light', 'dark', 'high-contrast'];
+            var next = modes[(modes.indexOf(currentTheme) + 1) % modes.length];
+            applyThemeMode(next);
+            putApi('/admin/api/rbac/profile/theme/', {theme: next}, function(res) {
                 if (res.code === 200) layer.msg(t('common.success'), {icon: 1, time: 800});
             });
         });
@@ -762,16 +775,21 @@
                 btn: [t('common.confirm'), t('common.cancel')]
             }, function(index) {
                 layer.close(index);
+                // 无论退出请求成功或失败，结束后都清除本地令牌对
+                var finishLogout = function() {
+                    clearToken();
+                    clearRefreshToken();
+                    window.location.href = '/admin/login/';
+                };
                 var xhr = new XMLHttpRequest();
                 xhr.open('POST', '/admin/api/rbac/logout/', true);
                 xhr.setRequestHeader('Content-Type', 'application/json');
+                // 后端会撤销 Authorization 中的当前令牌，退出请求必须显式携带
+                var token = getToken();
+                if (token) xhr.setRequestHeader('Authorization', 'Bearer ' + token);
                 xhr.withCredentials = true;
-                xhr.onload = function() {
-                    window.location.href = '/admin/login/';
-                };
-                xhr.onerror = function() {
-                    window.location.href = '/admin/login/';
-                };
+                xhr.onload = finishLogout;
+                xhr.onerror = finishLogout;
                 xhr.send(JSON.stringify({}));
             });
         });

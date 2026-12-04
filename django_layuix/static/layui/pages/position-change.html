@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title data-i18n="positionChange.title">调岗审批</title>
+    <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
+    <link rel="stylesheet" href="/static/layui/lib/layui.css">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.88">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.88">
+    <script>
+        (function() {
+            var themeMode = 'light';
+            try {
+                themeMode = window.parent.document.documentElement.getAttribute('data-theme-mode') || localStorage.getItem('theme') || 'light';
+            } catch (e) {
+                themeMode = localStorage.getItem('theme') || 'light';
+            }
+            if (['light', 'dark', 'high-contrast'].indexOf(themeMode) < 0) themeMode = 'light';
+            document.documentElement.setAttribute('data-theme-mode', themeMode);
+        })();
+    </script>
+    <style>
+        .policy-console .pc-flow-card {
+            display: flex; align-items: center; gap: 20px;
+            margin-bottom: 16px; padding: 14px 18px;
+            background: var(--card-bg); border: 1px solid var(--card-border);
+            border-radius: 8px; box-shadow: var(--shadow-sm);
+        }
+        .policy-console .pc-flow-label {
+            flex: 0 0 auto; font-size: 13px; font-weight: 600;
+            color: var(--text-primary);
+        }
+        .pc-flow-steps { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+        .pc-flow-step {
+            display: inline-flex; align-items: center; gap: 7px;
+            font-size: 13px; color: var(--text-secondary); white-space: nowrap;
+        }
+        .pc-flow-step i {
+            display: inline-flex; align-items: center; justify-content: center;
+            width: 24px; height: 24px; border-radius: 50%;
+            font-size: 14px; color: var(--primary-color);
+            background: var(--bg-secondary);
+        }
+        .pc-flow-sep { flex: 1; min-width: 16px; height: 1px; background: var(--card-border); }
+        .position-change-toolbar {
+            display: flex; flex-wrap: wrap; align-items: center;
+            gap: 12px; padding: 16px 18px;
+        }
+        .position-change-toolbar > .layui-input { flex: 1 1 280px; min-width: 220px; }
+        .position-change-toolbar .layui-form-select { flex: 0 0 168px; width: 168px; }
+        .position-change-toolbar .layui-form-select .layui-input { height: 36px; }
+        .position-change-toolbar .layui-btn { margin-left: 0; height: 36px; line-height: 36px; }
+        .pc-toolbar-actions { display: flex; gap: 8px; margin-left: auto; }
+        .pc-table-head {
+            display: flex; align-items: flex-end; justify-content: space-between;
+            gap: 16px; padding: 16px 18px 4px;
+        }
+        .pc-table-head h2 {
+            margin: 0 0 4px; font-size: 18px; font-weight: 600;
+            color: var(--text-primary);
+        }
+        .pc-table-head p { margin: 0; font-size: 13px; color: var(--text-secondary); }
+        .pc-record-count {
+            padding: 4px 10px; border-radius: 999px;
+            color: var(--text-secondary); font-size: 12px;
+            background: var(--bg-secondary); white-space: nowrap;
+        }
+        .pc-form-grid {
+            display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0 18px;
+        }
+        .pc-form-full { grid-column: 1 / -1; }
+        .pc-reason { display: block; line-height: 1.5; color: var(--text-secondary); }
+        .pc-approver {
+            display: inline-flex; align-items: center; gap: 5px;
+            color: var(--text-primary); font-weight: 500;
+        }
+        .pc-approver i { color: var(--primary-color); }
+        .pc-approver-pending { color: var(--text-muted); }
+        @media (max-width: 768px) {
+            .pc-flow-card { flex-direction: column; align-items: flex-start; gap: 10px; }
+            .pc-flow-steps { width: 100%; }
+            .pc-flow-sep { min-width: 8px; }
+            .position-change-toolbar { align-items: stretch; }
+            .position-change-toolbar > .layui-input,
+            .position-change-toolbar .layui-form-select { flex-basis: 100%; width: 100%; }
+            .pc-toolbar-actions { margin-left: 0; width: 100%; }
+            .pc-toolbar-actions .layui-btn { flex: 1; }
+            .pc-form-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+<div class="page-container policy-console">
+    <section class="pc-flow-card" aria-label="{{ t('positionChange.flowTitle') }}">
+        <span class="pc-flow-label" data-i18n="positionChange.flowTitle">流程说明</span>
+        <div class="pc-flow-steps">
+            <span class="pc-flow-step"><i class="layui-icon layui-icon-edit"></i><span data-i18n="positionChange.flowSubmit">提交申请</span></span>
+            <span class="pc-flow-sep" aria-hidden="true"></span>
+            <span class="pc-flow-step"><i class="layui-icon layui-icon-auz"></i><span data-i18n="positionChange.flowApprove">审批处理</span></span>
+            <span class="pc-flow-sep" aria-hidden="true"></span>
+            <span class="pc-flow-step"><i class="layui-icon layui-icon-ok-circle"></i><span data-i18n="positionChange.flowArchive">结果归档</span></span>
+        </div>
+    </section>
+
+    <div class="search-card">
+        <form class="layui-form position-change-toolbar" lay-filter="positionChangeSearchForm">
+            <input type="text" id="positionChangeKeyword" class="layui-input" placeholder="{{ t('positionChange.searchPlaceholder') }}" autocomplete="off">
+            <select id="statusFilter" aria-label="{{ t('positionChange.status') }}">
+                <option value="">{{ t('data.allStatus') }}</option>
+                <option value="0">{{ t('positionChange.pending') }}</option>
+                <option value="1">{{ t('positionChange.approved') }}</option>
+                <option value="2">{{ t('positionChange.rejected') }}</option>
+            </select>
+            <div class="pc-toolbar-actions">
+                <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="searchChangesBtn" data-ui-action="search">{{ t('common.search') }}</button>
+                <button type="button" class="layui-btn layui-btn-sm" id="createChangeBtn" data-ui-action="add" data-permission="position_change:add">{{ t('common.add') }}</button>
+                <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="resetChangesBtn" data-ui-action="reset">{{ t('common.reset') }}</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="table-card">
+        <div class="pc-table-head">
+            <div>
+                <h2 data-i18n="positionChange.recordList">申请记录</h2>
+                <p data-i18n="positionChange.recordHint">查看调岗申请与审批进度</p>
+            </div>
+            <span id="positionChangeCount" class="pc-record-count">-</span>
+        </div>
+        <table id="positionChangeTable" lay-filter="positionChangeTable"></table>
+    </div>
+</div>
+
+<script type="text/html" id="positionChangeStatusTpl">
+    {{# if(d.status === 0){ }}
+    <span class="layui-badge">{{ t('positionChange.pending') }}</span>
+    {{# } else if(d.status === 1){ }}
+    <span class="layui-badge layui-bg-green">{{ t('positionChange.approved') }}</span>
+    {{# } else { }}
+    <span class="layui-badge layui-bg-gray">{{ t('positionChange.rejected') }}</span>
+    {{# } }}
+</script>
+
+<script type="text/html" id="positionChangeReasonTpl">
+    <span class="pc-reason" title="{{ escapeHtml(d.reason || '') }}">{{ d.reason ? escapeHtml(d.reason) : '-' }}</span>
+</script>
+
+<script type="text/html" id="positionChangeApproverTpl">
+    {{# var account = d.approver_username || d.approver_name || ''; }}
+    {{# var display = d.approver_display || account; }}
+    {{# if(d.status === 0){ }}
+    <span class="pc-approver-pending">-</span>
+    {{# } else if(account){ }}
+    <span class="pc-approver" title="{{ escapeHtml(display) }}"><i class="layui-icon layui-icon-user"></i>{{ escapeHtml(account) }}</span>
+    {{# } else { }}-{{# } }}
+</script>
+
+<script type="text/html" id="positionChangeAttachTpl">
+    {{# if(d.attachments && d.attachments.length){ }}
+    {{# layui.each(d.attachments, function(i, item){ }}
+    <a href="{{ safeAttachmentUrl(d.attachments[i].url) }}" target="_blank" rel="noopener noreferrer">{{ escapeHtml(d.attachments[i].name || '') }}</a>{{# if(i < d.attachments.length - 1){ }} / {{# } }}
+    {{# }); }}
+    {{# } else { }}-{{# } }}
+</script>
+
+<script type="text/html" id="positionChangeOperateTpl">
+    {{# if(d.status === 0){ }}
+    {{# if(LayuiUI.hasPerm('position_change:approve')){ }}
+    <button type="button" class="layui-btn layui-btn-xs" lay-event="approve">{{ t('positionChange.approve') }}</button>
+    <button type="button" class="layui-btn layui-btn-xs layui-btn-danger" lay-event="reject">{{ t('positionChange.reject') }}</button>
+    {{# } }}
+    {{# } else { }}-{{# } }}
+</script>
+
+<script type="text/html" id="positionChangeFormTpl">
+    <form class="layui-form" lay-filter="positionChangeForm" style="padding:20px 30px 0;">
+        <div class="pc-form-grid">
+            <div class="layui-form-item">
+                <label class="layui-form-label">{{ t('positionChange.user') }}</label>
+                <div class="layui-input-block"><select name="user_id" id="changeUserId" lay-verify="required"></select></div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">{{ t('positionChange.targetPosition') }}</label>
+                <div class="layui-input-block"><select name="target_position_id" id="changePositionId" lay-verify="required"></select></div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">{{ t('positionChange.effectiveDate') }}</label>
+                <div class="layui-input-block"><input type="text" name="effective_date" id="changeEffectiveDate" class="layui-input" lay-verify="required" autocomplete="off"></div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">{{ t('positionChange.attachments') }}</label>
+                <div class="layui-input-block"><input type="file" id="changeAttachment"></div>
+            </div>
+            <div class="layui-form-item pc-form-full">
+                <label class="layui-form-label">{{ t('positionChange.reason') }}</label>
+                <div class="layui-input-block"><textarea name="reason" class="layui-textarea"></textarea></div>
+            </div>
+        </div>
+    </form>
+</script>
+
+<script src="/static/layui/lib/layui.js"></script>
+<script src="/static/layui/js/common.js?v=2.4.88"></script>
+<script src="/static/layui/js/i18n.js?v=2.4.88"></script>
+<script>
+I18N.getLang();
+renderI18n();
+document.title = t('positionChange.title');
+layui.use(['table', 'layer', 'form', 'laydate'], function() {
+    var table = layui.table;
+    var layer = layui.layer;
+    var form = layui.form;
+    var laydate = layui.laydate;
+    var $ = layui.$;
+
+    function safeAttachmentUrl(url) {
+        var value = String(url || '');
+        return /^(https?:\/\/|\/)/i.test(value) ? value : '#';
+    }
+
+    var tableIns = LayuiUI.table({
+        elem: '#positionChangeTable',
+        id: 'positionChangeTable',
+        url: '/admin/api/rbac/position-changes/list/',
+        request: {pageName: 'page', limitName: 'page_size'},
+        parseData: function(res) {
+            return {
+                code: res.code === 200 ? 0 : res.code,
+                msg: res.msg,
+                count: (res.data && res.data.total) || 0,
+                data: (res.data && res.data.list) || []
+            };
+        },
+        where: {
+            keyword: $('#positionChangeKeyword').val().trim(),
+            status: $('#statusFilter').val()
+        },
+        page: LayuiUI.standardPage(),
+        height: LayuiUI.listHeight(),
+        defaultToolbar: [],
+        done: function(res, curr, count) {
+            var total = typeof count === 'number' ? count : ((res && res.count) || 0);
+            $('#positionChangeCount').text(t('positionChange.totalRecords', [total]));
+        },
+        cols: [[
+            {field: 'user_name', title: t('positionChange.user'), width: 140},
+            {field: 'creator_name', title: t('positionChange.creator'), width: 120},
+            {field: 'target_position_name', title: t('positionChange.targetPosition'), width: 160},
+            {field: 'effective_date', title: t('positionChange.effectiveDate'), width: 130},
+            {field: 'status', title: t('positionChange.status'), width: 100, align: 'center', templet: '#positionChangeStatusTpl'},
+            {field: 'approver_username', title: t('positionChange.approver'), width: 150, align: 'center', templet: '#positionChangeApproverTpl'},
+            {field: 'reason', title: t('positionChange.reason'), minWidth: 220, templet: '#positionChangeReasonTpl'},
+            {field: 'attachments', title: t('positionChange.attachments'), minWidth: 180, templet: '#positionChangeAttachTpl'},
+            {field: 'create_time', title: t('common.createTime'), width: 180, align: 'center'},
+            {title: t('common.operation'), width: 130, align: 'center', fixed: 'right', toolbar: '#positionChangeOperateTpl'}
+        ]]
+    });
+
+    function reload() {
+        tableIns.reload({
+            where: {
+                keyword: $('#positionChangeKeyword').val().trim(),
+                status: $('#statusFilter').val()
+            },
+            page: LayuiUI.standardPage({curr: 1})
+        });
+    }
+
+    $('#statusFilter').on('change', reload);
+    $('#searchChangesBtn').on('click', reload);
+    $('#resetChangesBtn').on('click', function() {
+        $('#positionChangeKeyword').val('');
+        $('#statusFilter').val('');
+        form.render('select');
+        reload();
+    });
+    $('#positionChangeKeyword').on('keydown', function(event) {
+        if (event.key === 'Enter') { event.preventDefault(); reload(); }
+    });
+
+    $('#createChangeBtn').on('click', function() {
+        getApi('/admin/api/rbac/users/org-options/', function(orgRes) {
+            getApi('/admin/api/rbac/users/?page=1&page_size=200', function(userRes) {
+                var userOptions = (((userRes.data || {}).list) || []).map(function(user) {
+                    return '<option value="' + user.id + '">' + escapeHtml(user.username) + '</option>';
+                }).join('');
+                var positionOptions = (((orgRes.data || {}).positions) || []).map(function(position) {
+                    return '<option value="' + position.id + '">' + escapeHtml(position.name) + '</option>';
+                }).join('');
+                var index = LayuiUI.dialog({
+                    tplId: 'positionChangeFormTpl',
+                    filter: 'positionChangeForm',
+                    title: t('positionChange.create'),
+                    area: ['620px', 'auto'],
+                    standard: true,
+                    data: {effective_date: new Date().toISOString().slice(0, 10)},
+                    success: function(layero) {
+                        $(layero).find('#changeUserId').html(userOptions);
+                        $(layero).find('#changePositionId').html(positionOptions);
+                        form.render('select', 'positionChangeForm');
+                        laydate.render({elem: $(layero).find('#changeEffectiveDate')[0]});
+                    },
+                    onSubmit: function(layero, dialogIndex) {
+                        var $form = $(layero).find('form[lay-filter="positionChangeForm"]');
+                        var payload = {
+                            user_id: $form.find('[name="user_id"]').val(),
+                            target_position_id: $form.find('[name="target_position_id"]').val(),
+                            effective_date: $form.find('[name="effective_date"]').val(),
+                            reason: $form.find('[name="reason"]').val()
+                        };
+                        if (!payload.user_id || !payload.target_position_id || !payload.effective_date) {
+                            layer.msg(t('common.required'), {icon: 2});
+                            return false;
+                        }
+                        postApi('/admin/api/rbac/position-changes/', payload, function(res) {
+                            if (res.code !== 200) {
+                                layer.msg(res.msg || t('common.fail'), {icon: 2});
+                                return;
+                            }
+                            var file = $(layero).find('#changeAttachment')[0].files[0];
+                            if (file) {
+                                var formData = new FormData();
+                                formData.append('file', file);
+                                fetch('/admin/api/rbac/position-changes/' + res.data.id + '/attachments/', {
+                                    method: 'POST',
+                                    headers: {Authorization: 'Bearer ' + getToken()},
+                                    body: formData
+                                });
+                            }
+                            layer.close(dialogIndex);
+                            layer.msg(t('positionChange.created'), {icon: 1});
+                            reload();
+                        });
+                    }
+                });
+                return index;
+            });
+        });
+    });
+
+    table.on('tool(positionChangeTable)', function(obj) {
+        if (obj.event !== 'approve' && obj.event !== 'reject') return;
+        var isApprove = obj.event === 'approve';
+        layer.confirm(
+            isApprove ? t('positionChange.confirmApprove') : t('positionChange.confirmReject'),
+            {icon: 3, title: t('positionChange.title'), skin: 'layui-layer-admin'},
+            function(index) {
+                layer.close(index);
+                var url = '/admin/api/rbac/position-changes/' + obj.data.id + '/' + obj.event + '/';
+                postApi(url, {}, function(res) {
+                    if (res.code !== 200) {
+                        layer.msg(res.msg || t('common.fail'), {icon: 2});
+                        return;
+                    }
+                    layer.msg(isApprove ? t('positionChange.approvedDone') : t('positionChange.rejectedDone'), {icon: 1});
+                    reload();
+                });
+            }
+        );
+    });
+});
+</script>
+</body>
+</html>

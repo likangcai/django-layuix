@@ -23,7 +23,7 @@ API_FIELD_REGISTRY = {
         'id', 'username', 'nickname', 'phone', 'email', 'avatar',
         'is_active', 'is_superuser', 'is_staff', 'roles',
         'department_id', 'department_name', 'position_id', 'position_name',
-        'position_ids', 'position_names',
+        'position_ids', 'position_names', 'position_start_date',
         'last_login', 'date_joined',
     ),
     'rbac.OperationLog': (
@@ -50,7 +50,7 @@ API_FIELD_REGISTRY = {
     ),
     'ops.Server': (
         'id', 'name', 'host', 'port', 'username', 'auth_type',
-        'description', 'is_active', 'create_time',
+        'description', 'is_active', 'create_time', 'update_time',
     ),
     'store.Category': (
         'id', 'name', 'description', 'sort', 'product_count',
@@ -73,8 +73,17 @@ API_FIELD_REGISTRY = {
         'note', 'create_time', 'update_time',
     ),
     'rbac.Position': (
-        'id', 'name', 'code', 'sort', 'status', 'note',
-        'create_time', 'update_time',
+        'id', 'name', 'code', 'job_level_id', 'job_level_name',
+        'sort', 'status', 'note', 'create_time', 'update_time',
+    ),
+    'rbac.PositionAssignment': (
+        'id', 'user_id', 'user_name', 'position_id', 'position_name',
+        'is_primary', 'start_date', 'end_date', 'change_reason',
+        'changed_by_name', 'create_time', 'update_time',
+    ),
+    'rbac.JobLevel': (
+        'id', 'name', 'code', 'level_order', 'description',
+        'sort', 'status', 'create_time', 'update_time',
     ),
     'rbac.Region': (
         'id', 'name', 'code', 'level',

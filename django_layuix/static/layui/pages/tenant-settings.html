@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<!-- 作者：影子 -->
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title></title>
+    <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
+    <link rel="stylesheet" href="/static/layui/lib/layui.css">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.88">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.88">
+    <script src="/static/layui/lib/layui.js"></script>
+    <script src="/static/layui/js/common.js?v=2.4.88"></script>
+    <script src="/static/layui/js/i18n.js?v=2.4.88"></script>
+    <style>
+        body { margin: 0; background: var(--bg-primary); color: var(--text-primary); font-size: 0.875rem; line-height: 1.6; }
+        .tenant-page { display: grid; gap: 24px; padding: 24px; }
+        .tenant-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; margin-bottom: 24px; }
+        .tenant-heading p { margin: 0; font-size: 0.875rem; color: var(--text-secondary); }
+        .tenant-live { margin: 0; font-size: 0.8125rem; color: var(--text-secondary); }
+        .tenant-page :focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+        .tenant-card { min-width: 0; padding: 24px; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 8px; box-shadow: var(--shadow-sm); }
+        .tenant-card h2 { margin: 0; font-size: 1.25rem; line-height: 1.3; font-weight: 600; color: var(--text-primary); }
+        .tenant-card h3 { margin: 0; font-size: 1.125rem; line-height: 1.35; font-weight: 600; color: var(--text-primary); }
+        .tenant-card-hint { margin: 8px 0 24px; font-size: 0.8125rem; color: var(--text-secondary); }
+        .tenant-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+        .tenant-metric { min-width: 0; padding: 16px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; }
+        .tenant-metric dt { margin: 0 0 8px; font-size: 0.75rem; font-weight: 600; color: var(--text-secondary); }
+        .tenant-metric dd { margin: 0; font-size: 1rem; font-weight: 600; color: var(--text-primary); word-break: break-word; }
+        .tenant-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.75fr); gap: 24px; align-items: start; }
+        .tenant-inline-error { margin: 0; padding: 12px 16px; border: 1px solid var(--danger-color); border-radius: 8px; background: var(--bg-secondary); color: var(--danger-color); font-size: 0.875rem; }
+        .tenant-inline-error[hidden] { display: none; }
+        .tenant-form-error { margin: 0; padding: 8px 10px; border: 1px solid var(--danger-color); border-radius: 6px; color: var(--danger-color); font-size: 0.8125rem; }
+        .tenant-form-error[hidden] { display: none; }
+        .tenant-form { display: grid; gap: 16px; align-content: start; padding: 16px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; }
+        .tenant-field { display: grid; gap: 8px; min-width: 0; }
+        .tenant-field label { font-size: 0.8125rem; font-weight: 600; color: var(--text-primary); }
+        .tenant-field input, .tenant-field textarea, .tenant-field select { width: 100%; box-sizing: border-box; padding: 8px 10px; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-primary); font: inherit; }
+        .tenant-field textarea { min-height: 88px; resize: vertical; }
+        .tenant-form-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+        .tenant-form-actions button[disabled], .tenant-table button[disabled], .tenant-switch-panel button[disabled] { opacity: 0.6; cursor: not-allowed; }
+        .tenant-switch-panel { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: end; margin-bottom: 24px; padding: 16px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; }
+        .tenant-table-scroll { overflow-x: auto; border: 1px solid var(--border-color); border-radius: 8px; }
+        .tenant-table { width: 100%; min-width: 760px; border-collapse: collapse; }
+        .tenant-table th, .tenant-table td { padding: 12px 14px; border-bottom: 1px solid var(--border-color); text-align: left; vertical-align: top; }
+        .tenant-table thead th { background: var(--bg-secondary); color: var(--text-secondary); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
+        .tenant-table tbody tr:last-child td { border-bottom: 0; }
+        .tenant-empty-cell { text-align: center; color: var(--text-secondary); }
+        .tenant-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.8125rem; }
+        .tenant-inline-copy { display: flex; align-items: center; gap: 8px; min-width: 0; }
+        .tenant-inline-copy code { word-break: break-all; }
+        .tenant-badge { display: inline-flex; align-items: center; padding: 2px 8px; border: 1px solid var(--border-color); border-radius: 999px; background: var(--bg-secondary); color: var(--text-secondary); font-size: 0.75rem; line-height: 1.5; white-space: nowrap; }
+        .tenant-badge.is-enabled { border-color: var(--success-color); color: var(--success-color); }
+        .tenant-badge.is-disabled { color: var(--text-muted); }
+        .tenant-spinner { display: inline-block; width: 0.75rem; height: 0.75rem; margin-right: 8px; border: 2px solid currentColor; border-radius: 50%; animation: tenant-spin 0.8s linear infinite; vertical-align: -1px; }
+        .tenant-spinner[hidden] { display: none; }
+        @keyframes tenant-spin { to { transform: rotate(360deg); } }
+        .tenant-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+        @media (max-width: 1200px) {
+            .tenant-layout { grid-template-columns: 1fr; }
+        }
+        @media (max-width: 720px) {
+            .tenant-page { padding: 16px; }
+            .tenant-card { padding: 16px; }
+            .tenant-summary { grid-template-columns: 1fr; }
+            .tenant-switch-panel { grid-template-columns: 1fr; }
+            .tenant-header { align-items: flex-start; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .tenant-spinner { animation: none; }
+        }
+    </style>
+</head>
+<body>
+<main class="tenant-page" id="main-content" aria-busy="true">
+    <p class="sr-only" id="tenantLiveStatus" role="status" aria-live="polite">{{ t('tenantSettings.loading') }}</p>
+
+    <div class="tenant-inline-error" id="tenantError" role="alert" aria-live="assertive" hidden></div>
+
+    <section class="tenant-card" aria-labelledby="tenantCurrentHeading">
+        <h2 id="tenantCurrentHeading">{{ t('tenantSettings.currentTitle') }}</h2>
+        <p class="tenant-card-hint">{{ t('tenantSettings.currentHint') }}</p>
+        <dl class="tenant-summary">
+            <div class="tenant-metric">
+                <dt>{{ t('tenantSettings.enabled') }}</dt>
+                <dd id="tenantEnabledValue">{{ t('tenantSettings.loading') }}</dd>
+            </div>
+            <div class="tenant-metric">
+                <dt>{{ t('tenantSettings.currentTenant') }}</dt>
+                <dd id="tenantCurrentValue">{{ t('tenantSettings.loading') }}</dd>
+            </div>
+            <div class="tenant-metric">
+                <dt>{{ t('tenantSettings.availableCount') }}</dt>
+                <dd id="tenantAvailableValue">{{ t('tenantSettings.loading') }}</dd>
+            </div>
+        </dl>
+    </section>
+
+    <div class="tenant-layout">
+        <section class="tenant-card" aria-labelledby="tenantListHeading">
+            <h2 id="tenantListHeading">{{ t('tenantSettings.listTitle') }}</h2>
+            <p class="tenant-card-hint">{{ t('tenantSettings.listHint') }}</p>
+            <div class="tenant-switch-panel">
+                <div class="tenant-field">
+                    <label for="tenantSwitchSelect">{{ t('tenantSettings.switchSelectLabel') }}</label>
+                    <select id="tenantSwitchSelect" aria-describedby="tenantSwitchHint">
+                        <option value="">{{ t('tenantSettings.selectTenant') }}</option>
+                    </select>
+                    <p class="tenant-card-hint" id="tenantSwitchHint">{{ t('tenantSettings.switchSelectHint') }}</p>
+                </div>
+                <button type="button" class="layui-btn layui-btn-sm" id="tenantSwitchButton" aria-label="{{ t('tenantSettings.switchAria') }}" disabled>
+                    <span class="tenant-spinner" id="tenantSwitchSpinner" hidden aria-hidden="true"></span>
+                    <span id="tenantSwitchLabel">{{ t('tenantSettings.switchButton') }}</span>
+                </button>
+            </div>
+            <div class="tenant-table-scroll" role="region" tabindex="0" aria-label="{{ t('tenantSettings.tenantTableRegion') }}">
+                <table class="tenant-table">
+                    <caption class="tenant-sr-only">{{ t('tenantSettings.tenantTableCaption') }}</caption>
+                    <thead>
+                    <tr>
+                        <th scope="col">{{ t('tenantSettings.colCode') }}</th>
+                        <th scope="col">{{ t('tenantSettings.colName') }}</th>
+                        <th scope="col">{{ t('tenantSettings.colStatus') }}</th>
+                        <th scope="col">{{ t('tenantSettings.colDescription') }}</th>
+                        <th scope="col">{{ t('tenantSettings.colActions') }}</th>
+                    </tr>
+                    </thead>
+                    <tbody id="tenantTableRows">
+                    <tr><td class="tenant-empty-cell" colspan="5">{{ t('tenantSettings.loading') }}</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="tenant-card" aria-labelledby="tenantFormTitle">
+            <h2 id="tenantFormTitle">{{ t('tenantSettings.formTitle') }}</h2>
+            <p class="tenant-card-hint">{{ t('tenantSettings.formHint') }}</p>
+            <form class="tenant-form" id="tenantForm" novalidate aria-busy="false">
+                <input type="hidden" id="tenantId" value="">
+                <div class="tenant-field">
+                    <label for="tenantCode">{{ t('tenantSettings.codeLabel') }}</label>
+                    <input type="text" id="tenantCode" maxlength="100" autocomplete="off" placeholder="{{ t('tenantSettings.codePlaceholder') }}" aria-describedby="tenantFormError">
+                </div>
+                <div class="tenant-field">
+                    <label for="tenantName">{{ t('tenantSettings.nameLabel') }}</label>
+                    <input type="text" id="tenantName" maxlength="150" autocomplete="off" placeholder="{{ t('tenantSettings.namePlaceholder') }}" aria-describedby="tenantFormError">
+                </div>
+                <div class="tenant-field">
+                    <label for="tenantDescription">{{ t('tenantSettings.descriptionLabel') }}</label>
+                    <textarea id="tenantDescription" placeholder="{{ t('tenantSettings.descriptionPlaceholder') }}" aria-describedby="tenantFormError"></textarea>
+                </div>
+                <div class="tenant-field">
+                    <label for="tenantStatus">{{ t('tenantSettings.statusLabel') }}</label>
+                    <select id="tenantStatus">
+                        <option value="true">{{ t('tenantSettings.enabled') }}</option>
+                        <option value="false">{{ t('tenantSettings.disabled') }}</option>
+                    </select>
+                </div>
+                <p class="tenant-form-error" id="tenantFormError" role="alert" hidden></p>
+                <div class="tenant-form-actions">
+                    <button type="submit" class="layui-btn layui-btn-sm" id="tenantSubmit" data-permission="tenant:manage">
+                        <span class="tenant-spinner" id="tenantSubmitSpinner" hidden aria-hidden="true"></span>
+                        <span id="tenantSubmitLabel">{{ t('tenantSettings.createButton') }}</span>
+                    </button>
+                    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="tenantReset">{{ t('tenantSettings.resetButton') }}</button>
+                </div>
+            </form>
+        </section>
+    </div>
+</main>
+
+<script>
+if (typeof inheritTheme === 'function') inheritTheme();
+I18N.getLang();
+renderI18n();
+document.title = t('tenantSettings.title');
+
+layui.use(['layer'], function() {
+    'use strict';
+
+    var layer = layui.layer;
+    var TENANTS_URL = '/admin/api/rbac/tenants/';
+    var CURRENT_URL = '/admin/api/rbac/tenants/current/';
+    var SWITCH_URL = '/admin/api/rbac/tenants/switch/';
+    var MANAGE_URL = '/admin/api/rbac/tenants/manage/';
+    var main = document.getElementById('main-content');
+    var errorBox = document.getElementById('tenantError');
+    var liveStatus = document.getElementById('tenantLiveStatus');
+    var enabledValue = document.getElementById('tenantEnabledValue');
+    var currentValue = document.getElementById('tenantCurrentValue');
+    var availableValue = document.getElementById('tenantAvailableValue');
+    var tableRows = document.getElementById('tenantTableRows');
+    var switchSelect = document.getElementById('tenantSwitchSelect');
+    var switchButton = document.getElementById('tenantSwitchButton');
+    var switchSpinner = document.getElementById('tenantSwitchSpinner');
+    var switchLabel = document.getElementById('tenantSwitchLabel');
+    var form = document.getElementById('tenantForm');
+    var formTitle = document.getElementById('tenantFormTitle');
+    var formError = document.getElementById('tenantFormError');
+    var idInput = document.getElementById('tenantId');
+    var codeInput = document.getElementById('tenantCode');
+    var nameInput = document.getElementById('tenantName');
+    var descriptionInput = document.getElementById('tenantDescription');
+    var statusSelect = document.getElementById('tenantStatus');
+    var submitButton = document.getElementById('tenantSubmit');
+    var submitSpinner = document.getElementById('tenantSubmitSpinner');
+    var submitLabel = document.getElementById('tenantSubmitLabel');
+    var resetButton = document.getElementById('tenantReset');
+    var tenants = [];
+    var currentTenantId = 0;
+    var switchBusy = false;
+
+    function text(value) {
+        return value == null ? '' : String(value);
+    }
+
+    function escapeHtml(value) {
+        return text(value).replace(/[&<>"']/g, function(ch) {
+            return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch];
+        });
+    }
+
+    function isTrue(value) {
+        return value === true || value === 1 || value === '1' || text(value).toLowerCase() === 'true';
+    }
+
+    function announce(message) {
+        liveStatus.textContent = message;
+    }
+
+    function clearError() {
+        errorBox.hidden = true;
+        errorBox.textContent = '';
+    }
+
+    function showError(message) {
+        errorBox.textContent = text(message).trim() || t('tenantSettings.loadFailed');
+        errorBox.hidden = false;
+    }
+
+    function clearFormError() {
+        formError.hidden = true;
+        formError.textContent = '';
+    }
+
+    function showFormError(message) {
+        formError.textContent = message;
+        formError.hidden = false;
+    }
+
+    function statusLabel(status) {
+        return isTrue(status) ? t('tenantSettings.enabled') : t('tenantSettings.disabled');
+    }
+
+    function statusClass(status) {
+        return isTrue(status) ? 'is-enabled' : 'is-disabled';
+    }
+
+    function availableCount(value) {
+        if (Array.isArray(value)) return value.length;
+        if (value && typeof value === 'object') return Object.keys(value).length;
+        return 0;
+    }
+
+    function renderCurrent(data) {
+        var payload = data || {};
+        currentTenantId = payload.tenant && payload.tenant.id ? Number(payload.tenant.id) : 0;
+        enabledValue.textContent = isTrue(payload.enabled)
+            ? t('tenantSettings.enabled') : t('tenantSettings.disabled');
+        currentValue.textContent = payload.tenant
+            ? (text(payload.tenant.name) + ' (' + text(payload.tenant.code) + ')')
+            : t('tenantSettings.noTenant');
+        availableValue.textContent = String(availableCount(payload.available));
+        renderSwitchOptions();
+    }
+
+    function renderSwitchOptions() {
+        var previous = switchSelect.value;
+        var options = ['<option value="">' + escapeHtml(t('tenantSettings.selectTenant')) + '</option>'];
+        tenants.forEach(function(row) {
+            if (!isTrue(row.status)) return;
+            options.push('<option value="' + escapeHtml(row.id) + '">'
+                + escapeHtml(text(row.name) + ' (' + text(row.code) + ')') + '</option>');
+        });
+        switchSelect.innerHTML = options.join('');
+        switchSelect.value = previous && tenants.some(function(row) {
+            return String(row.id) === previous && isTrue(row.status);
+        }) ? previous : '';
+        updateSwitchState();
+    }
+
+    function renderTenants(data) {
+        tenants = Array.isArray(data && data.list) ? data.list : [];
+        if (!tenants.length) {
+            tableRows.innerHTML = '<tr><td class="tenant-empty-cell" colspan="5">'
+                + escapeHtml(t('tenantSettings.noTenants')) + '</td></tr>';
+        } else {
+            tableRows.innerHTML = tenants.map(function(row, index) {
+                var isCurrent = Number(row.id) === currentTenantId;
+                return '<tr>'
+                    + '<td class="tenant-mono"><div class="tenant-inline-copy"><code>'
+                    + escapeHtml(row.code) + '</code><button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-copy-code="'
+                    + index + '" aria-label="' + escapeHtml(t('tenantSettings.copyCodeAria')) + '">'
+                    + escapeHtml(t('tenantSettings.copy')) + '</button></div></td>'
+                    + '<td>' + escapeHtml(row.name) + '</td>'
+                    + '<td><span class="tenant-badge ' + statusClass(row.status) + '">'
+                    + escapeHtml(statusLabel(row.status)) + '</span></td>'
+                    + '<td>' + escapeHtml(row.description || t('tenantSettings.notAvailable')) + '</td>'
+                    + '<td><button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-edit-tenant="'
+                    + index + '" data-permission="tenant:manage">' + escapeHtml(t('tenantSettings.editButton')) + '</button> '
+                    + '<button type="button" class="layui-btn layui-btn-xs" data-switch-tenant="'
+                    + index + '"' + (isCurrent || !isTrue(row.status) ? ' disabled' : '') + '>'
+                    + escapeHtml(t('tenantSettings.switchButton')) + '</button></td>'
+                    + '</tr>';
+            }).join('');
+        }
+        renderSwitchOptions();
+        if (typeof applyDataPermissions === 'function') applyDataPermissions(tableRows);
+    }
+
+    function loadAll(message) {
+        clearError();
+        main.setAttribute('aria-busy', 'true');
+        announce(message || t('tenantSettings.loading'));
+        getApi(TENANTS_URL, function(res) {
+            if (!res || res.code !== 200) {
+                main.setAttribute('aria-busy', 'false');
+                showError((res && res.msg) || t('tenantSettings.loadFailed'));
+                announce(t('tenantSettings.loadFailed'));
+                return;
+            }
+            var tenantData = res.data || {};
+            renderTenants(tenantData);
+            getApi(CURRENT_URL, function(currentRes) {
+                main.setAttribute('aria-busy', 'false');
+                if (!currentRes || currentRes.code !== 200) {
+                    showError((currentRes && currentRes.msg) || t('tenantSettings.loadFailed'));
+                    announce(t('tenantSettings.loadFailed'));
+                    return;
+                }
+                renderCurrent(currentRes.data || {});
+                renderTenants(tenantData);
+                announce(message || t('tenantSettings.ready'));
+            });
+        });
+    }
+
+    function setSubmitting(active) {
+        submitButton.disabled = active;
+        resetButton.disabled = active;
+        form.setAttribute('aria-busy', active ? 'true' : 'false');
+        submitSpinner.hidden = !active;
+        submitLabel.textContent = active
+            ? t('tenantSettings.saving')
+            : (idInput.value ? t('tenantSettings.saveButton') : t('tenantSettings.createButton'));
+    }
+
+    function updateSwitchState() {
+        switchButton.disabled = switchBusy || !switchSelect.value;
+    }
+
+    function setSwitching(active) {
+        switchBusy = active;
+        switchSpinner.hidden = !active;
+        switchLabel.textContent = active ? t('tenantSettings.switching') : t('tenantSettings.switchButton');
+        updateSwitchState();
+    }
+
+    function resetForm() {
+        idInput.value = '';
+        form.reset();
+        formTitle.textContent = t('tenantSettings.formTitle');
+        submitLabel.textContent = t('tenantSettings.createButton');
+        clearFormError();
+    }
+
+    function fillForm(row) {
+        idInput.value = row.id;
+        codeInput.value = row.code || '';
+        nameInput.value = row.name || '';
+        descriptionInput.value = row.description || '';
+        statusSelect.value = isTrue(row.status) ? 'true' : 'false';
+        formTitle.textContent = t('tenantSettings.editFormTitle');
+        submitLabel.textContent = t('tenantSettings.saveButton');
+        clearFormError();
+    }
+
+    function writeToClipboard(value) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            return navigator.clipboard.writeText(value);
+        }
+        return new Promise(function(resolve, reject) {
+            var input = document.createElement('textarea');
+            input.value = value;
+            input.setAttribute('readonly', '');
+            input.style.position = 'fixed';
+            input.style.top = '-9999px';
+            document.body.appendChild(input);
+            input.select();
+            try {
+                var copied = document.execCommand('copy');
+                document.body.removeChild(input);
+                if (copied) resolve(); else reject(new Error('copy failed'));
+            } catch (error) {
+                document.body.removeChild(input);
+                reject(error);
+            }
+        });
+    }
+
+    function flashCopy(button, message) {
+        clearTimeout(button._tenantCopyTimer);
+        button.disabled = true;
+        button.textContent = message;
+        button._tenantCopyTimer = setTimeout(function() {
+            button.textContent = t('tenantSettings.copy');
+            button.disabled = false;
+        }, 2000);
+    }
+
+    function switchTenant(tenantId, confirmText) {
+        layer.confirm(confirmText, {
+            icon: 3,
+            title: t('tenantSettings.confirmSwitchTitle'),
+            btn: [t('tenantSettings.confirmSwitch'), t('tenantSettings.cancel')]
+        }, function(layerIndex) {
+            layer.close(layerIndex);
+            clearError();
+            setSwitching(true);
+            announce(t('tenantSettings.switching'));
+            postApi(SWITCH_URL, {tenant_id: tenantId}, function(res) {
+                setSwitching(false);
+                if (!res || res.code !== 200) {
+                    showError((res && res.msg) || t('tenantSettings.switchFailed'));
+                    announce(t('tenantSettings.switchFailed'));
+                    return;
+                }
+                loadAll(t('tenantSettings.switchSuccess'));
+            });
+        });
+    }
+
+    switchSelect.addEventListener('change', updateSwitchState);
+
+    switchButton.addEventListener('click', function() {
+        var row = tenants.filter(function(item) {
+            return String(item.id) === switchSelect.value;
+        })[0];
+        if (!row) return;
+        switchTenant(row.id, t('tenantSettings.confirmSwitchText', [text(row.name) + ' (' + text(row.code) + ')']));
+    });
+
+    tableRows.addEventListener('click', function(event) {
+        var copyButton = event.target.closest('[data-copy-code]');
+        if (copyButton && !copyButton.disabled) {
+            var copyRow = tenants[Number(copyButton.getAttribute('data-copy-code'))];
+            if (!copyRow) return;
+            writeToClipboard(text(copyRow.code)).then(function() {
+                flashCopy(copyButton, t('tenantSettings.copied'));
+                announce(t('tenantSettings.copied'));
+            }).catch(function() {
+                flashCopy(copyButton, t('tenantSettings.copyFailed'));
+                announce(t('tenantSettings.copyFailed'));
+            });
+            return;
+        }
+        var editButton = event.target.closest('[data-edit-tenant]');
+        if (editButton) {
+            var editRow = tenants[Number(editButton.getAttribute('data-edit-tenant'))];
+            if (editRow) fillForm(editRow);
+            return;
+        }
+        var switchRowButton = event.target.closest('[data-switch-tenant]');
+        if (switchRowButton && !switchRowButton.disabled) {
+            var row = tenants[Number(switchRowButton.getAttribute('data-switch-tenant'))];
+            if (row) switchTenant(row.id, t('tenantSettings.confirmSwitchText', [text(row.name) + ' (' + text(row.code) + ')']));
+        }
+    });
+
+    form.addEventListener('submit', function(event) {
+        event.preventDefault();
+        clearFormError();
+        var code = codeInput.value.trim();
+        var name = nameInput.value.trim();
+        if (!code) {
+            showFormError(t('tenantSettings.requiredCode'));
+            return;
+        }
+        if (!name) {
+            showFormError(t('tenantSettings.requiredName'));
+            return;
+        }
+        var payload = {
+            code: code,
+            name: name,
+            description: descriptionInput.value.trim(),
+            status: statusSelect.value === 'true'
+        };
+        if (idInput.value) payload.id = idInput.value;
+        var isEdit = !!idInput.value;
+        layer.confirm(isEdit ? t('tenantSettings.confirmSaveText') : t('tenantSettings.confirmCreateText'), {
+            icon: 3,
+            title: isEdit ? t('tenantSettings.confirmSaveTitle') : t('tenantSettings.confirmCreateTitle'),
+            btn: [isEdit ? t('tenantSettings.confirmSave') : t('tenantSettings.confirmCreate'), t('tenantSettings.cancel')]
+        }, function(layerIndex) {
+            layer.close(layerIndex);
+            setSubmitting(true);
+            announce(t('tenantSettings.saving'));
+            postApi(MANAGE_URL, payload, function(res) {
+                setSubmitting(false);
+                if (!res || res.code !== 200) {
+                    showError((res && res.msg) || t('tenantSettings.saveFailed'));
+                    announce(t('tenantSettings.saveFailed'));
+                    return;
+                }
+                resetForm();
+                loadAll(t('tenantSettings.saveSuccess'));
+            });
+        });
+    });
+
+    resetButton.addEventListener('click', function() {
+        resetForm();
+        announce(t('tenantSettings.ready'));
+    });
+
+    loadAll();
+});
+</script>
+</body>
+</html>

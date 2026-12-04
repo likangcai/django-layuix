@@ -29,10 +29,41 @@ function clearToken() {
     } catch(e) {}
 }
 
+// 获取存储的 refresh token
+function getRefreshToken() {
+    try {
+        return sessionStorage.getItem('admin_refresh_token') || localStorage.getItem('admin_refresh_token') || '';
+    } catch(e) {
+        return '';
+    }
+}
+
+// 保存 refresh token
+function setRefreshToken(refreshToken) {
+    try {
+        sessionStorage.setItem('admin_refresh_token', refreshToken);
+        localStorage.setItem('admin_refresh_token', refreshToken);
+    } catch(e) {}
+}
+
+// 清除 refresh token
+function clearRefreshToken() {
+    try {
+        sessionStorage.removeItem('admin_refresh_token');
+        localStorage.removeItem('admin_refresh_token');
+    } catch(e) {}
+}
+
+// 退出时同时清除本地令牌对，避免下次请求继续携带旧凭据
+function clearLocalTokens() {
+    clearToken();
+    clearRefreshToken();
+}
+
 // ==================== API请求封装 ====================
 
 function handleLoginExpired(payload, callback) {
-    clearToken();
+    clearLocalTokens();
     if (window.LayuiUI && typeof window.LayuiUI.realtime === 'object') {
         window.LayuiUI.realtime.disconnect();
     }
@@ -168,13 +199,69 @@ function issueApiToken() {
     return tokenIssuePromise;
 }
 
+/**
+ * 使用 refresh token 换取新的令牌对；并发 401 共用同一次刷新，避免重复轮换导致 refresh token 失效。
+ * @returns {Promise<boolean>}
+ */
+var refreshTokenPromise = null;
+function refreshApiToken() {
+    var refreshToken = getRefreshToken();
+    if (!refreshToken) return Promise.resolve(false);
+    if (refreshTokenPromise) return refreshTokenPromise;
+    refreshTokenPromise = fetch('/admin/api/rbac/token/refresh/', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({refresh_token: refreshToken})
+    }).then(function(response) {
+        if (!response.ok) return null;
+        return response.json();
+    }).then(function(res) {
+        var data = res && res.code === 200 ? res.data : null;
+        var accessToken = data && (data.access_token || data.token);
+        if (!accessToken) return false;
+        setToken(accessToken);
+        // 后端轮换 refresh token；未返回新值时保留原值，避免误清除可用凭据。
+        if (data.refresh_token) setRefreshToken(data.refresh_token);
+        return true;
+    }).catch(function() {
+        return false;
+    }).then(function(result) {
+        refreshTokenPromise = null;
+        return result;
+    });
+    return refreshTokenPromise;
+}
+
 function handleApiUnauthorized(options, url, payload, callback) {
-    // 本地已有 Token 但被拒绝：按既有逻辑视为过期，直接跳转登录页。
-    if (options.__hadToken || options.__tokenRetried || String(url).indexOf('/rbac/token/issue/') > -1) {
+    var _layui = _getLayui();
+    var $ = _layui ? _layui.$ : (window.jQuery || window.$);
+    var path = String(url || '');
+    // 刷新/退出/换取令牌接口自身不再尝试刷新，避免死循环。
+    var excluded = path.indexOf('/rbac/token/refresh/') > -1
+        || path.indexOf('/rbac/logout/') > -1
+        || path.indexOf('/rbac/token/issue/') > -1;
+    if (excluded || options.__tokenRetried) {
         handleLoginExpired(payload, callback);
         return;
     }
-    // 仅处理旧版本升级后本地没有 Token、但会话仍有效的恢复场景。
+    // 有 refresh token：先换新令牌对，再重试原请求（只重试一次）。
+    if (getRefreshToken()) {
+        refreshApiToken().then(function(ok) {
+            if (ok) {
+                options.__tokenRetried = true;
+                $.ajax(options);
+                return;
+            }
+            handleLoginExpired(payload, callback);
+        });
+        return;
+    }
+    // 没有 refresh token：保留旧版本升级后本地无 Token、但会话仍有效的恢复场景。
+    if (options.__hadToken) {
+        handleLoginExpired(payload, callback);
+        return;
+    }
     issueApiToken().then(function(ok) {
         if (ok) {
             options.__tokenRetried = true;
@@ -305,7 +392,40 @@ function openParentTab(title, url) {
     } catch(e) {}
 }
 
-// 子页面继承父页面主题：唯一协议是 data-theme-mode + themeChange{themeMode,theme}
+// 任意颜色主题：写入 CSS 变量并广播给所有 iframe
+function applyCustomThemeVars(variables) {
+    var data = variables || {};
+    window.currentCustomTheme = data;
+    var styleId = 'layuix-custom-theme-style';
+    var style = document.getElementById(styleId);
+    if (!style) {
+        style = document.createElement('style');
+        style.id = styleId;
+        document.head.appendChild(style);
+    }
+    var lines = [];
+    Object.keys(data).forEach(function(key) {
+        if (/^--[a-zA-Z0-9-]+$/.test(key) && data[key]) {
+            lines.push(key + ':' + data[key] + ';');
+        }
+    });
+    style.textContent = ':root{' + lines.join('') + '}';
+    if (window.parent === window) {
+        var mode = document.documentElement.getAttribute('data-theme-mode') || 'light';
+        var iframes = document.querySelectorAll('iframe[id^="iframe_"]');
+        Array.prototype.forEach.call(iframes, function(iframe) {
+            try {
+                iframe.contentWindow.postMessage({
+                    type: 'themeChange', themeMode: mode, theme: mode,
+                    customTheme: data
+                }, '*');
+            } catch(e) {}
+        });
+    }
+}
+window.applyCustomThemeVars = applyCustomThemeVars;
+
+// 子页面继承父页面主题：唯一协议是 data-theme-mode + themeChange{themeMode,theme,customTheme}
 function inheritTheme() {
     var root = document.documentElement;
     try {
@@ -318,8 +438,8 @@ function inheritTheme() {
         if (!themeMode) {
             themeMode = localStorage.getItem('theme') || 'light';
         }
-        if (themeMode !== 'dark' && themeMode !== 'light') {
-            themeMode = 'dark';
+        if (['light', 'dark', 'high-contrast'].indexOf(themeMode) < 0) {
+            themeMode = 'light';
         }
         root.setAttribute('data-theme-mode', themeMode);
         root.setAttribute('data-theme', legacyTheme || themeMode);
@@ -332,9 +452,12 @@ function inheritTheme() {
         window.addEventListener('message', function(e) {
             if (!e.data || e.data.type !== 'themeChange') return;
             var mode = e.data.themeMode || e.data.theme;
-            if (mode !== 'dark' && mode !== 'light') mode = 'dark';
+            if (['light', 'dark', 'high-contrast'].indexOf(mode) < 0) mode = 'light';
             document.documentElement.setAttribute('data-theme-mode', mode);
             document.documentElement.setAttribute('data-theme', e.data.theme || mode);
+            if (e.data.customTheme && typeof window.applyCustomThemeVars === 'function') {
+                window.applyCustomThemeVars(e.data.customTheme);
+            }
         });
     }
 }
@@ -477,10 +600,247 @@ function getStandardListHeight() {
     return STANDARD_LIST_HEIGHT;
 }
 
+/** 双栏页面的表格高度：按实际宿主容器计算，避免 full-* 魔法值。 */
+function getContainerTableHeight(selector) {
+    var jq = window.jQuery || (window.layui && window.layui.jquery);
+    var host = jq && selector ? jq(selector).first() : null;
+    var height = host && host.length ? host.height() : 0;
+    return Math.max(220, Math.floor(height || 320) - 2);
+}
+
 /** 统一权限判断：超级管理员拥有全部按钮权限。 */
 function hasPagePermission(code) {
     var cu = (window.parent && window.parent.currentUser) || window.currentUser || {};
     return !!cu.is_superuser || ((cu.permissions || []).indexOf(code) > -1);
+}
+
+/** 弹窗内的 Layui 下拉框直接把选择框作为过滤输入框，下拉列表只保留选项。 */
+function enableDialogSelectSearch(box, dl) {
+    if (!box || !dl) return;
+    var input = box.querySelector('.layui-select-title input');
+    if (!input) return;
+    var select = box.querySelector('select');
+    var remoteUrl = select && select.getAttribute('data-remote-search-url');
+    var remoteTimer = null;
+    var remoteSeq = 0;
+    var oldSearch = dl.querySelector('.layui-select-search');
+    if (oldSearch) oldSearch.parentNode.removeChild(oldSearch);
+    var empty = dl.querySelector('.layui-select-empty');
+    if (!empty) {
+        empty = document.createElement('div');
+        empty.className = 'layui-select-empty';
+        dl.appendChild(empty);
+    }
+    dl.style.overflowY = 'auto';
+    dl.style.overflowX = 'hidden';
+    dl.style.overscrollBehavior = 'contain';
+
+    var options = [];
+    var refreshOptions = function() {
+        options = Array.prototype.slice.call(dl.querySelectorAll('dd'));
+        options.forEach(function(option) {
+            option.__layuiSearchText = (option.textContent || '').trim().toLowerCase();
+            option.style.display = '';
+        });
+    };
+    var apply = function() {
+        var keyword = box.__layuiFilterActive ? input.value.trim().toLowerCase() : '';
+        var visible = 0;
+        options.forEach(function(option) {
+            var matched = !keyword || (option.__layuiSearchText || '').indexOf(keyword) > -1;
+            option.style.display = matched ? '' : 'none';
+            if (matched) visible += 1;
+        });
+        empty.textContent = visible ? '' : '暂无数据';
+        empty.style.display = visible ? 'none' : 'block';
+        fitDialogDropdown(box);
+    };
+
+    var renderRemoteOptions = function(rows) {
+        var selectedValue = String(select.value || '');
+        var selectedLabel = '';
+        Array.prototype.some.call(select.options, function(option) {
+            if (String(option.value) === selectedValue) {
+                selectedLabel = option.textContent;
+                return true;
+            }
+            return false;
+        });
+        Array.prototype.slice.call(dl.querySelectorAll('dd')).forEach(function(dd) {
+            dd.parentNode.removeChild(dd);
+        });
+        while (select.options.length) select.remove(0);
+        var appendOption = function(value, label, selected) {
+            var stringValue = String(value);
+            var dd = document.createElement('dd');
+            dd.setAttribute('lay-value', stringValue);
+            if (selected) dd.className = 'layui-this';
+            dd.textContent = label;
+            dl.insertBefore(dd, empty);
+            select.add(new Option(label, stringValue));
+        };
+        appendOption('', select.getAttribute('data-empty-label') || '', !selectedValue);
+        var hasSelected = false;
+        rows.forEach(function(row) {
+            var value = String(row.id);
+            var selected = value === selectedValue;
+            if (selected) hasSelected = true;
+            appendOption(value, (row.name || '') + ' (' + (row.code || '') + ')', selected);
+        });
+        if (selectedValue && !hasSelected) {
+            appendOption(selectedValue, selectedLabel || selectedValue, true);
+        }
+        select.value = selectedValue;
+        empty.style.display = 'none';
+        refreshOptions();
+        apply();
+        fitDialogDropdown(box);
+    };
+
+    var loadRemoteOptions = function(keyword) {
+        var current = ++remoteSeq;
+        if (typeof getApi !== 'function') return;
+        var url = remoteUrl + '&keyword=' + encodeURIComponent(keyword || '');
+        var excludeId = select.getAttribute('data-exclude-id') || '';
+        var excludePrefix = select.getAttribute('data-exclude-prefix') || '';
+        if (excludeId) url += '&exclude_id=' + encodeURIComponent(excludeId);
+        if (excludePrefix) url += '&exclude_prefix=' + encodeURIComponent(excludePrefix);
+        getApi(url, function(res) {
+            if (current !== remoteSeq || !res || res.code !== 200) return;
+            var payload = res.data || {};
+            renderRemoteOptions(Array.prototype.slice.call(payload.list || []));
+        });
+    };
+
+    refreshOptions();
+    apply();
+    if (!input.__layuiFilterBound) {
+        input.__layuiFilterBound = true;
+        input.removeAttribute('readonly');
+        input.setAttribute('autocomplete', 'off');
+        input.classList.add('layui-select-filter');
+        input.addEventListener('focus', function() {
+            box.__layuiFilterActive = false;
+            if (remoteUrl) {
+                loadRemoteOptions('');
+                return;
+            }
+            refreshOptions();
+            apply();
+            setTimeout(function() { input.select(); }, 0);
+        });
+        input.addEventListener('input', function(event) {
+            event.stopPropagation();
+            box.__layuiFilterActive = true;
+            if (remoteUrl) {
+                if (remoteTimer) clearTimeout(remoteTimer);
+                remoteTimer = setTimeout(function() { loadRemoteOptions(input.value); }, 180);
+                return;
+            }
+            apply();
+        });
+        input.addEventListener('keydown', function(event) {
+            event.stopPropagation();
+            if (event.key === 'Escape') {
+                box.classList.remove('layui-form-selected');
+                box.__layuiFilterActive = false;
+                return;
+            }
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                var first = options.filter(function(option) {
+                    return option.style.display !== 'none';
+                })[0];
+                if (first) first.click();
+            }
+        });
+        input.addEventListener('blur', function() {
+            setTimeout(function() {
+                if (!box.__layuiFilterActive) return;
+                box.__layuiFilterActive = false;
+                var selected = box.querySelector('dl dd.layui-this');
+                input.value = selected ? (selected.textContent || '').trim() : '';
+                refreshOptions();
+                apply();
+            }, 120);
+        });
+        dl.addEventListener('click', function() {
+            setTimeout(function() {
+                box.__layuiFilterActive = false;
+                refreshOptions();
+                apply();
+            }, 0);
+        }, true);
+    }
+}
+
+/** 弹窗内下拉列表按内容区可用空间自动选择方向，避免被标题或按钮区遮挡。 */
+function fitDialogDropdown(box) {
+    var layer = box.closest && box.closest('.layui-layer.layui-layer-admin');
+    var content = layer && layer.querySelector('.layui-layer-content');
+    var dl = box.querySelector('dl');
+    if (!content || !dl || window.getComputedStyle(dl).display === 'none') return;
+    var cr = content.getBoundingClientRect();
+    var br = box.getBoundingClientRect();
+    dl.style.top = '';
+    dl.style.bottom = '';
+    dl.style.maxHeight = 'none';
+    var dr = dl.getBoundingClientRect();
+    if (!dr.height) return;
+    var above = br.top - cr.top - 8;
+    var below = cr.bottom - br.bottom - 8;
+    var openUp = Math.abs(above - below) <= 24
+        ? dr.top < br.top - 1
+        : above > below;
+    var space = openUp ? above : below;
+    var naturalHeight = Math.max(dl.scrollHeight, dr.height);
+    var maxHeight = Math.max(96, Math.min(naturalHeight, space, 360));
+    if (openUp) {
+        dl.style.top = 'auto';
+        dl.style.bottom = (br.height + 2) + 'px';
+    } else {
+        dl.style.top = (br.height + 2) + 'px';
+        dl.style.bottom = 'auto';
+    }
+    dl.style.maxHeight = maxHeight + 'px';
+}
+
+if (!window.__layuiDialogDropdownFitBound) {
+    window.__layuiDialogDropdownFitBound = true;
+    document.addEventListener('click', function(event) {
+        var target = event.target && event.target.closest
+            ? event.target.closest('.layui-layer.layui-layer-admin .layui-form-select')
+            : null;
+        if (!target) return;
+        setTimeout(function() {
+            var dl = target.querySelector('dl');
+            if (dl && window.getComputedStyle(dl).display !== 'none') {
+                enableDialogSelectSearch(target, dl);
+                var titleInput = target.querySelector('.layui-select-title input');
+                if (titleInput) titleInput.focus();
+            }
+            fitDialogDropdown(target);
+        }, 0);
+    }, true);
+
+    document.addEventListener('mousedown', function(event) {
+        var boxes = document.querySelectorAll('.layui-layer.layui-layer-admin .layui-form-select');
+        Array.prototype.forEach.call(boxes, function(box) {
+            if (!box.__layuiFilterActive || (event.target && box.contains(event.target))) return;
+            box.__layuiFilterActive = false;
+            var input = box.querySelector('.layui-select-title input');
+            var selected = box.querySelector('dl dd.layui-this');
+            if (input) input.value = selected ? (selected.textContent || '').trim() : '';
+            var dl = box.querySelector('dl');
+            if (!dl) return;
+            Array.prototype.forEach.call(dl.querySelectorAll('dd'), function(dd) {
+                dd.style.display = '';
+            });
+            var empty = dl.querySelector('.layui-select-empty');
+            if (empty) empty.style.display = 'none';
+            fitDialogDropdown(box);
+        });
+    }, true);
 }
 
 /** Layui 会把 input 的 title 当作开关文字，因此提示统一放 data-hint，再同步到渲染后的开关。 */
@@ -617,6 +977,7 @@ function renderStandardTable(options) {
     settings.done = function() {
         if (typeof originalDone === 'function') originalDone.apply(this, arguments);
         syncSwitchHints(document);
+        applyDataPermissions(document);
         setTimeout(stretchAllStandardTables, 0);
     };
     return api.table.render(settings);
@@ -759,8 +1120,8 @@ function openStandardDialog(options) {
             syncSwitchHints(layero[0] || layero);
             if (config.maxHeight) {
                 var maxHeight = config.maxHeight;
-                var maxHeightText = typeof maxHeight === 'number' ? maxHeight + 'px' : maxHeight;
                 var $content = layero.find('.layui-layer-content');
+                var layerEl = layero[0] || layero;
                 var limit = 0;
                 if (typeof maxHeight === 'number') {
                     limit = maxHeight;
@@ -770,14 +1131,37 @@ function openStandardDialog(options) {
                     if (vhMatch) limit = window.innerHeight * parseFloat(vhMatch[1]) / 100;
                     if (pxMatch) limit = parseFloat(pxMatch[1]);
                 }
-                // 内容可能在 success 回调里才渲染完成（如图标选择器），
-                // 因此只要配置 maxHeight 就固定内部滚动，而不是按当时高度判断。
-                $content.css({maxHeight: maxHeightText, overflow: 'auto', overflowX: 'hidden'});
-                var layerEl = layero[0] || layero;
-                var actualHeight = layerEl.getBoundingClientRect().height;
-                if (actualHeight && actualHeight <= window.innerHeight) {
-                    layerEl.style.top = Math.max(10, (window.innerHeight - actualHeight) / 2) + 'px';
+                // 内容可能在 success 回调里才渲染完成（权限树、图标选择器等）。
+                // 每次渲染后重新测量并收口高度，避免弹窗超出视口或底部留白。
+                function fitLayer() {
+                    var chromeHeight = 0;
+                    try {
+                        chromeHeight = layerEl.getBoundingClientRect().height
+                            - ($content[0] ? $content[0].getBoundingClientRect().height : 0);
+                    } catch (e) {}
+                    var available = Math.max(160, window.innerHeight - chromeHeight - 20);
+                    var contentLimit = Math.max(160, Math.min(limit || available, available));
+                    $content.css({maxHeight: contentLimit + 'px', overflow: 'auto', overflowX: 'hidden'});
+                    // 内容只轻微超出时直接放开，避免 Layui 下拉列表被滚动容器裁切。
+                    var contentEl = $content[0];
+                    if (contentEl) {
+                        var overflowPx = contentEl.scrollHeight - contentEl.clientHeight;
+                        if (overflowPx > 0 && overflowPx <= 24) {
+                            $content.css({
+                                maxHeight: (contentEl.scrollHeight + 4) + 'px',
+                                overflow: 'visible',
+                                overflowX: 'visible'
+                            });
+                        }
+                    }
+                    var actualHeight = layerEl.getBoundingClientRect().height;
+                    var top = actualHeight > window.innerHeight - 20
+                        ? 10
+                        : Math.max(10, (window.innerHeight - actualHeight) / 2);
+                    layerEl.style.top = top + 'px';
                 }
+                fitLayer();
+                layero.data('layuixFitLayer', fitLayer);
             }
             layero.find('.layui-form-item').filter(function() {
                 var $item = $(this);
@@ -789,7 +1173,10 @@ function openStandardDialog(options) {
                 layer.close(idx);
             });
             if (typeof renderI18n === 'function') renderI18n();
+            applyDataPermissions(layero[0] || layero);
             if (typeof originalSuccess === 'function') originalSuccess(layero, idx);
+            var fitLayerFn = layero.data('layuixFitLayer');
+            if (typeof fitLayerFn === 'function') fitLayerFn();
         },
         cancel: function(idx) {
             if (typeof originalCancel === 'function' && originalCancel(idx) === false) return false;
@@ -1249,9 +1636,20 @@ var PAGE_PERMISSION_MAP = {
     '/static/layui/pages/server.html': 'server:view',
     '/static/layui/pages/log-analysis.html': 'server:view_log',
     '/static/layui/pages/abac.html': 'abac:view',
+    '/static/layui/pages/abac-debug.html': 'abac:debug',
     '/static/layui/pages/scope.html': 'scope:view',
     '/static/layui/pages/constraints.html': 'constraint:view',
     '/static/layui/pages/profile.html': 'profile:view',
+    '/static/layui/pages/token.html': 'token:view',
+    '/static/layui/pages/position-change.html': 'position_change:view',
+    '/static/layui/pages/plugin-dependencies.html': 'plugin:view',
+    '/static/layui/pages/message.html': 'message:view',
+    '/static/layui/pages/theme-editor.html': 'theme:view',
+    '/static/layui/pages/oidc-settings.html': 'oidc:manage',
+    '/static/layui/pages/oauth2-settings.html': 'oauth2:manage',
+    '/static/layui/pages/tenant-settings.html': 'tenant:manage',
+    '/static/layui/pages/batch-task.html': 'batch:view',
+    '/static/layui/pages/job-level.html': 'job_level:view',
     '/static/layui/pages/frontend.html': 'frontend:view',
     '/static/permission_demo/pages/order.html': 'permission_demo:view',
     '/static/store/pages/product.html': 'product:view',
@@ -1301,6 +1699,38 @@ function ensureCurrentUser(callback) {
     currentUserFetch.then(done);
 }
 
+/**
+ * 统一处理 [data-permission] 元素：等当前用户信息就绪后，无权限的直接隐藏。
+ * 页面无需再各自写一遍权限按钮过滤逻辑。
+ */
+function applyDataPermissions(root) {
+    var scope = root || document;
+    var nodes = scope.querySelectorAll ? scope.querySelectorAll('[data-permission]') : [];
+    if (!nodes.length) return;
+    ensureCurrentUser(function() {
+        var hasPerm = (window.LayuiUI && window.LayuiUI.hasPerm) || hasPagePermission;
+        Array.prototype.forEach.call(nodes, function(el) {
+            var code = el.getAttribute('data-permission');
+            if (!code || hasPerm(code)) {
+                el.classList.remove('permission-hidden');
+                // 只恢复由本函数隐藏过的元素，避免覆盖页面自身的样式。
+                if (el.__permissionHiddenByCommon) {
+                    el.style.display = el.__permissionPrevDisplay || '';
+                    delete el.__permissionHiddenByCommon;
+                    delete el.__permissionPrevDisplay;
+                }
+                return;
+            }
+            if (!el.__permissionHiddenByCommon) {
+                el.__permissionPrevDisplay = el.style.display;
+                el.__permissionHiddenByCommon = true;
+            }
+            el.classList.add('permission-hidden');
+            el.style.display = 'none';
+        });
+    });
+}
+
 function requiredPagePermission(path) {
     var clean = String(path || location.pathname).split('?')[0].split('#')[0];
     var map = PAGE_PERMISSION_MAP;
@@ -1319,7 +1749,7 @@ function requiredPagePermission(path) {
 function enforcePagePermission() {
     var path = location.pathname;
     if (path.indexOf('/static/') !== 0) return true;
-    var publicPages = ['/static/layui/pages/login.html', '/static/layui/pages/register.html', '/static/layui/pages/404.html'];
+    var publicPages = ['/static/layui/pages/register.html', '/static/layui/pages/404.html'];
     if (publicPages.indexOf(path) > -1) return true;
     var required = requiredPagePermission(path);
     if (!required) {
@@ -1358,6 +1788,7 @@ function enforcePagePermission() {
 window.LayuiUI = {
     standardPage: getStandardTablePage,
     listHeight: getStandardListHeight,
+    containerTableHeight: getContainerTableHeight,
     hasPerm: hasPagePermission,
     syncSwitchHints: syncSwitchHints,
     stretchAllStandardTables: stretchAllStandardTables,
@@ -1368,14 +1799,34 @@ window.LayuiUI = {
     dialog: openStandardDialog,
     enforcePagePermission: enforcePagePermission,
     requiredPagePermission: requiredPagePermission,
-    ensureCurrentUser: ensureCurrentUser
+    ensureCurrentUser: ensureCurrentUser,
+    applyDataPermissions: applyDataPermissions
 };
 
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', enforcePagePermission);
-} else {
+function initPageGuards() {
     enforcePagePermission();
+    applyDataPermissions(document);
 }
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initPageGuards);
+} else {
+    initPageGuards();
+}
+
+// 退出前清除本地令牌：兼容 base.html 动态构造后直接 submit() 的退出表单
+function isLogoutTarget(el) {
+    if (!el || !el.getAttribute) return false;
+    var raw = el.getAttribute('data-logout-url') || el.action || '';
+    return /\/logout(?:\/|$)/.test(String(raw));
+}
+document.addEventListener('submit', function(e) {
+    if (isLogoutTarget(e.target)) clearLocalTokens();
+}, true);
+document.addEventListener('click', function(e) {
+    var target = e.target.closest && e.target.closest('[data-logout-url]');
+    if (isLogoutTarget(target)) clearLocalTokens();
+}, true);
 
 /**
  * 渲染页面中所有 {{ t(...) }} 占位符。
@@ -1679,3 +2130,223 @@ var SSEManager = {
 };
 
 window.LayuiUI.realtime = SSEManager;
+
+/**
+ * 批量任务顶层进度条。
+ * 作者：影子（Yingzi）
+ */
+(function () {
+    'use strict';
+
+    var STATES = {};
+    var DEFAULT_CLOSE_DELAY = 1200;
+
+    function rootDocument() {
+        try {
+            if (window.top && window.top.document && window.top.document.body) {
+                return window.top.document;
+            }
+        } catch (e) {}
+        return document;
+    }
+
+    function asText(value) {
+        return value === undefined || value === null ? '' : String(value);
+    }
+
+    function clampPercent(value) {
+        var raw = typeof value === 'string' ? value.replace('%', '').trim() : value;
+        var number = parseFloat(raw);
+        if (!isFinite(number)) return 0;
+        return Math.max(0, Math.min(100, number));
+    }
+
+    function normalizeAutoClose(value) {
+        if (value === false || value === 0 || value === '0' || value === 'false') return false;
+        if (value === true || value === undefined || value === null || value === '') {
+            return DEFAULT_CLOSE_DELAY;
+        }
+        var number = parseFloat(value);
+        return isFinite(number) && number > 0 ? number : DEFAULT_CLOSE_DELAY;
+    }
+
+    function safeKey(value) {
+        var key = asText(value);
+        return (key || 'default').replace(/[^A-Za-z0-9_-]/g, '_');
+    }
+
+    function stateFor(options) {
+        var key = safeKey(options && (options.id || options.key));
+        if (!STATES[key]) {
+            STATES[key] = {
+                key: key,
+                title: '批量任务',
+                percent: 0,
+                status: '',
+                autoClose: DEFAULT_CLOSE_DELAY,
+                finished: false,
+                timer: null,
+                element: null,
+                refs: null
+            };
+        }
+        return STATES[key];
+    }
+
+    function applyPatch(state, patch) {
+        if (!patch || typeof patch !== 'object') return state;
+        if (patch.title !== undefined) state.title = asText(patch.title);
+        if (patch.percent !== undefined) state.percent = clampPercent(patch.percent);
+        if (patch.status !== undefined) state.status = asText(patch.status);
+        if (patch.autoClose !== undefined) state.autoClose = normalizeAutoClose(patch.autoClose);
+        return state;
+    }
+
+    function ensureElement(state) {
+        var doc = rootDocument();
+        if (!doc || !doc.body) return null;
+
+        var element = state.element;
+        if (!element || !element.parentNode) {
+            element = doc.getElementById('layui-ui-batch-progress-' + state.key);
+        }
+        if (!element) {
+            element = doc.createElement('div');
+            element.id = 'layui-ui-batch-progress-' + state.key;
+            element.setAttribute('role', 'status');
+            element.setAttribute('aria-live', 'polite');
+            element.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:999999;box-sizing:border-box;'
+                + 'padding:10px 16px;pointer-events:none;background:var(--card-bg,var(--bg-primary,#ffffff));'
+                + 'border-bottom:1px solid var(--card-border,var(--border-color,#dee0e3));'
+                + 'box-shadow:var(--shadow-sm,0 1px 2px rgba(0,0,0,.06));font-size:13px;'
+                + 'color:var(--text-primary,#1f2329);';
+
+            var meta = doc.createElement('div');
+            meta.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px;';
+            var title = doc.createElement('span');
+            title.setAttribute('data-batch-role', 'title');
+            title.style.cssText = 'font-weight:600;';
+            var percent = doc.createElement('span');
+            percent.setAttribute('data-batch-role', 'percent');
+            percent.style.cssText = 'color:var(--text-secondary,#646a73);font-variant-numeric:tabular-nums;';
+            meta.appendChild(title);
+            meta.appendChild(percent);
+
+            var track = doc.createElement('div');
+            track.style.cssText = 'height:6px;border-radius:999px;overflow:hidden;background:var(--bg-tertiary,#e8e8e8);';
+            var bar = doc.createElement('div');
+            bar.setAttribute('data-batch-role', 'bar');
+            bar.style.cssText = 'height:100%;width:0;background:var(--primary-color,#1e9fff);transition:width .2s ease;';
+            track.appendChild(bar);
+
+            var status = doc.createElement('div');
+            status.setAttribute('data-batch-role', 'status');
+            status.style.cssText = 'margin-top:5px;min-height:16px;color:var(--text-secondary,#646a73);';
+
+            element.appendChild(meta);
+            element.appendChild(track);
+            element.appendChild(status);
+            doc.body.appendChild(element);
+        }
+
+        state.element = element;
+        if (!state.refs || !state.refs.title || !state.refs.percent || !state.refs.bar || !state.refs.status) {
+            state.refs = {
+                title: element.querySelector('[data-batch-role="title"]'),
+                percent: element.querySelector('[data-batch-role="percent"]'),
+                bar: element.querySelector('[data-batch-role="bar"]'),
+                status: element.querySelector('[data-batch-role="status"]')
+            };
+        }
+        return {doc: doc, element: element, refs: state.refs};
+    }
+
+    if (window.LayuiUI && typeof window.LayuiUI.batchProgress !== 'function') {
+        window.LayuiUI.batchProgress = function (options) {
+            var state = stateFor(options);
+            var api = {key: state.key};
+            applyPatch(state, options && typeof options === 'object' ? options : null);
+
+            function close() {
+                if (state.timer) {
+                    clearTimeout(state.timer);
+                    state.timer = null;
+                }
+                var element = state.element;
+                if (element && element.parentNode) element.parentNode.removeChild(element);
+                state.element = null;
+                state.refs = null;
+                state.started = false;
+                state.finished = false;
+                return api;
+            }
+
+            function render(patch) {
+                applyPatch(state, patch);
+                var view = ensureElement(state);
+                if (!view) return api;
+                var refs = view.refs;
+                refs.title.textContent = state.title || '批量任务';
+                refs.percent.textContent = Math.round(state.percent) + '%';
+                refs.bar.style.width = state.percent + '%';
+                refs.status.textContent = state.status;
+                refs.status.style.display = state.status ? '' : 'none';
+                return api;
+            }
+
+            function start(patch) {
+                if (state.timer) {
+                    clearTimeout(state.timer);
+                    state.timer = null;
+                }
+                state.finished = false;
+                applyPatch(state, patch || options);
+                return render();
+            }
+
+            function update(value, statusText) {
+                var patch = {};
+                if (value && typeof value === 'object') {
+                    patch = value;
+                } else {
+                    if (value !== undefined && value !== null && value !== '') patch.percent = value;
+                    if (statusText !== undefined) patch.status = statusText;
+                }
+                return render(patch);
+            }
+
+            function finish(value, statusText) {
+                var patch = {};
+                if (value && typeof value === 'object') {
+                    patch = value;
+                } else {
+                    if (value !== undefined && value !== null && value !== '') {
+                        if (typeof value === 'number' || /^\d+(\.\d+)?%?$/.test(String(value))) {
+                            patch.percent = value;
+                        } else {
+                            patch.status = value;
+                        }
+                    }
+                    if (statusText !== undefined) patch.status = statusText;
+                }
+                if (patch.percent === undefined) patch.percent = 100;
+                if (!patch.status && !state.status) patch.status = '已完成';
+                applyPatch(state, patch);
+                state.finished = true;
+                render();
+                if (state.timer) clearTimeout(state.timer);
+                if (state.autoClose !== false) {
+                    state.timer = setTimeout(close, state.autoClose);
+                }
+                return api;
+            }
+
+            api.start = start;
+            api.update = update;
+            api.finish = finish;
+            api.render = render;
+            api.close = close;
+            return api;
+        };
+    }
+})();

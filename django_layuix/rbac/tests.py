@@ -1,16 +1,18 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 # -----------------------------
 # @Author    : 影子
 # @Date      : 2026-11-26 22:19
 # @FileName  : tests.py
 # -----------------------------
 """RBAC3 回归测试：继承、约束和服务端强制校验。"""
+import base64
 import hashlib
 import importlib.util
 import re
 import time
 from pathlib import Path
 from unittest import mock, skipUnless
+from urllib.parse import parse_qs, urlparse
 
 from django.contrib.auth import get_user_model
 from django.test import Client, RequestFactory, SimpleTestCase, TestCase, override_settings
@@ -21,6 +23,7 @@ from django_layuix.integrations.auth import (
 )
 from django_layuix.plugins import PluginConfig
 
+from .enterprise import hash_client_secret
 from .engine import (
     RbacConstraintError,
     validate_active_roles,
@@ -28,7 +31,10 @@ from .engine import (
     validate_prerequisite,
     validate_role_parents,
 )
-from .models import Department, Menu, PluginRegistry, Role, RoleMutex, RolePrerequisite, SystemConfig
+from .models import (
+    Department, Menu, OAuth2Client, PluginRegistry, Role, RoleMutex,
+    RolePrerequisite, SystemConfig,
+)
 from .permissions import api_permission_required, has_permission
 from .plugins import (
     discover_entry_point_plugins, list_plugins, register_plugin,
@@ -205,6 +211,28 @@ class Rbac3ApiTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn('互斥', response.json()['msg'])
         self.assertFalse(get_user_model().objects.filter(username='cashier_user').exists())
+
+    def test_user_create_rejects_duplicate_username_case_insensitively(self):
+        first = self.client.post('/admin/api/rbac/users/create/', {
+            'username': 'dup_user', 'password': 'pass12345',
+        }, content_type='application/json')
+        self.assertEqual(first.status_code, 200)
+        second = self.client.post('/admin/api/rbac/users/create/', {
+            'username': 'DUP_USER', 'password': 'pass12345',
+        }, content_type='application/json')
+        self.assertEqual(second.status_code, 400)
+        self.assertEqual(second.json()['msg'], '用户名已存在')
+
+    def test_user_create_handles_unique_constraint_race(self):
+        from django.db import IntegrityError
+        User = get_user_model()
+        with mock.patch.object(User, 'save', side_effect=IntegrityError('duplicate username')):
+            response = self.client.post('/admin/api/rbac/users/create/', {
+                'username': 'race_user', 'password': 'pass12345',
+            }, content_type='application/json')
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()['msg'], '用户名已存在')
+        self.assertFalse(User.objects.filter(username='race_user').exists())
 
     def test_language_switch_writes_cookie_and_session(self):
         response = self.client.post(
@@ -1422,6 +1450,8 @@ class RbacFinalAuditTests(TestCase):
         sources = [
             (root / 'django_layuix/rbac/views.py').read_text(encoding='utf-8'),
             (root / 'django_layuix/rbac/dictionary_views.py').read_text(encoding='utf-8'),
+            (root / 'django_layuix/rbac/data_admin_views.py').read_text(encoding='utf-8'),
+            (root / 'django_layuix/rbac/enterprise_views.py').read_text(encoding='utf-8'),
             (root / 'django_layuix/ops/views.py').read_text(encoding='utf-8'),
         ]
         from .menu_permissions import MENU_VIEW_PERMISSIONS
@@ -1645,6 +1675,7 @@ class RbacFinalAuditTests(TestCase):
         listed = self.client.get('/admin/api/rbac/departments/').json()['data']['list']
         self.assertEqual(len(listed), 2)
         self.assertEqual(listed[1]['parent_id'], parent_id)
+        self.assertEqual(listed[1]['parent_name'], '技术中心')
 
         response = self.client.put(
             '/admin/api/rbac/departments/%s/' % parent_id,
@@ -1793,7 +1824,7 @@ class RbacFinalAuditTests(TestCase):
         self.assertIn('spreadsheetml.sheet', exported['Content-Type'])
         workbook = load_workbook(io.BytesIO(exported.content), read_only=True)
         rows = list(workbook.active.iter_rows(values_only=True))
-        self.assertEqual(rows[0], ('name', 'code', 'sort', 'status', 'note'))
+        self.assertEqual(rows[0], ('name', 'code', 'job_level_id', 'sort', 'status', 'note'))
         self.assertIn('excel_export_pos', [row[1] for row in rows[1:]])
 
         workbook = Workbook()
@@ -1823,6 +1854,8 @@ class RbacFinalAuditTests(TestCase):
             '/admin/api/rbac/users/create/',
             {
                 'username': 'org_user', 'password': 'pass12345',
+                'nickname': '组织用户', 'phone': '13800000000',
+                'email': 'org_user@example.com',
                 'department_id': department.id, 'position_id': position.id,
                 'position_ids': [position.id, position2.id],
                 'position_start_date': '2026-01-01',
@@ -1832,9 +1865,13 @@ class RbacFinalAuditTests(TestCase):
         self.assertEqual(response.status_code, 200)
         listed = self.client.get('/admin/api/rbac/users/?keyword=org_user').json()['data']['list']
         self.assertEqual(listed[0]['department_name'], '研发部')
+        self.assertEqual(listed[0]['nickname'], '组织用户')
+        self.assertEqual(listed[0]['phone'], '13800000000')
+        self.assertEqual(listed[0]['email'], 'org_user@example.com')
         self.assertEqual(listed[0]['position_name'], '开发工程师')
         self.assertEqual(set(listed[0]['position_ids']), {position.id, position2.id})
         self.assertEqual(set(listed[0]['position_names']), {'开发工程师', '项目经理'})
+        self.assertEqual(listed[0]['position_start_date'], '2026-01-01')
         user_id = listed[0]['id']
         from .models import PositionAssignment
         active = PositionAssignment.objects.filter(
@@ -1867,7 +1904,10 @@ class RbacFinalAuditTests(TestCase):
 
         response = self.client.put(
             '/admin/api/rbac/users/%s/update/' % user_id,
-            {'department_id': None, 'position_id': None},
+            {
+                'department_id': None, 'position_id': None, 'position_ids': [],
+                'position_start_date': '2026-12-01',
+            },
             content_type='application/json',
         )
         self.assertEqual(response.status_code, 200)
@@ -1876,6 +1916,7 @@ class RbacFinalAuditTests(TestCase):
         self.assertEqual(listed[0]['position_name'], '')
         self.assertEqual(listed[0]['position_ids'], [])
         self.assertEqual(listed[0]['position_names'], [])
+        self.assertEqual(listed[0]['position_start_date'], '2026-12-01')
 
     def test_catalog_permission_code_has_database_unique_key(self):
         from django.db import IntegrityError, transaction
@@ -1942,10 +1983,10 @@ class RbacFinalAuditTests(TestCase):
             repair_permission_paths,
         )
 
-        self.assertTrue(is_page_permission('log:view'))
-        self.assertFalse(is_page_permission('log:test'))
+        self.assertTrue(is_page_permission('role:view'))
+        self.assertFalse(is_page_permission('role:copy'))
         self.assertEqual(
-            page_path_for_permission('log:test'), '/static/layui/pages/log.html'
+            page_path_for_permission('role:copy'), '/static/layui/pages/role.html'
         )
         self.assertEqual(
             page_path_for_permission('server:view_log'),
@@ -1954,14 +1995,14 @@ class RbacFinalAuditTests(TestCase):
         register_page_permissions()
         repair_permission_paths()
         button = Menu.objects.get(
-            plugin_key='permission_catalog', permission='log:test'
+            plugin_key='permission_catalog', permission='role:copy'
         )
-        self.assertEqual(button.path, '/static/layui/pages/log.html')
+        self.assertEqual(button.path, '/static/layui/pages/role.html')
 
         response = self.client.get(
-            '/admin/api/rbac/permission-catalog/?kind=button&keyword=log:test'
+            '/admin/api/rbac/permission-catalog/?kind=button&keyword=role:copy'
         ).json()['data']
-        self.assertTrue(any(row['code'] == 'log:test' for row in response['list']))
+        self.assertTrue(any(row['code'] == 'role:copy' for row in response['list']))
         self.assertTrue(all(row['kind'] == 'button' for row in response['list']))
 
         response = self.client.get(
@@ -2367,6 +2408,74 @@ class RbacFinalAuditTests(TestCase):
         self.assertNotIn('password', data)
         self.assertNotIn('private_key', data)
 
+    def test_server_list_filters_keyword_auth_type_and_status(self):
+        from django.test import Client
+
+        from django_layuix.ops.models import Server
+
+        client = Client()
+        force_login_with_token(client, self.admin)
+        active = Server.objects.create(
+            name='查询服务器A', host='10.0.0.1', port=22, username='root',
+            auth_type='password', description='prod-web', is_active=True,
+        )
+        key_server = Server.objects.create(
+            name='查询服务器B', host='10.0.0.2', port=22, username='deploy',
+            auth_type='key', description='staging', is_active=True,
+        )
+        disabled = Server.objects.create(
+            name='停用服务器C', host='10.0.0.3', port=22, username='root',
+            auth_type='password', description='old', is_active=False,
+        )
+
+        def ids_for(query):
+            response = client.get('/admin/api/ops/servers/?' + query)
+            self.assertEqual(response.status_code, 200)
+            return {row['id'] for row in response.json()['data']['list']}
+
+        self.assertEqual(ids_for('keyword=10.0.0.2'), {key_server.pk})
+        self.assertEqual(ids_for('auth_type=key'), {key_server.pk})
+        self.assertEqual(ids_for('status=0'), {disabled.pk})
+        all_ids = ids_for('page=1&page_size=50')
+        self.assertIn(active.pk, all_ids)
+        self.assertIn(key_server.pk, all_ids)
+        self.assertIn(disabled.pk, all_ids)
+
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/static/layui/pages/server.html').read_text(
+            encoding='utf-8-sig'
+        )
+        for marker in (
+            'serverKeyword', 'serverAuthType', 'serverStatus',
+            'searchServerBtn', 'resetServerBtn', 'where: currentWhere()',
+            'keyword:', 'auth_type:', 'status:',
+        ):
+            self.assertIn(marker, source)
+        i18n = (root / 'django_layuix/static/layui/js/i18n.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("'server.allAuthType': '全部认证方式'", i18n)
+        self.assertIn("'server.searchPlaceholder': '搜索名称/主机地址/用户名/描述'", i18n)
+        self.assertIn("'server.allAuthType': 'All auth types'", i18n)
+
+    def test_ai_config_search_matches_chinese_provider_label(self):
+        from django_layuix.ops.models import AIModelConfig
+
+        config = AIModelConfig.objects.create(
+            name='agnes', provider='custom', model='agnes-2.0-flash',
+            api_key='sk-test', base_url='https://api.agnes-ai.cn/v1',
+        )
+        force_login_with_token(self.client, self.admin)
+
+        for keyword in ('自定义', 'custom', 'agnes'):
+            response = self.client.get(
+                '/admin/api/ops/ai/config/list/',
+                {'page': 1, 'page_size': 10, 'keyword': keyword},
+            )
+            self.assertEqual(response.status_code, 200)
+            payload = response.json()['data']
+            self.assertIn(str(config.pk), {row['id'] for row in payload['list']}, keyword)
+
     def test_role_permission_tree_echoes_exact_parent_ids(self):
         root = Path(__file__).resolve().parents[2]
         source = (root / 'django_layuix/static/layui/pages/role.html').read_text(encoding='utf-8')
@@ -2431,6 +2540,26 @@ class RbacFinalAuditTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(Menu.objects.filter(parent=menu, permission='auditgen:add').exists())
 
+    def test_generate_permissions_ui_is_available_for_menu_editors(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/static/layui/pages/menu.html').read_text(encoding='utf-8')
+        self.assertIn("event: 'generatePermissions'", source)
+        self.assertIn("LayuiUI.hasPerm('menu:edit')", source)
+        self.assertIn("/generate-permissions/", source)
+        self.assertIn('actions: values', source)
+        self.assertIn('replace: true', source)
+
+    def test_abac_debug_page_is_registered_and_wired(self):
+        from .permission_registry import PAGE_PERMISSIONS
+
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/static/layui/pages/abac-debug.html').read_text(encoding='utf-8')
+        command = (root / 'django_layuix/rbac/management/commands/init_menu.py').read_text(encoding='utf-8')
+        self.assertEqual(PAGE_PERMISSIONS['/static/layui/pages/abac-debug.html'], 'abac:debug')
+        self.assertIn('/admin/api/rbac/abac/debug/', source)
+        self.assertIn("t('abac.debugTitle')", source)
+        self.assertIn('/static/layui/pages/abac-debug.html', command)
+
     def test_virtual_table_supports_server_paging_and_persisted_widths(self):
         root = Path(__file__).resolve().parents[2]
         source = (root / 'django_layuix/static/layui/js/common.js').read_text(encoding='utf-8')
@@ -2444,6 +2573,561 @@ class RbacFinalAuditTests(TestCase):
         self.assertIn('prefetchPermissions', core)
         self.assertIn('prefetchServerPermissions', server)
         self.assertIn('event.fetch', server)
+
+
+class MessageFormatTests(TestCase):
+    """消息模板富格式与变量渲染测试。"""
+
+    def test_webhook_headers_as_json_string(self):
+        """前端提交的 headers 是 JSON 字符串，发送时应正确解析而非 dict(str) 报错。"""
+        from unittest import mock
+        from .models import MessageChannel
+        from .message_push import send_message
+
+        channel = MessageChannel(
+            channel_type='webhook',
+            config={'url': 'https://example.com/hook', 'headers': '{"X-App-Id":"demo-app"}'},
+        )
+        with mock.patch('django_layuix.rbac.message_push._resolve_safe_ip',
+                        side_effect=lambda url: (url, 'example.com', 443, '93.184.216.34')), \
+             mock.patch('django_layuix.rbac.message_push._HTTP_CLIENT') as client:
+            client.request.return_value.text = '{"ok":true}'
+            result = send_message(channel, '标题', '正文')
+        self.assertTrue(result['ok'], result)
+        headers = client.request.call_args.kwargs['headers']
+        self.assertEqual(headers['X-App-Id'], 'demo-app')
+
+    def test_cross_domain_redirect_strips_auth_headers(self):
+        from unittest import mock
+        from .message_push import _http_post
+
+        redirect = mock.Mock()
+        redirect.status_code = 302
+        redirect.headers = {'Location': 'https://other.example/hook'}
+        ok = mock.Mock()
+        ok.status_code = 200
+        ok.headers = {}
+        ok.text = 'ok'
+        ok.raise_for_status = mock.Mock()
+
+        def fake_resolve(url):
+            host = 'other.example' if 'other.example' in url else 'example.com'
+            return (url, host, 443, '93.184.216.34')
+
+        with mock.patch('django_layuix.rbac.message_push._resolve_safe_ip', side_effect=fake_resolve), \
+             mock.patch('django_layuix.rbac.message_push._HTTP_CLIENT') as client:
+            client.request.side_effect = [redirect, ok]
+            _http_post('https://example.com/hook', {}, headers={
+                'Authorization': 'Bearer secret', 'X-Api-Key': 'key123', 'X-App': 'demo',
+            })
+        first_headers = client.request.call_args_list[0].kwargs['headers']
+        second_headers = client.request.call_args_list[1].kwargs['headers']
+        self.assertEqual(first_headers['Authorization'], 'Bearer secret')
+        self.assertNotIn('Authorization', second_headers)
+        self.assertNotIn('X-Api-Key', second_headers)
+        self.assertEqual(second_headers['X-App'], 'demo')
+
+    def test_credentials_not_restored_on_redirect_back(self):
+        """A→B→A 重定向链中，凭证一旦跨域剥离就不再恢复。"""
+        from unittest import mock
+        from .message_push import _http_post
+
+        def make_redirect(location):
+            r = mock.Mock()
+            r.status_code = 302
+            r.headers = {'Location': location}
+            return r
+
+        ok = mock.Mock()
+        ok.status_code = 200
+        ok.headers = {}
+        ok.text = 'ok'
+        ok.raise_for_status = mock.Mock()
+
+        def fake_resolve(url):
+            if 'b.example' in url:
+                host = 'b.example'
+            else:
+                host = 'example.com'
+            return (url, host, 443, '93.184.216.34')
+
+        with mock.patch('django_layuix.rbac.message_push._resolve_safe_ip', side_effect=fake_resolve), \
+             mock.patch('django_layuix.rbac.message_push._HTTP_CLIENT') as client:
+            client.request.side_effect = [
+                make_redirect('https://b.example/hook'),
+                make_redirect('https://example.com/hook'),
+                ok,
+            ]
+            _http_post('https://example.com/hook', {}, headers={'Authorization': 'Bearer secret'})
+        headers_list = [call.kwargs['headers'] for call in client.request.call_args_list]
+        self.assertEqual(headers_list[0]['Authorization'], 'Bearer secret')
+        self.assertNotIn('Authorization', headers_list[1])
+        self.assertNotIn('Authorization', headers_list[2], '跳回原域名不应恢复已剥离的凭证')
+
+    def test_https_to_http_redirect_is_blocked(self):
+        from unittest import mock
+        from .message_push import _http_post, MessagePushError
+
+        redirect = mock.Mock()
+        redirect.status_code = 302
+        redirect.headers = {'Location': 'http://example.com/hook'}
+        with mock.patch('django_layuix.rbac.message_push._resolve_safe_ip',
+                        side_effect=lambda url: (url, 'example.com', 80, '93.184.216.34')), \
+             mock.patch('django_layuix.rbac.message_push._HTTP_CLIENT') as client:
+            client.request.return_value = redirect
+            with self.assertRaises(MessagePushError) as ctx:
+                _http_post('https://example.com/hook', {})
+        self.assertIn('HTTPS', str(ctx.exception))
+
+    def test_redirect_to_internal_is_blocked(self):
+        from unittest import mock
+        import httpx
+        from .message_push import _http_post, MessagePushError
+
+        redirect = mock.Mock()
+        redirect.status_code = 302
+        redirect.headers = {'Location': 'http://127.0.0.1:8080/admin'}
+        def fake_resolve(url):
+            if '127.0.0.1' in url or '169.254' in url:
+                raise MessagePushError('消息推送地址不允许指向内网或保留地址')
+            return (url, 'example.com', 443, '93.184.216.34')
+
+        with mock.patch('django_layuix.rbac.message_push._resolve_safe_ip', side_effect=fake_resolve), \
+             mock.patch('django_layuix.rbac.message_push._HTTP_CLIENT') as client:
+            client.request.return_value = redirect
+            with self.assertRaises(MessagePushError) as ctx:
+                _http_post('https://example.com/hook', {})
+        self.assertIn('内网或保留地址', str(ctx.exception))
+        # 必须只发一次请求：内网地址没有被访问
+        self.assertEqual(client.request.call_count, 1)
+
+    def test_body_json_variable_with_quotes_and_backslash(self):
+        from unittest import mock
+        from .models import MessageChannel
+        from .message_push import send_message
+
+        ch = MessageChannel(channel_type='webhook', config={
+            'url': 'https://example.com/hook',
+            'body_json': '{"text":"{{msg}}"}',
+        })
+        with mock.patch('django_layuix.rbac.message_push._resolve_safe_ip',
+                        side_effect=lambda url: (url, 'example.com', 443, '93.184.216.34')), \
+             mock.patch('django_layuix.rbac.message_push._HTTP_CLIENT') as client:
+            client.request.return_value.text = '{}'
+            result = send_message(ch, '标题', '正文', context={'msg': '他说"你好"\\path'})
+        self.assertTrue(result['ok'], result)
+        payload = client.request.call_args.kwargs['json']
+        self.assertEqual(payload['text'], '他说"你好"\\path')
+
+    def test_header_value_keeps_ascii_symbols(self):
+        from .message_push import _parse_headers
+
+        headers = _parse_headers('{"X-Path":"/api/中文?a=1&b=2"}')
+        self.assertEqual(headers['X-Path'], '/api/%E4%B8%AD%E6%96%87?a=1&b=2')
+
+    def test_custom_auth_header_stripped_on_cross_domain(self):
+        from unittest import mock
+        from .message_push import _http_post
+
+        redirect = mock.Mock()
+        redirect.status_code = 302
+        redirect.headers = {'Location': 'https://other.example/hook'}
+        ok = mock.Mock()
+        ok.status_code = 200
+        ok.headers = {}
+        ok.text = 'ok'
+        ok.raise_for_status = mock.Mock()
+
+        def fake_resolve(url):
+            host = 'other.example' if 'other.example' in url else 'example.com'
+            return (url, host, 443, '93.184.216.34')
+
+        with mock.patch('django_layuix.rbac.message_push._resolve_safe_ip', side_effect=fake_resolve), \
+             mock.patch('django_layuix.rbac.message_push._HTTP_CLIENT') as client:
+            client.request.side_effect = [redirect, ok]
+            _http_post('https://example.com/hook', {}, headers={'X-Api-Token': 'SECRET', 'X-App': 'demo'})
+        second = client.request.call_args_list[1].kwargs['headers']
+        self.assertNotIn('X-Api-Token', second)
+        self.assertEqual(second['X-App'], 'demo')
+
+    def test_custom_body_json_as_payload(self):
+        from unittest import mock
+        from .models import MessageChannel
+        from .message_push import send_message, _parse_body_json, MessagePushError
+
+        ch = MessageChannel(channel_type='webhook', config={
+            'url': 'https://example.com/hook',
+            'body_json': '{"event":"test","msg":"中文正文","who":"{{user}}"}',
+        })
+        with mock.patch('django_layuix.rbac.message_push._resolve_safe_ip',
+                        side_effect=lambda url: (url, 'example.com', 443, '93.184.216.34')), \
+             mock.patch('django_layuix.rbac.message_push._HTTP_CLIENT') as client:
+            client.request.return_value.text = '{}'
+            result = send_message(ch, '标题', '正文', context={'user': '张三'})
+        self.assertTrue(result['ok'], result)
+        payload = client.request.call_args.kwargs['json']
+        self.assertEqual(payload['event'], 'test')
+        self.assertEqual(payload['msg'], '中文正文')
+        self.assertEqual(payload['who'], '张三')
+        self.assertNotIn('subject', payload)  # 自定义 body 完全替代标准消息体
+
+        with self.assertRaises(MessagePushError):
+            _parse_body_json('not json')
+        with self.assertRaises(MessagePushError):
+            _parse_body_json('[1,2]')
+
+    def test_parse_headers_auto_encodes_non_ascii_values(self):
+        from .message_push import _parse_headers, _encoded_header_names, MessagePushError
+        from urllib.parse import unquote
+
+        # 键 ASCII、值中文：自动 URL 编码，而非报错
+        result = _parse_headers('{"key1":"测试验证test123"}')
+        self.assertEqual(result['key1'], '%E6%B5%8B%E8%AF%95%E9%AA%8C%E8%AF%81test123')
+        self.assertEqual(unquote(result['key1']), '测试验证test123')
+        self.assertEqual(_encoded_header_names('{"key1":"测试验证test123"}'), ['key1'])
+        # 键中文仍是协议不允许，必须报错
+        with self.assertRaises(MessagePushError) as ctx:
+            _parse_headers('{"中文键":"value"}')
+        self.assertIn('名称', str(ctx.exception))
+        self.assertEqual(_parse_headers('{"X-App":"demo"}'), {'X-App': 'demo'})
+
+    def test_feishu_payload_receives_at(self):
+        from .message_push import build_payload
+
+        payload = build_payload('feishu', '标题', '正文', 'markdown',
+                                at={'user_ids': ['ou_abc'], 'all': True})
+        text = payload['card']['elements'][0]['text']['content']
+        self.assertIn('<at id=ou_abc></at>', text)
+        self.assertIn('<at id=all></at>', text)
+
+    def test_send_feishu_passes_at_to_payload(self):
+        from unittest import mock
+        from .models import MessageChannel
+        from .message_push import send_message
+
+        channel = MessageChannel(channel_type='feishu', config={
+            'webhook': 'https://open.feishu.cn/open-apis/bot/v2/hook/demo',
+        })
+        with mock.patch('django_layuix.rbac.message_push._resolve_safe_ip',
+                        side_effect=lambda url: (url, 'open.feishu.cn', 443, '1.2.3.4')), \
+             mock.patch('django_layuix.rbac.message_push._HTTP_CLIENT') as client:
+            client.request.return_value.text = '{}'
+            result = send_message(channel, '标题', '正文',
+                                  at={'user_ids': ['ou_abc'], 'all': True})
+        self.assertTrue(result['ok'], result)
+        body = client.request.call_args.kwargs['json']
+        text = body['card']['elements'][0]['text']['content']
+        self.assertIn('<at id=ou_abc></at>', text)
+        self.assertIn('<at id=all></at>', text)
+
+    def test_http_post_uses_httpx_with_default_headers(self):
+        from unittest import mock
+        import httpx
+        from .message_push import _http_post
+
+        response = mock.Mock()
+        response.text = '{"ok":true}'
+        response.raise_for_status = mock.Mock()
+        with mock.patch('django_layuix.rbac.message_push._resolve_safe_ip',
+                        side_effect=lambda url: (url, 'example.com', 443, '93.184.216.34')), \
+             mock.patch('django_layuix.rbac.message_push._HTTP_CLIENT') as client:
+            client.request.return_value = response
+            result = _http_post('https://example.com/hook', {'a': 1}, headers={'X-Custom': 'v'})
+        self.assertEqual(result, '{"ok":true}')
+        call = client.request.call_args
+        # DNS pinning：连接 IP，Host/SNI 保留原域名
+        self.assertEqual(call.args[0], 'POST')
+        self.assertEqual(call.args[1], 'https://93.184.216.34/hook')
+        headers = call.kwargs['headers']
+        self.assertEqual(headers['Host'], 'example.com')
+        self.assertEqual(call.kwargs['extensions'], {'sni_hostname': 'example.com'})
+        self.assertEqual(headers['User-Agent'], 'django-layuix-message-push/1.0')
+        self.assertEqual(headers['X-Custom'], 'v')
+
+        # HTTP 错误应转成 MessagePushError 且保留响应体
+        from .message_push import MessagePushError
+        err_response = mock.Mock()
+        err_response.status_code = 403
+        err_response.text = 'blocked by cdn'
+        err = httpx.HTTPStatusError(
+            '403', request=mock.Mock(), response=err_response,
+        )
+        response.raise_for_status.side_effect = err
+        with mock.patch('django_layuix.rbac.message_push._resolve_safe_ip',
+                        side_effect=lambda url: (url, 'example.com', 443, '93.184.216.34')), \
+             mock.patch('django_layuix.rbac.message_push._HTTP_CLIENT') as client:
+            client.request.return_value = response
+            with self.assertRaises(MessagePushError) as ctx:
+                _http_post('https://example.com/hook', {})
+        self.assertIn('403', str(ctx.exception))
+        self.assertIn('blocked by cdn', str(ctx.exception))
+
+    def test_merge_masked_config_restores_string_headers_secrets(self):
+        import json
+        from django_layuix.rbac.views import _merge_masked_config
+
+        real = json.dumps({'Authorization': 'Bearer real-secret', 'X-App': 'demo'})
+        old = {'headers': real, 'token': 'real-token'}
+        masked = {'headers': '{"Authorization":"******","X-App":"demo"}', 'token': '******'}
+        merged = _merge_masked_config(old, masked)
+        restored = json.loads(merged['headers'])
+        self.assertEqual(restored['Authorization'], 'Bearer real-secret')
+        self.assertEqual(restored['X-App'], 'demo')
+        self.assertEqual(merged['token'], 'real-token')
+
+    def test_mask_config_keeps_headers_visible_but_masks_sensitive_inner_keys(self):
+        import json
+        from .models import MessageChannel
+
+        headers = json.dumps({
+            'X-App-Id': 'demo-app',
+            'Authorization': 'Bearer secret-token',
+            'Cookie': 'session=abc',
+        })
+        masked = MessageChannel.mask_config({'headers': headers, 'token': 'abc'})
+        shown = json.loads(masked['headers'])
+        self.assertEqual(shown['X-App-Id'], 'demo-app', '普通请求头应明文展示便于排查')
+        self.assertEqual(shown['Authorization'], '******')
+        self.assertEqual(shown['Cookie'], '******')
+        self.assertEqual(masked['token'], '******')
+
+    def test_build_payload_by_channel_and_format(self):
+        from .message_push import build_payload
+
+        ding = build_payload('dingtalk', '告警', '**正文**', 'markdown')
+        self.assertEqual(ding['msgtype'], 'markdown')
+        self.assertEqual(ding['markdown']['title'], '告警')
+        self.assertIn('**正文**', ding['markdown']['text'])
+
+        wecom = build_payload('wecom', '告警', '内容', 'markdown')
+        self.assertEqual(wecom['msgtype'], 'markdown')
+        self.assertIn('### 告警', wecom['markdown']['content'])
+
+        feishu = build_payload('feishu', '告警', '## 标题\n内容', 'markdown')
+        self.assertEqual(feishu['msg_type'], 'interactive')
+        self.assertEqual(feishu['card']['elements'][0]['text']['tag'], 'lark_md')
+        self.assertNotIn('##', feishu['card']['elements'][0]['text']['content'])
+        self.assertEqual(feishu['card']['header']['title']['content'], '告警')
+
+        plain = build_payload('dingtalk', '告警', '内容', 'text')
+        self.assertEqual(plain['msgtype'], 'text')
+
+        html = build_payload('feishu', '告警', '<p>内容</p>', 'html')
+        self.assertEqual(html['msg_type'], 'interactive')
+        self.assertIn('内容', html['card']['elements'][0]['text']['content'])
+
+    def test_render_template_variables(self):
+        from .message_push import render_template
+
+        result = render_template('你好 {{name}}，时间 {{time}}，未知 {{missing}}',
+                                 {'name': '张三', 'time': '2026-12-03'})
+        self.assertIn('你好 张三', result)
+        self.assertIn('时间 2026-12-03', result)
+        self.assertIn('{{missing}}', result)
+
+    def test_html_to_text_strips_tags(self):
+        from .message_push import _html_to_text
+
+        text = _html_to_text('<style>x{}</style><p>第一行<br>第二行</p>'
+                             '<a href="https://example.com">报告</a>')
+        self.assertIn('第一行', text)
+        self.assertIn('第二行', text)
+        self.assertIn('报告: https://example.com', text)
+        self.assertNotIn('<', text)
+
+    def test_at_mentions_payload(self):
+        from .message_push import build_payload
+
+        ding = build_payload('dingtalk', '告警', '内容', 'markdown', at={
+            'mobiles': '13800001111', 'user_ids': ['user1'], 'all': False,
+        })
+        self.assertEqual(ding['at']['atMobiles'], ['13800001111'])
+        self.assertEqual(ding['at']['atUserIds'], ['user1'])
+        self.assertIn('@13800001111', ding['markdown']['text'])
+        self.assertIn('@user1', ding['markdown']['text'])
+
+        ding_all = build_payload('dingtalk', '告警', '内容', 'text', at={'all': True})
+        self.assertTrue(ding_all['at']['isAtAll'])
+        self.assertIn('@all', ding_all['text']['content'])
+
+        wecom = build_payload('wecom', '告警', '内容', 'markdown', at={
+            'user_ids': ['zhangsan', 'lisi'],
+        })
+        self.assertIn('<@zhangsan>', wecom['markdown']['content'])
+        self.assertIn('<@lisi>', wecom['markdown']['content'])
+
+        wecom_text = build_payload('wecom', '告警', '内容', 'text', at={
+            'mobiles': ['13800001111'],
+        })
+        self.assertEqual(wecom_text['text']['mentioned_mobile_list'], ['13800001111'])
+
+    def test_resolve_email_recipients(self):
+        from django.contrib.auth import get_user_model
+        from .message_push import resolve_email_recipients
+
+        User = get_user_model()
+        user = User.objects.create_user(
+            username='mail_recipient', password='pass12345', email='recipient@example.com',
+        )
+        result = resolve_email_recipients([
+            {'type': 'user', 'id': user.pk},
+            {'type': 'email', 'email': 'external@example.com'},
+            '用户名 (legacy@example.com)',
+        ])
+        self.assertEqual(result, ['recipient@example.com', 'external@example.com', 'legacy@example.com'])
+
+        # 历史逗号分隔格式
+        self.assertEqual(resolve_email_recipients('a@example.com,b@example.com'),
+                         ['a@example.com', 'b@example.com'])
+        # 去重
+        self.assertEqual(resolve_email_recipients([
+            {'type': 'email', 'email': 'a@example.com'}, 'a@example.com',
+        ]), ['a@example.com'])
+
+    def test_send_message_recipients_override(self):
+        from unittest import mock
+        from .models import MessageChannel
+        from .message_push import send_message
+
+        channel = MessageChannel(channel_type='email', config={'recipients': 'default@example.com'})
+        with mock.patch('django_layuix.rbac.message_push.EmailMultiAlternatives') as email_cls:
+            send_message(channel, '标题', '正文', recipients_override='override@example.com')
+        self.assertEqual(email_cls.call_args[0][3], ['override@example.com'])
+
+    def test_mail_config_from_system_settings(self):
+        import json
+        from .models import MessageChannel, SystemConfig
+        from .message_push import get_mail_config, send_message
+
+        SystemConfig.objects.update_or_create(key='mail_config', defaults={
+            'value': json.dumps({'default_from_email': '系统发件人 <sys@example.com>'}),
+            'config_type': 'json',
+        })
+        self.assertEqual(get_mail_config().get('default_from_email'),
+                         '系统发件人 <sys@example.com>')
+
+        channel = MessageChannel(channel_type='email', config={'recipients': 'a@example.com'})
+        with mock.patch('django_layuix.rbac.message_push.EmailMultiAlternatives') as email_cls:
+            result = send_message(channel, '标题', '正文')
+        self.assertTrue(result['ok'], result)
+        self.assertEqual(email_cls.call_args[0][2], '系统发件人 <sys@example.com>')
+
+    def test_feishu_at_tags(self):
+        from .message_push import build_payload
+
+        payload = build_payload('feishu', '告警', '内容', 'markdown', at={
+            'user_ids': ['ou_abc123'], 'all': True,
+        })
+        text = payload['card']['elements'][0]['text']['content']
+        self.assertIn('<at id=ou_abc123></at>', text)
+        self.assertIn('<at id=all></at>', text)
+
+    def test_email_markdown_wrapped_as_html_card(self):
+        from unittest import mock
+        from .models import MessageChannel
+        from .message_push import send_message
+
+        channel = MessageChannel(
+            channel_type='email', config={'recipients': 'a@example.com'},
+        )
+        with mock.patch('django_layuix.rbac.message_push.EmailMultiAlternatives') as email_cls:
+            result = send_message(channel, '标题', '**正文**', template_type='markdown')
+        self.assertTrue(result['ok'], result)
+        email_cls.assert_called_once()
+        attach_args = email_cls.return_value.attach_alternative.call_args[0]
+        html_body = attach_args[0]
+        self.assertEqual(attach_args[1], 'text/html')
+        self.assertIn('<strong>正文</strong>', html_body)
+        self.assertIn('标题', html_body)
+
+    def test_default_values_fallback(self):
+        from .message_push import render_template, send_message
+
+        self.assertEqual(render_template('{{title}}:{{name}}', {'title': 'A'}), 'A:{{name}}')
+
+        from unittest import mock
+        from .models import MessageChannel
+        channel = MessageChannel(channel_type='api', config={'endpoint': 'https://example.com/hook'})
+        with mock.patch('django_layuix.rbac.message_push._resolve_safe_ip',
+                        side_effect=lambda url: (url, 'example.com', 443, '93.184.216.34')), \
+             mock.patch('django_layuix.rbac.message_push._HTTP_CLIENT') as client:
+            client.request.return_value.text = '{}'
+            result = send_message(channel, '{{title}}', '{{content}}',
+                                  context={'title': '显式'}, default_values={'title': '默认', 'content': '内容'})
+        self.assertTrue(result['ok'], result)
+        payload = client.request.call_args.kwargs['json']
+        self.assertEqual(payload['subject'], '显式')
+        self.assertEqual(payload['content'], '内容')
+
+    def test_default_template_lookup(self):
+        from .models import MessageTemplate
+
+        template = MessageTemplate.objects.create(
+            name='默认测试模板', code='default_test', template_type='markdown',
+            subject='标题', content='内容', is_default=True,
+        )
+        found = MessageTemplate.get_default_template('markdown')
+        self.assertEqual(found.pk, template.pk)
+        self.assertIsNone(MessageTemplate.get_default_template('html'))
+
+    def test_send_to_multiple_channel_targets(self):
+        from unittest import mock
+        from django.contrib.auth import get_user_model
+        from .models import MessageChannel, MessageSendLog
+
+        User = get_user_model()
+        user = User.objects.create_superuser(
+            username='multi_send_admin', password='pass12345', email='multi@example.com',
+        )
+        force_login_with_token(self.client, user)
+        ids = []
+        for name, code in (('群A', 'multi_a'), ('群B', 'multi_b')):
+            row = MessageChannel.objects.create(
+                name=name, code=code, channel_type='dingtalk',
+                config={'webhook': 'https://oapi.dingtalk.com/robot/send?access_token=demo'},
+                enabled=True,
+            )
+            ids.append(row.pk)
+
+        with mock.patch('django_layuix.rbac.message_push._validate_webhook_url',
+                        side_effect=lambda url: url), \
+             mock.patch('django_layuix.rbac.message_push._http_post', return_value='{}'):
+            res = self.client.post('/admin/api/rbac/message/send/', {
+                'channel_ids': ids, 'subject': '群发', 'content': '正文',
+            }, content_type='application/json')
+        self.assertEqual(res.status_code, 200, res.content[:200])
+        data = res.json()['data']
+        self.assertEqual(data['total'], 2)
+        self.assertEqual(data['success'], 2)
+        self.assertEqual(MessageSendLog.objects.filter(channel_id__in=ids).count(), 2)
+
+    def test_dingtalk_sign_url_has_no_spaces(self):
+        from unittest import mock
+        from .models import MessageChannel
+        from .message_push import send_message
+
+        channel = MessageChannel(
+            channel_type='dingtalk',
+            config={'webhook': 'https://oapi.dingtalk.com/robot/send?access_token=demo',
+                    'secret': 'SEC'},
+        )
+        with mock.patch('django_layuix.rbac.message_push._validate_webhook_url',
+                        side_effect=lambda url: url), \
+             mock.patch('django_layuix.rbac.message_push._http_post',
+                        return_value='{}') as post_mock:
+            result = send_message(channel, '标题', '正文')
+        self.assertTrue(result['ok'], result)
+        called_url = post_mock.call_args[0][0]
+        self.assertNotIn(' ', called_url)
+        self.assertIn('timestamp=', called_url)
+        self.assertIn('sign=', called_url)
+        self.assertEqual(called_url.count('&'), 2)
+        # 签名只能 URL 编码一次，不能出现 %25（双重编码）
+        from urllib.parse import parse_qs, urlparse
+        query = parse_qs(urlparse(called_url).query)
+        sign_value = query['sign'][0]
+        self.assertNotIn('%', sign_value, '签名被双重 URL 编码')
+        self.assertTrue(sign_value.endswith('='), 'base64 填充丢失')
 
 
 class I18nCoverageTests(SimpleTestCase):
@@ -2644,6 +3328,14 @@ class RuntimeGovernanceTests(TestCase):
             source,
         )
 
+    def test_apply_custom_theme_vars_does_not_require_global_jquery(self):
+        root = Path(__file__).resolve().parents[2]
+        common = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertNotIn('$(\'iframe[id^="iframe_"]\')', common)
+        self.assertIn('document.querySelectorAll(\'iframe[id^="iframe_"]\')', common)
+
     def test_pagination_config_is_centralized(self):
         root = Path(__file__).resolve().parents[2]
         common = (root / 'django_layuix/static/layui/js/common.js').read_text(
@@ -2693,6 +3385,96 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('.control-exempt', css)
         self.assertIn('data-control-exempt', css)
 
+    def test_user_update_without_position_start_date_keeps_existing_value(self):
+        from datetime import date
+        from django.contrib.auth import get_user_model
+        User = get_user_model()
+        user = User.objects.create_user(
+            username='date_keep', password='pass12345',
+            position_start_date=date(2026, 12, 1),
+        )
+        response = self.client.put(
+            '/admin/api/rbac/users/%s/update/' % user.pk,
+            {'email': 'date_keep@example.com'},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+        user.refresh_from_db()
+        self.assertEqual(user.position_start_date, date(2026, 12, 1))
+
+    def test_batch_task_update_validates_payload(self):
+        url = '/admin/api/rbac/batch-tasks/update/'
+        invalid_payloads = [
+            {'task_key': '<img src=x onerror=alert(1)>', 'name': 'x'},
+            {'task_key': 'valid', 'name': 'x', 'status': 'unknown'},
+            {'task_key': 'valid', 'name': 'x', 'total': 'not-a-number'},
+            {'task_key': 'valid', 'name': 'x', 'total': 10, 'percent': 120},
+            {'task_key': 'valid', 'name': 'x', 'total': 1, 'completed': 2},
+        ]
+        for payload in invalid_payloads:
+            with self.subTest(payload=payload):
+                response = self.client.post(url, payload, content_type='application/json')
+                self.assertEqual(response.status_code, 400)
+
+    def test_region_list_supports_server_side_exclusion(self):
+        from .models import Region
+        keep = Region.objects.create(name='保留省', code='110000', level=1)
+        excluded = Region.objects.create(name='排除省', code='120000', level=1)
+        child = Region.objects.create(name='排除市', code='120100', level=2)
+        response = self.client.get(
+            '/admin/api/rbac/regions/?page=1&page_size=50'
+            '&exclude_id=%s&exclude_prefix=120' % excluded.pk
+        )
+        self.assertEqual(response.status_code, 200)
+        ids = [row['id'] for row in response.json()['data']['list']]
+        self.assertIn(keep.pk, ids)
+        self.assertNotIn(excluded.pk, ids)
+        self.assertNotIn(child.pk, ids)
+
+    @override_settings(LAYUIX_ENABLE_MULTI_TENANT=True)
+    def test_batch_tasks_are_tenant_isolated(self):
+        from .models import BatchTask, Tenant, TenantMembership
+        tenant_a = Tenant.objects.create(name='租户A', code='tenant-a')
+        tenant_b = Tenant.objects.create(name='租户B', code='tenant-b')
+        TenantMembership.objects.create(
+            tenant=tenant_a, user=self.admin, is_default=True, status=True,
+        )
+        TenantMembership.objects.create(
+            tenant=tenant_b, user=self.admin, status=True,
+        )
+        session = self.client.session
+        session['layuix_active_tenant_id'] = tenant_a.pk
+        session.save()
+
+        created = self.client.post('/admin/api/rbac/batch-tasks/update/', {
+            'task_key': 'shared-key', 'name': 'A任务', 'status': 'running',
+            'total': 10, 'completed': 1,
+        }, content_type='application/json')
+        self.assertEqual(created.status_code, 200)
+        self.assertEqual(BatchTask.objects.count(), 1)
+        self.assertEqual(BatchTask.objects.first().tenant_id, tenant_a.pk)
+
+        listed = self.client.get('/admin/api/rbac/batch-tasks/').json()['data']['list']
+        self.assertEqual(len(listed), 1)
+        self.assertEqual(listed[0]['name'], 'A任务')
+
+        session = self.client.session
+        session['layuix_active_tenant_id'] = tenant_b.pk
+        session.save()
+        listed = self.client.get('/admin/api/rbac/batch-tasks/').json()['data']['list']
+        self.assertEqual(listed, [])
+
+        created_b = self.client.post('/admin/api/rbac/batch-tasks/update/', {
+            'task_key': 'shared-key', 'name': 'B任务', 'status': 'pending',
+            'total': 5, 'completed': 0,
+        }, content_type='application/json')
+        self.assertEqual(created_b.status_code, 200)
+        self.assertEqual(BatchTask.objects.count(), 2)
+        self.assertEqual(
+            set(BatchTask.objects.values_list('tenant_id', flat=True)),
+            {tenant_a.pk, tenant_b.pk},
+        )
+
     @override_settings(LAYUI_CONFIG={'webssh_url': 'http://localhost:8897/'})
     def test_webssh_proxy_does_not_redirect_to_itself(self):
         SystemConfig.objects.update_or_create(
@@ -2714,6 +3496,456 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIsInstance(payload['list'], list)
         self.assertLessEqual(len(payload['list']), 40)
 
+    def test_position_assignment_export(self):
+        from django.contrib.auth import get_user_model
+        from django.utils import timezone
+        from .models import Position, PositionAssignment
+
+        admin = get_user_model().objects.create_superuser(
+            username='position_export_admin', password='pass12345'
+        )
+        position = Position.objects.create(name='导出岗位', code='EXPORT-POS')
+        PositionAssignment.objects.create(
+            user=admin,
+            position=position,
+            position_name=position.name,
+            is_primary=True,
+            start_date=timezone.localdate(),
+            changed_by=admin,
+            change_reason='导出测试',
+        )
+        force_login_with_token(self.client, admin)
+
+        response = self.client.get(
+            '/admin/api/rbac/position-assignments/export/?format=csv&user_id=%s' % admin.pk
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('text/csv', response['Content-Type'])
+        self.assertIn('导出岗位', response.content.decode('utf-8-sig'))
+
+        xlsx = self.client.get(
+            '/admin/api/rbac/position-assignments/export/?format=xlsx&user_id=%s' % admin.pk
+        )
+        self.assertEqual(xlsx.status_code, 200)
+        self.assertIn('spreadsheetml', xlsx['Content-Type'])
+
+    def test_region_tree_table_returns_ancestors(self):
+        from django.contrib.auth import get_user_model
+        from .models import Region
+
+        admin = get_user_model().objects.create_superuser(
+            username='region_tree_admin', password='pass12345'
+        )
+        province = Region.objects.create(
+            name='测试省', code='990000', level=1, status=True
+        )
+        city = Region.objects.create(
+            name='测试市', code='990100', level=2, parent=province, status=True
+        )
+        district = Region.objects.create(
+            name='测试区', code='990101', level=3, parent=city, status=True
+        )
+        street = Region.objects.create(
+            name='测试街道', code='990101001', level=4, parent=district, status=True
+        )
+        force_login_with_token(self.client, admin)
+
+        response = self.client.get(
+            '/admin/api/rbac/regions/?level=4&page=1&page_size=10'
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()['data']
+        self.assertTrue(any(row['id'] == street.pk for row in payload['list']))
+        ancestor_ids = {row['id'] for row in payload['ancestors']}
+        self.assertIn(province.pk, ancestor_ids)
+        self.assertIn(city.pk, ancestor_ids)
+        self.assertIn(district.pk, ancestor_ids)
+
+        root = Path(__file__).resolve().parents[2]
+        page = (root / 'django_layuix/static/layui/pages/region.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("'treeTable'", page)
+        self.assertIn('isSimpleData: true', page)
+        self.assertIn('res.data.ancestors', page)
+
+    def test_region_scope_breadcrumb_direct_mode_and_parent_column(self):
+        from django.contrib.auth import get_user_model
+        from .models import Region
+
+        admin = get_user_model().objects.create_superuser(
+            username='region_scope_admin', password='pass12345'
+        )
+        province = Region.objects.create(
+            name='面包屑省', code='991000', level=1, status=True
+        )
+        city = Region.objects.create(
+            name='面包屑市', code='991100', level=2, parent=province, status=True
+        )
+        district = Region.objects.create(
+            name='面包屑区', code='991101', level=3, parent=city, status=True
+        )
+        force_login_with_token(self.client, admin)
+
+        inclusive = self.client.get(
+            '/admin/api/rbac/regions/?node_id=%s&page=1&page_size=50' % province.pk
+        ).json()['data']
+        inclusive_ids = {row['id'] for row in inclusive['list']}
+        self.assertIn(province.pk, inclusive_ids)
+        self.assertIn(city.pk, inclusive_ids)
+        self.assertIn(district.pk, inclusive_ids)
+        city_row = next(row for row in inclusive['list'] if row['id'] == city.pk)
+        self.assertEqual(city_row['parent_name'], province.name)
+
+        direct = self.client.get(
+            '/admin/api/rbac/regions/?node_id=%s&only_direct=1&page=1&page_size=50' % province.pk
+        ).json()['data']
+        direct_ids = {row['id'] for row in direct['list']}
+        self.assertIn(city.pk, direct_ids)
+        self.assertNotIn(province.pk, direct_ids)
+        self.assertNotIn(district.pk, direct_ids)
+
+        root = Path(__file__).resolve().parents[2]
+        page = (root / 'django_layuix/static/layui/pages/region.html').read_text(
+            encoding='utf-8-sig'
+        )
+        for marker in (
+            'regionScopeTitle', 'scope-crumb', 'regionScopeMode',
+            "field: 'parent_name'", 'only_direct',
+        ):
+            self.assertIn(marker, page)
+        i18n = (root / 'django_layuix/static/layui/js/i18n.js').read_text(
+            encoding='utf-8-sig'
+        )
+        for marker in (
+            "'data.parentName': '上级名称'",
+            "'data.includeDescendants': '包含下级'",
+            "'data.directOnly': '仅直接下级'",
+            "'data.includeDescendants': 'Include descendants'",
+        ):
+            self.assertIn(marker, i18n)
+
+    def test_region_scope_uses_parent_hierarchy_not_code_prefix(self):
+        from django.contrib.auth import get_user_model
+        from .models import Region
+
+        admin = get_user_model().objects.create_superuser(
+            username='region_hierarchy_admin', password='pass12345'
+        )
+        province = Region.objects.create(
+            name='层级省', code='995000', level=1, status=True
+        )
+        city = Region.objects.create(
+            name='层级市', code='995100', level=2, parent=province, status=True
+        )
+        district = Region.objects.create(
+            name='编码不一致区', code='999999', level=3, parent=city, status=True
+        )
+        other = Region.objects.create(
+            name='其他市', code='995200', level=2, parent=province, status=True
+        )
+        force_login_with_token(self.client, admin)
+
+        response = self.client.get(
+            '/admin/api/rbac/regions/?node_id=%s&page=1&page_size=50' % city.pk
+        )
+        self.assertEqual(response.status_code, 200)
+        ids = {row['id'] for row in response.json()['data']['list']}
+        self.assertIn(city.pk, ids)
+        self.assertIn(district.pk, ids)
+        self.assertNotIn(province.pk, ids)
+        self.assertNotIn(other.pk, ids)
+
+    def test_job_level_entity_and_position_relation(self):
+        from django.contrib.auth import get_user_model
+        from .models import JobLevel, Position
+
+        admin = get_user_model().objects.create_superuser(
+            username='job_level_admin', password='pass12345'
+        )
+        force_login_with_token(self.client, admin)
+
+        created = self.client.post('/admin/api/rbac/job-levels/create/', {
+            'name': '高级工程师', 'code': 'JOB-SENIOR', 'level_order': 5,
+        }, content_type='application/json')
+        self.assertEqual(created.status_code, 200)
+        job_level_id = created.json()['data']['id']
+
+        position = self.client.post('/admin/api/rbac/positions/create/', {
+            'name': '架构师', 'code': 'ARCHITECT', 'job_level_id': job_level_id,
+        }, content_type='application/json')
+        self.assertEqual(position.status_code, 200)
+        target = Position.objects.get(code='ARCHITECT')
+        self.assertEqual(target.job_level_id, job_level_id)
+
+        listed = self.client.get('/admin/api/rbac/job-levels/')
+        self.assertEqual(listed.status_code, 200)
+        self.assertTrue(any(
+            row['code'] == 'JOB-SENIOR'
+            for row in listed.json()['data']['list']
+        ))
+
+        self.assertEqual(JobLevel.objects.count(), 1)
+
+    def test_position_change_flow(self):
+        import tempfile
+        from django.contrib.auth import get_user_model
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+        from .models import Position, PositionAssignment, PositionChangeRequest
+
+        admin = get_user_model().objects.create_superuser(
+            username='position_change_admin', password='pass12345'
+        )
+        admin.nickname = '审批管理员'
+        admin.save(update_fields=['nickname'])
+        target = Position.objects.create(name='测试主管', code='TEST-MGR')
+        force_login_with_token(self.client, admin)
+
+        created = self.client.post('/admin/api/rbac/position-changes/', {
+            'user_id': admin.pk,
+            'target_position_id': target.pk,
+            'effective_date': '2026-12-01',
+            'reason': '测试调岗',
+        }, content_type='application/json')
+        self.assertEqual(created.status_code, 200)
+        request_id = created.json()['data']['id']
+
+        with override_settings(MEDIA_ROOT=tempfile.mkdtemp()):
+            upload = self.client.post(
+                '/admin/api/rbac/position-changes/%s/attachments/' % request_id,
+                {'file': SimpleUploadedFile('proof.txt', b'proof')},
+            )
+            self.assertEqual(upload.status_code, 200)
+
+        listed = self.client.get('/admin/api/rbac/position-changes/list/?status=0')
+        self.assertEqual(listed.status_code, 200)
+        row = listed.json()['data']['list'][0]
+        self.assertEqual(row['target_position_name'], '测试主管')
+        self.assertEqual(len(row['attachments']), 1)
+
+        approved = self.client.post(
+            '/admin/api/rbac/position-changes/%s/approve/' % request_id,
+            {}, content_type='application/json',
+        )
+        self.assertEqual(approved.status_code, 200)
+        item = PositionChangeRequest.objects.get(pk=request_id)
+        admin.refresh_from_db()
+        self.assertEqual(item.status, PositionChangeRequest.STATUS_APPROVED)
+        self.assertEqual(admin.position_id, target.pk)
+        self.assertTrue(PositionAssignment.objects.filter(
+            user=admin, position=target, is_primary=True
+        ).exists())
+
+        approved_list = self.client.get(
+            '/admin/api/rbac/position-changes/list/?status=1&page_size=100'
+        ).json()['data']['list']
+        self.assertIn(
+            request_id, [row['id'] for row in approved_list],
+            '审批通过的记录未出现在列表首页',
+        )
+        approved_row = next(
+            row for row in approved_list if row['id'] == request_id
+        )
+        self.assertEqual(approved_row['creator_name'], admin.username)
+        self.assertEqual(approved_row['approver_username'], admin.username)
+        self.assertEqual(approved_row['approver_name'], admin.username)
+        self.assertEqual(approved_row['approver_display'], '审批管理员')
+
+    def test_expired_token_cleanup_command(self):
+        from io import StringIO
+        from django.contrib.auth import get_user_model
+        from django.core.management import call_command
+        from django.utils import timezone
+        from datetime import timedelta
+        from .models import AuthToken
+
+        user = get_user_model().objects.create_user(
+            username='token_cleanup_user', password='pass12345'
+        )
+        for index in range(2):
+            AuthToken.objects.create(
+                user=user,
+                jti='cleanup-%s' % index,
+                issued_at=timezone.now() - timedelta(days=2),
+                expires_at=timezone.now() - timedelta(days=1),
+            )
+
+        out = StringIO()
+        call_command('cleanup_expired_tokens', dry_run=True, stdout=out)
+        self.assertIn('dry-run: expired tokens: 2', out.getvalue())
+        self.assertEqual(AuthToken.objects.filter(user=user).count(), 2)
+
+        out = StringIO()
+        call_command('cleanup_expired_tokens', batch_size=1, stdout=out)
+        self.assertIn('expired tokens: 1', out.getvalue())
+        self.assertEqual(AuthToken.objects.filter(user=user).count(), 1)
+
+        from django_layuix.integrations.celery import CLEANUP_TOKEN_BEAT_SCHEDULE, cleanup_expired_tokens_task
+
+        self.assertTrue(callable(cleanup_expired_tokens_task))
+        self.assertIn('django-layuix-cleanup-expired-tokens', CLEANUP_TOKEN_BEAT_SCHEDULE)
+
+    def test_device_token_management(self):
+        root = Path(__file__).resolve().parents[2]
+        from django.contrib.auth import get_user_model
+        from django.test import RequestFactory
+        from .models import AuthToken
+        from .token_auth import generate_token
+
+        user = get_user_model().objects.create_superuser(
+            username='token_device_user', password='pass12345'
+        )
+        request = RequestFactory().post(
+            '/', HTTP_X_DEVICE_ID='TestDevice',
+            HTTP_USER_AGENT='Mozilla/5.0 (Windows NT 10.0)',
+        )
+        token = generate_token(user, request=request)
+        self.client.force_login(user)
+        self.client.defaults['HTTP_AUTHORIZATION'] = 'Bearer ' + token
+
+        response = self.client.get('/admin/api/rbac/tokens/')
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()['data']
+        self.assertTrue(any(row['device'] == 'TestDevice' for row in payload['list']))
+
+        record = AuthToken.objects.filter(user=user, device='TestDevice').first()
+        self.assertIsNotNone(record)
+        revoke = self.client.post('/admin/api/rbac/tokens/%s/revoke/' % record.pk)
+        self.assertEqual(revoke.status_code, 200)
+        record.refresh_from_db()
+        self.assertEqual(record.status, 0)
+
+        page = (root / 'django_layuix/static/layui/pages/token.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("url: '/admin/api/rbac/tokens/'", page)
+        self.assertIn('lay-event="revoke"', page)
+        self.assertIn('is_current', page)
+        common_js = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("'/static/layui/pages/token.html': 'token:view'", common_js)
+
+    def test_expired_token_shows_expired_status(self):
+        """过期但未撤销的令牌必须显示"已过期"，不再误报"有效"。"""
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import AuthToken
+
+        now = timezone.now()
+        expired = AuthToken.objects.create(
+            user=self.admin, jti='expired-jti', issued_at=now - timedelta(days=2),
+            expires_at=now - timedelta(days=1), status=1,
+        )
+        active = AuthToken.objects.create(
+            user=self.admin, jti='active-jti', issued_at=now,
+            expires_at=now + timedelta(days=1), status=1,
+        )
+        response = self.client.get('/admin/api/rbac/tokens/')
+        self.assertEqual(response.status_code, 200)
+        rows = {r['jti']: r for r in response.json()['data']['list']}
+        self.assertEqual(rows[expired.jti]['display_status'], 2)
+        self.assertEqual(rows[expired.jti]['status_label'], '已过期')
+        self.assertTrue(rows[expired.jti]['is_expired'])
+        self.assertEqual(rows[active.jti]['display_status'], 1)
+
+        # 筛选：有效不含过期令牌，已过期只含过期未撤销令牌
+        only_active = self.client.get('/admin/api/rbac/tokens/?status=1')
+        self.assertNotIn(expired.jti, [r['jti'] for r in only_active.json()['data']['list']])
+        only_expired = self.client.get('/admin/api/rbac/tokens/?status=2')
+        self.assertEqual([r['jti'] for r in only_expired.json()['data']['list']], [expired.jti])
+
+        page = (Path(__file__).resolve().parents[2]
+                / 'django_layuix/static/layui/pages/token.html').read_text(encoding='utf-8-sig')
+        self.assertIn('d.display_status === 2', page)
+        self.assertIn("'token.expired'", page)
+
+    def test_api_messages_translate_to_english(self):
+        root = Path(__file__).resolve().parents[2]
+        from django.utils.translation import gettext_lazy as _, override
+        from .views import error_response
+
+        with override('en'):
+            self.assertEqual(str(_('无权限')), 'Permission denied')
+            response = error_response(_('记录不存在'), 404)
+            self.assertIn('Record not found', response.content.decode('utf-8'))
+
+        for name in (
+            'ops/views.py', 'rbac/views.py', 'rbac/permission_catalog_views.py',
+            'rbac/dictionary_views.py', 'rbac/data_admin_views.py',
+        ):
+            source = (root / 'django_layuix' / name).read_text(encoding='utf-8-sig')
+            self.assertIn(
+                'from django.utils.translation import gettext_lazy as _', source
+            )
+            self.assertNotRegex(
+                source, r"error_response\(\s*['\"][^'\"]*[\u4e00-\u9fff]"
+            )
+
+    def test_high_contrast_theme_is_registered(self):
+        root = Path(__file__).resolve().parents[2]
+        from .themes import (
+            get_all_themes, get_display_theme, get_theme_names,
+            is_dark_mode, normalize_theme,
+        )
+
+        self.assertIn('高对比度', get_theme_names())
+        self.assertTrue(any(theme.get('mode') == 'high-contrast' for theme in get_all_themes()))
+        self.assertEqual(normalize_theme('high-contrast'), '高对比度')
+        self.assertEqual(get_display_theme('高对比度'), 'high-contrast')
+        self.assertFalse(is_dark_mode('高对比度'))
+
+        css = (root / 'django_layuix/static/layui/css/high-contrast.css').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('html[data-theme-mode="high-contrast"]', css)
+        self.assertIn('outline: 3px solid #ffff00', css)
+        admin_css = (root / 'django_layuix/static/layui/css/admin.css').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertNotIn('html[data-theme-mode="high-contrast"]', admin_css)
+        common = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("'high-contrast'", common)
+        index = (root / 'django_layuix/templates/admin/index.html').read_text(
+            encoding='utf-8'
+        )
+        self.assertIn("var modes = ['light', 'dark', 'high-contrast'];", index)
+
+    def test_authoritative_docs_use_current_layout_defaults(self):
+        root = Path(__file__).resolve().parents[2]
+        frontend = (root / 'docs/FRONTEND_COMPONENT_GUIDE.md').read_text(
+            encoding='utf-8'
+        )
+        self.assertIn("高度：`LayuiUI.listHeight()`，当前标准 `full-170`", frontend)
+        self.assertIn('分页：10 / 20 / 30 / 50 / 100，默认 10', frontend)
+        dictionary = (root / 'docs/DATA_DICTIONARY_GUIDE.md').read_text(
+            encoding='utf-8'
+        )
+        self.assertIn('已纳入统一数据管理模块', dictionary)
+        audit = (root / 'docs/archive/PROJECT_AUDIT_2026_11_27.md').read_text(
+            encoding='utf-8'
+        )
+        self.assertIn('历史文档', audit)
+        release = (root / 'docs/archive/RELEASE_1_9_0_REVIEW.md').read_text(
+            encoding='utf-8'
+        )
+        self.assertIn('历史文档', release)
+
+    def test_compatibility_dependencies_are_bounded(self):
+        root = Path(__file__).resolve().parents[2]
+        pyproject = (root / 'pyproject.toml').read_text(encoding='utf-8')
+        self.assertIn('"Django>=4.2,<7"', pyproject)
+        self.assertIn("webssh>=1.6.0; python_version >= '3.10'", pyproject)
+        self.assertIn("openai>=1.0; python_version >= '3.10'", pyproject)
+        compatibility = (root / 'docs/COMPATIBILITY.md').read_text(
+            encoding='utf-8'
+        )
+        self.assertIn('`Django>=4.2,<7`', compatibility)
+        self.assertIn("python_version >= '3.10'", compatibility)
+
     def test_ci_covers_python_3_8_and_3_9_core(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / '.github/workflows/release.yml').read_text(encoding='utf-8')
@@ -2727,7 +3959,7 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('django: "Django>=6.0,<6.2"', workflow)
         self.assertIn('python -m pip install -e . "${{ matrix.django }}"', workflow)
         pyproject = (root / 'pyproject.toml').read_text(encoding='utf-8')
-        self.assertIn('requires = ["setuptools>=68.0", "wheel"]', pyproject)
+        self.assertIn('requires = ["setuptools>=82.0", "wheel"]', pyproject)
         self.assertIn('"Programming Language :: Python :: 3.14"', pyproject)
         self.assertIn('"Framework :: Django :: 6.1"', pyproject)
         compatibility = (root / 'docs/COMPATIBILITY.md').read_text(encoding='utf-8')
@@ -3077,7 +4309,7 @@ class RuntimeGovernanceTests(TestCase):
             encoding='utf-8-sig'
         )
         self.assertIn('var menuTreeRows = [];', menu)
-        self.assertIn('menuTreeRows = flattenTree(treeData, 0);', menu)
+        self.assertIn('menuTreeRows = toSimpleMenuRows(treeData);', menu)
         self.assertIn('openMenuForm(fullRow || obj.data);', menu)
 
     def test_search_reset_refresh_buttons_are_text_only(self):
@@ -3154,12 +4386,10 @@ class RuntimeGovernanceTests(TestCase):
         page = (root / 'django_layuix/static/layui/pages/dict.html').read_text(
             encoding='utf-8-sig'
         )
-        self.assertIn('function dictHostHeight(selector)', page)
-        self.assertIn('function syncDictTableHeights()', page)
-        self.assertIn("height: dictHostHeight('.dict-panel-left .dict-table-host')", page)
-        self.assertIn("height: dictHostHeight('.dict-panel-right .dict-table-host')", page)
-        self.assertIn("on('resize.dictTables'", page)
+        self.assertIn("height: LayuiUI.containerTableHeight('.dict-panel-left .dict-table-host')", page)
+        self.assertIn("height: LayuiUI.containerTableHeight('.dict-panel-right .dict-table-host')", page)
         self.assertNotIn('height: LayuiUI.listHeight()', page)
+        self.assertNotIn("'full-", page)
 
     def test_standard_list_height_fills_viewport(self):
         root = Path(__file__).resolve().parents[2]
@@ -3197,7 +4427,7 @@ class RuntimeGovernanceTests(TestCase):
             'region.html': 170,
             'config.html': 180,
             'role.html': 220,
-            'dict.html': 120,
+            'dict.html': 160,
             'position.html': 120,
             'member-level.html': 120,
             'permission.html': 140,
@@ -3235,3 +4465,3322 @@ class RuntimeGovernanceTests(TestCase):
             )
             self.assertIsNotNone(match, page_name)
             self.assertNotIn('layui-icon', match.group(1), page_name)
+
+    def test_add_buttons_use_plain_common_add_label(self):
+        root = Path(__file__).resolve().parents[2]
+        pages = root / 'django_layuix/static/layui/pages'
+        expected = {
+            'ai-config.html': "{{ t('common.add') }}",
+            'config.html': "{{ t('common.add') }}",
+            'dept.html': '<span data-i18n="common.add">新增</span>',
+            'dict.html': '<span data-i18n="common.add">新增</span>',
+            'member-level.html': '<span data-i18n="common.add">新增</span>',
+            'menu.html': "{{ t('common.add') }}",
+            'permission.html': "{{ t('common.add') }}",
+            'position.html': '<span data-i18n="common.add">新增</span>',
+            'region.html': '<span data-i18n="common.add">新增</span>',
+            'user.html': "{{ t('common.add') }}",
+            'server.html': "{{ t('common.add') }}",
+            'role.html': "{{ t('common.add') }}",
+        }
+        for page_name, button in expected.items():
+            source = (pages / page_name).read_text(encoding='utf-8-sig')
+            self.assertIn(button, source, page_name)
+
+        old_fragments = [
+            "<i class=\"layui-icon layui-icon-add-1\"></i> {{ t('ai.addConfig') }}",
+            "<i class=\"layui-icon layui-icon-add-1\"></i> {{ t('config.add') }}",
+            '<i class="layui-icon layui-icon-add-1"></i> <span data-i18n="data.addDepartment">新增部门</span>',
+            '<i class="layui-icon layui-icon-add-1"></i> <span data-i18n="dict.addDictionary">新增字典</span>',
+            '<i class="layui-icon layui-icon-add-1"></i> <span data-i18n="dict.addItem">新增字典项</span>',
+            '<i class="layui-icon layui-icon-add-1"></i> <span data-i18n="data.addMemberLevel">新增等级</span>',
+            "<i class=\"layui-icon layui-icon-add-1\"></i> {{ t('menu.addTop') }}",
+            "<i class=\"layui-icon layui-icon-add-1\"></i> {{ t('permission.addButton') }}",
+            '<i class="layui-icon layui-icon-add-1"></i> <span data-i18n="data.addPosition">新增岗位</span>',
+            '<i class="layui-icon layui-icon-add-1"></i> <span data-i18n="data.addRegion">新增地区</span>',
+            "<i class=\"layui-icon layui-icon-add-1\"></i> {{ t('user.addForm.title') }}",
+            "<i class=\"layui-icon layui-icon-add-1\"></i> {{ t('server.addForm.title') }}",
+            "<i class=\"layui-icon layui-icon-add-1\"></i> {{ t('common.add') + t('role.title') }}",
+        ]
+        all_sources = ''.join(
+            (pages / page_name).read_text(encoding='utf-8-sig')
+            for page_name in expected
+        )
+        for fragment in old_fragments:
+            self.assertNotIn(fragment, all_sources, fragment)
+
+        css = (root / 'django_layuix/static/layui/css/admin.css').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn(
+            '.layui-table-cell:has(.ui-row-actions) { display: flex; align-items: center;',
+            css,
+        )
+
+    def test_dictionary_reset_renders_selects_and_status_toggle(self):
+        from .models import Dictionary
+
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/static/layui/pages/dict.html').read_text(
+            encoding='utf-8-sig'
+        )
+        reset_block = re.search(
+            r"\$\('#resetDictBtn'\)\.on\('click', function \(\) \{(.*?)\}\);",
+            source,
+            re.S,
+        )
+        self.assertIsNotNone(reset_block)
+        self.assertIn("$('#dictKeyword').val('');", reset_block.group(1))
+        self.assertIn("$('#dictStatus').val('');", reset_block.group(1))
+        self.assertIn("form.render('select');", reset_block.group(1))
+        self.assertIn("event: 'toggleStatus'", source)
+        self.assertIn("t('common.disable')", source)
+        self.assertIn("t('common.enable')", source)
+        self.assertIn("obj.event === 'toggleStatus'", source)
+        self.assertIn("'/admin/api/rbac/dictionaries/' + obj.data.id + '/'", source)
+        self.assertIn('name: obj.data.name', source)
+        self.assertIn('code: obj.data.code', source)
+        self.assertIn("description: obj.data.description || ''", source)
+        self.assertIn('sort: obj.data.sort || 0', source)
+        self.assertIn('.dict-panel-left .dict-toolbar { flex-wrap: nowrap; }', source)
+        self.assertIn('.dict-toolbar .layui-form-select { width: 96px; flex: 0 0 96px; }', source)
+        self.assertIn("field: 'status', title: t('dict.status')", source)
+        self.assertIn("field: 'code', title: t('dict.code')", source)
+        self.assertIn('.dict-panel-left .dict-table-host .layui-table-body { overflow-x: auto; }', source)
+        self.assertNotIn('if (!d.status) title +=', source)
+        self.assertNotIn('<div class="dict-code">', source)
+
+        dictionary = Dictionary.objects.create(
+            code='audit_toggle_dict', name='审计开关字典', status=False
+        )
+        force_login_with_token(self.client, self.admin)
+        disabled = self.client.get('/admin/api/rbac/dictionaries/?status=0')
+        self.assertIn(
+            dictionary.pk,
+            {row['id'] for row in disabled.json()['data']['list']},
+        )
+        response = self.client.put(
+            '/admin/api/rbac/dictionaries/%s/' % dictionary.pk,
+            {'status': True},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+        enabled = self.client.get('/admin/api/rbac/dictionaries/?status=1')
+        self.assertIn(
+            dictionary.pk,
+            {row['id'] for row in enabled.json()['data']['list']},
+        )
+
+    def test_search_pages_use_backend_filtering(self):
+        from .models import Menu, PositionChangeRequest
+
+        root = Path(__file__).resolve().parents[2]
+        pages = root / 'django_layuix/static/layui/pages'
+
+        dept = (pages / 'dept.html').read_text(encoding='utf-8-sig')
+        self.assertNotIn('function visibleRows()', dept)
+        self.assertNotIn('fetchDepartments({\n            keyword:', dept)
+        self.assertIn('function loadTableData() {\n        renderTable();', dept)
+
+        menu = (pages / 'menu.html').read_text(encoding='utf-8-sig')
+        self.assertNotIn('function filterMenuTree', menu)
+        self.assertNotIn('filteredMenuRows()', menu)
+        self.assertIn("menus/tree/?keyword=' + encodeURIComponent(search)", menu)
+        self.assertIn('loadMenuTree(value)', menu)
+
+        role = (pages / 'role.html').read_text(encoding='utf-8-sig')
+        self.assertNotIn('function filterTree', role)
+        self.assertIn('function menuTreeUrl(roleData, keyword)', role)
+        self.assertIn('reloadPermissionTree(value)', role)
+
+        constraints = (pages / 'constraints.html').read_text(encoding='utf-8-sig')
+        self.assertNotIn("var keyword = String($('#permissionSearch').val()", constraints)
+        self.assertIn('loadPermissions(function() { renderPermissionCheckboxes', constraints)
+
+        change_page = (pages / 'position-change.html').read_text(encoding='utf-8-sig')
+        for marker in (
+            'resetChangesBtn', 'positionChangeKeyword', "event.key === 'Enter'",
+        ):
+            self.assertIn(marker, change_page)
+
+        force_login_with_token(self.client, self.admin)
+        parent = Menu.objects.create(name='审计后端搜索父级', menu_type=1)
+        child = Menu.objects.create(
+            name='审计后端搜索子级', parent=parent, menu_type=2,
+            permission='audit:backend_search_child',
+        )
+        response = self.client.get(
+            '/admin/api/rbac/menus/tree/', {'keyword': '审计后端搜索子级'}
+        )
+        self.assertEqual(response.status_code, 200)
+        names = []
+        def walk(nodes):
+            for node in nodes or []:
+                names.append(node['name'])
+                walk(node.get('children'))
+        walk(response.json()['data'])
+        self.assertIn(child.name, names)
+        self.assertIn(parent.name, names)
+
+        change = PositionChangeRequest.objects.create(
+            user=self.admin,
+            target_position_name='审计后端搜索岗位',
+            reason='审计关键词过滤',
+            status=0,
+        )
+        response = self.client.get(
+            '/admin/api/rbac/position-changes/list/',
+            {'keyword': '审计关键词过滤', 'page': 1, 'page_size': 1},
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()['data']
+        self.assertEqual(payload['page'], 1)
+        self.assertEqual(payload['page_size'], 1)
+        self.assertGreaterEqual(payload['total'], 1)
+        self.assertLessEqual(len(payload['list']), 1)
+        self.assertIn(change.pk, {row['id'] for row in payload['list']})
+
+    def test_search_toolbar_button_order_and_no_duplicate_refresh(self):
+        root = Path(__file__).resolve().parents[2]
+        pages = root / 'django_layuix/static/layui/pages'
+        order_rules = {
+            'user.html': ('searchBtn', 'toolbarAddBtn', 'resetBtn'),
+            'ai-config.html': ('searchBtn', 'addAiConfigBtn', 'resetBtn'),
+            'server.html': ('searchServerBtn', 'addServerBtn', 'resetServerBtn'),
+            'menu.html': ('menuTableSearchBtn', 'addMenuTopBtn', 'menuTableResetBtn'),
+            'dept.html': ('searchDeptBtn', 'addDeptBtn', 'resetDeptBtn'),
+            'position.html': ('searchPositionBtn', 'addPositionBtn', 'resetPositionBtn'),
+            'member-level.html': ('searchLevelBtn', 'addLevelBtn', 'resetLevelBtn'),
+            'job-level.html': ('searchJobLevelBtn', 'addJobLevelBtn', 'resetJobLevelBtn'),
+            'dict.html': (
+                'searchDictBtn', 'addDictBtn', 'resetDictBtn',
+                'searchItemBtn', 'addItemBtn', 'resetItemBtn',
+            ),
+            'region.html': ('searchRegionBtn', 'addRegionBtn', 'resetRegionBtn'),
+            'permission.html': ('searchPermissionBtn', 'createButtonPermissionBtn', 'resetPermissionBtn'),
+            'position-change.html': (
+                'positionChangeKeyword', 'searchChangesBtn',
+                'createChangeBtn', 'resetChangesBtn',
+            ),
+        }
+        for page_name, button_ids in order_rules.items():
+            source = (pages / page_name).read_text(encoding='utf-8-sig')
+            positions = [source.find('id="%s"' % button_id) for button_id in button_ids]
+            self.assertTrue(all(pos >= 0 for pos in positions), page_name)
+            self.assertEqual(positions, sorted(positions), page_name)
+
+        for page_name in (
+            'ai-config.html', 'menu.html', 'position-change.html',
+            'server.html', 'user.html',
+        ):
+            source = (pages / page_name).read_text(encoding='utf-8-sig')
+            self.assertNotIn('lay-event="refresh"', source, page_name)
+            self.assertNotIn('common.refresh', source, page_name)
+            self.assertNotIn('refreshChangesBtn', source, page_name)
+
+    def test_list_tables_show_returned_time_fields(self):
+        root = Path(__file__).resolve().parents[2]
+        pages = root / 'django_layuix/static/layui/pages'
+        rules = {
+            'user.html': ('last_login',),
+            'role.html': ('create_time', 'update_time'),
+            'menu.html': ('create_time', 'update_time'),
+            'permission.html': ('update_time',),
+            'dept.html': ('create_time', 'update_time'),
+            'position.html': ('create_time', 'update_time'),
+            'region.html': ('create_time', 'update_time'),
+            'member-level.html': ('create_time', 'update_time'),
+            'job-level.html': ('create_time', 'update_time'),
+            'dict.html': ('create_time', 'update_time'),
+            'position-change.html': ('create_time',),
+            'log.html': ('create_time',),
+            'config.html': ('create_time', 'update_time'),
+            'server.html': ('create_time', 'update_time'),
+            'ai-config.html': ('create_time', 'update_time'),
+        }
+        for page_name, fields in rules.items():
+            source = (pages / page_name).read_text(encoding='utf-8-sig')
+            for field in fields:
+                self.assertIn("field: '%s'" % field, source, page_name)
+            for line in source.splitlines():
+                if any("field: '%s'" % f in line for f in ('create_time', 'update_time', 'last_login')):
+                    self.assertIn('width: 180', line, '%s: %s' % (page_name, line.strip()))
+
+        for page_name in ('role.html', 'config.html', 'log.html'):
+            source = (pages / page_name).read_text(encoding='utf-8-sig')
+            self.assertEqual(source.count("field: 'create_time'"), 1, page_name)
+
+        menu = (pages / 'menu.html').read_text(encoding='utf-8-sig')
+        self.assertIn('create_time: item.create_time', menu)
+        self.assertIn('update_time: item.update_time', menu)
+
+        i18n = (root / 'django_layuix/static/layui/js/i18n.js').read_text(
+            encoding='utf-8-sig'
+        )
+        for label in (
+            "'common.createTime': '创建时间'",
+            "'common.updateTime': '更新时间'",
+            "'common.lastLogin': '登录时间'",
+            "'common.createTime': 'Created At'",
+            "'common.updateTime': 'Updated At'",
+            "'common.lastLogin': 'Last Login'",
+        ):
+            self.assertIn(label, i18n)
+
+    def test_server_and_ai_config_list_return_time_fields(self):
+        from django_layuix.ops.models import AIModelConfig, Server
+
+        force_login_with_token(self.client, self.admin)
+        Server.objects.create(
+            name='时间字段探测服务器', host='127.0.0.99', port=22,
+            username='root', description='api time probe',
+        )
+        AIModelConfig.objects.create(
+            name='时间字段探测配置', model='probe-model', api_key='sk-probe',
+            base_url='https://example.invalid/v1/', provider='custom',
+        )
+
+        response = self.client.get(
+            '/admin/api/ops/servers/?page=1&page_size=50&keyword=时间字段探测服务器'
+        )
+        self.assertEqual(response.status_code, 200)
+        rows = response.json()['data']['list']
+        self.assertTrue(rows)
+        self.assertIn('create_time', rows[0])
+        self.assertIn('update_time', rows[0])
+
+        response = self.client.get(
+            '/admin/api/ops/ai/config/list/?page=1&page_size=50&keyword=时间字段探测配置'
+        )
+        self.assertEqual(response.status_code, 200)
+        rows = response.json()['data']['list']
+        self.assertTrue(rows)
+        self.assertIn('create_time', rows[0])
+        self.assertIn('update_time', rows[0])
+
+    def test_position_history_export_controls_match_height(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/static/layui/pages/user.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn(
+            'id="positionHistoryExportFormat" class="layui-select" style="width:100px;height:36px;"',
+            source,
+        )
+        self.assertIn(
+            'id="exportPositionHistoryBtn" style="height:36px;line-height:34px;padding:0 14px;"',
+            source,
+        )
+        self.assertNotIn(
+            'class="layui-btn layui-btn-sm layui-btn-primary" id="exportPositionHistoryBtn"',
+            source,
+        )
+
+    def test_menu_table_height_keeps_scrollbars_visible(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/static/layui/pages/menu.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("elem: '#menuTable'", source)
+        self.assertIn("var tableHeight = LayuiUI.containerTableHeight('.menu-table-scroll')", source)
+        self.assertIn('height: tableHeight', source)
+        self.assertNotIn("'full-", source)
+
+    def test_init_menu_registers_v111_features(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/rbac/management/commands/init_menu.py').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('def _ensure_111_menus(self):', source)
+        self.assertIn('self._ensure_111_menus()', source)
+        for name in ('调岗审批', '职级管理', '访问令牌'):
+            self.assertIn("'%s'" % name, source)
+        for code in (
+            'position_change:view', 'job_level:view', 'token:view',
+            'position_change:add', 'job_level:add', 'token:delete',
+        ):
+            self.assertIn("'%s'" % code, source)
+
+    def test_init_menu_registers_v140_organization_group(self):
+        from io import StringIO
+        from .management.commands.init_menu import Command
+        from .models import Menu
+
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/rbac/management/commands/init_menu.py').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('def _ensure_140_menus(self, force=False):', source)
+        self.assertIn('self._ensure_140_menus(force=force)', source)
+        for name in ('组织人事', '部门管理', '岗位管理', '职级管理', '调岗审批'):
+            self.assertIn("'%s'" % name, source)
+
+        permission = Menu.objects.create(name='权限管理', menu_type=1, sort=1)
+        Menu.objects.create(name='组织人事', menu_type=1, sort=9)
+        Menu.objects.create(name='组织人事', menu_type=1, sort=10)
+        change = Menu.objects.create(
+            name='调岗审批', parent=permission, menu_type=2, sort=4,
+        )
+        job = Menu.objects.create(
+            name='职级管理', parent=permission, menu_type=2, sort=5,
+        )
+        command = Command()
+        command.stdout = StringIO()
+        command._ensure_140_menus()
+        change.refresh_from_db()
+        job.refresh_from_db()
+        org = Menu.objects.filter(name='组织人事').order_by('id').first()
+        self.assertEqual(change.parent_id, org.pk)
+        self.assertEqual(job.parent_id, org.pk)
+        self.assertEqual(org.sort, 2)
+
+    def test_position_change_page_layout_is_optimized(self):
+        root = Path(__file__).resolve().parents[2]
+        page = (root / 'django_layuix/static/layui/pages/position-change.html').read_text(
+            encoding='utf-8-sig'
+        )
+        for marker in (
+            'pc-flow-card', 'pc-flow-steps', 'position-change-toolbar',
+            'pc-toolbar-actions', 'pc-table-head', 'positionChangeCount',
+            'pc-form-grid', 'positionChangeReasonTpl',
+            'positionChangeApproverTpl', "field: 'creator_name'",
+            "field: 'approver_username'",
+            'id="statusFilter"', 'id="searchChangesBtn"',
+            'id="createChangeBtn"', 'data-permission="position_change:add"',
+            ">{{ t('common.add') }}</button>",
+            'title="{{ escapeHtml(display) }}"', '{{ escapeHtml(account) }}',
+            '{{# var display = d.approver_display || account; }}',
+            'safeAttachmentUrl(d.attachments[i].url)',
+            'rel="noopener noreferrer"',
+        ):
+            self.assertIn(marker, page)
+        for marker in (
+            'pc-eyebrow', 'pc-subtitle', 'pc-flow-note', 'pc-status-tabs',
+            'pc-status-select-wrap', 'syncStatusTab',
+            "title: t('positionChange.applicant')",
+            '<h1 data-i18n="positionChange.title">调岗审批</h1>',
+            'title="{{ account }}"',
+            'data-dialog-cancel', 'lay-submit lay-filter="positionChangeSubmit"',
+        ):
+            self.assertNotIn(marker, page)
+        i18n = (root / 'django_layuix/static/layui/js/i18n.js').read_text(
+            encoding='utf-8-sig'
+        )
+        for key in (
+            'positionChange.flowTitle', 'positionChange.flowSubmit',
+            'positionChange.flowApprove', 'positionChange.flowArchive',
+            'positionChange.creator',
+            'positionChange.recordList', 'positionChange.recordHint',
+            'positionChange.totalRecords',
+        ):
+            self.assertIn("'%s'" % key, i18n)
+
+    def test_toolbar_buttons_and_page_headers_follow_design_tokens(self):
+        root = Path(__file__).resolve().parents[2]
+        pages = root / 'django_layuix/static/layui/pages'
+        expected = {
+            'user.html': {
+                'searchBtn': 'search', 'toolbarAddBtn': 'add',
+                'batchDeleteBtn': 'danger', 'resetBtn': 'reset',
+            },
+            'server.html': {
+                'searchServerBtn': 'search', 'addServerBtn': 'add',
+                'resetServerBtn': 'reset',
+            },
+            'position-change.html': {
+                'searchChangesBtn': 'search', 'createChangeBtn': 'add',
+                'resetChangesBtn': 'reset',
+            },
+        }
+        for page_name, actions in expected.items():
+            source = (pages / page_name).read_text(encoding='utf-8-sig')
+            for button_id, action in actions.items():
+                self.assertIn(
+                    'id="%s" data-ui-action="%s"' % (button_id, action),
+                    source,
+                    page_name,
+                )
+        css = (root / 'django_layuix/static/layui/css/admin.css').read_text(
+            encoding='utf-8-sig'
+        )
+        for action in ('search', 'add', 'reset', 'danger'):
+            self.assertIn('[data-ui-action="%s"]' % action, css)
+        for page in pages.glob('*.html'):
+            source = page.read_text(encoding='utf-8-sig')
+            self.assertNotIn('pc-eyebrow', source, page.name)
+            self.assertNotIn('pc-subtitle', source, page.name)
+            self.assertNotRegex(source, r'<h1\b', page.name)
+            self.assertNotRegex(source, r'<div>\s*</div>', page.name)
+
+    def test_new_auth_tables_have_collectable_comments(self):
+        from django_layuix.management.commands.sync_db_comments import (
+            collect_model_comments,
+        )
+
+        rows = {
+            row[0]: row
+            for row in collect_model_comments(app_labels=['django_layuix_rbac'])
+        }
+        signing = rows['sys_oidc_signing_key']
+        self.assertEqual(signing[1], 'OIDC 签名密钥')
+        self.assertIn(
+            'JWKS 与 id_token 头部使用的密钥标识',
+            [column[1] for column in signing[2]],
+        )
+        device = rows['sys_oauth2_device_code']
+        self.assertEqual(device[1], 'OAuth2 设备码')
+        self.assertIn(
+            '用户在验证页面输入并确认的短码',
+            [column[1] for column in device[2]],
+        )
+        user = rows['sys_user']
+        self.assertIn(
+            '当前用户自定义 CSS 变量 JSON，键为白名单变量名，值为颜色字符串',
+            [column[1] for column in user[2]],
+        )
+
+    def test_mysql_json_column_omits_default_in_comment_sql(self):
+        from django_layuix.management.commands.sync_db_comments import (
+            _mysql_modify_comment_sql,
+        )
+
+        # MySQL 8.0.16 information_schema 对 JSON 默认值返回带字符集引导符的转义字面量。
+        sql = _mysql_modify_comment_sql(
+            'sys_user', 'custom_theme', '自定义主题变量', {
+                'column_type': 'json', 'nullable': False,
+                'default': "_utf8mb4\\'{}\\'", 'extra': 'DEFAULT_GENERATED',
+                'charset': None, 'collation': None,
+            },
+        )
+        self.assertNotIn('DEFAULT', sql)
+        self.assertNotIn('_utf8mb4', sql)
+        self.assertIn('json NOT NULL COMMENT', sql)
+        self.assertIn("COMMENT '自定义主题变量'", sql)
+
+    def test_sync_db_comments_existence_filter_and_sqlite_newline(self):
+        from django.db import connection
+        from django_layuix.management.commands.sync_db_comments import (
+            _filter_existing_comment_rows, build_sqlite_document,
+        )
+
+        with connection.cursor() as cursor:
+            tables = {str(name).upper() for name in connection.introspection.table_names(cursor)}
+        self.assertIn('SYS_USER', tables)
+
+        rows = [
+            ('sys_user', '用户管理', [
+                ('custom_theme', '自定义主题变量'),
+                ('not_exist_col', '不存在字段'),
+            ]),
+            ('not_exist_table', '不存在表', [('id', '主键')]),
+        ]
+        kept, skipped = _filter_existing_comment_rows(rows)
+        self.assertEqual(skipped, 1)
+        self.assertEqual(len(kept), 1)
+        self.assertEqual(kept[0][0], 'sys_user')
+        self.assertEqual([column[0] for column in kept[0][2]], ['custom_theme'])
+
+        document = build_sqlite_document([('t', '表', [('f', 'a|b\nc', 'text', True)])])
+        self.assertIn('a\\|b c', document)
+
+    def test_sync_db_comments_generates_vendor_specific_sql(self):
+        from io import StringIO
+        from django.core.management import call_command
+        from django_layuix.management.commands.sync_db_comments import (
+            _mysql_modify_comment_sql, build_sqlite_document, build_statements,
+            collect_model_comments,
+        )
+        from .models import Menu
+
+        rows = [(
+            'sys_menu', '菜单',
+            [('name', '菜单名称', 'varchar(50)', False)],
+        )]
+        postgres = build_statements(rows, 'postgresql')
+        self.assertIn('COMMENT ON TABLE "sys_menu" IS \'菜单\';', postgres)
+        self.assertIn('COMMENT ON COLUMN "sys_menu"."name" IS \'菜单名称\';', postgres)
+
+        mysql = build_statements(rows, 'mysql')
+        self.assertIn('ALTER TABLE `sys_menu` COMMENT = \'菜单\';', mysql)
+        self.assertIn('MODIFY COLUMN `name` varchar(50) NOT NULL COMMENT \'菜单名称\'', mysql[1])
+
+        mysql_definition = _mysql_modify_comment_sql(
+            'sys_menu', 'name', '菜单名称', {
+                'column_type': 'varchar(50)', 'nullable': False,
+                'default': None, 'extra': '',
+                'charset': 'utf8mb4', 'collation': 'utf8mb4_unicode_ci',
+            },
+        )
+        self.assertIn('CHARACTER SET utf8mb4', mysql_definition)
+        self.assertIn('COLLATE utf8mb4_unicode_ci', mysql_definition)
+        self.assertIn("COMMENT '菜单名称'", mysql_definition)
+        mysql_id = _mysql_modify_comment_sql(
+            'sys_menu', 'id', '主键', {
+                'column_type': 'int', 'nullable': False,
+                'default': None, 'extra': 'auto_increment',
+                'charset': None, 'collation': None,
+            },
+        )
+        self.assertIn('AUTO_INCREMENT', mysql_id)
+
+        oracle = build_statements(rows, 'oracle')
+        self.assertIn('COMMENT ON TABLE "SYS_MENU" IS \'菜单\';', oracle)
+
+        sqlite_doc = build_sqlite_document(rows)
+        self.assertIn('SQLite 不支持原生表/字段注释', sqlite_doc)
+        self.assertIn('| `name` | 菜单名称 |', sqlite_doc)
+
+        meta = Menu._meta
+        name_field = meta.get_field('name')
+        old_table_comment = getattr(meta, 'db_table_comment', '')
+        old_field_comment = getattr(name_field, 'db_comment', '')
+        try:
+            meta.db_table_comment = '菜单表-原生'
+            name_field.db_comment = '菜单名称-原生'
+            native_rows = collect_model_comments(app_labels=['django_layuix_rbac'])
+            native_menu = next(row for row in native_rows if row[0] == 'sys_menu')
+            self.assertEqual(native_menu[1], '菜单表-原生')
+            self.assertIn(
+                '菜单名称-原生', [column[1] for column in native_menu[2]]
+            )
+        finally:
+            meta.db_table_comment = old_table_comment
+            name_field.db_comment = old_field_comment
+
+        all_rows = collect_model_comments(app_labels=['django_layuix_rbac'])
+        auto_row = next(row for row in all_rows if row[0] == 'sys_role_menus')
+        self.assertEqual(auto_row[1], '角色-菜单关联')
+        self.assertIn('角色ID', [column[1] for column in auto_row[2]])
+        without_auto = collect_model_comments(
+            app_labels=['django_layuix_rbac'], include_auto_created=False,
+        )
+        self.assertFalse(any(row[0] == 'sys_role_menus' for row in without_auto))
+
+        output = StringIO()
+        call_command('sync_db_comments', app_labels=['django_layuix_rbac'], stdout=output)
+        self.assertIn('数据库中文注释对照表', output.getvalue())
+        self.assertIn('sys_role_menus', output.getvalue())
+
+    def test_builtin_menu_json_is_documented_and_json_only(self):
+        import tempfile
+        from pathlib import Path
+
+        from django_layuix.rbac.menu_declarative import load_declarative_menus
+
+        root = Path(__file__).resolve().parents[2]
+        menu_file = root / 'example/menus.json'
+        data = load_declarative_menus(menu_file)
+        menu_names = {item[0] for item in data['menus']}
+        self.assertIn('系统管理', menu_names)
+        self.assertIn('批量任务', menu_names)
+        self.assertNotIn('商品分类', menu_names)
+        self.assertNotIn('示例订单', menu_names)
+
+        permissions = {item[2] for item in data['buttons']}
+        self.assertIn('menu:add', permissions)
+        self.assertFalse(any(
+            permission.startswith(('category:', 'product:', 'order:', 'demo:'))
+            for permission in permissions
+        ))
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            yaml_file = Path(tmp_dir) / 'menus.yaml'
+            yaml_file.write_text('menus: []\n', encoding='utf-8')
+            with self.assertRaises(ValueError):
+                load_declarative_menus(yaml_file)
+
+        readme = (root / 'README.md').read_text(encoding='utf-8-sig')
+        self.assertIn('JSON 声明菜单', readme)
+        self.assertIn('example/menus.json', readme)
+        self.assertNotIn('PyYAML', readme)
+        guide = (root / 'docs/MENU_EXTENSION_GUIDE.md').read_text(encoding='utf-8-sig')
+        self.assertIn('load_declarative_menus', guide)
+        self.assertIn('register_menus(menus_data=data[\'menus\'], buttons_data=data[\'buttons\'])', guide)
+        self.assertNotIn('PyYAML', guide)
+        self.assertFalse((root / 'example/declarative_menus.yaml').exists())
+        self.assertFalse((root / 'example/declarative_menus.json').exists())
+
+    def test_v112_candidate_features_are_available(self):
+        import json
+        import tempfile
+        from pathlib import Path
+
+        from django.db.models import Q
+        from django_layuix.i18n_registry import (
+            clear_plugin_messages, get_plugin_messages, register_plugin_messages,
+        )
+        from django_layuix.rbac import abac
+        from django_layuix.rbac.menu_declarative import (
+            load_declarative_menus, register_declarative_menus,
+        )
+
+        clear_plugin_messages()
+        register_plugin_messages('demo', 'zh-hans', {'title': '插件中心'})
+        register_plugin_messages('demo', 'zh-hans', {'subtitle': '示例'})
+        self.assertEqual(
+            get_plugin_messages('zh-hans')['demo'],
+            {'title': '插件中心', 'subtitle': '示例'},
+        )
+        clear_plugin_messages('demo')
+
+        declaration = {
+            'menus': [{
+                'name': '插件中心', 'menu_type': 1, 'sort': 1,
+                'children': [{'name': '插件依赖', 'path': '/ops/plugin-dependencies'}],
+            }],
+            'buttons': [],
+            'messages': {'zh-hans': {'plugin.title': '插件中心'}},
+        }
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = Path(tmp_dir) / 'menus.json'
+            path.write_text(json.dumps(declaration), encoding='utf-8')
+            loaded = load_declarative_menus(path)
+            self.assertEqual(len(loaded['menus']), 2)
+            dry_run = register_declarative_menus(str(path), dry_run=True)
+            self.assertEqual(dry_run, loaded)
+
+        q = abac.expression_to_q("resource.status == 'enabled'")
+        self.assertIsInstance(q, Q)
+        result = abac.simulate_policy(
+            "resource.owner_id == user.id",
+            {'user': {'id': 7}, 'resource': {'owner_id': 7}},
+        )
+        self.assertTrue(result['allowed'])
+        self.assertGreaterEqual(len(abac.get_abac_hit_log()), 1)
+        abac.clear_abac_hit_log()
+        self.assertGreaterEqual(len(abac.load_abac_templates()), 5)
+
+        root = Path(__file__).resolve().parents[2]
+        common_js = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('LayuiUI.batchProgress = function', common_js)
+        self.assertIn("'/static/layui/pages/plugin-dependencies.html': 'plugin:view'", common_js)
+        self.assertIn(
+            "menu.path = '/ops/plugin-dependencies'",
+            (root / 'django_layuix/rbac/management/commands/init_menu.py').read_text(
+                encoding='utf-8-sig'
+            ),
+        )
+
+    def test_init_menu_force_merges_duplicate_buttons(self):
+        from io import StringIO
+        from .management.commands.init_menu import Command
+        from .models import Menu, Role
+
+        org = Menu.objects.create(name='组织人事', menu_type=1, sort=2)
+        parent = Menu.objects.create(name='调岗审批', parent=org, menu_type=2, sort=4)
+        role = Role.objects.create(name='重复菜单角色', code='dup_menu_role')
+        canonical = Menu.objects.create(
+            name='新建调岗申请', parent=parent, menu_type=3,
+            permission='position_change:add', sort=1,
+        )
+        duplicate = Menu.objects.create(
+            name='新建调岗申请', parent=parent, menu_type=3,
+            permission='position_change:add', sort=1,
+        )
+        role.menus.add(duplicate)
+        child = Menu.objects.create(name='重复子按钮', parent=duplicate, menu_type=3)
+
+        command = Command()
+        command.stdout = StringIO()
+        command._init_menus(force=True)
+
+        remaining = Menu.objects.filter(name='新建调岗申请', parent=parent).order_by('id')
+        self.assertEqual(remaining.count(), 1)
+        self.assertEqual(remaining.first().pk, canonical.pk)
+        self.assertTrue(role.menus.filter(pk=canonical.pk).exists())
+        child.refresh_from_db()
+        self.assertEqual(child.parent_id, canonical.pk)
+
+    def test_init_menu_keeps_token_and_plugin_pages_visible(self):
+        from io import StringIO
+        from .management.commands.init_menu import Command
+        from .models import Menu
+
+        permission = Menu.objects.create(name='权限管理', menu_type=1, sort=1)
+        system = Menu.objects.create(name='系统管理', menu_type=1, sort=3)
+        profile = Menu.objects.create(name='个人中心', parent=system, menu_type=2, sort=1)
+        ops = Menu.objects.create(name='运维管理', menu_type=1, sort=4)
+        token = Menu.objects.create(
+            name='访问令牌', parent=profile, menu_type=2, sort=2,
+            path='/static/layui/pages/token.html', permission='token:view',
+        )
+        plugin = Menu.objects.create(
+            name='插件依赖', parent=ops, menu_type=2, sort=3,
+            path='/static/layui/pages/config.html', permission='config:view',
+        )
+        command = Command()
+        command.stdout = StringIO()
+        command._ensure_1170_menus()
+        token.refresh_from_db()
+        plugin.refresh_from_db()
+        self.assertEqual(token.parent_id, permission.pk)
+        self.assertEqual(token.sort, 8)
+        self.assertEqual(token.path, '/static/layui/pages/token.html')
+        self.assertEqual(plugin.parent_id, system.pk)
+        self.assertEqual(plugin.sort, 5)
+        self.assertEqual(plugin.name_zh_hans, '插件管理')
+        self.assertEqual(plugin.path, '/ops/plugin-dependencies')
+        self.assertEqual(plugin.permission, 'plugin:view')
+
+    def test_indexes_soft_delete_message_push_and_refresh_token(self):
+        import json
+        from django.contrib.auth import get_user_model
+        from .models import (
+            AuthToken, Menu, MessageChannel, MessageSendLog, OperationLog,
+        )
+        from .token_auth import verify_token
+
+        menu_indexes = {index.name for index in Menu._meta.indexes}
+        log_indexes = {index.name for index in OperationLog._meta.indexes}
+        self.assertIn('idx_menu_permission', menu_indexes)
+        self.assertIn('idx_menu_del_type_status', menu_indexes)
+        self.assertIn('idx_menu_status_permission', menu_indexes)
+        self.assertIn('idx_oplog_deleted_status_time', log_indexes)
+        self.assertIn('idx_oplog_del_module_status', log_indexes)
+
+        menu = Menu.objects.create(name='临时软删除菜单', menu_type=2, sort=99)
+        menu.soft_delete()
+        self.assertFalse(Menu.objects.filter(pk=menu.pk).exists())
+        self.assertTrue(Menu.all_objects.filter(pk=menu.pk).exists())
+        Menu.all_objects.filter(pk=menu.pk).delete()
+
+        log = OperationLog.objects.create(action='临时日志')
+        log.soft_delete()
+        self.assertFalse(OperationLog.objects.filter(pk=log.pk).exists())
+        self.assertTrue(OperationLog.all_objects.filter(pk=log.pk).exists())
+        OperationLog.all_objects.filter(pk=log.pk).delete()
+
+        User = get_user_model()
+        user = User.objects.create_superuser(
+            username='push_admin', password='pass12345', email='push@example.com',
+        )
+        login = self.client.post('/admin/api/rbac/login/', {
+            'username': 'push_admin', 'password': 'pass12345',
+        }, content_type='application/json')
+        self.assertEqual(login.status_code, 200)
+        pair = login.json()['data']
+        self.assertTrue(pair.get('refresh_token'))
+        self.assertEqual(
+            AuthToken.objects.filter(user=user).exclude(refresh_jti__isnull=True).count(), 1,
+        )
+
+        refreshed = self.client.post('/admin/api/rbac/token/refresh/', {
+            'refresh_token': pair['refresh_token'],
+        }, content_type='application/json')
+        self.assertEqual(refreshed.status_code, 200)
+        new_pair = refreshed.json()['data']
+        self.assertNotEqual(new_pair['access_token'], pair['token'])
+        self.assertFalse(verify_token(pair['token'])['valid'])
+        self.assertTrue(verify_token(new_pair['access_token'])['valid'])
+
+        force_login_with_token(self.client, user)
+        created = self.client.post('/admin/api/rbac/message/channels/create/', {
+            'name': '测试 Webhook', 'code': 'test_webhook', 'channel_type': 'api',
+            'config': {'endpoint': 'https://example.com/hook', 'token': 'secret-value'},
+            'enabled': True,
+        }, content_type='application/json')
+        self.assertEqual(created.status_code, 200, created.content[:200])
+        channel_id = created.json()['data']['id']
+        listed = self.client.get('/admin/api/rbac/message/channels/')
+        self.assertEqual(listed.status_code, 200)
+        row = listed.json()['data']['list'][0]
+        self.assertEqual(row['config']['token'], '******')
+        self.assertEqual(row['config']['endpoint'], '******')
+
+        # 外发 HTTP 必须 mock，避免集成测试依赖外网可用性
+        from unittest import mock
+        with mock.patch('django_layuix.rbac.message_push._resolve_safe_ip',
+                        side_effect=lambda url: (url, 'example.com', 443, '93.184.216.34')), \
+             mock.patch('django_layuix.rbac.message_push._HTTP_CLIENT') as client:
+            client.request.return_value.text = '{}'
+            tested = self.client.post(
+                '/admin/api/rbac/message/channels/%s/test/' % channel_id,
+                {}, content_type='application/json',
+            )
+        self.assertEqual(tested.status_code, 200, tested.content[:200])
+        with mock.patch('django_layuix.rbac.message_push._resolve_safe_ip',
+                        side_effect=lambda url: (url, 'example.com', 443, '93.184.216.34')), \
+             mock.patch('django_layuix.rbac.message_push._HTTP_CLIENT') as client:
+            client.request.return_value.text = '{}'
+            sent = self.client.post('/admin/api/rbac/message/send/', {
+                'channel_id': channel_id, 'subject': '测试', 'content': '正文',
+            }, content_type='application/json')
+        self.assertEqual(sent.status_code, 200, sent.content[:200])
+        self.assertGreaterEqual(MessageSendLog.objects.filter(channel_id=channel_id).count(), 2)
+
+        root = Path(__file__).resolve().parents[2]
+        page = (root / 'django_layuix/static/layui/pages/token.html').read_text(
+            encoding='utf-8-sig'
+        )
+        for marker in ('id="tokenKeyword"', 'id="searchTokensBtn"', 'id="tokenStatusFilter"'):
+            self.assertIn(marker, page)
+
+    def test_message_template_and_realtime_test_send(self):
+        """消息模板 CRUD、测试接口真实发送、发送记录字段映射完整。"""
+        from unittest import mock
+        from django.contrib.auth import get_user_model
+        from .models import MessageChannel, MessageSendLog, MessageTemplate
+
+        User = get_user_model()
+        user = User.objects.create_superuser(
+            username='msg_tpl_admin', password='pass12345', email='msg@example.com',
+        )
+        force_login_with_token(self.client, user)
+
+        created = self.client.post('/admin/api/rbac/message/templates/create/', {
+            'name': '运维告警', 'code': 'ops_alert',
+            'subject': '告警通知', 'content': '系统出现异常，请及时处理。', 'sort': 5,
+        }, content_type='application/json')
+        self.assertEqual(created.status_code, 200, created.content[:200])
+        tpl_id = created.json()['data']['id']
+
+        listed = self.client.get('/admin/api/rbac/message/templates/')
+        self.assertEqual(listed.status_code, 200)
+        self.assertIn('ops_alert', [row['code'] for row in listed.json()['data']['list']])
+
+        updated = self.client.post('/admin/api/rbac/message/templates/%s/update/' % tpl_id, {
+            'subject': '紧急告警',
+        }, content_type='application/json')
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(updated.json()['data']['subject'], '紧急告警')
+
+        channel = self.client.post('/admin/api/rbac/message/channels/create/', {
+            'name': '测试群机器人', 'code': 'test_ding',
+            'channel_type': 'dingtalk',
+            'config': {'webhook': 'https://oapi.dingtalk.com/robot/send?access_token=demo'},
+            'enabled': True,
+        }, content_type='application/json')
+        self.assertEqual(channel.status_code, 200, channel.content[:200])
+        ch_id = channel.json()['data']['id']
+
+        # 测试接口默认真实发送：mock 掉 HTTP，验证适配器确实走到 _http_post
+        with mock.patch('django_layuix.rbac.message_push._http_post', return_value='{"ok":true}') as post_mock:
+            tested = self.client.post('/admin/api/rbac/message/channels/%s/test/' % ch_id,
+                                      {}, content_type='application/json')
+        self.assertEqual(tested.status_code, 200)
+        self.assertEqual(tested.json()['data']['test']['status'], 'success')
+        self.assertEqual(post_mock.call_count, 1)
+
+        # 模板发送：目标与模板信息写入日志
+        sent = self.client.post('/admin/api/rbac/message/send/', {
+            'channel_id': ch_id, 'template_id': tpl_id,
+            'targets': '运维群', 'recipients': 'user@example.com',
+        }, content_type='application/json')
+        self.assertEqual(sent.status_code, 200, sent.content[:200])
+        log = MessageSendLog.objects.filter(channel_id=ch_id).order_by('-id').first()
+        self.assertEqual(log.subject, '紧急告警')
+        self.assertEqual(log.targets, '运维群')
+        self.assertEqual(log.template_id, tpl_id)
+
+        logs = self.client.get('/admin/api/rbac/message/logs/')
+        self.assertEqual(logs.status_code, 200)
+        log_row = next(row for row in logs.json()['data']['list'] if row['id'] == log.pk)
+        self.assertEqual(log_row['channel_type_label'], '钉钉')
+        self.assertEqual(log_row['targets'], '运维群')
+        self.assertEqual(log_row['template_name'], '运维告警')
+
+        removed = self.client.post('/admin/api/rbac/message/templates/%s/delete/' % tpl_id,
+                                   {}, content_type='application/json')
+        self.assertEqual(removed.status_code, 200)
+        self.assertFalse(MessageTemplate.objects.filter(pk=tpl_id).exists())
+
+    def test_review_security_and_data_fixes(self):
+        from pathlib import Path
+
+        from django_layuix.management.commands.sync_db_comments import (
+            _mysql_modify_comment_sql,
+        )
+        from .message_push import MessagePushError, _validate_webhook_url
+        from .models import AuthToken, MessageChannel
+        from .views import _merge_masked_config
+
+        merged = _merge_masked_config(
+            {'token': 'real-secret', 'headers': {'Authorization': 'Bearer real'}},
+            {'token': '******', 'headers': {'Authorization': '******'}},
+        )
+        self.assertEqual(merged['token'], 'real-secret')
+        self.assertEqual(merged['headers']['Authorization'], 'Bearer real')
+
+        masked = MessageChannel.mask_config({
+            'webhook': 'https://example.com/hook?key=abc',
+            'endpoint': 'https://example.com/api',
+        })
+        self.assertEqual(masked['webhook'], '******')
+        self.assertEqual(masked['endpoint'], '******')
+
+        with self.assertRaises(MessagePushError):
+            _validate_webhook_url('http://127.0.0.1/hook')
+        with self.assertRaises(MessagePushError):
+            _validate_webhook_url('file:///etc/passwd')
+
+        string_default_sql = _mysql_modify_comment_sql(
+            'sys_menu', 'name', '菜单名称', {
+                'column_type': 'varchar(50)', 'nullable': False,
+                'default': '', 'extra': '',
+                'charset': 'utf8mb4', 'collation': 'utf8mb4_unicode_ci',
+            },
+        )
+        self.assertIn("DEFAULT ''", string_default_sql)
+        self.assertIn("COMMENT '菜单名称'", string_default_sql)
+
+        self.assertTrue(AuthToken._meta.get_field('refresh_jti').unique)
+        self.assertTrue(AuthToken._meta.get_field('refresh_jti').null)
+        self.assertEqual(AuthToken._meta.get_field('user_agent').max_length, 512)
+
+        root = Path(__file__).resolve().parents[2]
+        common_js = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8-sig'
+        )
+        for marker in (
+            'function getRefreshToken', 'function refreshApiToken',
+            'applyDataPermissions',
+        ):
+            self.assertIn(marker, common_js)
+
+        from .permission_registry import permission_catalog
+        catalog = permission_catalog()
+        self.assertLessEqual(len(catalog), 100)
+        self.assertIn('dashboard:view', catalog)
+        self.assertIn('message:send', catalog)
+        self.assertNotIn('dashboard:add', catalog)
+
+        message_page = (root / 'django_layuix/static/layui/pages/message.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("t('message.config.webhook')", message_page)
+        self.assertNotIn('企业微信', message_page)
+
+    def test_enterprise_capabilities_are_available(self):
+        from django.contrib.auth import get_user_model
+
+        from .enterprise import hash_client_secret
+        from .models import (
+            BatchTask, OAuth2Client, PluginConfig, Tenant, TenantMembership,
+        )
+
+        User = get_user_model()
+        user = User.objects.create_superuser(
+            username='enterprise_admin', password='pass12345',
+            email='enterprise@example.com',
+        )
+        force_login_with_token(self.client, user)
+
+        tenant = Tenant.objects.create(name='默认租户', code='default')
+        TenantMembership.objects.create(
+            tenant=tenant, user=user, is_default=True,
+        )
+        current = self.client.get('/admin/api/rbac/tenants/current/')
+        self.assertEqual(current.status_code, 200)
+        self.assertEqual(current.json()['data']['tenant']['code'], 'default')
+        switched = self.client.post('/admin/api/rbac/tenants/switch/', {
+            'tenant_id': tenant.pk,
+        }, content_type='application/json')
+        self.assertEqual(switched.status_code, 200)
+
+        created = self.client.post('/admin/api/rbac/tenants/manage/', {
+            'code': 'tenant001', 'name': '租户001号', 'description': '第一个数据',
+            'status': True,
+        }, content_type='application/json')
+        self.assertEqual(created.status_code, 200)
+        created_id = created.json()['data']['id']
+        self.assertTrue(TenantMembership.objects.filter(
+            tenant_id=created_id, user=user, status=True
+        ).exists())
+        listed = self.client.get('/admin/api/rbac/tenants/').json()['data']['list']
+        self.assertIn('tenant001', [row['code'] for row in listed])
+        current = self.client.get('/admin/api/rbac/tenants/current/').json()['data']
+        self.assertIn(created_id, current['available'])
+        switched = self.client.post('/admin/api/rbac/tenants/switch/', {
+            'tenant_id': created_id,
+        }, content_type='application/json')
+        self.assertEqual(switched.status_code, 200)
+
+        client_row = OAuth2Client.objects.create(
+            client_id='test-client',
+            client_secret_hash=hash_client_secret('test-secret'),
+            name='测试客户端',
+            redirect_uris=['https://example.com/callback'],
+            grant_types=['authorization_code', 'client_credentials', 'refresh_token'],
+            scopes=['read'],
+        )
+        token = self.client.post('/admin/api/rbac/oauth2/token/', {
+            'grant_type': 'client_credentials', 'client_id': client_row.client_id,
+            'client_secret': 'test-secret', 'scope': 'read',
+        }, content_type='application/json')
+        self.assertEqual(token.status_code, 200)
+        access_token = token.json()['access_token']
+        userinfo = self.client.get(
+            '/admin/api/rbac/oauth2/userinfo/',
+            HTTP_AUTHORIZATION='Bearer ' + access_token,
+        )
+        self.assertEqual(userinfo.status_code, 200)
+        self.assertEqual(userinfo.json()['client_id'], 'test-client')
+
+        config = self.client.post('/admin/api/rbac/plugins/demo/config/', {
+            'config': {'enabled_feature': True},
+        }, content_type='application/json')
+        self.assertEqual(config.status_code, 200)
+        self.assertTrue(PluginConfig.objects.filter(plugin_key='demo').exists())
+
+        debug = self.client.post('/admin/api/rbac/abac/debug/', {
+            'expression': "resource.owner_id == user.id",
+            'context': {'user': {'id': 1}, 'resource': {'owner_id': 1}},
+        }, content_type='application/json')
+        self.assertEqual(debug.status_code, 200)
+        self.assertTrue(debug.json()['data']['result']['allowed'])
+
+        routes = self.client.get('/admin/api/rbac/current-user/routes/')
+        self.assertEqual(routes.status_code, 200)
+        self.assertIn('routes', routes.json()['data'])
+
+        task = self.client.post('/admin/api/rbac/batch-tasks/update/', {
+            'task_key': 'unit-test', 'name': '单测任务',
+            'status': 'running', 'total': 10, 'completed': 5,
+        }, content_type='application/json')
+        self.assertEqual(task.status_code, 200)
+        self.assertEqual(BatchTask.objects.get(task_key='unit-test').percent, 50)
+
+    def test_permission_labels_and_stale_catalog_cleanup(self):
+        from .models import Menu
+        from .permission_registry import (
+            permission_catalog, permission_label, register_page_permissions,
+        )
+
+        for code in permission_catalog():
+            label = permission_label(code, 'zh-hans')
+            prefix = code.split(':', 1)[0]
+            self.assertFalse(label.startswith(prefix + '-'), code)
+            self.assertFalse(label.startswith(prefix + '_'), code)
+        self.assertEqual(permission_label('position_change:add', 'zh-hans'), '新建调岗申请')
+
+        ghost = Menu.objects.create(
+            name='幽灵权限', menu_type=3, plugin_key='permission_catalog',
+            permission_source='builtin', permission='position_change:import',
+        )
+        register_page_permissions()
+        self.assertFalse(
+            Menu.all_objects.filter(pk=ghost.pk).exists()
+        )
+
+    def test_role_grant_dialog_uses_layui_tree_pack(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/static/layui/pages/role.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('.layui-tree-pack', source)
+        self.assertNotIn('.layui-tree-child', source)
+        self.assertIn("addClass('layui-tree-spread')", source)
+        self.assertIn("removeClass('layui-tree-spread')", source)
+        self.assertIn(
+            "area: ['820px', Math.min(720, Math.max(420, window.innerHeight - 40)) + 'px']",
+            source,
+        )
+        self.assertIn("maxHeight: Math.max(280, window.innerHeight - 100) + 'px'", source)
+        self.assertIn('height: clamp(160px, calc(100vh - 330px), 440px)', source)
+        self.assertIn('position: sticky; bottom: 0;', source)
+
+    def test_custom_theme_editor_api(self):
+        from django.contrib.auth import get_user_model
+
+        from .custom_theme import build_theme_css, normalize_theme
+
+        User = get_user_model()
+        user = User.objects.create_user(
+            username='theme_user', password='pass12345', is_superuser=True,
+        )
+        visitor = User.objects.create_user(
+            username='theme_visitor', password='pass12345',
+        )
+        force_login_with_token(self.client, visitor)
+        denied = self.client.get('/admin/api/rbac/theme/custom/')
+        self.assertEqual(denied.status_code, 403)
+
+        force_login_with_token(self.client, user)
+        current = self.client.get('/admin/api/rbac/theme/custom/')
+        self.assertEqual(current.status_code, 200)
+        self.assertEqual(current.json()['data']['variables']['primary'], '#1e9fff')
+
+        saved = self.client.post('/admin/api/rbac/theme/custom/', {
+            'variables': {'primary': '#ff0000', 'cardBg': '#123456'},
+        }, content_type='application/json')
+        self.assertEqual(saved.status_code, 200)
+        user.refresh_from_db()
+        self.assertEqual(user.custom_theme['primary'], '#ff0000')
+        self.assertIn('--primary-color: #ff0000', saved.json()['data']['css'])
+
+        normalized = normalize_theme({'primary': 'not-a-color', 'success': '#0f0'})
+        self.assertEqual(normalized['primary'], '#1e9fff')
+        self.assertEqual(normalized['success'], '#00ff00')
+        self.assertIn('--success-color: #00ff00', build_theme_css(normalized))
+
+        reset = self.client.post('/admin/api/rbac/theme/custom/', {
+            'action': 'reset',
+        }, content_type='application/json')
+        self.assertEqual(reset.status_code, 200)
+        user.refresh_from_db()
+        self.assertEqual(user.custom_theme['primary'], '#1e9fff')
+
+        root = Path(__file__).resolve().parents[2]
+        page = (root / 'django_layuix/static/layui/pages/theme-editor.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('id="themeSaveBtn"', page)
+        self.assertIn('id="themeExportBtn"', page)
+        common_js = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn(
+            "'/static/layui/pages/theme-editor.html': 'theme:view'", common_js
+        )
+
+    def test_job_level_menu_uses_valid_icon(self):
+        root = Path(__file__).resolve().parents[2]
+        init_source = (
+            root / 'django_layuix/rbac/management/commands/init_menu.py'
+        ).read_text(encoding='utf-8-sig')
+        self.assertEqual(init_source.count('layui-icon-rank'), 1)
+        self.assertIn("'layui-icon-rank': 'layui-icon-senior'", init_source)
+        menu_page = (root / 'django_layuix/static/layui/pages/menu.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("'layui-icon-senior'", menu_page)
+
+    def test_tree_table_options_include_async_defaults(self):
+        root = Path(__file__).resolve().parents[2]
+        for page_name in ('menu.html', 'region.html'):
+            source = (
+                root / ('django_layuix/static/layui/pages/' + page_name)
+            ).read_text(encoding='utf-8-sig')
+            self.assertIn("async: {enable: false}", source, page_name)
+            self.assertIn("callback: {}", source, page_name)
+            self.assertIn("children: 'children'", source, page_name)
+
+    def test_recent_fields_use_incremental_migration(self):
+        root = Path(__file__).resolve().parents[2]
+        base = (root / 'django_layuix/rbac/migrations/0001_initial.py').read_text(
+            encoding='utf-8-sig'
+        )
+        incremental = (root / 'django_layuix/rbac/migrations/0002_sync_recent_features.py').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertNotIn("('custom_theme',", base)
+        self.assertNotIn("name='OAuth2SigningKey'", base)
+        self.assertNotIn("name='OAuth2DeviceCode'", base)
+        self.assertIn("('django_layuix_rbac', '0001_initial')", incremental)
+        self.assertIn("name='custom_theme'", incremental)
+        self.assertIn("name='nonce'", incremental)
+        self.assertIn("name='OAuth2SigningKey'", incremental)
+        self.assertIn("name='OAuth2DeviceCode'", incremental)
+
+    def test_docs_index_tracks_roadmap_and_archive(self):
+        root = Path(__file__).resolve().parents[2]
+        index = (root / 'docs/DOCS_INDEX.md').read_text(encoding='utf-8-sig')
+        self.assertIn('## 4. 1.11.0 路线图落地状态', index)
+        self.assertIn('docs/archive/', index)
+        self.assertIn('archive/RELEASE_1_9_0_REVIEW.md', index)
+        self.assertIn('普通 `init_menu`', index)
+        self.assertNotIn('【待确认】是否为任职历史增加批量导出', index)
+        self.assertNotIn('【待确认】是否扩展到网格/小区级数据', index)
+
+    def test_menu_table_keeps_hierarchy_visible(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/static/layui/pages/menu.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("layui.use(['table', 'tree', 'treeTable', 'form', 'layer']", source)
+        self.assertIn("parent_id: parentId || 0", source)
+        self.assertIn('ancestors: path.slice(0, -1)', source)
+        self.assertIn('isParent: !!(item.children && item.children.length)', source)
+        self.assertIn("treeTable.render(options)", source)
+        self.assertIn(
+            "customName: {id: 'id', pid: 'parent_id', children: 'children'}", source
+        )
+        self.assertIn("data: {isSimpleData: true, rootPid: 0, cascade: 'all'}", source)
+        self.assertIn('view: {expandAllDefault: true, showIcon: false}', source)
+        self.assertIn("field: 'name', title: t('menu.name'), minWidth: 240, fixed: 'left'", source)
+        self.assertNotIn('flattenTree', source)
+        self.assertNotIn('parent_name', source)
+
+    def test_sidebar_hides_permission_catalog_internal_nodes(self):
+        root = Path(__file__).resolve().parents[2]
+        index = (root / 'django_layuix/templates/admin/index.html').read_text(
+            encoding='utf-8'
+        )
+        self.assertIn('return c.menu_type === 1 || c.menu_type === 2;', index)
+        engine = (root / 'django_layuix/rbac/engine.py').read_text(encoding='utf-8-sig')
+        self.assertIn("{'permission_catalog'}", engine)
+
+        from django_layuix.rbac.engine import visible_menu_queryset
+
+        queryset = visible_menu_queryset(self.admin, 'backend')
+        names = list(queryset.values_list('name', flat=True))
+        self.assertNotIn('权限目录', names)
+        self.assertNotIn('按钮权限目录', names)
+        self.assertFalse(queryset.filter(plugin_key='permission_catalog').exists())
+
+    def test_permission_page_title_matches_sidebar_menu(self):
+        root = Path(__file__).resolve().parents[2]
+        i18n = (root / 'django_layuix/static/layui/js/i18n.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("'permission.title': '权限总览'", i18n)
+        self.assertIn("'permission.title': 'Permission Overview'", i18n)
+        page = (root / 'django_layuix/static/layui/pages/permission.html').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('<title data-i18n="permission.title">权限总览</title>', page)
+        self.assertIn('<div class="data-title" data-i18n="permission.title">权限总览</div>', page)
+
+
+class OAuth2CompleteServerTests(TestCase):
+    """完整 OAuth2 服务端：授权码/PKCE、隐式、密码、刷新、自省、设备码与撤销。"""
+    REDIRECT_URI = 'https://client.example/callback'
+    AUTHORIZE_URL = '/admin/api/rbac/oauth2/authorize/'
+    TOKEN_URL = '/admin/api/rbac/oauth2/token/'
+    USERINFO_URL = '/admin/api/rbac/oauth2/userinfo/'
+    INTROSPECT_URL = '/admin/api/rbac/oauth2/introspect/'
+    REVOKE_URL = '/admin/api/rbac/oauth2/revoke/'
+    DEVICE_AUTHORIZE_URL = '/admin/api/rbac/oauth2/device_authorize/'
+    DEVICE_CONFIRM_URL = '/admin/api/rbac/oauth2/device/confirm/'
+    DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code'
+
+    def setUp(self):
+        User = get_user_model()
+        self.user = User.objects.create_user(
+            username='oauth-user', password='pass12345',
+        )
+        self.oauth_client = self._create_client(
+            'demo-spa',
+            ['authorization_code', 'client_credentials', 'password', 'refresh_token'],
+            ['read', 'write'],
+        )
+
+    def _create_client(self, client_id, grants, scopes, secret='client-secret'):
+        return OAuth2Client.objects.create(
+            client_id=client_id,
+            client_secret_hash=hash_client_secret(secret),
+            name=client_id,
+            redirect_uris=[self.REDIRECT_URI],
+            grant_types=list(grants),
+            scopes=list(scopes),
+        )
+
+    def _post_token(self, **params):
+        return self.client.post(
+            self.TOKEN_URL, params, content_type='application/json'
+        )
+
+    def _basic_header(self, client_id, secret):
+        raw = ('%s:%s' % (client_id, secret)).encode()
+        return 'Basic ' + base64.b64encode(raw).decode()
+
+    def _pkce_s256(self, verifier):
+        digest = hashlib.sha256(verifier.encode()).digest()
+        return base64.urlsafe_b64encode(digest).decode().rstrip('=')
+
+    def test_authorization_code_pkce_s256_full_flow(self):
+        """授权码 + PKCE S256：302 回调、换 token、userinfo、自省与一次性。"""
+        self.client.force_login(self.user)
+        verifier = 's256-verifier-' + 'x' * 32
+        response = self.client.get(self.AUTHORIZE_URL, {
+            'response_type': 'code',
+            'client_id': self.oauth_client.client_id,
+            'redirect_uri': self.REDIRECT_URI,
+            'scope': 'read',
+            'state': 's256-state',
+            'code_challenge': self._pkce_s256(verifier),
+            'code_challenge_method': 'S256',
+        })
+        self.assertEqual(response.status_code, 302)
+        parsed = urlparse(response['Location'])
+        self.assertEqual('%s://%s%s' % (parsed.scheme, parsed.netloc, parsed.path), self.REDIRECT_URI)
+        query = parse_qs(parsed.query)
+        self.assertEqual(query['state'], ['s256-state'])
+        self.assertTrue(query['code'][0])
+
+        token = self._post_token(
+            grant_type='authorization_code', code=query['code'][0],
+            redirect_uri=self.REDIRECT_URI, client_id=self.oauth_client.client_id,
+            client_secret='client-secret', code_verifier=verifier,
+        )
+        self.assertEqual(token.status_code, 200)
+        payload = token.json()
+        self.assertNotIn('data', payload)
+        self.assertTrue(payload['access_token'])
+        self.assertTrue(payload['refresh_token'])
+        self.assertEqual(payload['token_type'], 'Bearer')
+        self.assertEqual(payload['scope'], 'read')
+        self.assertEqual(token['Cache-Control'], 'no-store')
+        self.assertEqual(token['Pragma'], 'no-cache')
+
+        userinfo = self.client.get(
+            self.USERINFO_URL, HTTP_AUTHORIZATION='Bearer ' + payload['access_token']
+        )
+        self.assertEqual(userinfo.status_code, 200)
+        self.assertEqual(userinfo.json()['sub'], str(self.user.pk))
+        self.assertEqual(userinfo.json()['client_id'], self.oauth_client.client_id)
+
+        introspect = self.client.post(self.INTROSPECT_URL, {
+            'token': payload['access_token'], 'token_type_hint': 'access_token',
+            'client_id': self.oauth_client.client_id, 'client_secret': 'client-secret',
+        }, content_type='application/json')
+        self.assertEqual(introspect.status_code, 200)
+        self.assertTrue(introspect.json()['active'])
+        self.assertEqual(introspect.json()['scope'], 'read')
+
+        replay = self._post_token(
+            grant_type='authorization_code', code=query['code'][0],
+            redirect_uri=self.REDIRECT_URI, client_id=self.oauth_client.client_id,
+            client_secret='client-secret', code_verifier=verifier,
+        )
+        self.assertEqual(replay.status_code, 400)
+        self.assertEqual(replay.json()['error'], 'invalid_grant')
+
+    def test_plain_pkce_post_json_compatibility(self):
+        """POST JSON 授权保留旧调用方式，plain PKCE 可换取令牌。"""
+        self.client.force_login(self.user)
+        verifier = 'plain-verifier-1234567890'
+        authorize = self.client.post(self.AUTHORIZE_URL, {
+            'response_type': 'code', 'client_id': self.oauth_client.client_id,
+            'redirect_uri': self.REDIRECT_URI, 'scope': 'write',
+            'state': 'plain-state', 'code_challenge': verifier,
+            'code_challenge_method': 'plain',
+        }, content_type='application/json')
+        self.assertEqual(authorize.status_code, 200)
+        self.assertEqual(authorize.json()['state'], 'plain-state')
+        token = self._post_token(
+            grant_type='authorization_code', code=authorize.json()['code'],
+            redirect_uri=self.REDIRECT_URI, client_id=self.oauth_client.client_id,
+            client_secret='client-secret', code_verifier=verifier,
+        )
+        self.assertEqual(token.status_code, 200)
+        self.assertEqual(token.json()['scope'], 'write')
+
+    def test_implicit_flow_uses_url_fragment(self):
+        """implicit 通过 URL fragment 返回 access_token 且不下发 refresh_token。"""
+        client_row = self._create_client('implicit-spa', ['implicit'], ['read'])
+        self.client.force_login(self.user)
+        response = self.client.get(self.AUTHORIZE_URL, {
+            'response_type': 'token', 'client_id': client_row.client_id,
+            'redirect_uri': self.REDIRECT_URI, 'scope': 'read', 'state': 'implicit-state',
+        })
+        self.assertEqual(response.status_code, 302)
+        parsed = urlparse(response['Location'])
+        fragment = parse_qs(parsed.fragment)
+        self.assertEqual(fragment['state'], ['implicit-state'])
+        self.assertEqual(fragment['token_type'], ['Bearer'])
+        self.assertTrue(fragment['access_token'][0])
+        self.assertTrue(int(fragment['expires_in'][0]) > 0)
+        self.assertNotIn('code', fragment)
+        self.assertNotIn('refresh_token', fragment)
+
+        userinfo = self.client.get(
+            self.USERINFO_URL, HTTP_AUTHORIZATION='Bearer ' + fragment['access_token'][0]
+        )
+        self.assertEqual(userinfo.status_code, 200)
+        self.assertEqual(userinfo.json()['sub'], str(self.user.pk))
+
+    def test_password_grant_with_http_basic_client_auth(self):
+        """password grant 使用 Django authenticate，客户端可用 HTTP Basic 认证。"""
+        client_row = self._create_client(
+            'password-app', ['password', 'refresh_token'], ['read'],
+        )
+        response = self.client.post(self.TOKEN_URL, {
+            'grant_type': 'password', 'username': self.user.username,
+            'password': 'pass12345', 'scope': 'read',
+        }, content_type='application/json',
+            HTTP_AUTHORIZATION=self._basic_header(client_row.client_id, 'client-secret'))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['scope'], 'read')
+        userinfo = self.client.get(
+            self.USERINFO_URL, HTTP_AUTHORIZATION='Bearer ' + response.json()['access_token']
+        )
+        self.assertEqual(userinfo.status_code, 200)
+        self.assertEqual(userinfo.json()['username'], self.user.username)
+
+        bad = self.client.post(self.TOKEN_URL, {
+            'grant_type': 'password', 'username': self.user.username,
+            'password': 'pass12345',
+        }, content_type='application/json',
+            HTTP_AUTHORIZATION=self._basic_header(client_row.client_id, 'wrong-secret'))
+        self.assertEqual(bad.status_code, 401)
+        self.assertEqual(bad.json()['error'], 'invalid_client')
+        self.assertIn('Basic', bad['WWW-Authenticate'])
+
+    def test_refresh_token_signature_is_verified_and_rotated(self):
+        """refresh token 必须验签；合法刷新轮换令牌，旧令牌不可重放。"""
+        first = self._post_token(
+            grant_type='password', client_id=self.oauth_client.client_id,
+            client_secret='client-secret', username=self.user.username,
+            password='pass12345', scope='read',
+        )
+        self.assertEqual(first.status_code, 200)
+        refresh_token = first.json()['refresh_token']
+        parts = refresh_token.split('.')
+        tampered_signature = (
+            ('A' if parts[2][0] != 'A' else 'B') + parts[2][1:]
+        )
+        tampered = '%s.%s.%s' % (parts[0], parts[1], tampered_signature)
+        bad = self._post_token(
+            grant_type='refresh_token', client_id=self.oauth_client.client_id,
+            client_secret='client-secret', refresh_token=tampered,
+        )
+        self.assertEqual(bad.status_code, 400)
+        self.assertEqual(bad.json()['error'], 'invalid_grant')
+
+        rotated = self._post_token(
+            grant_type='refresh_token', client_id=self.oauth_client.client_id,
+            client_secret='client-secret', refresh_token=refresh_token,
+        )
+        self.assertEqual(rotated.status_code, 200)
+        self.assertNotEqual(rotated.json()['access_token'], first.json()['access_token'])
+        self.assertNotEqual(rotated.json()['refresh_token'], refresh_token)
+
+        replay = self._post_token(
+            grant_type='refresh_token', client_id=self.oauth_client.client_id,
+            client_secret='client-secret', refresh_token=refresh_token,
+        )
+        self.assertEqual(replay.status_code, 400)
+        self.assertEqual(replay.json()['error'], 'invalid_grant')
+
+    def test_introspect_active_and_inactive(self):
+        """RFC 7662 自省：有效令牌返回标准字段，撤销后只返回 active=false。"""
+        token = self._post_token(
+            grant_type='client_credentials', client_id=self.oauth_client.client_id,
+            client_secret='client-secret', scope='read',
+        )
+        self.assertEqual(token.status_code, 200)
+        access_token = token.json()['access_token']
+        data = {
+            'token': access_token, 'token_type_hint': 'access_token',
+            'client_id': self.oauth_client.client_id, 'client_secret': 'client-secret',
+        }
+        active = self.client.post(
+            self.INTROSPECT_URL, data, content_type='application/json'
+        )
+        self.assertEqual(active.status_code, 200)
+        self.assertTrue(active.json()['active'])
+        self.assertEqual(active.json()['client_id'], self.oauth_client.client_id)
+        self.assertTrue(active.json()['exp'] > active.json()['iat'])
+
+        revoke = self.client.post(
+            self.REVOKE_URL, data, content_type='application/json'
+        )
+        self.assertEqual(revoke.status_code, 200)
+        self.assertEqual(revoke.content, b'')
+        inactive = self.client.post(
+            self.INTROSPECT_URL, data, content_type='application/json'
+        )
+        self.assertEqual(inactive.json(), {'active': False})
+
+    def test_device_flow_pending_confirm_success(self):
+        """RFC 8628：pending 轮询、登录确认后换取令牌。"""
+        client_row = self._create_client(
+            'device-app', [self.DEVICE_GRANT], ['read'],
+        )
+        authorization = self.client.post(self.DEVICE_AUTHORIZE_URL, {
+            'client_id': client_row.client_id, 'client_secret': 'client-secret',
+            'scope': 'read', 'interval': 0,
+        }, content_type='application/json')
+        self.assertEqual(authorization.status_code, 200)
+        payload = authorization.json()
+        self.assertTrue(payload['device_code'])
+        self.assertTrue(payload['user_code'])
+        self.assertIn('/oauth2/device/confirm/', payload['verification_uri'])
+        self.assertEqual(payload['interval'], 0)
+
+        pending = self._post_token(
+            grant_type=self.DEVICE_GRANT, client_id=client_row.client_id,
+            client_secret='client-secret', device_code=payload['device_code'],
+        )
+        self.assertEqual(pending.status_code, 400)
+        self.assertEqual(pending.json()['error'], 'authorization_pending')
+
+        self.client.force_login(self.user)
+        confirm = self.client.post(self.DEVICE_CONFIRM_URL, {
+            'user_code': payload['user_code'], 'action': 'approve',
+        }, content_type='application/json')
+        self.assertEqual(confirm.status_code, 200)
+        self.assertEqual(confirm.json()['status'], 'approved')
+
+        success = self._post_token(
+            grant_type=self.DEVICE_GRANT, client_id=client_row.client_id,
+            client_secret='client-secret', device_code=payload['device_code'],
+        )
+        self.assertEqual(success.status_code, 200)
+        self.assertTrue(success.json()['access_token'])
+        userinfo = self.client.get(
+            self.USERINFO_URL,
+            HTTP_AUTHORIZATION='Bearer ' + success.json()['access_token'],
+        )
+        self.assertEqual(userinfo.status_code, 200)
+        self.assertEqual(userinfo.json()['sub'], str(self.user.pk))
+
+    def test_revoke_refresh_token_cascades_to_access_token(self):
+        """撤销 refresh 时同族 access 立即失效，userinfo 返回 401。"""
+        token = self._post_token(
+            grant_type='password', client_id=self.oauth_client.client_id,
+            client_secret='client-secret', username=self.user.username,
+            password='pass12345', scope='read',
+        )
+        self.assertEqual(token.status_code, 200)
+        access_token = token.json()['access_token']
+        userinfo = self.client.get(
+            self.USERINFO_URL, HTTP_AUTHORIZATION='Bearer ' + access_token
+        )
+        self.assertEqual(userinfo.status_code, 200)
+
+        revoke = self.client.post(self.REVOKE_URL, {
+            'token': token.json()['refresh_token'],
+            'token_type_hint': 'refresh_token',
+            'client_id': self.oauth_client.client_id,
+            'client_secret': 'client-secret',
+        }, content_type='application/json')
+        self.assertEqual(revoke.status_code, 200)
+        self.assertEqual(revoke.content, b'')
+
+        userinfo = self.client.get(
+            self.USERINFO_URL, HTTP_AUTHORIZATION='Bearer ' + access_token
+        )
+        self.assertEqual(userinfo.status_code, 401)
+        self.assertEqual(userinfo.json()['error'], 'invalid_token')
+        introspect = self.client.post(self.INTROSPECT_URL, {
+            'token': access_token, 'token_type_hint': 'access_token',
+            'client_id': self.oauth_client.client_id,
+            'client_secret': 'client-secret',
+        }, content_type='application/json')
+        self.assertEqual(introspect.json(), {'active': False})
+
+    def test_standard_errors_and_scope_grant_limits(self):
+        """标准 error/error_description；scope 与 grant_types 越界均拒绝。"""
+        bad_client = self._post_token(
+            grant_type='client_credentials', client_id='missing', client_secret='x',
+        )
+        self.assertEqual(bad_client.status_code, 401)
+        self.assertEqual(bad_client.json()['error'], 'invalid_client')
+        self.assertTrue(bad_client.json()['error_description'])
+        self.assertNotIn('code', bad_client.json())
+        self.assertIn('Basic', bad_client['WWW-Authenticate'])
+
+        scope_app = self._create_client('scope-app', ['client_credentials'], ['read'])
+        invalid_scope = self._post_token(
+            grant_type='client_credentials', client_id=scope_app.client_id,
+            client_secret='client-secret', scope='read write',
+        )
+        self.assertEqual(invalid_scope.json()['error'], 'invalid_scope')
+
+        code_app = self._create_client('code-app', ['authorization_code'], ['read'])
+        invalid_grant = self._post_token(
+            grant_type='client_credentials', client_id=code_app.client_id,
+            client_secret='client-secret', scope='read',
+        )
+        self.assertEqual(invalid_grant.json()['error'], 'unauthorized_client')
+
+        self.client.force_login(self.user)
+        response = self.client.get(self.AUTHORIZE_URL, {
+            'response_type': 'code', 'client_id': self.oauth_client.client_id,
+            'redirect_uri': self.REDIRECT_URI, 'scope': 'read admin',
+        })
+        self.assertEqual(response.status_code, 302)
+        query = parse_qs(urlparse(response['Location']).query)
+        self.assertEqual(query['error'], ['invalid_scope'])
+
+        bad_pkce = self.client.get(self.AUTHORIZE_URL, {
+            'response_type': 'code', 'client_id': self.oauth_client.client_id,
+            'redirect_uri': self.REDIRECT_URI, 'scope': 'read',
+            'code_challenge': 'abc', 'code_challenge_method': 'S512',
+        })
+        self.assertEqual(
+            parse_qs(urlparse(bad_pkce['Location']).query)['error'], ['invalid_request']
+        )
+        bad_type = self.client.get(self.AUTHORIZE_URL, {
+            'response_type': 'id_token', 'client_id': self.oauth_client.client_id,
+            'redirect_uri': self.REDIRECT_URI, 'scope': 'read',
+        })
+        self.assertEqual(
+            parse_qs(urlparse(bad_type['Location']).query)['error'],
+            ['unsupported_response_type'],
+        )
+
+    def test_oauth2_token_cannot_call_rbac_api(self):
+        """OAuth2 token 的 token_use 与项目 AuthToken 隔离，不能调用 RBAC API。"""
+        token = self._post_token(
+            grant_type='client_credentials', client_id=self.oauth_client.client_id,
+            client_secret='client-secret', scope='read',
+        )
+        self.assertEqual(token.status_code, 200)
+        rbac_userinfo = self.client.get(
+            '/admin/api/rbac/userinfo/',
+            HTTP_AUTHORIZATION='Bearer ' + token.json()['access_token'],
+        )
+        self.assertEqual(rbac_userinfo.status_code, 401)
+
+
+class OIDCTests(TestCase):
+    """OIDC discovery/JWKS/id_token/RS256 密钥轮换与 oidc:manage 权限边界。"""
+    REDIRECT_URI = 'https://client.example/callback'
+    AUTHORIZE_URL = '/admin/api/rbac/oauth2/authorize/'
+    TOKEN_URL = '/admin/api/rbac/oauth2/token/'
+    DISCOVERY_URL = '/admin/api/rbac/oidc/.well-known/openid-configuration'
+    JWKS_URL = '/admin/api/rbac/oidc/jwks.json'
+    SETTINGS_URL = '/admin/api/rbac/oidc/settings/'
+    ROTATE_URL = '/admin/api/rbac/oidc/keys/rotate/'
+    ISSUER = 'http://testserver/admin/api/rbac/oidc'
+
+    def setUp(self):
+        import tempfile
+
+        from . import oidc
+        from .models import OAuth2AuthorizationCode, OAuth2Client, OAuth2SigningKey
+
+        self.oidc = oidc
+        self.OAuth2AuthorizationCode = OAuth2AuthorizationCode
+        self.OAuth2Client = OAuth2Client
+        self.OAuth2SigningKey = OAuth2SigningKey
+        self._key_dir = tempfile.TemporaryDirectory()
+        self._settings_override = override_settings(
+            LAYUI_OIDC_KEY_DIR=self._key_dir.name
+        )
+        self._settings_override.enable()
+        self.addCleanup(self._settings_override.disable)
+        self.addCleanup(self._key_dir.cleanup)
+
+        User = get_user_model()
+        self.user = User.objects.create_user(
+            username='oidc-user', password='pass12345',
+            email='oidc@example.com', nickname='OIDC 用户',
+        )
+        self.oauth_client = self._create_client(
+            'oidc-spa',
+            ['authorization_code', 'implicit', 'token'],
+            ['openid', 'profile', 'email', 'read'],
+        )
+
+    def _create_client(self, client_id, grants, scopes, secret='client-secret'):
+        return self.OAuth2Client.objects.create(
+            client_id=client_id,
+            client_secret_hash=hash_client_secret(secret),
+            name=client_id,
+            redirect_uris=[self.REDIRECT_URI],
+            grant_types=list(grants),
+            scopes=list(scopes),
+        )
+
+    def _authorization_code(self, client_row=None, scopes='openid profile email',
+                            nonce='oidc-nonce-123', state='oidc-state'):
+        client_row = client_row or self.oauth_client
+        self.client.force_login(self.user)
+        response = self.client.get(self.AUTHORIZE_URL, {
+            'response_type': 'code', 'client_id': client_row.client_id,
+            'redirect_uri': self.REDIRECT_URI, 'scope': scopes,
+            'state': state, 'nonce': nonce,
+        })
+        self.assertEqual(response.status_code, 302)
+        query = parse_qs(urlparse(response['Location']).query)
+        self.assertTrue(query['code'][0])
+        return query['code'][0]
+
+    def _exchange_code(self, code, client_row=None):
+        client_row = client_row or self.oauth_client
+        return self.client.post(self.TOKEN_URL, {
+            'grant_type': 'authorization_code', 'code': code,
+            'redirect_uri': self.REDIRECT_URI, 'client_id': client_row.client_id,
+            'client_secret': 'client-secret',
+        }, content_type='application/json')
+
+    def test_discovery_metadata_and_issuer_are_consistent(self):
+        """discovery 端点公开且 issuer 与 id_token 签发侧解析结果完全一致。"""
+        from .permission_registry import (
+            permission_catalog, permission_for_path, permission_label,
+        )
+
+        response = self.client.get(self.DISCOVERY_URL)
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data['issuer'], self.ISSUER)
+        self.assertTrue(data['issuer'].startswith('http'))
+        for field in (
+            'authorization_endpoint', 'token_endpoint', 'userinfo_endpoint',
+            'jwks_uri', 'revocation_endpoint', 'introspection_endpoint',
+            'device_authorization_endpoint',
+        ):
+            self.assertTrue(data[field], field)
+        self.assertEqual(data['id_token_signing_alg_values_supported'], ['RS256'])
+        self.assertTrue({'openid', 'profile', 'email'}.issubset(data['scopes_supported']))
+        self.assertEqual(data['code_challenge_methods_supported'], ['plain', 'S256'])
+        self.assertIn('oidc:manage', permission_catalog())
+        self.assertEqual(
+            permission_for_path('/static/layui/pages/oidc-settings.html'),
+            'oidc:manage',
+        )
+        self.assertEqual(permission_label('oidc:manage', 'zh-hans'), 'OIDC 密钥管理')
+
+    def test_jwks_exposes_only_public_fields(self):
+        """JWKS 包含 kid/alg/use/n/e，且不包含任何私钥字段。"""
+        self.oidc.ensure_active_signing_key()
+        response = self.client.get(self.JWKS_URL)
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload['keys'])
+        for jwk in payload['keys']:
+            self.assertEqual(
+                set(jwk), {'kty', 'use', 'alg', 'kid', 'n', 'e'}
+            )
+            self.assertEqual(jwk['kty'], 'RSA')
+            self.assertEqual(jwk['use'], 'sig')
+            self.assertEqual(jwk['alg'], 'RS256')
+            self.assertTrue(jwk['kid'])
+            self.assertTrue(jwk['n'])
+            self.assertTrue(jwk['e'])
+            self.assertNotIn('d', jwk)
+            self.assertFalse(any('private' in key.lower() for key in jwk))
+
+    def test_authorization_code_openid_returns_verifiable_id_token(self):
+        """授权码 + openid + nonce 返回 RS256 id_token，claims 可用 JWKS 验签。"""
+        code = self._authorization_code()
+        row = self.OAuth2AuthorizationCode.objects.get(code=code)
+        self.assertEqual(row.nonce, 'oidc-nonce-123')
+
+        response = self._exchange_code(code)
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload['access_token'])
+        self.assertTrue(payload['id_token'])
+        verified = self.oidc.verify_id_token(
+            payload['id_token'], expected_audience=self.oauth_client.client_id,
+            expected_nonce='oidc-nonce-123', expected_issuer=self.ISSUER,
+        )
+        self.assertIsNotNone(verified)
+        self.assertEqual(verified['iss'], self.ISSUER)
+        self.assertEqual(verified['sub'], str(self.user.pk))
+        self.assertEqual(verified['aud'], self.oauth_client.client_id)
+        self.assertGreater(verified['exp'], verified['iat'])
+        self.assertIn('auth_time', verified)
+        self.assertEqual(
+            verified['at_hash'], self.oidc.access_token_hash(payload['access_token'])
+        )
+        self.assertEqual(verified['c_hash'], self.oidc.code_hash(code))
+        self.assertEqual(verified['email'], 'oidc@example.com')
+        self.assertEqual(verified['preferred_username'], 'oidc-user')
+
+    def test_implicit_openid_returns_id_token_in_fragment(self):
+        """implicit + openid 在 URL fragment 同时返回 access_token 与 id_token。"""
+        self.client.force_login(self.user)
+        response = self.client.get(self.AUTHORIZE_URL, {
+            'response_type': 'token id_token',
+            'client_id': self.oauth_client.client_id,
+            'redirect_uri': self.REDIRECT_URI,
+            'scope': 'openid profile',
+            'state': 'implicit-oidc-state',
+            'nonce': 'implicit-nonce',
+        })
+        self.assertEqual(response.status_code, 302)
+        fragment = parse_qs(urlparse(response['Location']).fragment)
+        self.assertEqual(fragment['state'], ['implicit-oidc-state'])
+        self.assertTrue(fragment['access_token'][0])
+        self.assertNotIn('refresh_token', fragment)
+        verified = self.oidc.verify_id_token(
+            fragment['id_token'][0], expected_audience=self.oauth_client.client_id,
+            expected_nonce='implicit-nonce', expected_issuer=self.ISSUER,
+        )
+        self.assertIsNotNone(verified)
+        self.assertEqual(
+            verified['at_hash'],
+            self.oidc.access_token_hash(fragment['access_token'][0]),
+        )
+
+    def test_without_openid_scope_no_id_token(self):
+        """普通 OAuth2 scope 不签发 id_token，令牌仍保持 HS256 流程。"""
+        code = self._authorization_code(scopes='read', nonce='unused-nonce')
+        response = self._exchange_code(code)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn('id_token', response.json())
+        self.assertTrue(response.json()['access_token'])
+
+    def test_rotation_keeps_old_jwks_key_and_old_id_token_valid(self):
+        """轮换后新 kid 立即生效，旧公钥仍在 JWKS，旧 id_token 仍可验签。"""
+        import base64
+        import json
+        import time
+
+        old_key = self.oidc.ensure_active_signing_key()
+        code = self._authorization_code()
+        old_payload = self._exchange_code(code).json()
+        old_id_token = old_payload['id_token']
+        self.assertIsNotNone(
+            self.oidc.verify_id_token(
+                old_id_token, expected_audience=self.oauth_client.client_id,
+                expected_issuer=self.ISSUER,
+            )
+        )
+
+        admin = get_user_model().objects.create_superuser(
+            username='oidc-admin', password='pass12345', email='oidc-admin@example.com',
+        )
+        force_login_with_token(self.client, admin)
+        rotate = self.client.post(self.ROTATE_URL, {}, content_type='application/json')
+        self.assertEqual(rotate.status_code, 200)
+        new_kid = rotate.json()['data']['kid']
+        self.assertNotEqual(new_kid, old_key.kid)
+
+        current = self.oidc.ensure_active_signing_key()
+        self.assertEqual(current.kid, new_kid)
+        jwks_kids = {
+            jwk['kid'] for jwk in self.client.get(self.JWKS_URL).json()['keys']
+        }
+        self.assertIn(old_key.kid, jwks_kids)
+        self.assertIn(new_kid, jwks_kids)
+        self.assertIsNotNone(
+            self.oidc.verify_id_token(
+                old_id_token, expected_audience=self.oauth_client.client_id,
+                expected_issuer=self.ISSUER,
+            )
+        )
+
+        now_ts = int(time.time())
+        new_token = self.oidc.sign_id_token({
+            'iss': self.ISSUER, 'sub': str(self.user.pk),
+            'aud': self.oauth_client.client_id, 'iat': now_ts,
+            'exp': now_ts + 3600, 'auth_time': now_ts,
+        })
+        header = json.loads(
+            base64.urlsafe_b64decode(new_token.split('.')[0] + '==').decode('utf-8')
+        )
+        self.assertEqual(header['alg'], 'RS256')
+        self.assertEqual(header['kid'], new_kid)
+        self.assertEqual(header['typ'], 'JWT')
+
+        settings_response = self.client.get(self.SETTINGS_URL)
+        self.assertEqual(settings_response.status_code, 200)
+        settings_data = settings_response.json()['data']
+        self.assertEqual(settings_data['active_kid'], new_kid)
+        self.assertNotIn('private_key_path', json.dumps(settings_data))
+        self.assertNotIn('private_key_pem', json.dumps(settings_data))
+        self.assertEqual(
+            self.OAuth2SigningKey.objects.get(kid=old_key.kid).status, 'retired'
+        )
+
+    def test_oidc_manage_endpoints_require_permission(self):
+        """未授权用户访问 settings/rotate 返回 403，且不产生密钥文件。"""
+        plain = get_user_model().objects.create_user(
+            username='oidc-plain', password='pass12345',
+        )
+        force_login_with_token(self.client, plain)
+        settings = self.client.get(self.SETTINGS_URL)
+        self.assertEqual(settings.status_code, 403)
+        rotate = self.client.post(self.ROTATE_URL, {}, content_type='application/json')
+        self.assertEqual(rotate.status_code, 403)
+        self.assertEqual(self.OAuth2SigningKey.objects.count(), 0)
+
+
+class PluginHotSwapTests(TestCase):
+    """插件完整热插拔：代码级加载/重载/卸载、URL 注册表、安装 API 与依赖环。"""
+
+    PLUGIN_KEY = 'hotswap_demo'
+    PACKAGE = 'hotswap_demo_plugin'
+
+    def setUp(self):
+        import json
+        import os
+        import shutil
+        import sys
+        import tempfile
+
+        self._json = json
+        self._os = os
+        self._shutil = shutil
+        self._sys = sys
+        User = get_user_model()
+        self.admin = User.objects.create_superuser(
+            username='hotswap_admin', email='hotswap@example.com', password='pass12345'
+        )
+        self.temp_dir = tempfile.mkdtemp(prefix='layuix_hotswap_')
+        sys.path.insert(0, self.temp_dir)
+        self._write_plugin('1.0.0')
+
+    def tearDown(self):
+        from django_layuix.rbac import plugins as plugin_module
+        from .plugin_loader import is_code_loaded, unload_plugin_code
+
+        for key in (self.PLUGIN_KEY, 'bad_plugin_xyz', 'cycle_alpha', 'legacy_plugin'):
+            try:
+                if is_code_loaded(key):
+                    unload_plugin_code(key)
+            except Exception:
+                pass
+            plugin_module.unregister_plugin_urls(key)
+            try:
+                unregister_plugin(key)
+            except Exception:
+                pass
+            plugin_module._PLUGIN_CLASSES.pop(key, None)
+            plugin_module._PLUGINS.pop(key, None)
+            plugin_module._PLUGIN_MODULE_PATHS.pop(key, None)
+        for name in list(self._sys.modules):
+            if name.startswith(self.PACKAGE):
+                self._sys.modules.pop(name, None)
+        if self.temp_dir in self._sys.path:
+            self._sys.path.remove(self.temp_dir)
+        self._shutil.rmtree(self.temp_dir, ignore_errors=True)
+
+    def _plugin_dir(self):
+        return self._os.path.join(self.temp_dir, self.PACKAGE)
+
+    def _write_plugin(self, version, dependencies='()'):
+        """写入一个临时 PluginConfig 包，返回其导入路径。"""
+        package_dir = self._plugin_dir()
+        self._os.makedirs(package_dir, exist_ok=True)
+        with open(self._os.path.join(package_dir, '__init__.py'), 'w', encoding='utf-8') as fh:
+            fh.write('# -*- coding: utf-8 -*-\n')
+        apps_file = self._os.path.join(package_dir, 'apps.py')
+        with open(apps_file, 'w', encoding='utf-8') as fh:
+            fh.write(
+                '# -*- coding: utf-8 -*-\n'
+                'from django_layuix.plugins import PluginConfig\n\n\n'
+                'class DemoHotSwapConfig(PluginConfig):\n'
+                "    name = 'hotswap_demo'\n"
+                "    label = 'hotswap_demo'\n"
+                "    plugin_key = 'hotswap_demo'\n"
+                "    plugin_name = '热插拔演示'\n"
+                "    plugin_version = '%s'\n"
+                "    plugin_api_prefix = '/admin/api/hotswap/'\n"
+                '    plugin_dependencies = %s\n'
+                '    plugin_menus = [\n'
+                "        ('热插拔演示', 'layui-icon-app', '/hotswap/demo', 2, 1, None),\n"
+                '    ]\n'
+                '    plugin_urls = []\n'
+                % (version, dependencies)
+            )
+        # 保证 mtime 变化并清理 pyc，避免重载时复用旧字节码。
+        future = time.time() + 5
+        self._os.utime(apps_file, (future, future))
+        self._shutil.rmtree(self._os.path.join(package_dir, '__pycache__'), ignore_errors=True)
+        return '%s.apps' % self.PACKAGE
+
+    def _post_install(self, key, module_path, package=None):
+        body = {'key': key, 'module_path': module_path}
+        if package:
+            body['package'] = package
+        return self.client.post(
+            '/admin/api/rbac/plugins/install/',
+            data=self._json.dumps(body), content_type='application/json',
+        )
+
+    def test_code_load_reload_unload_updates_class(self):
+        """模块加载/重载/卸载后类对象与缓存同步更新。"""
+        from .plugin_loader import (
+            get_plugin_meta, is_code_loaded, load_plugin_code,
+            reload_plugin_code, unload_plugin_code,
+        )
+        from .plugins import get_plugin_class
+
+        module_path = '%s.apps' % self.PACKAGE
+        cls_v1 = load_plugin_code(self.PLUGIN_KEY, module_path)
+        self.assertEqual(cls_v1.plugin_version, '1.0.0')
+        self.assertIs(get_plugin_class(self.PLUGIN_KEY), cls_v1)
+        self.assertTrue(is_code_loaded(self.PLUGIN_KEY))
+        self.assertEqual(get_plugin_meta(self.PLUGIN_KEY)['module_path'], module_path)
+
+        self._write_plugin('2.0.0')
+        cls_v2 = reload_plugin_code(self.PLUGIN_KEY)
+        self.assertEqual(cls_v2.plugin_version, '2.0.0')
+        self.assertIsNot(cls_v2, cls_v1)
+        self.assertIs(get_plugin_class(self.PLUGIN_KEY), cls_v2)
+
+        self.assertTrue(unload_plugin_code(self.PLUGIN_KEY))
+        self.assertFalse(is_code_loaded(self.PLUGIN_KEY))
+        self.assertIsNone(get_plugin_class(self.PLUGIN_KEY))
+
+    def test_reload_failure_restores_old_class(self):
+        """重载失败时恢复旧类对象与模块缓存。"""
+        from .plugin_loader import is_code_loaded, load_plugin_code, reload_plugin_code
+        from .plugins import get_plugin_class
+
+        module_path = '%s.apps' % self.PACKAGE
+        cls_v1 = load_plugin_code(self.PLUGIN_KEY, module_path)
+        with open(self._os.path.join(self._plugin_dir(), 'apps.py'), 'w', encoding='utf-8') as fh:
+            fh.write('this is not valid python !!!\n')
+        future = time.time() + 8
+        self._os.utime(self._os.path.join(self._plugin_dir(), 'apps.py'), (future, future))
+        self._shutil.rmtree(self._os.path.join(self._plugin_dir(), '__pycache__'), ignore_errors=True)
+
+        with self.assertRaises(Exception):
+            reload_plugin_code(self.PLUGIN_KEY)
+        self.assertIs(get_plugin_class(self.PLUGIN_KEY), cls_v1)
+        self.assertTrue(is_code_loaded(self.PLUGIN_KEY))
+
+    def test_url_registry_add_remove_clears_cache(self):
+        """插件 URL 注册表增删会刷新 Django URL 缓存。"""
+        from django.urls import path
+        from django_layuix.rbac import plugins as plugin_module
+
+        def dummy_view(request):
+            return None
+
+        with mock.patch.object(plugin_module, 'clear_url_caches') as mocked:
+            plugin_module.register_plugin_urls(
+                self.PLUGIN_KEY, [path('api/hotswap/', dummy_view, name='hotswap')]
+            )
+            self.assertEqual(len(plugin_module.get_plugin_urlpatterns()), 1)
+            self.assertTrue(mocked.called)
+            mocked.reset_mock()
+            self.assertTrue(plugin_module.unregister_plugin_urls(self.PLUGIN_KEY))
+            self.assertEqual(plugin_module.get_plugin_urlpatterns(), [])
+            self.assertTrue(mocked.called)
+
+    def test_install_api_success_and_state_fields(self):
+        """安装 API 成功返回明确的安装状态字段并写入注册表。"""
+        from .plugin_loader import is_code_loaded
+
+        force_login_with_token(self.client, self.admin)
+        module_path = self._write_plugin('1.0.0')
+        response = self._post_install(self.PLUGIN_KEY, module_path)
+        self.assertEqual(response.status_code, 200)
+        data = response.json()['data']
+        self.assertEqual(data['install_status'], 'installed')
+        self.assertTrue(data['code_loaded'])
+        self.assertFalse(data['requires_restart'])
+        self.assertEqual(data['module_path'], module_path)
+        self.assertEqual(data['installed_version'], '1.0.0')
+        self.assertTrue(is_code_loaded(self.PLUGIN_KEY))
+
+        record = PluginRegistry.objects.get(key=self.PLUGIN_KEY)
+        self.assertEqual(record.module_path, module_path)
+        self.assertEqual(record.installed_version, '1.0.0')
+        self.assertFalse(record.requires_restart)
+        self.assertIsNotNone(record.code_loaded_at)
+
+    def test_install_api_failure_rolls_back(self):
+        """安装失败不残留注册表、类缓存或 URL。"""
+        from .plugin_loader import is_code_loaded
+        from .plugins import get_plugin_class, get_plugin_urlpatterns
+
+        force_login_with_token(self.client, self.admin)
+        response = self._post_install('bad_plugin_xyz', 'no_such_module_for_hotswap')
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(PluginRegistry.objects.filter(key='bad_plugin_xyz').exists())
+        self.assertIsNone(get_plugin_class('bad_plugin_xyz'))
+        self.assertFalse(is_code_loaded('bad_plugin_xyz'))
+        self.assertEqual(get_plugin_urlpatterns(), [])
+
+    def test_dependency_cycle_detection(self):
+        """依赖图环检测覆盖相互依赖与无环场景。"""
+        from .plugins import detect_dependency_cycles, find_dependents
+
+        cycles = detect_dependency_cycles([
+            {'key': 'alpha', 'dependencies': 'plugin:beta'},
+            {'key': 'beta', 'dependencies': 'plugin:alpha'},
+            {'key': 'gamma', 'dependencies': 'plugin:alpha'},
+        ])
+        self.assertTrue(cycles)
+        self.assertTrue(any('alpha' in cycle and 'beta' in cycle for cycle in cycles))
+        self.assertEqual(detect_dependency_cycles([
+            {'key': 'alpha', 'dependencies': 'plugin:gamma'},
+            {'key': 'gamma', 'dependencies': ''},
+        ]), [])
+        self.assertEqual(find_dependents('alpha', [
+            {'key': 'alpha', 'dependencies': ''},
+            {'key': 'beta', 'dependencies': 'plugin:alpha'},
+            {'key': 'gamma', 'dependencies': 'plugin:beta'},
+        ]), ['beta'])
+
+    def test_install_rejects_dependency_cycle(self):
+        """安装形成依赖环的插件应失败并回滚。"""
+        from .plugin_loader import is_code_loaded
+        from .plugins import install_plugin
+
+        register_plugin(
+            key='cycle_alpha', name='循环依赖方',
+            dependencies='plugin:%s' % self.PLUGIN_KEY,
+        )
+        module_path = self._write_plugin(
+            '1.0.0', dependencies="('plugin:cycle_alpha',)"
+        )
+        data, error = install_plugin(self.PLUGIN_KEY, module_path)
+        self.assertIsNone(data)
+        self.assertIn('环', error)
+        self.assertFalse(PluginRegistry.objects.filter(key=self.PLUGIN_KEY).exists())
+        self.assertFalse(is_code_loaded(self.PLUGIN_KEY))
+
+    def test_unload_api_returns_hotswap_fields(self):
+        """完整卸载返回 code_unloaded/menus_removed 并清除注册行。"""
+        from .plugin_loader import is_code_loaded
+        from .plugins import install_plugin
+
+        force_login_with_token(self.client, self.admin)
+        module_path = self._write_plugin('1.0.0')
+        data, error = install_plugin(self.PLUGIN_KEY, module_path)
+        self.assertIsNone(error)
+        self.assertIsNotNone(data)
+
+        response = self.client.post('/admin/api/rbac/plugins/%s/unload/' % self.PLUGIN_KEY)
+        self.assertEqual(response.status_code, 200)
+        result = response.json()['data']
+        self.assertTrue(result['unloaded'])
+        self.assertTrue(result['code_unloaded'])
+        self.assertGreaterEqual(result['menus_removed'], 1)
+        self.assertFalse(result['requires_restart'])
+        self.assertFalse(PluginRegistry.objects.filter(key=self.PLUGIN_KEY).exists())
+        self.assertFalse(Menu.objects.filter(plugin_key=self.PLUGIN_KEY).exists())
+        self.assertFalse(is_code_loaded(self.PLUGIN_KEY))
+
+    def test_unload_refuses_when_dependents_exist(self):
+        """存在依赖方时拒绝卸载并返回依赖列表。"""
+        from .plugins import full_unload_plugin
+
+        register_plugin(key=self.PLUGIN_KEY, name='被依赖插件')
+        register_plugin(
+            key='cycle_alpha', name='依赖方',
+            dependencies='plugin:%s' % self.PLUGIN_KEY,
+        )
+        result, error = full_unload_plugin(self.PLUGIN_KEY)
+        self.assertIsNotNone(error)
+        self.assertIn('cycle_alpha', error)
+        self.assertEqual(result['dependents'], ['cycle_alpha'])
+        self.assertTrue(result['requires_restart'])
+        self.assertFalse(result['code_unloaded'])
+        self.assertTrue(PluginRegistry.objects.filter(key=self.PLUGIN_KEY).exists())
+
+    def test_reload_api_uses_code_reload_when_loaded(self):
+        """代码已加载时 reload API 执行代码级重载。"""
+        from .plugins import get_plugin_class, install_plugin
+
+        force_login_with_token(self.client, self.admin)
+        module_path = self._write_plugin('1.0.0')
+        data, error = install_plugin(self.PLUGIN_KEY, module_path)
+        self.assertIsNone(error)
+
+        self._write_plugin('3.0.0')
+        response = self.client.post('/admin/api/rbac/plugins/%s/reload/' % self.PLUGIN_KEY)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()['data']['code_reloaded'])
+        self.assertEqual(get_plugin_class(self.PLUGIN_KEY).plugin_version, '3.0.0')
+
+    def test_reload_api_falls_back_for_legacy_plugin(self):
+        """无 module_path 的旧插件回退到启停重载。"""
+        force_login_with_token(self.client, self.admin)
+        register_plugin(key='legacy_plugin', name='旧插件')
+        PluginRegistry.objects.filter(key='legacy_plugin').update(validation_error='')
+        set_plugin_active('legacy_plugin', True)
+
+        response = self.client.post('/admin/api/rbac/plugins/legacy_plugin/reload/')
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()['data']['code_reloaded'])
+
+
+    def test_enable_disable_api_and_dependency_guard(self):
+        """插件启停 API 可切换状态，并阻止停用仍有启用依赖方的插件。"""
+        force_login_with_token(self.client, self.admin)
+        self.addCleanup(unregister_plugin, 'toggle_plugin')
+        self.addCleanup(unregister_plugin, 'dep_parent')
+        self.addCleanup(unregister_plugin, 'dep_child')
+        register_plugin(key='toggle_plugin', name='启停测试')
+        PluginRegistry.objects.filter(key='toggle_plugin').update(validation_error='')
+
+        response = self.client.post('/admin/api/rbac/plugins/toggle_plugin/enable/')
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()['data']['is_active'])
+        response = self.client.post('/admin/api/rbac/plugins/toggle_plugin/disable/')
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()['data']['is_active'])
+        response = self.client.post('/admin/api/rbac/plugins/toggle_plugin/disable/')
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()['data']['changed'])
+
+        register_plugin(key='dep_parent', name='依赖父插件')
+        register_plugin(
+            key='dep_child', name='依赖子插件',
+            dependencies=('plugin:dep_parent',),
+        )
+        PluginRegistry.objects.filter(
+            key__in=('dep_parent', 'dep_child')
+        ).update(validation_error='')
+        set_plugin_active('dep_parent', True)
+        set_plugin_active('dep_child', True)
+
+        response = self.client.post('/admin/api/rbac/plugins/dep_parent/disable/')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('dep_child', response.json()['data']['dependents'])
+
+
+class OAuth2AdminTests(TestCase):
+    """OAuth2 管理 API 与静态管理页：权限、脱敏、轮换和前端契约。"""
+    CLIENTS_URL = '/admin/api/rbac/oauth2/admin/clients/'
+    TOKENS_URL = '/admin/api/rbac/oauth2/admin/tokens/'
+    DEVICES_URL = '/admin/api/rbac/oauth2/admin/device-codes/'
+
+    def setUp(self):
+        import json
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from .models import OAuth2DeviceCode, OAuth2Token
+
+        self.json = json
+        self.timedelta = timedelta
+        self.timezone = timezone
+        self.OAuth2DeviceCode = OAuth2DeviceCode
+        self.OAuth2Token = OAuth2Token
+        self.User = get_user_model()
+        self.admin = self.User.objects.create_superuser(
+            username='oauth2-admin', password='pass12345',
+            email='oauth2-admin@example.com',
+        )
+        force_login_with_token(self.client, self.admin)
+
+    def _client_payload(self, client_id='managed-client', secret='plain-secret'):
+        return {
+            'client_id': client_id,
+            'name': '受管客户端',
+            'client_secret': secret,
+            'redirect_uris': ['https://client.example/callback'],
+            'grant_types': ['authorization_code', 'refresh_token'],
+            'scopes': ['openid', 'profile'],
+            'status': True,
+        }
+
+    def _create_token(self, client, family, user=None):
+        access_jti = '%s.%s' % (family, 'a' * 32)
+        refresh_jti = '%s.%s' % (family, 'r' * 32)
+        self.OAuth2Token.objects.create(
+            access_jti=access_jti, refresh_jti=refresh_jti, client=client,
+            user=user, scopes=['read'],
+            expires_at=self.timezone.now() + self.timedelta(hours=1),
+            refresh_expires_at=self.timezone.now() + self.timedelta(days=1),
+        )
+        return access_jti, refresh_jti
+
+    def test_admin_endpoints_require_oauth2_manage_permission(self):
+        """未授权用户访问客户端、令牌、设备码管理 API 均返回 403。"""
+        plain = self.User.objects.create_user(username='oauth2-plain', password='pass12345')
+        force_login_with_token(self.client, plain)
+
+        for url in (self.CLIENTS_URL, self.TOKENS_URL, self.DEVICES_URL):
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 403)
+        create = self.client.post(
+            self.CLIENTS_URL,
+            self.json.dumps(self._client_payload()),
+            content_type='application/json',
+        )
+        self.assertEqual(create.status_code, 403)
+
+    def test_create_client_hashes_secret_and_list_masks_hash(self):
+        """创建后 secret 以哈希落库，列表仅返回布尔标记不暴露原文或哈希。"""
+        payload = self._client_payload(secret='secret-to-hash')
+        response = self.client.post(
+            self.CLIENTS_URL, self.json.dumps(payload), content_type='application/json'
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['code'], 200)
+        row = OAuth2Client.objects.get(client_id=payload['client_id'])
+        self.assertEqual(row.client_secret_hash, hash_client_secret('secret-to-hash'))
+        self.assertNotEqual(row.client_secret_hash, 'secret-to-hash')
+
+        listing = self.client.get(self.CLIENTS_URL)
+        self.assertEqual(listing.status_code, 200)
+        item = listing.json()['data']['list'][0]
+        self.assertEqual(item['client_id'], payload['client_id'])
+        self.assertEqual(item['name'], payload['name'])
+        self.assertEqual(item['redirect_uris'], payload['redirect_uris'])
+        self.assertEqual(item['grant_types'], payload['grant_types'])
+        self.assertEqual(item['scopes'], payload['scopes'])
+        self.assertTrue(item['status'])
+        self.assertTrue(item['secret_hash'])
+        self.assertIn('create_time', item)
+        body = self.json.dumps(listing.json())
+        self.assertNotIn(row.client_secret_hash, body)
+        self.assertNotIn('secret-to-hash', body)
+
+        duplicate = self.client.post(
+            self.CLIENTS_URL, self.json.dumps(payload), content_type='application/json'
+        )
+        self.assertEqual(duplicate.status_code, 400)
+        invalid = self.client.post(
+            self.CLIENTS_URL,
+            self.json.dumps(dict(self._client_payload(client_id='invalid-client'), scopes='openid')),
+            content_type='application/json',
+        )
+        self.assertEqual(invalid.status_code, 400)
+
+    def test_update_client_and_rotate_secret(self):
+        """更新白名单字段；提供 secret 时轮换哈希，留空时保持不变。"""
+        row = OAuth2Client.objects.create(
+            client_id='updatable-client', name='原始名称',
+            client_secret_hash=hash_client_secret('old-secret'),
+            redirect_uris=['https://old.example/cb'],
+            grant_types=['authorization_code'], scopes=['read'], status=True,
+        )
+        old_hash = row.client_secret_hash
+        update = self.client.post(
+            '%s%s/update/' % (self.CLIENTS_URL, row.client_id),
+            self.json.dumps({
+                'redirect_uris': ['https://new.example/cb'],
+                'grant_types': ['authorization_code', 'refresh_token'],
+                'scopes': ['read', 'write'],
+                'status': False,
+                'client_secret': 'new-secret',
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(update.status_code, 200)
+        row.refresh_from_db()
+        self.assertEqual(row.redirect_uris, ['https://new.example/cb'])
+        self.assertEqual(row.grant_types, ['authorization_code', 'refresh_token'])
+        self.assertEqual(row.scopes, ['read', 'write'])
+        self.assertFalse(row.status)
+        self.assertEqual(row.client_secret_hash, hash_client_secret('new-secret'))
+        self.assertNotEqual(row.client_secret_hash, old_hash)
+
+        keep = self.client.post(
+            '%s%s/update/' % (self.CLIENTS_URL, row.client_id),
+            self.json.dumps({'status': True}), content_type='application/json',
+        )
+        self.assertEqual(keep.status_code, 200)
+        row.refresh_from_db()
+        self.assertTrue(row.status)
+        self.assertEqual(row.client_secret_hash, hash_client_secret('new-secret'))
+
+    def test_token_revoke_sets_revoked_at_and_supports_prefix(self):
+        """按完整 jti 或列表前缀撤销后，同族令牌 revoked_at 均非空。"""
+        client = OAuth2Client.objects.create(
+            client_id='token-client', name='令牌客户端',
+            client_secret_hash=hash_client_secret('token-secret'),
+        )
+        access_jti, refresh_jti = self._create_token(client, 'family-one', self.admin)
+        self.OAuth2Token.objects.create(
+            access_jti='family-one.%s' % ('b' * 32), refresh_jti=None,
+            client=client, user=self.admin, scopes=['read'],
+            expires_at=self.timezone.now() + self.timedelta(hours=1),
+        )
+        response = self.client.post(
+            '%s%s/revoke/' % (self.TOKENS_URL, refresh_jti),
+            {}, content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+        rows = list(self.OAuth2Token.objects.filter(client=client))
+        self.assertEqual(len(rows), 2)
+        self.assertTrue(all(row.revoked_at is not None for row in rows))
+
+        prefix_access_jti, _ = self._create_token(client, 'family-two', self.admin)
+        prefix_response = self.client.post(
+            '%s%s/revoke/' % (self.TOKENS_URL, prefix_access_jti[:8]),
+            {}, content_type='application/json',
+        )
+        self.assertEqual(prefix_response.status_code, 200)
+        self.assertTrue(
+            self.OAuth2Token.objects.filter(access_jti=prefix_access_jti).first().revoked_at
+        )
+        listing = self.client.get(self.TOKENS_URL)
+        self.assertEqual(listing.status_code, 200)
+        body = self.json.dumps(listing.json())
+        self.assertNotIn(access_jti, body)
+        self.assertNotIn(refresh_jti, body)
+        self.assertIn(access_jti[:8], body)
+
+    def test_device_code_list_masks_device_code(self):
+        """设备码列表允许展示 user_code，但 device_code 仅返回前缀。"""
+        client = OAuth2Client.objects.create(
+            client_id='device-client', name='设备客户端',
+            client_secret_hash=hash_client_secret('device-secret'),
+        )
+        full_device_code = 'dev-' + 'x' * 60
+        self.OAuth2DeviceCode.objects.create(
+            device_code=full_device_code, user_code='ABCD-EFGH', client=client,
+            scopes=['read'], status='pending',
+            verification_uri='http://testserver/device/verify',
+            expires_at=self.timezone.now() + self.timedelta(minutes=10),
+        )
+        response = self.client.get(self.DEVICES_URL)
+        self.assertEqual(response.status_code, 200)
+        item = response.json()['data']['list'][0]
+        self.assertEqual(item['client_id'], 'device-client')
+        self.assertEqual(item['user_code'], 'ABCD-EFGH')
+        self.assertEqual(item['device_code_prefix'], full_device_code[:8])
+        self.assertEqual(item['status'], 'pending')
+        self.assertEqual(item['verification_uri'], 'http://testserver/device/verify')
+        self.assertIn('expires_at', item)
+        body = self.json.dumps(response.json())
+        self.assertNotIn(full_device_code, body)
+
+    def test_page_dom_ids_and_i18n_keys_are_complete(self):
+        """页面关键 DOM id 存在，oauth2Settings.* 中英文键一致且全部被页面使用。"""
+        root = Path(__file__).resolve().parents[2]
+        page_path = root / 'django_layuix/static/layui/pages/oauth2-settings.html'
+        i18n_path = root / 'django_layuix/static/layui/js/i18n.js'
+        page = page_path.read_text(encoding='utf-8')
+        i18n = i18n_path.read_text(encoding='utf-8')
+
+        for dom_id in (
+            'main-content', 'oauth2LiveStatus', 'oauth2Error',
+            'oauth2ClientsHeading', 'oauth2ClientForm', 'oauth2ClientRows',
+            'oauth2ClientId', 'oauth2ClientName', 'oauth2ClientSecret',
+            'oauth2RedirectUris', 'oauth2GrantTypes', 'oauth2Scopes',
+            'oauth2ClientStatus', 'oauth2ClientSubmit', 'oauth2TokenRows',
+            'oauth2DeviceRows',
+        ):
+            self.assertIn('id="%s"' % dom_id, page)
+
+        dictionaries = {'zh': set(), 'en': set()}
+        current = None
+        key_pattern = re.compile(r"^\s*['\"](oauth2Settings\.[^'\"]+)['\"]\s*:")
+        for line in i18n.splitlines():
+            stripped = line.strip()
+            if stripped.startswith("'zh-hans': {"):
+                current = 'zh'
+                continue
+            if stripped.startswith("'en': {"):
+                current = 'en'
+                continue
+            match = key_pattern.match(line)
+            if current and match:
+                dictionaries[current].add(match.group(1))
+        self.assertTrue(dictionaries['zh'])
+        self.assertEqual(dictionaries['zh'], dictionaries['en'])
+
+        used_keys = set(re.findall(r"\bt\(\s*'(oauth2Settings\.[^']+)'", page))
+        self.assertEqual(used_keys, dictionaries['zh'])
+        self.assertNotIn('window.alert', page)
+
+
+class FrontendVisibilityTests(SimpleTestCase):
+    """验证后端已实现的多租户与批量任务功能在前端具备可见入口。"""
+
+    TENANT_PAGE = 'tenant-settings.html'
+    BATCH_PAGE = 'batch-task.html'
+
+    def setUp(self):
+        self.root = Path(__file__).resolve().parents[2]
+        self.pages_dir = self.root / 'django_layuix/static/layui/pages'
+        self.js_dir = self.root / 'django_layuix/static/layui/js'
+        self.command_path = (
+            self.root / 'django_layuix/rbac/management/commands/init_menu.py'
+        )
+
+    def _read(self, path):
+        """读取 UTF-8 文本文件，避免测试依赖当前工作目录。"""
+        return path.read_text(encoding='utf-8-sig')
+
+    def test_send_dialog_events_bound_once_at_module_level(self):
+        """发送弹窗的 form.on 必须全局只绑定一次，避免重复打开累积回调。"""
+        source = self._read(self.pages_dir / 'message.html')
+        self.assertEqual(source.count("form.on('select(sendTypeSelect)'"), 1)
+        self.assertEqual(source.count("form.on('select(sendTemplateSelect)'"), 1)
+        self.assertIn('var sendDialogHandlers = {}', source)
+        self.assertIn('sendDialogHandlers.onTypeChange = updateByType', source)
+        self.assertIn('end: function()', source)
+
+    def test_config_boolean_uses_shared_truthy_helper(self):
+        """系统配置列表/查看/编辑统一用真值函数，兼容 '1' 与 'true'。"""
+        source = self._read(self.pages_dir / 'config.html')
+        self.assertIn('function isConfigTruthy(value)', source)
+        self.assertIn("value === '1'", source)
+        self.assertIn("value === 'true'", source)
+        # 列表、查看弹窗、编辑回显三处都应使用统一函数
+        self.assertGreaterEqual(source.count('isConfigTruthy('), 4)
+
+    def test_static_pages_exist_with_key_dom_ids(self):
+        """两个静态页面存在且包含关键 DOM id。"""
+        expected = {
+            self.TENANT_PAGE: (
+                'main-content', 'tenantLiveStatus', 'tenantError',
+                'tenantCurrentHeading', 'tenantEnabledValue', 'tenantCurrentValue',
+                'tenantAvailableValue', 'tenantSwitchSelect', 'tenantSwitchButton',
+                'tenantTableRows', 'tenantForm', 'tenantFormTitle',
+                'tenantFormError', 'tenantId', 'tenantCode', 'tenantName',
+                'tenantDescription', 'tenantStatus', 'tenantSubmit', 'tenantReset',
+            ),
+            self.BATCH_PAGE: (
+                'main-content', 'batchLiveStatus', 'batchError',
+                'batchListHeading', 'batchStatusFilter', 'batchRefreshButton',
+                'batchTableRows', 'batchCreateButton', 'batchMetrics',
+                'batchStatusChart', 'batchProgressChart', 'batchFormTpl',
+                'batchTaskKey', 'batchTaskName', 'batchStatus', 'batchTotal',
+                'batchCompleted', 'batchPercent', 'batchMessage', 'batchFormError',
+            ),
+        }
+        for filename, dom_ids in expected.items():
+            page_path = self.pages_dir / filename
+            self.assertTrue(page_path.is_file(), '缺少页面: %s' % filename)
+            page = self._read(page_path)
+            for dom_id in dom_ids:
+                self.assertIn('id="%s"' % dom_id, page, '%s 缺少 id=%s' % (filename, dom_id))
+            self.assertIn('renderI18n();', page)
+            self.assertIn('inheritTheme', page)
+            self.assertNotIn('window.alert', page)
+
+    def test_pages_registered_in_page_permissions(self):
+        """两个页面已注册到后端页面权限目录。"""
+        from .permission_registry import PAGE_PERMISSIONS
+
+        self.assertEqual(
+            PAGE_PERMISSIONS['/static/layui/pages/tenant-settings.html'],
+            'tenant:manage',
+        )
+        self.assertEqual(
+            PAGE_PERMISSIONS['/static/layui/pages/batch-task.html'],
+            'batch:view',
+        )
+
+    def test_init_menu_source_contains_new_menu_entries(self):
+        """init_menu 源码包含两个新菜单的路径与权限码。"""
+        source = self._read(self.command_path)
+        self.assertIn('/static/layui/pages/tenant-settings.html', source)
+        self.assertIn("'tenant:manage'", source)
+        self.assertIn('/static/layui/pages/batch-task.html', source)
+        self.assertIn("'batch:view'", source)
+        self.assertIn("self._ensure_tenant_and_batch_menus()", source)
+
+    def test_common_js_has_new_page_permissions_without_stale_login_page(self):
+        """common.js 注册新页面权限，并清理不存在的静态 login.html 映射。"""
+        common = self._read(self.js_dir / 'common.js')
+        self.assertIn("'/static/layui/pages/tenant-settings.html': 'tenant:manage'", common)
+        self.assertIn("'/static/layui/pages/batch-task.html': 'batch:view'", common)
+        self.assertNotIn('/static/layui/pages/login.html', common)
+        self.assertIn("'/static/layui/pages/register.html'", common)
+        self.assertIn("'/static/layui/pages/404.html'", common)
+
+    def test_settings_pages_drop_redundant_headers_and_fix_oidc_status(self):
+        """OAuth2/OIDC/租户/批量页移除冗余页头，OIDC 使用统一成功码。"""
+        pages = (
+            ('oauth2-settings.html', 'class="oauth2-header"'),
+            ('tenant-settings.html', 'class="tenant-header"'),
+            ('batch-task.html', 'class="batch-header"'),
+        )
+        for filename, marker in pages:
+            page = self._read(self.pages_dir / filename)
+            self.assertNotIn(marker, page)
+            self.assertIn('class="sr-only"', page)
+
+        oidc = self._read(self.pages_dir / 'oidc-settings.html')
+        self.assertNotIn('oidc-heading', oidc)
+        self.assertNotIn('oidc-header', oidc)
+        self.assertIn('oidc-card-head', oidc)
+        heading_index = oidc.index('oidcCurrentKeyHeading')
+        rotate_index = oidc.index('id="oidcRotateBtn"')
+        self.assertLess(heading_index, rotate_index)
+        self.assertNotIn('res.code !== 0', oidc)
+        self.assertIn('res.code !== 200', oidc)
+
+    def test_plugin_dependencies_uses_standard_dialogs_and_permissions(self):
+        """插件依赖页使用统一弹窗、权限门控与规范化错误处理。"""
+        page = self._read(self.pages_dir / 'plugin-dependencies.html')
+        views = (self.root / 'django_layuix/rbac/views.py').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('/static/layui/js/common.js', page)
+        self.assertIn("LayuiUI.hasPerm('plugin:edit')", page)
+        self.assertIn('LayuiUI.dialog', page)
+        self.assertIn('response.status === 403', page)
+        self.assertNotIn('window.alert', page)
+        self.assertNotIn('window.confirm', page)
+        self.assertNotIn('window.prompt', page)
+        self.assertIn("'停用' : '启用'", page)
+        self.assertIn("'插件已启用' : '插件已停用'", page)
+        self.assertIn("action === 'enable'", page)
+        self.assertIn("action === 'disable'", page)
+        self.assertIn("@api_permission_required('plugin:view')\ndef plugin_manifest", views)
+
+    def test_confirm_dialogs_use_admin_visual_language(self):
+        """原生 layer.confirm 弹窗与后台统一弹窗视觉对齐。"""
+        css = (self.root / 'django_layuix/static/layui/css/admin.css').read_text(
+            encoding='utf-8-sig'
+        )
+        common_js = self._read(self.js_dir / 'common.js')
+        oidc = self._read(self.pages_dir / 'oidc-settings.html')
+        self.assertIn('.layui-layer.layui-layer-dialog .layui-layer-title', css)
+        self.assertIn('.layui-layer.layui-layer-dialog .layui-layer-btn', css)
+        self.assertIn('.layui-layer.layui-layer-dialog .layui-layer-btn .layui-layer-btn0', css)
+        self.assertIn('border-radius: var(--radius-lg)', css)
+        self.assertIn('border-radius: var(--radius-lg) var(--radius-lg) 0 0', css)
+        self.assertIn('border-radius: 0 0 var(--radius-lg) var(--radius-lg)', css)
+        self.assertIn('border-radius: var(--button-radius)', css)
+        self.assertIn('.layui-layer-msg { border-radius: var(--radius-md); }', css)
+        self.assertIn('.layui-laypage button,', css)
+        self.assertIn('margin-bottom: -8px', css)
+        self.assertIn('.layui-layer.layui-layer-admin form .menu-form-actions,', css)
+        self.assertIn('background: #f8fafc', css)
+        self.assertIn('overflowPx <= 24', common_js)
+        self.assertIn("overflow: 'visible'", common_js)
+        self.assertIn('function fitDialogDropdown', common_js)
+        self.assertIn("dl.style.maxHeight = 'none'", common_js)
+        self.assertIn('var naturalHeight = Math.max(dl.scrollHeight, dr.height)', common_js)
+        self.assertIn('Math.min(naturalHeight, space, 360)', common_js)
+        self.assertNotIn('max-height: 174px', css)
+        self.assertIn('__layuiDialogDropdownFitBound', common_js)
+        self.assertIn('min-width: 360px', css)
+        self.assertIn('.layui-layer-dialog .layui-layer-content.layui-layer-padding', css)
+        self.assertIn('.layui-layer-dialog .layui-layer-content .layui-layer-face', css)
+        self.assertIn("layer.confirm(t('oidcSettings.confirmRotateText')", oidc)
+
+    def test_policy_console_cards_and_status_placement(self):
+        """权限治理三页卡片同行展示，状态提示贴近对应面板。"""
+        abac = self._read(self.pages_dir / 'abac.html')
+        constraints = self._read(self.pages_dir / 'constraints.html')
+        scope = self._read(self.pages_dir / 'scope.html')
+        css = (self.root / 'django_layuix/static/layui/css/admin.css').read_text(
+            encoding='utf-8-sig'
+        )
+        i18n = self._read(self.js_dir / 'i18n.js')
+
+        self.assertNotIn('class="pc-page-head"', abac)
+        config_index = abac.index("t('abac.policyConfig')")
+        count_index = abac.index('id="resourceCount"')
+        form_index = abac.index('lay-filter="abacForm"')
+        self.assertLess(config_index, count_index)
+        self.assertLess(count_index, form_index)
+
+        self.assertNotIn('class="pc-page-head"', constraints)
+        self.assertNotIn('constraint.liveStatus', constraints)
+        self.assertNotIn("'constraint.liveStatus'", i18n)
+        self.assertIn("'abac.resourceCount': '可选资源 {0} 项'", i18n)
+
+        self.assertNotIn('class="pc-page-head"', scope)
+        tree_heading_index = scope.index("t('scope.tree')")
+        count_index = scope.index('id="scopeNodeCount"')
+        tree_index = scope.index('id="scopeTree"')
+        self.assertLess(tree_heading_index, count_index)
+        self.assertLess(count_index, tree_index)
+
+        self.assertIn('.pc-panel-head-with-meta { display: flex;', css)
+        self.assertIn(
+            '.pc-summary, .pc-summary-three { grid-template-columns: repeat(2, minmax(0, 1fr)); }',
+            css,
+        )
+
+    def test_dialog_refits_after_dynamic_content(self):
+        """统一弹窗在动态内容渲染后重新测量高度并回到视口内。"""
+        common = self._read(self.js_dir / 'common.js')
+        self.assertIn('function fitLayer()', common)
+        self.assertIn("layero.data('layuixFitLayer', fitLayer)", common)
+        self.assertIn("var fitLayerFn = layero.data('layuixFitLayer')", common)
+        self.assertIn('window.innerHeight - chromeHeight - 20', common)
+
+    def test_i18n_keys_are_paired_and_used(self):
+        """tenantSettings.* / batchTask.* 中英文键一一对应且全部被页面使用。"""
+        i18n = self._read(self.js_dir / 'i18n.js')
+        dictionaries = {'zh': set(), 'batch_zh': set(), 'en': set(), 'batch_en': set()}
+        current = None
+        key_pattern = re.compile(r"^\s*'((?:tenantSettings|batchTask)\.[^']+)'\s*:")
+        for line in i18n.splitlines():
+            stripped = line.strip()
+            if stripped.startswith("'zh-hans': {"):
+                current = 'zh'
+                continue
+            if stripped.startswith("'en': {"):
+                current = 'en'
+                continue
+            match = key_pattern.match(line)
+            if not current or not match:
+                continue
+            key = match.group(1)
+            if current == 'zh':
+                bucket = 'batch_zh' if key.startswith('batchTask.') else 'zh'
+            else:
+                bucket = 'batch_en' if key.startswith('batchTask.') else 'en'
+            dictionaries[bucket].add(key)
+
+        self.assertTrue(dictionaries['zh'])
+        self.assertTrue(dictionaries['batch_zh'])
+        self.assertEqual(dictionaries['zh'], dictionaries['en'])
+        self.assertEqual(dictionaries['batch_zh'], dictionaries['batch_en'])
+
+        expected_usage = {
+            self.TENANT_PAGE: ('tenantSettings.', dictionaries['zh']),
+            self.BATCH_PAGE: ('batchTask.', dictionaries['batch_zh']),
+        }
+        for filename, (prefix, defined) in expected_usage.items():
+            page = self._read(self.pages_dir / filename)
+            used = set(re.findall(r"\bt\(\s*'(" + re.escape(prefix) + r"[^']+)'", page))
+            self.assertEqual(used, defined, '%s 的 i18n 键与页面使用不一致' % filename)
+
+    def test_position_change_status_filter_uses_all_status_label(self):
+        """调岗管理状态筛选默认项使用统一的“全部状态”文案。"""
+        page = self._read(self.pages_dir / 'position-change.html')
+        self.assertIn('<option value="">', page)
+        self.assertIn("<option value=\"\">{{ t('data.allStatus') }}</option>", page)
+        self.assertNotIn("{{ t('positionChange.all') }} {{ t('positionChange.status') }}", page)
+
+    def test_position_job_level_options_render_as_html(self):
+        """岗位弹窗职级选项必须作为 HTML 注入，不能被模板转义为文本。"""
+        page = self._read(self.pages_dir / 'position.html')
+        self.assertIn('{{- d.jobLevelOptions', page)
+        self.assertNotIn('{{ d.jobLevelOptions', page)
+        self.assertIn('name="job_level_id"', page)
+
+    def test_region_parent_select_uses_remote_search(self):
+        """地区弹窗上级选择应从接口按关键字检索，而不是只用本地缓存。"""
+        page = self._read(self.pages_dir / 'region.html')
+        common_js = self._read(self.js_dir / 'common.js')
+        self.assertIn('data-remote-search-url="/admin/api/rbac/regions/', page)
+        self.assertIn('data-exclude-prefix', page)
+        self.assertIn('var loadRemoteOptions = function', common_js)
+        self.assertIn("select.getAttribute('data-remote-search-url')", common_js)
+
+    def test_dialog_selects_support_search_filter(self):
+        """弹窗内的 Layui 下拉框统一支持输入过滤。"""
+        common_js = self._read(self.js_dir / 'common.js')
+        css = (self.root / 'django_layuix/static/layui/css/admin.css').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('function enableDialogSelectSearch', common_js)
+        self.assertIn("var input = box.querySelector('.layui-select-title input')", common_js)
+        self.assertIn("input.removeAttribute('readonly')", common_js)
+        self.assertIn('box.__layuiFilterActive', common_js)
+        self.assertIn("input.addEventListener('blur', function()", common_js)
+        self.assertIn("document.addEventListener('mousedown', function(event)", common_js)
+        self.assertNotIn("className = 'layui-input layui-select-search'", common_js)
+        self.assertIn('oldSearch.parentNode.removeChild(oldSearch)', common_js)
+        self.assertIn("dl.style.overflowY = 'auto'", common_js)
+        self.assertIn('overflow-y: auto !important', css)
+        self.assertIn('overscroll-behavior: contain', css)
+        self.assertIn('.layui-select-filter {', css)
+        self.assertNotIn('.layui-select-search {', css)
+        self.assertIn('.layui-select-empty', css)
+
+    def test_batch_task_dashboard_visualization(self):
+        """概览保留状态分布与进度排行图表，任务列表使用卡片网格而非分组图表。"""
+        page = self._read(self.pages_dir / 'batch-task.html')
+        i18n = self._read(self.js_dir / 'i18n.js')
+        for marker in (
+            'echarts.min.js', 'batchMetrics', 'batchStatusChart',
+            'batchProgressChart', 'batchCreateButton', 'id="batchFormTpl"',
+            'function openTaskDialog', 'setOption', 'function statusColor',
+            'data-edit-task', 'id="batchTableRows"',
+            'batch-task-grid', 'batch-task-card', 'function renderTaskCard'
+        ):
+            self.assertIn(marker, page)
+        for marker in (
+            '<table class="batch-table">', 'function renderTaskRow',
+            'renderGroupCharts', 'batchGroupChart', 'class="batch-group-list"'
+        ):
+            self.assertNotIn(marker, page)
+        self.assertNotIn('id="batchForm" class="batch-form"', page)
+        for key in (
+            'batchTask.overviewTitle', 'batchTask.overviewHint',
+            'batchTask.statusDistribution', 'batchTask.progressRanking',
+            'batchTask.metricTotal', 'batchTask.metricRunning',
+            'batchTask.metricSuccessRate', 'batchTask.metricAvgProgress',
+            'batchTask.newTaskButton', 'batchTask.taskUnit'
+        ):
+            self.assertIn("'%s'" % key, i18n)
+
+    def test_role_inherited_checkbox_alignment(self):
+        """继承角色复选框与文案使用 flex 对齐并收紧间距。"""
+        page = self._read(self.pages_dir / 'role.html')
+        self.assertIn('role-inherit-option', page)
+        self.assertIn('display: inline-flex; align-items: center; gap: 6px', page)
+        self.assertIn('.role-inherit-option input[type="checkbox"]', page)
+        self.assertIn('lay-ignore', page)
+        self.assertNotIn('display:inline-block;margin:0 14px 6px 0', page)
+
+    def test_department_leader_uses_searchable_user_picker(self):
+        """部门负责人从用户管理检索并回填联系方式。"""
+        page = self._read(self.pages_dir / 'dept.html')
+        js = self._read(self.js_dir / 'data-admin.js')
+        css = (self.root / 'django_layuix/static/layui/css/data-admin.css').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('data-user-picker', page)
+        self.assertIn("field: 'parent_name', title: t('data.parent')", page)
+        self.assertIn('data-admin.js?v=4', page)
+        self.assertIn('data-admin.css?v=6', page)
+        self.assertIn('DataAdmin.bindUserPicker', page)
+        self.assertIn('function bindUserPicker', js)
+        self.assertIn("setField(phoneName, user.phone)", js)
+        self.assertIn("setField(emailName, user.email)", js)
+        self.assertIn('.user-picker-list {', css)
+        self.assertIn('max-height: 180px', css)
+
+    def test_user_position_start_date_roundtrip_ui(self):
+        """用户任职生效日期需要回显到编辑弹窗并出现在列表。"""
+        page = self._read(self.pages_dir / 'user.html')
+        self.assertIn("position_start_date: userData.position_start_date || ''", page)
+        self.assertIn("field: 'position_start_date'", page)
+
+    def test_menu_and_dict_tables_use_responsive_heights(self):
+        """菜单与字典表格按实际容器高度自适应。"""
+        menu = self._read(self.pages_dir / 'menu.html')
+        dictionary = self._read(self.pages_dir / 'dict.html')
+        self.assertIn("var tableHeight = LayuiUI.containerTableHeight('.menu-table-scroll')", menu)
+        self.assertNotIn('panelHeight = ', menu)
+        self.assertIn('height: calc(100vh - 32px); min-height: 480px', dictionary)
+        self.assertIn("height: LayuiUI.containerTableHeight('.dict-panel-left .dict-table-host')", dictionary)
+        self.assertIn("height: LayuiUI.containerTableHeight('.dict-panel-right .dict-table-host')", dictionary)
+        self.assertNotIn("'full-", dictionary)
+        self.assertNotIn('dictHostHeight', dictionary)
+        self.assertNotIn('syncDictTableHeights', dictionary)
+        self.assertNotIn('resize.dictTables', dictionary)
+
+    def test_recent_dialogs_do_not_leave_bottom_gap(self):
+        """新增页面的表单弹窗使用自适应高度并填满内容区。"""
+        css = (self.root / 'django_layuix/static/layui/css/admin.css').read_text(
+            encoding='utf-8-sig'
+        )
+        plugin = self._read(self.pages_dir / 'plugin-dependencies.html')
+        message = self._read(self.pages_dir / 'message.html')
+        self.assertIn('.layui-layer.layui-layer-admin .layui-layer-resize { display: none; }', css)
+        self.assertIn('.dialog-fill-content', css)
+        self.assertIn('dialogHeight + ', plugin)
+        self.assertNotIn("area: ['620px', '520px']", plugin)
+        self.assertNotIn('height:360px', plugin)
+        self.assertNotIn("'80%'", message)
+        self.assertNotIn("'78%'", message)
+
+    def test_native_layer_open_dialogs_use_admin_skin(self):
+        """消息页原生弹窗也使用统一后台皮肤。"""
+        message = self._read(self.pages_dir / 'message.html')
+        self.assertGreaterEqual(message.count("skin: 'layui-layer-admin'"), 1)
+        self.assertIn('message-layout', message)
+        self.assertIn('message-panel-side', message)
+        self.assertIn('message-panel-detail', message)
+
+    def test_theme_editor_explains_usage_and_applies_globally(self):
+        """主题编辑器提供使用说明，并在保存/重置后同步到父页面。"""
+        page = self._read(self.pages_dir / 'theme-editor.html')
+        i18n = self._read(self.js_dir / 'i18n.js')
+        for key in (
+            'themeEditor.variables', 'themeEditor.variablesHint',
+            'themeEditor.steps', 'themeEditor.scopeHint', 'themeEditor.modeHint',
+        ):
+            self.assertIn('data-i18n="%s"' % key, page)
+            self.assertGreaterEqual(i18n.count("'%s':" % key), 2)
+        self.assertIn('function applyGlobalTheme(', page)
+        self.assertIn('window.parent.applyCustomThemeVars(', page)
+        self.assertGreaterEqual(page.count('applyGlobalTheme('), 3)
+        self.assertNotIn('themeEditor.subtitle', page)
+        self.assertNotIn('theme-editor-head', page)
+        self.assertNotIn("'themeEditor.subtitle'", i18n)
+
+        preview_index = page.index('data-i18n="themeEditor.preview"')
+        actions_index = page.index('id="themeSaveBtn"')
+        self.assertLess(preview_index, actions_index)
+        self.assertIn('LayuiUI.dialog', page)
+        self.assertNotIn('layer.open', page)
+        self.assertIn('theme-export-dialog', page)
+
+    def test_packaging_extras_follow_install_profiles(self):
+        """安装形态与 pyproject extras 保持一致。"""
+        import tomllib
+        root = Path(__file__).resolve().parents[2]
+        config = tomllib.loads((root / 'pyproject.toml').read_text(encoding='utf-8-sig'))
+        project = config['project']
+        self.assertIn('权限管理', project['description'])
+        self.assertIn('组织人事', project['description'])
+        self.assertIn('数据管理', project['description'])
+        self.assertIn('Dashboard', project['description'])
+        extras = project['optional-dependencies']
+        self.assertTrue(any('paramiko' in item for item in extras['ops']))
+        self.assertTrue(any('webssh' in item for item in extras['ops']))
+        self.assertTrue(any('openai' in item for item in extras['ai']))
+        self.assertEqual(sorted(extras['all']), sorted(extras['ops'] + extras['ai']))
+        readme = self._read(root / 'README.md')
+        self.assertIn('# 基础安装（包含权限管理 + 组织人事 + 数据管理 + Dashboard）', readme)
+        self.assertIn('pip install django-layuix[ops]', readme)
+        self.assertIn('pip install django-layuix[ai]', readme)
+
+    def test_menu_grouping_final_structure(self):
+        """菜单最终结构按确认的五大分组落库，且声明式菜单保持一致。"""
+        from django_layuix.rbac.menu_declarative import load_declarative_menus
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/rbac/management/commands/init_menu.py').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('def _ensure_menu_grouping_v2', source)
+        self.assertLess(
+            source.index('register_page_permissions()'),
+            source.index('self._ensure_menu_grouping_v2(force=force)'),
+        )
+        for marker in (
+            "('操作日志', '运维管理', 3",
+            "('消息推送', '系统管理', 4",
+            "('插件依赖', '系统管理', 5",
+            "('批量任务', '数据管理', 4",
+            "('访问令牌', '权限管理', 8",
+            "('租户管理', '权限管理', 9",
+            "('OIDC 管理', '权限管理', 10",
+            "('OAuth2 管理', '权限管理', 11",
+        ):
+            self.assertIn(marker, source)
+        from .menu_permissions import MENU_VIEW_PERMISSIONS
+        self.assertEqual(MENU_VIEW_PERMISSIONS['个人中心'], 'profile:view')
+        data = load_declarative_menus(root / 'example/menus.json')
+        menus = {item[0]: item for item in data['menus']}
+        self.assertEqual(menus['操作日志'][5], '运维管理')
+        self.assertEqual(menus['消息推送'][5], '系统管理')
+        self.assertEqual(menus['插件依赖'][5], '系统管理')
+        self.assertEqual(menus['批量任务'][5], '数据管理')
+        self.assertEqual(menus['访问令牌'][5], '权限管理')
+        self.assertEqual(menus['租户管理'][5], '权限管理')
+
+    def test_menu_permission_codes_are_enforced(self):
+        """菜单权限码已进入菜单映射与强制校验集合。"""
+        from .menu_permissions import MENU_VIEW_PERMISSIONS
+        from .permission_registry import ENFORCED_PERMISSION_CODES
+
+        self.assertEqual(MENU_VIEW_PERMISSIONS['租户管理'], 'tenant:manage')
+        self.assertEqual(MENU_VIEW_PERMISSIONS['批量任务'], 'batch:view')
+        self.assertIn('tenant:manage', ENFORCED_PERMISSION_CODES)
+        self.assertIn('batch:view', ENFORCED_PERMISSION_CODES)
+
+
+class MenuImportTests(TestCase):
+    """菜单 JSON 导入：预览、权限、幂等注册与前端契约。"""
+
+    PREVIEW_URL = '/admin/api/rbac/menus/import/preview/'
+    IMPORT_URL = '/admin/api/rbac/menus/import/'
+    DECLARATION = {
+        'menus': [{
+            'name': '导入目录', 'icon': 'layui-icon-app', 'menu_type': 1, 'sort': 10,
+            'children': [{
+                'name': '导入页面', 'path': '/static/demo/pages/import.html',
+                'menu_type': 2, 'sort': 1,
+            }],
+        }],
+        'buttons': [{
+            'name': '导入新增', 'parent': '导入页面',
+            'permission': 'demo:import', 'sort': 1,
+        }],
+    }
+
+    def setUp(self):
+        User = get_user_model()
+        self.admin = User.objects.create_superuser(
+            username='menu_import_admin', email='import@example.com',
+            password='pass12345',
+        )
+        self.viewer = User.objects.create_user(
+            username='menu_import_viewer', password='pass12345',
+        )
+        # 示例项目 AppConfig 会预置内置菜单，统计时使用初始数量作为基线。
+        self.initial_menu_count = Menu.objects.count()
+        force_login_with_token(self.client, self.admin)
+
+    def _content(self, declaration=None):
+        """生成待导入的 JSON 文本。"""
+        import json
+
+        return json.dumps(
+            self.DECLARATION if declaration is None else declaration,
+            ensure_ascii=False,
+        )
+
+    def test_unauthorized_user_cannot_preview_or_import(self):
+        """未获得 menu:edit 的登录用户访问两个接口均返回 403。"""
+        client = Client()
+        force_login_with_token(client, self.viewer)
+        payload = {'content': self._content()}
+        for url in (self.PREVIEW_URL, self.IMPORT_URL):
+            with self.subTest(url=url):
+                response = client.post(url, payload, content_type='application/json')
+                self.assertEqual(response.status_code, 403)
+                self.assertEqual(response.json()['code'], 403)
+        self.assertEqual(Menu.objects.count(), self.initial_menu_count)
+
+    def test_preview_json_text_does_not_write(self):
+        """JSON 文本预览返回数量与树摘要，且不写数据库。"""
+        response = self.client.post(
+            self.PREVIEW_URL,
+            {'content': self._content()},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload['code'], 200)
+        data = payload['data']
+        self.assertEqual(data['menu_count'], 2)
+        self.assertEqual(data['button_count'], 1)
+        self.assertEqual(data['menus'][0][0], '导入目录')
+        self.assertEqual(data['buttons'][0][2], 'demo:import')
+        self.assertEqual(len(data['tree']), 1)
+        root = data['tree'][0]
+        self.assertEqual(root['name'], '导入目录')
+        self.assertEqual(root['children'][0]['name'], '导入页面')
+        self.assertEqual(
+            root['children'][0]['buttons'][0]['permission'], 'demo:import'
+        )
+        self.assertEqual(data['unmatched_buttons'], [])
+        self.assertEqual(Menu.objects.count(), self.initial_menu_count)
+
+    def test_preview_multipart_upload_and_reject_non_json(self):
+        """multipart 上传 .json 可预览，上传非 .json 返回 400。"""
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        upload = SimpleUploadedFile(
+            'menus.json', self._content().encode('utf-8'),
+            content_type='application/json',
+        )
+        response = self.client.post(self.PREVIEW_URL, {'file': upload})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['data']['menu_count'], 2)
+
+        invalid = SimpleUploadedFile('menus.yaml', b'menus: []\n', content_type='text/yaml')
+        response = self.client.post(self.PREVIEW_URL, {'file': invalid})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('仅支持 .json', response.json()['msg'])
+        self.assertEqual(Menu.objects.count(), self.initial_menu_count)
+
+    def test_import_accepts_multipart_file(self):
+        """导入接口同样接受 multipart .json 文件字段。"""
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        upload = SimpleUploadedFile(
+            'menus.json', self._content().encode('utf-8'),
+            content_type='application/json',
+        )
+        response = self.client.post(self.IMPORT_URL, {'file': upload})
+        self.assertEqual(response.status_code, 200)
+        data = response.json()['data']
+        self.assertEqual(data['created_menus'], 2)
+        self.assertEqual(data['created_buttons'], 1)
+        self.assertEqual(Menu.objects.count(), self.initial_menu_count + 3)
+
+    def test_import_creates_menus_and_buttons(self):
+        """导入创建菜单和按钮，并返回 created/skipped 统计。"""
+        response = self.client.post(
+            self.IMPORT_URL,
+            {'content': self._content()},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()['data']
+        self.assertEqual(data['created_menus'], 2)
+        self.assertEqual(data['skipped_menus'], 0)
+        self.assertEqual(data['created_buttons'], 1)
+        self.assertEqual(data['skipped_buttons'], 0)
+        self.assertEqual(data['menu_count'], 2)
+        self.assertEqual(data['button_count'], 1)
+        self.assertTrue(
+            {'导入目录', '导入页面', '导入新增'}.issubset(
+                set(Menu.objects.values_list('name', flat=True))
+            )
+        )
+        self.assertEqual(Menu.objects.count(), self.initial_menu_count + 3)
+        button = Menu.objects.get(name='导入新增')
+        parent = Menu.objects.get(name='导入页面')
+        self.assertEqual(button.parent_id, parent.pk)
+        self.assertEqual(button.menu_type, 3)
+        self.assertEqual(button.permission, 'demo:import')
+
+    def test_repeated_import_skips_existing(self):
+        """重复导入遵循 skip_existing，不再创建或覆盖已有项。"""
+        payload = {'content': self._content()}
+        self.assertEqual(
+            self.client.post(self.IMPORT_URL, payload, content_type='application/json').status_code,
+            200,
+        )
+        response = self.client.post(self.IMPORT_URL, payload, content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        data = response.json()['data']
+        self.assertEqual(data['created_menus'], 0)
+        self.assertEqual(data['skipped_menus'], 2)
+        self.assertEqual(data['created_buttons'], 0)
+        self.assertEqual(data['skipped_buttons'], 1)
+        self.assertEqual(Menu.objects.count(), self.initial_menu_count + 3)
+
+    def test_invalid_json_duplicate_names_and_cycles_return_400(self):
+        """非法 JSON、重复名称与父子循环在两个接口均返回 400。"""
+        cases = [
+            ('{', 'JSON'),
+            (self._content({
+                'menus': [{'name': '重复菜单'}, {'name': '重复菜单'}],
+                'buttons': [],
+            }), '重复'),
+            (self._content({
+                'menus': [
+                    {'name': '循环甲', 'parent': '循环乙'},
+                    {'name': '循环乙', 'parent': '循环甲'},
+                ],
+                'buttons': [],
+            }), '循环'),
+        ]
+        for url in (self.PREVIEW_URL, self.IMPORT_URL):
+            for content, fragment in cases:
+                with self.subTest(url=url, fragment=fragment):
+                    response = self.client.post(
+                        url, {'content': content}, content_type='application/json'
+                    )
+                    self.assertEqual(response.status_code, 400)
+                    self.assertIn(fragment, response.json()['msg'])
+        self.assertEqual(Menu.objects.count(), self.initial_menu_count)
+
+    def test_page_dom_ids_and_import_i18n_keys_are_complete(self):
+        """导入弹窗关键 DOM 齐全，menu.import* 中英键配对且全部使用。"""
+        root = Path(__file__).resolve().parents[2]
+        page = (root / 'django_layuix/static/layui/pages/menu.html').read_text(
+            encoding='utf-8-sig'
+        )
+        i18n = (root / 'django_layuix/static/layui/js/i18n.js').read_text(
+            encoding='utf-8-sig'
+        )
+        for dom_id in (
+            'menuImportBtn', 'menuImportFile', 'menuImportText', 'menuImportTemplateBtn',
+            'menuImportPreviewBtn', 'menuImportConfirmBtn', 'menuImportCancelBtn',
+            'menuImportPreview', 'menuImportError', 'menuImportStatus',
+            'menuTableScroll',
+        ):
+            self.assertIn('id="%s"' % dom_id, page)
+        actions_index = page.index('id="menuImportPreviewBtn"')
+        for dom_id in ('menuImportStatus', 'menuImportError', 'menuImportPreview'):
+            self.assertLess(page.index('id="%s"' % dom_id), actions_index)
+        for marker in (
+            'accept=".json,application/json"', 'new FileReader()',
+            'URL.createObjectURL', 'menu-import-template.json',
+            '/admin/api/rbac/menus/import/preview/',
+            '/admin/api/rbac/menus/import/',
+            "LayuiUI.hasPerm('menu:edit')", 'role="alert"',
+            'aria-live="polite"', ':focus-visible',
+            '.menu-import-status:empty, .menu-import-error:empty',
+            '@media (max-width: 720px)', 'overflow-x: auto',
+        ):
+            self.assertIn(marker, page)
+        self.assertNotIn('window.alert', page)
+        self.assertNotIn("t('menu.import' +", page)
+
+        dictionaries = {'zh': set(), 'en': set()}
+        current = None
+        key_pattern = re.compile(r"^\s*'(menu\.import\.[^']+)'\s*:")
+        for line in i18n.splitlines():
+            stripped = line.strip()
+            if stripped.startswith("'zh-hans': {"):
+                current = 'zh'
+                continue
+            if stripped.startswith("'en': {"):
+                current = 'en'
+                continue
+            match = key_pattern.match(line)
+            if current and match:
+                dictionaries[current].add(match.group(1))
+        self.assertTrue(dictionaries['zh'])
+        self.assertEqual(dictionaries['zh'], dictionaries['en'])
+        used = set(re.findall(r"\bt\(\s*'(menu\.import\.[^']+)'", page))
+        self.assertEqual(used, dictionaries['zh'])
+
+    def test_declarative_content_api_is_json_only(self):
+        """文本内容解析/注册函数接受 JSON 文本，仍拒绝 YAML 路径与非法字节。"""
+        import tempfile
+        from pathlib import Path
+
+        from .menu_declarative import (
+            load_declarative_menus, parse_declarative_menus_content,
+            register_declarative_menus_content,
+        )
+
+        text = self._content()
+        content = text.encode('utf-8')
+        self.assertEqual(
+            parse_declarative_menus_content(content),
+            parse_declarative_menus_content(text),
+        )
+        with self.assertRaises(ValueError):
+            parse_declarative_menus_content('menus: []')
+        with self.assertRaises(ValueError):
+            parse_declarative_menus_content(b'\xff\xfe')
+
+        register_declarative_menus_content(content, skip_existing=True)
+        register_declarative_menus_content(content, skip_existing=True)
+        self.assertEqual(Menu.objects.count(), self.initial_menu_count + 3)
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            yaml_path = Path(tmp_dir) / 'menus.yaml'
+            yaml_path.write_text('menus: []\n', encoding='utf-8')
+            with self.assertRaises(ValueError):
+                load_declarative_menus(yaml_path)
+
+
+class MenuOrderProtectionTests(TestCase):
+    """菜单排序保护标记的行为测试。"""
+
+    def test_all_builtin_commands_documented_in_readme(self):
+        """所有库内置管理命令必须在 README 命令表中有用途说明。"""
+        root = Path(__file__).resolve().parents[2]
+        readme = (root / 'README.md').read_text(encoding='utf-8-sig')
+        command_dirs = [
+            root / 'django_layuix/management/commands',
+            root / 'django_layuix/rbac/management/commands',
+        ]
+        missing = []
+        for directory in command_dirs:
+            for path in directory.glob('*.py'):
+                if path.name == '__init__.py':
+                    continue
+                if '`%s`' % path.stem not in readme:
+                    missing.append(path.stem)
+        self.assertEqual(missing, [], 'README 缺少命令说明：%s' % ', '.join(sorted(missing)))
+
+    def test_abac_policy_and_debug_are_adjacent(self):
+        """ABAC 策略与 ABAC 调试必须相邻，且权限管理组 sort 不重复。"""
+        import json
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/rbac/management/commands/init_menu.py').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("('ABAC 策略', '权限管理', 6, None, None)", source)
+        self.assertIn("('ABAC 调试', '权限管理', 7, None, None)", source)
+
+        menus = json.loads((root / 'example/menus.json').read_text(encoding='utf-8'))
+        perm = [m for m in menus['menus'] if m.get('parent') == '权限管理']
+        sorts = [m['sort'] for m in perm]
+        self.assertEqual(len(sorts), len(set(sorts)), '权限管理组 sort 存在重复')
+        by_name = {m['name']: m['sort'] for m in perm}
+        self.assertEqual(by_name['ABAC 调试'], by_name['ABAC 策略'] + 1)
+
+    def setUp(self):
+        User = get_user_model()
+        self.admin = User.objects.create_superuser(
+            username='menu_order_admin', password='pass12345', email='menu_order@example.com',
+        )
+        force_login_with_token(self.client, self.admin)
+
+    def test_internal_flag_cannot_be_deleted(self):
+        from .models import SystemConfig
+
+        SystemConfig.objects.create(
+            key='menu_grouping_v2_applied', value='1', config_type='boolean',
+        )
+        row = SystemConfig.objects.get(key='menu_grouping_v2_applied')
+        res = self.client.delete('/admin/api/rbac/configs/%s/delete/' % row.pk)
+        self.assertEqual(res.status_code, 403, res.content[:200])
+        self.assertTrue(SystemConfig.objects.filter(key='menu_grouping_v2_applied').exists())
+
+    def test_init_menu_preserves_custom_order_when_flag_applied(self):
+        from django.core.management import call_command
+        from .models import SystemConfig
+
+        SystemConfig.objects.update_or_create(key='menu_grouping_v2_applied', defaults={
+            'value': '1', 'config_type': 'boolean',
+        })
+        # 给一个已有菜单设置自定义排序
+        menu = Menu.objects.filter(name='用户管理').first()
+        if not menu:
+            menu = Menu.objects.create(name='用户管理', sort=0)
+        Menu.objects.filter(pk=menu.pk).update(sort=99)
+        original_parent = menu.parent_id
+
+        call_command('init_menu', verbosity=0)
+
+        menu.refresh_from_db()
+        self.assertEqual(menu.sort, 99, '普通 init_menu 不应覆盖自定义排序')
+        self.assertEqual(menu.parent_id, original_parent)
+
+    def test_force_resets_custom_order(self):
+        from django.core.management import call_command
+        from .models import SystemConfig
+
+        SystemConfig.objects.update_or_create(key='menu_grouping_v2_applied', defaults={
+            'value': '1', 'config_type': 'boolean',
+        })
+        menu = Menu.objects.filter(name='用户管理').first()
+        if not menu:
+            menu = Menu.objects.create(name='用户管理', sort=0)
+        Menu.objects.filter(pk=menu.pk).update(sort=99)
+
+        call_command('init_menu', '--force', verbosity=0)
+
+        menu.refresh_from_db()
+        self.assertNotEqual(menu.sort, 99, '--force 应重置为标准排序')

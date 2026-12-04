@@ -2833,7 +2833,7 @@ textarea:focus-visible,
 /* 1.4.8 unified admin dialog shell */
 .layui-layer.layui-layer-admin {
     border: 0;
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
     box-shadow: 0 18px 50px rgba(15, 23, 42, 0.22);
 }
 /* 允许表单下拉菜单超出弹窗内容区，避免选项被裁切 */
@@ -2852,6 +2852,19 @@ textarea:focus-visible,
     border-top: 1px solid var(--card-border);
 }
 .layui-layer.layui-layer-admin .layui-dialog-actions .layui-btn { margin-left: 0; }
+/* 表单内置按钮区与原生 layer 按钮区使用同一视觉，并贴合弹窗底部 */
+.layui-layer.layui-layer-admin form .layui-dialog-actions,
+.layui-layer.layui-layer-admin form .menu-form-actions,
+.layui-layer.layui-layer-admin form .role-form-actions {
+    margin-bottom: -8px;
+    background: #f8fafc;
+    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+[data-theme-mode="dark"] .layui-layer.layui-layer-admin .layui-dialog-actions,
+[data-theme-mode="dark"] .layui-layer.layui-layer-admin .menu-form-actions,
+[data-theme-mode="dark"] .layui-layer.layui-layer-admin .role-form-actions {
+    background: var(--bg-secondary);
+}
 .layui-layer.layui-layer-admin .layui-dialog-actions .layui-btn,
 .layui-layer.layui-layer-admin .menu-form-actions .layui-btn,
 .layui-layer.layui-layer-admin .role-form-actions .layui-btn {
@@ -2899,7 +2912,7 @@ textarea:focus-visible,
     line-height: 32px;
     margin: 0 0 0 8px;
     padding: 0 18px;
-    border-radius: 6px;
+    border-radius: var(--button-radius);
 }
 .layui-layer.layui-layer-admin .layui-layer-btn .layui-layer-btn0 {
     border-color: #1E9FFF;
@@ -2929,6 +2942,114 @@ textarea:focus-visible,
     border-top-color: var(--card-border);
 }
 
+/* 原生 layer.confirm / alert 弹窗对齐后台统一视觉 */
+.layui-layer.layui-layer-dialog {
+    min-width: 360px;
+    max-width: min(520px, calc(100vw - 32px));
+    border: 0;
+    border-radius: var(--radius-lg);
+    box-shadow: 0 18px 50px rgba(15, 23, 42, .22);
+}
+.layui-layer.layui-layer-dialog .layui-layer-title {
+    height: 52px;
+    line-height: 52px;
+    padding: 0 52px 0 20px;
+    border: 0;
+    background: #1f2937;
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 600;
+}
+.layui-layer.layui-layer-dialog .layui-layer-setwin { top: 18px; right: 16px; }
+.layui-layer.layui-layer-dialog .layui-layer-setwin .layui-layer-close { filter: invert(1); opacity: .82; }
+.layui-layer.layui-layer-dialog .layui-layer-content {
+    padding: 20px 24px 12px;
+    background: var(--card-bg);
+    color: var(--text-primary);
+}
+.layui-layer.layui-layer-dialog .layui-layer-content.layui-layer-padding {
+    padding: 20px 24px 16px 58px;
+}
+.layui-layer.layui-layer-dialog .layui-layer-content .layui-layer-face {
+    left: 24px;
+    top: 20px;
+}
+.layui-layer.layui-layer-dialog .layui-layer-btn {
+    padding: 12px 20px;
+    border-top: 1px solid var(--card-border);
+    background: #f8fafc;
+    text-align: right;
+}
+.layui-layer.layui-layer-dialog .layui-layer-btn a {
+    height: 34px;
+    line-height: 32px;
+    margin: 0 0 0 8px;
+    padding: 0 18px;
+    border-radius: var(--button-radius);
+}
+.layui-layer.layui-layer-dialog .layui-layer-btn .layui-layer-btn0 {
+    border-color: #1E9FFF;
+    background: #1E9FFF;
+    color: #ffffff;
+}
+.layui-layer.layui-layer-dialog .layui-layer-btn .layui-layer-btn1 {
+    border-color: #dbe3ee;
+    background: #ffffff;
+    color: #475569;
+}
+[data-theme-mode="dark"] .layui-layer.layui-layer-dialog .layui-layer-btn {
+    background: var(--bg-secondary);
+    border-top-color: var(--card-border);
+}
+[data-theme-mode="dark"] .layui-layer.layui-layer-dialog .layui-layer-btn .layui-layer-btn1 {
+    border-color: var(--card-border);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+}
+
+/* 弹窗内容、标题与按钮区统一使用与按钮相同的圆角 */
+.layui-layer.layui-layer-admin .layui-layer-title,
+.layui-layer.layui-layer-dialog .layui-layer-title {
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+.layui-layer.layui-layer-admin .layui-layer-content,
+.layui-layer.layui-layer-dialog .layui-layer-content,
+.layui-layer.layui-layer-admin .layui-layer-btn,
+.layui-layer.layui-layer-dialog .layui-layer-btn {
+    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+/* 弹窗内下拉列表高度由 JS 按可用空间计算，选项过多时自动滚动 */
+.layui-layer.layui-layer-admin .layui-form-select dl {
+    overflow-x: hidden;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--primary-color) transparent;
+}
+.layui-layer.layui-layer-admin .layui-form-select dl::-webkit-scrollbar { width: 8px; }
+.layui-layer.layui-layer-admin .layui-form-select dl::-webkit-scrollbar-thumb {
+    background: var(--primary-color); border-radius: 8px;
+}
+.layui-layer.layui-layer-admin .layui-form-select dd { height: 24px; line-height: 24px; }
+.layui-layer.layui-layer-admin .layui-form-select .layui-select-filter {
+    cursor: text; padding-right: 30px;
+}
+.layui-layer.layui-layer-admin .layui-form-select .layui-select-empty {
+    padding: 8px 10px; font-size: 12px; color: var(--text-muted); text-align: center;
+}
+.layui-layer-msg { border-radius: var(--radius-md); }
+.layui-laypage button,
+.layui-laypage a { border-radius: var(--button-radius); }
+/* 弹窗不需要 Layui 自带缩放手柄，避免按钮下方额外空白 */
+.layui-layer.layui-layer-admin .layui-layer-resize { display: none; }
+/* 代码/配置类弹窗内容填满可用高度，避免固定文本框高度留下空白 */
+.layui-layer.layui-layer-admin .dialog-fill-content {
+    display: flex; flex-direction: column; height: 100%; box-sizing: border-box;
+}
+.layui-layer.layui-layer-admin .dialog-fill-content > .layui-textarea {
+    flex: 1 1 auto; min-height: 0; resize: none;
+}
+
 /* ==========================================================================
    权限治理工作台：约束 / ABAC / 数据范围共用设计语言
    ========================================================================== */
@@ -2936,7 +3057,7 @@ textarea:focus-visible,
 .pc-page-head {
     display: flex;
     align-items: flex-end;
-    justify-content: space-between;
+    justify-content: flex-end;
     gap: 24px;
     margin-bottom: 24px;
 }
@@ -2946,13 +3067,6 @@ textarea:focus-visible,
     font-weight: 700;
     letter-spacing: .12em;
     color: var(--primary-color);
-}
-.pc-page-head h1 {
-    margin: 0 0 8px;
-    font-size: 26px;
-    line-height: 1.25;
-    font-weight: 700;
-    color: var(--text-primary);
 }
 .pc-subtitle { margin: 0; font-size: 14px; color: var(--text-secondary); }
 .pc-head-meta {
@@ -3005,6 +3119,10 @@ textarea:focus-visible,
 .pc-panel-head { margin-bottom: 24px; }
 .pc-panel-head h2 { margin: 0 0 8px; font-size: 18px; font-weight: 600; color: var(--text-primary); }
 .pc-panel-head p { margin: 0; font-size: 13px; color: var(--text-secondary); }
+.pc-panel-head-with-meta { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.pc-head-copy { min-width: 0; }
+.pc-head-meta { flex: 0 0 auto; white-space: nowrap; }
+.pc-panel-actions { margin-top: 16px; }
 
 .pc-form { display: flex; flex-direction: column; gap: 20px; }
 .pc-form .layui-form-item { margin-bottom: 0; }
@@ -3149,16 +3267,18 @@ textarea:focus-visible,
 .pc-binding-row span { display: block; margin-top: 4px; font-size: 12px; color: var(--text-muted); }
 .pc-binding-row select { width: 220px; }
 
+@media (min-width: 901px) and (max-width: 1200px) {
+    .pc-stat { padding: 16px 18px; }
+    .pc-stat strong { font-size: 24px; }
+}
 @media (max-width: 1200px) {
-    .pc-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .pc-summary-three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .pc-binding-grid { grid-template-columns: 1fr; }
     .pc-grid-2 { grid-template-columns: 1fr; }
 }
 @media (max-width: 720px) {
     .policy-console { padding: 16px; }
     .pc-page-head { flex-direction: column; align-items: flex-start; }
-    .pc-summary { grid-template-columns: 1fr; }
+    .pc-summary, .pc-summary-three { grid-template-columns: 1fr; }
     .pc-list-item { flex-direction: column; }
     .pc-field-row-inline { grid-template-columns: 1fr; }
 }
@@ -3174,7 +3294,9 @@ textarea:focus-visible,
     overscroll-behavior: contain;
 }
 @media (max-width: 900px) {
+    .pc-summary, .pc-summary-three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .pc-grid.scope-grid { grid-template-columns: 1fr; }
+    .pc-panel-head-with-meta { flex-direction: column; }
 }
 
 /* 前置角色：左侧列表、右侧新增表单；配额与激活：左侧配额、右侧激活角色 */
@@ -3514,7 +3636,7 @@ textarea:not(.control-exempt):not([data-control-exempt]):focus-visible {
 
 /* 统一行操作：两个常用按钮 + 更多菜单 */
 .ui-row-actions { display: inline-flex; align-items: center; justify-content: center; flex-wrap: nowrap; gap: 4px; width: max-content; max-width: 100%; margin: 0 auto; white-space: nowrap; }
-.layui-table-cell:has(.ui-row-actions) { padding: 0 6px; text-overflow: clip; }
+.layui-table-cell:has(.ui-row-actions) { display: flex; align-items: center; justify-content: center; padding: 0 6px; line-height: normal; text-overflow: clip; }
 .ui-row-actions .layui-btn { margin-left: 0; flex: 0 0 auto; white-space: nowrap; }
 .ui-row-actions .layui-icon { display: none; }
 .ui-row-more { position: relative; display: inline-flex; flex: 0 0 auto; }
@@ -3541,3 +3663,51 @@ textarea:not(.control-exempt):not([data-control-exempt]):focus-visible {
     white-space: nowrap;
 }
 .ui-row-more-menu a:hover { background: var(--dropdown-hover, var(--bg-hover)); color: var(--primary-color); }
+
+/* ==================== 工具栏按钮语义规范 ==================== */
+/* 搜索：弱主色描边；新增：实心主色；重置：中性描边；危险操作：实心警示色 */
+.layui-btn[data-ui-action="search"]:not(.control-exempt):not([data-control-exempt]) {
+    background: var(--bg-secondary);
+    color: var(--primary-color);
+    border: 1px solid var(--primary-color);
+}
+.layui-btn[data-ui-action="search"]:not(.control-exempt):not([data-control-exempt]):hover {
+    background: var(--primary-color);
+    color: #fff;
+    border-color: var(--primary-color);
+}
+.layui-btn[data-ui-action="add"]:not(.control-exempt):not([data-control-exempt]) {
+    background: var(--primary-color);
+    color: #fff;
+    border: 1px solid var(--primary-color);
+}
+.layui-btn[data-ui-action="add"]:not(.control-exempt):not([data-control-exempt]):hover {
+    background: var(--primary-hover);
+    color: #fff;
+    border-color: var(--primary-hover);
+}
+.layui-btn[data-ui-action="reset"]:not(.control-exempt):not([data-control-exempt]) {
+    background: transparent;
+    color: var(--text-secondary);
+    border: 1px solid var(--card-border);
+}
+.layui-btn[data-ui-action="reset"]:not(.control-exempt):not([data-control-exempt]):hover {
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    border-color: var(--primary-color);
+}
+.layui-btn[data-ui-action="danger"]:not(.control-exempt):not([data-control-exempt]) {
+    background: var(--danger-color);
+    color: #fff;
+    border: 1px solid var(--danger-color);
+}
+.layui-btn[data-ui-action="danger"]:not(.control-exempt):not([data-control-exempt]):hover {
+    background: var(--danger-color);
+    color: #fff;
+    border-color: var(--danger-color);
+    filter: brightness(0.92);
+}
+.layui-btn[data-ui-action]:disabled:not(.control-exempt):not([data-control-exempt]) {
+    opacity: 0.5;
+    cursor: not-allowed;
+}

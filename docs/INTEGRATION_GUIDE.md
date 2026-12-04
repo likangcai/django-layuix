@@ -1,11 +1,11 @@
 # 认证与权限桥接指南
 
-版本：v1.0　适用版本：django-layuix 1.4.2+
+版本：v1.11　适用版本：django-layuix 1.4.2+
 
 ## 1. 结论
 
 【事实】核心桥接层只依赖 Django，不依赖 DRF 或 Django Ninja；DRF/Ninja 均为可选适配器。
-【判断】认证/权限桥接应当是**通用能力**，不是 TestHub 专用。核心层不引入第三方 Web 框架，而是提供两个标准入口：
+【判断】认证/权限桥接应当是**通用能力**，不绑定任何第三方业务项目。核心层不引入第三方 Web 框架，而是提供两个标准入口：
 
 1. `django_layuix.integrations.auth`：通用认证桥接。
 2. `django_layuix.rbac.permissions.has_permission()`：统一权限判定。
@@ -93,17 +93,17 @@ class ProjectViewSet(ModelViewSet):
 
 `LayuiRBACPermission.has_object_permission()` 默认复用同一判定；如需对象级规则，可在视图中覆盖。
 
-## 5. TestHub 场景
+## 5. 前后端分离场景
 
-TestHub 已有 SimpleJWT + DRF，无需改造成项目自带 Token：
+对于已有 JWT 认证和 DRF 的 Django 项目，无需改造成项目自带 Token：
 
-1. 保留 `rest_framework_simplejwt` 作为前端登录方式。
-2. 在 TestHub 的 DRF 视图使用 `LayuiRBACPermission`。
-3. 将 TestHub 业务菜单写入 `sys_menu.permission`，例如 `testcase:add`。
+1. 保留项目现有的 JWT 认证方式，并通过通用认证桥接注册认证器。
+2. 在 DRF 视图使用 `LayuiRBACPermission`。
+3. 将业务菜单写入 `sys_menu.permission`，例如 `project:add`。
 4. 前端菜单/按钮由 `/admin/api/rbac/userinfo/` 与 `/admin/api/rbac/menus/frontend/` 提供。
 5. 服务端由 `LayuiRBACPermission` 强制校验，前端隐藏只是体验优化。
 
-这样两边共享同一套用户、角色和权限数据，但认证方式各自保留。
+这样后台与前端共享同一套用户、角色和权限数据，但认证方式可以保持项目现状。
 
 ## 6. Django Ninja 适配器（可选）
 
@@ -140,3 +140,109 @@ def list_projects(request):
 - 统一的是认证和权限协议，不是 Web 框架。
 
 只有当你的项目本身已经重度依赖 DRF 的 Serializer、ViewSet、Router 和 OpenAPI 时，才需要安装 DRF；django-layuix 不要求也不强制。
+
+---
+
+## 8. Django + Vue3 前后端分离接入
+
+适用版本：django-layuix 1.22.0+（原待确认能力落地）　作者：影子（Yingzi）
+
+【事实】既有接口 `/admin/api/rbac/login/`、`/admin/api/rbac/userinfo/`、`/admin/api/rbac/menus/frontend/` 已覆盖登录、用户信息与菜单数据；1.22.0+ 新增 `/admin/api/rbac/current-user/routes/`，直接返回当前用户可访问的 SPA 路由。
+【判断】服务端生成路由只用于入口可见性与体验；所有业务 API 仍必须由 `api_permission_required()` 或等价鉴权兜底。
+【事实】后台写请求默认要求显式 Token（`ApiOriginGuardMiddleware`），跨域 SPA 应使用 Bearer Token，不依赖会话 Cookie 的 SameSite 行为。
+
+### 8.1 新增路由接口契约（1.22.0+）
+
+`GET /admin/api/rbac/current-user/routes/` 响应沿用 `{code: 200, msg: "success", data: ...}`：
+
+| 字段 | 说明 |
+|---|---|
+| `data.routes` | 当前用户可访问路由数组，节点含 `name`、`path`、`component`、`meta` |
+| `data.permissions` | 当前用户生效权限码，与 `/userinfo/` 一致 |
+
+【判断】`component` 是前端组件标识字符串，不是可执行的 import 路径；必须在 SPA 侧白名单映射，避免任意动态导入。
+
+### 8.2 最小可运行示例
+
+```js
+// src/api/layuix.js
+const TOKEN_KEY = 'layuix_access_token';
+
+export async function login(username, password) {
+  const res = await fetch('/admin/api/rbac/login/', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({username: username, password: password})
+  }).then(function (r) { return r.json(); });
+  if (!res || res.code !== 200) throw new Error((res && res.msg) || '登录失败');
+  const token = res.data.access_token;
+  sessionStorage.setItem(TOKEN_KEY, token);
+  return token;
+}
+
+export function authHeaders() {
+  const token = sessionStorage.getItem(TOKEN_KEY);
+  return token ? {'Authorization': 'Bearer ' + token} : {};
+}
+
+export async function loadCurrentUserRoutes() {
+  const res = await fetch('/admin/api/rbac/current-user/routes/', {
+    headers: authHeaders()
+  }).then(function (r) { return r.json(); });
+  if (!res || res.code !== 200) throw new Error((res && res.msg) || '路由读取失败');
+  return res.data || {routes: [], permissions: []};
+}
+```
+
+```js
+// src/router/index.js
+import { createRouter, createWebHistory } from 'vue-router'
+import { loadCurrentUserRoutes } from '@/api/layuix'
+
+const COMPONENTS = {
+  '/dashboard': () => import('@/views/Dashboard.vue'),
+  '/system/user': () => import('@/views/system/UserView.vue')
+}
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    {path: '/login', name: 'login', component: () => import('@/views/Login.vue')}
+  ]
+})
+
+let mountedRoutes = []
+
+export async function applyLayuixRoutes() {
+  const data = await loadCurrentUserRoutes()
+  mountedRoutes.forEach(function (route) {
+    if (router.hasRoute(route.name)) router.removeRoute(route.name)
+  })
+  mountedRoutes = (data.routes || []).map(function (item) {
+    return {
+      name: item.name,
+      path: item.path,
+      component: COMPONENTS[item.component || item.path] ||
+        (() => import('@/views/NotFound.vue')),
+      meta: item.meta || {}
+    }
+  })
+  mountedRoutes.forEach(function (route) { router.addRoute(route) })
+  return mountedRoutes
+}
+
+export default router
+```
+
+【边界】前端隐藏入口不代表接口安全；切换账号或租户后先 `removeRoute` 再 `addRoute`，并重新拉取 `/userinfo/` 与 `/current-user/routes/`（多租户见 `MULTI_TENANT_GUIDE.md`）。
+
+---
+
+## 9. django-Q 监控页接入
+
+适用版本：django-layuix 1.22.0+（原待确认能力落地）　作者：影子（Yingzi）
+
+【事实】1.17.0～1.22.0 中 django-Q 监控页仅为 PoC，未进入正式菜单与权限体系；1.22.0+ 原待确认能力落地，采用“业务侧只读代理 + 权限码”的方式接入。
+【判断】iframe 直接嵌入 django-q 自带视图无法可靠携带 Bearer/X-Token；代理视图复用 `api_login_required` 与 `api_permission_required('task:q_monitor:view')`，只返回统计摘要。
+【处理】权限码 `task:q_monitor:view` 需先注册到权限目录并授权；菜单指向业务侧代理地址（如 `/admin/api/demo/q-monitor/summary/`），不要把 django-q 管理视图直接挂到 admin site。
+【边界】监控页只读，不提供任务重试、删除或调度编辑；完整配置、任务提交、进度接口与验收清单见 `DJANGO_Q_INTEGRATION.md`。

@@ -16,8 +16,11 @@ from datetime import timedelta
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
+from .enterprise import get_active_tenant_id
 from .models import AuthToken
 
 
@@ -26,10 +29,15 @@ RESERVED_TOKEN_FIELDS = {
     'jti', 'sub', 'iss',
 }
 DEFAULT_ISSUER = 'django-layuix'
+RESERVED_TOKEN_FIELDS.add('token_use')
 
 
 def _token_expire_seconds():
     return int(getattr(settings, 'TOKEN_EXPIRE_SECONDS', 24 * 60 * 60))
+
+
+def _refresh_expire_seconds():
+    return int(getattr(settings, 'REFRESH_TOKEN_EXPIRE_SECONDS', 30 * 24 * 60 * 60))
 
 
 def _jwt_issuer():
@@ -97,10 +105,26 @@ def _signing_secret(user):
 
 def _client_info(request):
     if not request:
-        return '', ''
+        return '', '', ''
     forwarded = request.META.get('HTTP_X_FORWARDED_FOR', '')
     ip = forwarded.split(',')[0].strip() if forwarded else request.META.get('REMOTE_ADDR', '')
-    return ip[:64], request.META.get('HTTP_USER_AGENT', '')[:255]
+    user_agent = request.META.get('HTTP_USER_AGENT', '')[:255]
+    device = request.META.get('HTTP_X_DEVICE_ID', '').strip()
+    if not device:
+        ua_lower = user_agent.lower()
+        if 'windows' in ua_lower:
+            device = 'Windows'
+        elif 'android' in ua_lower:
+            device = 'Android'
+        elif 'iphone' in ua_lower or 'ios' in ua_lower:
+            device = 'iOS'
+        elif 'mac os' in ua_lower:
+            device = 'macOS'
+        elif 'linux' in ua_lower:
+            device = 'Linux'
+        else:
+            device = 'Unknown'
+    return ip[:64], user_agent, device[:150]
 
 
 def _active_roles_payload(user, active_roles):
@@ -112,12 +136,28 @@ def _active_roles_payload(user, active_roles):
     return sorted({int(value) for value in roles if str(value).isdigit()})
 
 
-def generate_token(user, extra_data=None, active_roles=None, request=None):
-    """签发签名的 HS256 JWT 并持久化其状态。"""
+def _issue_signed_token(user, payload):
+    """按 HS256 生成 JWT 字符串。"""
+    header = {'alg': 'HS256', 'typ': 'JWT'}
+    header_b64 = _b64url_encode(json.dumps(header, sort_keys=True, separators=(',', ':')))
+    payload_b64 = _b64url_encode(json.dumps(payload, sort_keys=True, separators=(',', ':')))
+    signing_input = ('%s.%s' % (header_b64, payload_b64)).encode()
+    signature = hmac.new(_signing_secret(user), signing_input, hashlib.sha256).digest()
+    return '%s.%s.%s' % (header_b64, payload_b64, _b64url_encode(signature))
+
+
+def generate_token_pair(user, extra_data=None, active_roles=None, request=None):
+    """签发 access/refresh 令牌对，并持久化刷新令牌状态。"""
     issued = int(time.time())
     ttl = _token_expire_seconds()
+    refresh_ttl = _refresh_expire_seconds()
     expires = issued + ttl
+    refresh_expires = issued + refresh_ttl
     jti = secrets.token_hex(32)
+    refresh_jti = secrets.token_hex(32)
+    roles = _active_roles_payload(user, active_roles)
+    tenant_id = get_active_tenant_id(request=request, user=user)
+
     payload = {
         'sub': str(user.id),
         'user_id': user.id,
@@ -125,54 +165,90 @@ def generate_token(user, extra_data=None, active_roles=None, request=None):
         'iat': issued,
         'exp': expires,
         'jti': jti,
+        'token_use': 'access',
         'iss': _jwt_issuer(),
     }
-    roles = _active_roles_payload(user, active_roles)
     if roles is not None:
         payload['active_roles'] = roles
+    if tenant_id:
+        payload['tenant_id'] = int(tenant_id)
     if extra_data:
         payload.update({
             key: value for key, value in extra_data.items()
             if key not in RESERVED_TOKEN_FIELDS
         })
 
-    header = {'alg': 'HS256', 'typ': 'JWT'}
-    header_b64 = _b64url_encode(json.dumps(header, sort_keys=True, separators=(',', ':')))
-    payload_b64 = _b64url_encode(json.dumps(payload, sort_keys=True, separators=(',', ':')))
-    signing_input = ('%s.%s' % (header_b64, payload_b64)).encode()
-    signature = hmac.new(_signing_secret(user), signing_input, hashlib.sha256).digest()
-    token = '%s.%s.%s' % (header_b64, payload_b64, _b64url_encode(signature))
+    refresh_payload = {
+        'sub': str(user.id),
+        'user_id': user.id,
+        'iat': issued,
+        'exp': refresh_expires,
+        'jti': refresh_jti,
+        'token_use': 'refresh',
+        'iss': _jwt_issuer(),
+    }
+    if roles is not None:
+        refresh_payload['active_roles'] = roles
+    if tenant_id:
+        refresh_payload['tenant_id'] = int(tenant_id)
 
-    ip, user_agent = _client_info(request)
+    token = _issue_signed_token(user, payload)
+    refresh_token = _issue_signed_token(user, refresh_payload)
+
+    ip, user_agent, device = _client_info(request)
+    if extra_data and extra_data.get('device'):
+        device = str(extra_data['device']).strip()[:150] or device
+    now = timezone.now()
     AuthToken.objects.create(
         user=user,
+        tenant_id=tenant_id,
         jti=jti,
-        issued_at=timezone.now(),
-        expires_at=timezone.now() + timedelta(seconds=ttl),
+        issued_at=now,
+        expires_at=now + timedelta(seconds=ttl),
+        refresh_jti=refresh_jti,
+        refresh_expires_at=now + timedelta(seconds=refresh_ttl),
         client_ip=ip,
+        device=device,
         user_agent=user_agent,
     )
-    state = {'status': 1, 'user_id': user.id, 'exp': expires}
-    _safe_cache_set(_token_cache_key(jti), state, ttl)
+    _safe_cache_set(_token_cache_key(jti), {
+        'status': 1, 'user_id': user.id, 'exp': expires,
+    }, ttl)
     index_key = _user_index_key(user.id)
     index = _safe_cache_get(index_key) or []
     if jti not in index:
         index.append(jti)
     _safe_cache_set(index_key, index, ttl * 2)
-    return token
+    return {
+        'access_token': token,
+        'refresh_token': refresh_token,
+        'token_type': 'Bearer',
+        'expires_in': ttl,
+        'refresh_expires_in': refresh_ttl,
+        'jti': jti,
+    }
 
 
-def _check_token_state(payload, user):
+def generate_token(user, extra_data=None, active_roles=None, request=None):
+    """签发标准 access JWT；返回字符串以保持历史调用兼容。"""
+    return generate_token_pair(
+        user, extra_data=extra_data, active_roles=active_roles, request=request,
+    )['access_token']
+
+
+def _check_token_state(payload, user, refresh=False):
     jti = payload.get('jti')
     if not jti:
         return False
     cached = _safe_cache_get(_token_cache_key(jti))
     if cached and cached.get('status') == 0:
         return False
-    record = AuthToken.objects.filter(jti=jti).first()
+    lookup = {'refresh_jti': jti} if refresh else {'jti': jti}
+    record = AuthToken.objects.filter(**lookup).first()
     if not record or record.status != 1 or record.user_id != user.id:
         return False
-    if record.expires_at and record.expires_at < timezone.now():
+    expires_at = record.refresh_expires_at if refresh else record.expires_at
+    if expires_at and expires_at < timezone.now():
         return False
     remaining = max(1, int(payload.get('exp', 0) - time.time()))
     _safe_cache_set(_token_cache_key(jti), {
@@ -181,7 +257,7 @@ def _check_token_state(payload, user):
     return True
 
 
-def _verify_standard_token(token):
+def _verify_standard_token(token, expected_use='access'):
     parts = token.split('.')
     if len(parts) != 3:
         return None
@@ -195,6 +271,9 @@ def _verify_standard_token(token):
         return {'valid': False, 'error': 'Unsupported JWT algorithm'}
     if payload.get('iss') != _jwt_issuer():
         return {'valid': False, 'error': 'Invalid JWT issuer'}
+    token_use = payload.get('token_use', 'access')
+    if token_use != expected_use:
+        return {'valid': False, 'error': 'Token type mismatch'}
     if 'exp' not in payload or payload['exp'] < time.time():
         return {'valid': False, 'error': 'Token expired'}
 
@@ -214,13 +293,15 @@ def _verify_standard_token(token):
         return {'valid': False, 'error': 'Invalid JWT signature'}
     if not hmac.compare_digest(signature, expected):
         return {'valid': False, 'error': 'Invalid signature'}
-    if payload.get('username') != user.username:
+    if 'username' in payload and payload.get('username') != user.username:
         return {'valid': False, 'error': 'Username mismatch'}
-    if not _check_token_state(payload, user):
+    if not _check_token_state(payload, user, refresh=(expected_use == 'refresh')):
         return {'valid': False, 'error': 'Token revoked or unknown'}
 
     if 'active_roles' in payload:
         user._layui_active_role_ids = list(payload['active_roles'])
+    if 'tenant_id' in payload:
+        user._layui_tenant_id = payload['tenant_id']
     return {'valid': True, 'user': user, 'payload': payload}
 
 
@@ -261,6 +342,8 @@ def _verify_legacy_token(token):
         return {'valid': False, 'error': 'Username mismatch'}
     if 'active_roles' in payload:
         user._layui_active_role_ids = list(payload['active_roles'])
+    if 'tenant_id' in payload:
+        user._layui_tenant_id = payload['tenant_id']
     return {'valid': True, 'user': user, 'payload': payload}
 
 
@@ -273,6 +356,54 @@ def verify_token(token):
         return _verify_legacy_token(token)
     except Exception as exc:
         return {'valid': False, 'error': 'Token verification failed: %s' % exc}
+
+
+def verify_refresh_token(token):
+    """校验 refresh token，不允许把 access token 当作 refresh 使用。"""
+    if not token or len(token.split('.')) != 3:
+        return {'valid': False, 'error': 'Refresh token is required'}
+    return _verify_standard_token(token, expected_use='refresh')
+
+
+def rotate_refresh_token(refresh_token, request=None):
+    """校验 refresh token，撤销旧令牌对并签发新的令牌对。"""
+    result = verify_refresh_token(refresh_token)
+    if not result.get('valid'):
+        return {'valid': False, 'error': result.get('error', 'Invalid refresh token')}
+
+    user = result['user']
+    payload = result['payload']
+    old_jti = payload.get('jti')
+    record = AuthToken.objects.filter(user=user, refresh_jti=old_jti).first()
+    if not record or record.status != 1:
+        return {'valid': False, 'error': 'Refresh token revoked or unknown'}
+
+    revoked_at = timezone.now()
+    try:
+        with transaction.atomic():
+            # 条件更新保证同一 refresh token 并发刷新时只有一个请求能成功。
+            updated = AuthToken.objects.filter(
+                pk=record.pk, status=1, refresh_jti=old_jti,
+            ).update(
+                status=0, revoked_at=revoked_at, revoke_reason='refresh_rotation',
+                refresh_jti=None, update_time=revoked_at,
+            )
+            if updated != 1:
+                return {'valid': False, 'error': 'Refresh token revoked or unknown'}
+            roles = payload.get('active_roles')
+            pair = generate_token_pair(
+                user, active_roles=roles, request=request,
+            )
+    except Exception as exc:
+        return {'valid': False, 'error': 'Refresh token rotation failed: %s' % exc}
+
+    _safe_cache_set(_token_cache_key(record.jti), {
+        'status': 0, 'user_id': user.id,
+        'exp': int(record.expires_at.timestamp()) if record.expires_at else 0,
+    }, max(1, int(_token_expire_seconds())))
+    _safe_cache_delete(_token_cache_key(old_jti))
+    pair['valid'] = True
+    return pair
 
 
 def revoke_token(token, reason='logout', user=None):
@@ -336,9 +467,19 @@ def revoke_user_tokens(user, reason='password_change'):
     return len(records)
 
 
-def cleanup_expired_tokens():
-    expired = AuthToken.objects.filter(expires_at__lt=timezone.now())
+def cleanup_expired_tokens(batch_size=None, dry_run=False):
+    """清理过期令牌及其缓存；支持预演与批量限制。"""
+    now = timezone.now()
+    expired = AuthToken.objects.filter(expires_at__lt=now).filter(
+        Q(refresh_expires_at__isnull=True) | Q(refresh_expires_at__lt=now)
+    )
+    if batch_size:
+        pks = list(expired.values_list('pk', flat=True)[:int(batch_size)])
+        expired = AuthToken.objects.filter(pk__in=pks)
     jtis = list(expired.values_list('jti', flat=True))
+    count = len(jtis)
+    if dry_run or not count:
+        return count
     deleted = expired.delete()[0]
     for jti in jtis:
         _safe_cache_delete(_token_cache_key(jti))

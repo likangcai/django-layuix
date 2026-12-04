@@ -36,6 +36,11 @@ MENU_PATH_MAP = {
     "/data/member-level": "/static/layui/pages/member-level.html",
     "/ops/server": "/static/layui/pages/server.html",
     "/ops/ai-config": "/static/layui/pages/ai-config.html",
+    "/ops/plugin-dependencies": "/static/layui/pages/plugin-dependencies.html",
+    "/system/message": "/static/layui/pages/message.html",
+    "/system/theme-editor": "/static/layui/pages/theme-editor.html",
+    "/system/oidc-settings": "/static/layui/pages/oidc-settings.html",
+    "/system/oauth2-settings": "/static/layui/pages/oauth2-settings.html",
 }
 
 def _build_menu_tree(menus, parent_id=None):

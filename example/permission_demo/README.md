@@ -103,4 +103,4 @@ GET /admin/api/permission-demo/orders/
 - `apps.py`：菜单与 API 路由自动注册
 - `management/commands/init_permission_demo_data.py`：示例订单数据
 
-详细示例说明见：[docs/NEW_FEATURES_QUICKSTART.md](../../docs/NEW_FEATURES_QUICKSTART.md)。
+详细示例说明见：[docs/archive/NEW_FEATURES_QUICKSTART.md](../../docs/archive/NEW_FEATURES_QUICKSTART.md)（历史文档，仅作演进参考）。

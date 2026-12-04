@@ -6,7 +6,8 @@
     <title>菜单管理 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.66">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.88">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.88">
     <script>
         // 同步父页面主题
         function syncParentTheme() {
@@ -81,6 +82,36 @@
         .menu-form-actions .layui-btn { margin-left: 0; }
         .layui-card { border-radius: 8px; border: 1px solid var(--card-border); box-shadow: var(--shadow-sm); }
         .layui-card-header { border-bottom: 1px solid var(--card-border); }
+        /* JSON 导入弹窗：语义化布局、内联错误区与键盘焦点反馈 */
+        .menu-table-scroll { flex: 1; min-height: 0; overflow-x: auto; overflow-y: auto; }
+        .menu-import-dialog { padding: 16px 20px; color: var(--text-primary); }
+        .menu-import-row { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 8px 12px; align-items: start; margin-bottom: 14px; }
+        .menu-import-row label { padding-top: 8px; font-weight: 600; }
+        .menu-import-row .layui-textarea { resize: vertical; min-height: 140px; }
+        .menu-import-hint { margin: 4px 0 0; font-size: 12px; color: var(--text-muted); }
+        .menu-import-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding-top: 10px; border-top: 1px solid var(--card-border); }
+        .menu-import-actions .layui-btn { margin-left: 0; }
+        .menu-import-status { min-height: 18px; margin: 10px 0 0; font-size: 13px; color: var(--primary-color); }
+        .menu-import-error { min-height: 18px; margin: 4px 0 0; font-size: 13px; color: #d93025; }
+        .menu-import-status:empty, .menu-import-error:empty { display: none; }
+        .menu-import-summary { margin-top: 8px; padding: 10px 12px; max-height: 260px; overflow: auto; border: 1px solid var(--card-border); border-radius: 6px; background: var(--bg-secondary); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; line-height: 1.6; white-space: pre-wrap; }
+        .menu-import-dialog :focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+        .menu-permission-dialog { padding: 18px 22px; color: var(--text-primary); }
+        .menu-permission-hint { margin: 0 0 14px; font-size: 12px; color: var(--text-muted); }
+        .menu-permission-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-height: 320px; overflow-y: auto; padding: 2px; }
+        .menu-permission-option { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border: 1px solid var(--card-border); border-radius: 6px; background: var(--bg-secondary); cursor: pointer; }
+        .menu-permission-option:hover { border-color: var(--primary-color); }
+        .menu-permission-actions-footer { display: flex; justify-content: flex-end; gap: 8px; padding-top: 14px; margin-top: 14px; border-top: 1px solid var(--card-border); }
+        .menu-permission-actions-footer .layui-btn { margin-left: 0; }
+        @media (max-width: 720px) {
+            .menu-layout { flex-direction: column; height: auto; }
+            .menu-tree-panel { width: 100%; min-width: 0; height: 320px; }
+            .menu-table-panel { height: 520px; }
+            .menu-import-row { grid-template-columns: 1fr; }
+            .menu-import-row label { padding-top: 0; }
+            .menu-import-actions { justify-content: stretch; }
+            .menu-import-actions .layui-btn { flex: 1 1 auto; }
+        }
     </style>
 </head>
 <body>
@@ -109,30 +140,19 @@
                 <div class="menu-table-panel">
                     <div class="menu-table-search">
                         <input type="text" id="menuTableSearch" class="layui-input" data-i18n-placeholder="menu.searchPlaceholder" placeholder="搜索菜单名称或权限码" autocomplete="off">
-                        <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="menuTableSearchBtn" data-i18n-title="common.search" title="搜索">{{ t('common.search') }}</button>
-                        <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="menuTableResetBtn" data-i18n-title="common.reset" title="重置">{{ t('common.reset') }}</button>
+                        <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="menuTableSearchBtn" data-ui-action="search" data-i18n-title="common.search" title="搜索">{{ t('common.search') }}</button>
+                        <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="addMenuTopBtn" data-ui-action="add">{{ t('common.add') }}</button>
+                        <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="menuImportBtn" data-ui-action="import">{{ t('menu.import.button') }}</button>
+                        <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="menuTableResetBtn" data-ui-action="reset" data-i18n-title="common.reset" title="重置">{{ t('common.reset') }}</button>
                     </div>
-                    <table id="menuTable" lay-filter="menuTable"></table>
+                    <div class="menu-table-scroll" id="menuTableScroll">
+                        <table id="menuTable" lay-filter="menuTable"></table>
+                    </div>
                 </div>
             </div>
         </div>
     </div>
 </div>
-
-<!-- 工具栏模板 -->
-<script type="text/html" id="toolbarTpl">
-    <div class="layui-btn-container">
-        {{# var cu = (window.parent && window.parent.currentUser) || {}; var perms = cu.permissions || []; }}
-        {{# if(LayuiUI.hasPerm('menu:add')){ }}
-        <button class="layui-btn layui-btn-sm layui-btn-normal" lay-event="addTop">
-            <i class="layui-icon layui-icon-add-1"></i> {{ t('menu.addTop') }}
-        </button>
-        {{# } }}
-        <button class="layui-btn layui-btn-sm layui-btn-primary" lay-event="refresh">
-             {{ t('common.refresh') }}
-        </button>
-    </div>
-</script>
 
 <!-- 操作列模板 -->
 <script type="text/html" id="operateTpl">
@@ -140,6 +160,7 @@
     {{# var actions = []; }}
     {{# if(LayuiUI.hasPerm('menu:add')){ actions.push({event: 'addChild', label: t('common.add'), title: t('menu.addChild'), className: 'layui-btn-normal'}); } }}
     {{# if(LayuiUI.hasPerm('menu:edit')){ actions.push({event: 'edit', label: t('common.edit')}); } }}
+    {{# if((Number(d.menu_type) === 1 || Number(d.menu_type) === 2) && LayuiUI.hasPerm('menu:edit')){ actions.push({event: 'generatePermissions', label: t('menu.buttonPermissions'), className: 'layui-btn-warm'}); } }}
     {{# if(LayuiUI.hasPerm('menu:delete')){ actions.push({event: 'del', label: t('common.delete'), className: 'layui-btn-danger'}); } }}
     {{- LayuiUI.rowActions(actions) }}
 </script>
@@ -253,6 +274,49 @@
     </form>
 </script>
 
+<!-- 按钮权限生成弹窗模板 -->
+<script type="text/html" id="menuPermissionsTpl">
+    <section class="menu-permission-dialog" aria-label="{{ t('menu.buttonPermissions') }}">
+        <p class="menu-permission-hint">{{ t('menu.autoGenerateHint') }}</p>
+        <div class="menu-permission-actions" id="menuPermissionActions"></div>
+        <div class="menu-permission-actions-footer">
+            <button type="button" class="layui-btn layui-btn-sm" id="menuPermissionGenerateBtn">{{ t('common.confirm') }}</button>
+            <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="menuPermissionCancelBtn" data-dialog-cancel>{{ t('common.cancel') }}</button>
+        </div>
+    </section>
+</script>
+
+<!-- JSON 导入弹窗模板 -->
+<script type="text/html" id="menuImportTpl">
+    <section class="menu-import-dialog" aria-label="{{ t('menu.import.title') }}">
+        <div class="menu-import-row">
+            <label for="menuImportFile">{{ t('menu.import.fileLabel') }}</label>
+            <div>
+                <input type="file" id="menuImportFile" accept=".json,application/json" aria-describedby="menuImportFileHint">
+                <p class="menu-import-hint" id="menuImportFileHint">{{ t('menu.import.fileHint') }}</p>
+                <button type="button" class="layui-btn layui-btn-xs layui-btn-normal" id="menuImportTemplateBtn">{{ t('menu.import.template') }}</button>
+                <p class="menu-import-hint">{{ t('menu.import.templateHint') }}</p>
+            </div>
+        </div>
+        <div class="menu-import-row">
+            <label for="menuImportText">{{ t('menu.import.textLabel') }}</label>
+            <div>
+                <textarea id="menuImportText" class="layui-textarea" rows="10" aria-describedby="menuImportTextHint"></textarea>
+                <p class="menu-import-hint" id="menuImportTextHint">{{ t('menu.import.textHint') }}</p>
+            </div>
+        </div>
+        <p class="menu-import-hint" id="menuImportConfirmHint">{{ t('menu.import.confirmHint') }}</p>
+        <p class="menu-import-status" id="menuImportStatus" role="status" aria-live="polite"></p>
+        <p class="menu-import-error" id="menuImportError" role="alert" aria-live="assertive"></p>
+        <div class="menu-import-summary" id="menuImportPreview" role="status" aria-live="polite" hidden></div>
+        <div class="menu-import-actions">
+            <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="menuImportPreviewBtn">{{ t('menu.import.preview') }}</button>
+            <button type="button" class="layui-btn layui-btn-sm" id="menuImportConfirmBtn" disabled>{{ t('menu.import.confirm') }}</button>
+            <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="menuImportCancelBtn" data-dialog-cancel>{{ t('menu.import.cancel') }}</button>
+        </div>
+    </section>
+</script>
+
 <!-- 图标选择弹窗模板 -->
 <script type="text/html" id="iconPickerTpl">
     <div style="padding:15px;">
@@ -266,8 +330,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=1.10.66"></script>
-    <script src="/static/layui/js/i18n.js"></script>
+    <script src="/static/layui/js/common.js?v=2.4.88"></script>
+    <script src="/static/layui/js/i18n.js?v=2.4.88"></script>
     <script>
 inheritTheme();
 
@@ -279,14 +343,18 @@ if (window.parent && window.parent.I18N) {
     I18N.getLang();
 }
 
-layui.use(['table', 'tree', 'form', 'layer'], function(){
+layui.use(['table', 'tree', 'treeTable', 'form', 'layer'], function(){
     var table = layui.table;
     var tree = layui.tree;
+    var treeTable = layui.treeTable;
     var form = layui.form;
     var layer = layui.layer;
     var $ = layui.$;
     var treeReady = false;
+    var menuTableReady = false;
     var menuTreeRows = [];
+    var menuImportPreviewData = null;
+    var menuImportLayerIndex = null;
 
     // 初始化 data-i18n 和 {{ t() }} 占位符
     $('[data-i18n]').each(function(){ var key = $(this).attr('data-i18n'); $(this).text(t(key)); });
@@ -300,13 +368,15 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
     var menuTypeMap = {1: t('menu.type.directory'), 2: t('menu.type.menu'), 3: t('menu.type.button')};
     var menuTypeColor = {1: '#FF9800', 2: '#1E9FFF', 3: '#5FB878'};
 
-    // 将树形数据扁平化
-    function flattenTree(data, level) {
-        level = level || 0;
-        var result = [];
-        for (var i = 0; i < data.length; i++) {
-            var item = data[i];
-            result.push({
+    // 将接口返回的菜单树转换为 treeTable 所需的 parent_id 简单数据
+    function toSimpleMenuRows(nodes, parentId, chain, rows) {
+        rows = rows || [];
+        chain = chain || [];
+        var items = nodes || [];
+        for (var i = 0; i < items.length; i++) {
+            var item = items[i];
+            var path = chain.concat([{id: item.id, name: item.name}]);
+            rows.push({
                 id: item.id,
                 name: item.name,
                 name_en: item.name_en || '',
@@ -314,6 +384,7 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
                 icon: item.icon,
                 menu_type: item.menu_type,
                 permission: item.permission,
+                permission_source: item.permission_source || '',
                 sort: item.sort,
                 visible: item.visible,
                 status: item.status,
@@ -321,25 +392,15 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
                 frontend_visible: item.frontend_visible !== undefined ? item.frontend_visible : true,
                 path: item.path,
                 component: item.component,
-                parent_id: item.parent_id || 0,
-                level: level
+                parent_id: parentId || 0,
+                ancestors: path.slice(0, -1),
+                isParent: !!(item.children && item.children.length),
+                create_time: item.create_time || '',
+                update_time: item.update_time || ''
             });
-            if (item.children && item.children.length > 0) {
-                result = result.concat(flattenTree(item.children, level + 1));
-            }
+            toSimpleMenuRows(item.children, item.id, path, rows);
         }
-        return result;
-    }
-
-    // 为树形数据添加 parent_id
-    function enrichTree(data, parentId) {
-        for (var i = 0; i < data.length; i++) {
-            data[i].parent_id = parentId || 0;
-            if (data[i].children && data[i].children.length > 0) {
-                enrichTree(data[i].children, data[i].id);
-            }
-        }
-        return data;
+        return rows;
     }
 
     // 构建下拉树选项
@@ -369,26 +430,6 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
             .addClass(spread ? 'layui-icon-subtraction' : 'layui-icon-addition');
     }
 
-    // 按菜单名过滤树节点，命中子级时保留父级路径
-    function filterMenuTree(keyword) {
-        keyword = String(keyword || '').trim().toLowerCase();
-        function walk($set) {
-            var ownText = ($set.find('.layui-tree-txt').first().text() || '').toLowerCase();
-            var ownMatch = !keyword || ownText.indexOf(keyword) > -1;
-            var childMatch = false;
-            $set.children('.layui-tree-pack').children('.layui-tree-set').each(function() {
-                if (walk($(this))) childMatch = true;
-            });
-            var visible = ownMatch || childMatch;
-            $set.toggle(visible);
-            if (visible && childMatch && !ownMatch) {
-                setTreeNodeSpread($set, true);
-            }
-            return visible;
-        }
-        $('#menuTree > .layui-tree > .layui-tree-set').each(function() { walk($(this)); });
-    }
-
     // 展开或折叠全部菜单节点
     function setMenuTreeSpread(spread) {
         $('#menuTree .layui-tree-set').each(function() {
@@ -396,12 +437,17 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
         });
     }
 
-    // 加载菜单树
-    function loadMenuTree() {
-        getApi('/admin/api/rbac/menus/tree/', function(res) {
+    function menuTreeKeyword() {
+        return String($('#menuTreeSearch').val() || '').trim();
+    }
+
+    // 加载菜单树：关键词由后端过滤并保留命中节点的祖先路径
+    function loadMenuTree(keyword) {
+        var search = keyword === undefined ? menuTreeKeyword() : keyword;
+        getApi('/admin/api/rbac/menus/tree/?keyword=' + encodeURIComponent(search), function(res) {
             if (res.code === 200) {
-                var treeData = enrichTree(res.data || [], 0);
-                menuTreeRows = flattenTree(treeData, 0);
+                var treeData = res.data || [];
+                menuTreeRows = toSimpleMenuRows(treeData);
                 // layui tree 需要 title 字段
                 function formatTreeData(nodes) {
                     var result = [];
@@ -451,8 +497,10 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
                 } else {
                     tree.reload('menuTree', {data: treeOptions.data});
                 }
-                $('#menuTreeSearch').val('').off('input.menuTree').on('input.menuTree', function() {
-                    filterMenuTree($(this).val());
+                $('#menuTreeSearch').off('input.menuTree').on('input.menuTree', function() {
+                    var value = $(this).val();
+                    clearTimeout(window.menuTreeSearchTimer);
+                    window.menuTreeSearchTimer = setTimeout(function() { loadMenuTree(value); }, 200);
                 });
                 $('#menuTreeExpand').off('click.menuTree').on('click.menuTree', function() {
                     setMenuTreeSpread(true);
@@ -464,94 +512,103 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
         });
     }
 
-    // 右侧表格搜索：按名称、权限码、路由和组件路径过滤
     var menuFlatRows = [];
-    function filteredMenuRows() {
-        var keyword = String($('#menuTableSearch').val() || '').trim().toLowerCase();
-        if (!keyword) return menuFlatRows;
-        return menuFlatRows.filter(function(row) {
-            return [row.name, row.name_en, row.name_zh_hans, row.permission, row.path, row.component]
-                .some(function(value) {
-                    return String(value || '').toLowerCase().indexOf(keyword) > -1;
-                });
-        });
+    function menuTableKeyword() {
+        return String($('#menuTableSearch').val() || '').trim();
     }
 
     function renderMenuTable(rows) {
-        LayuiUI.table({
+        var tableHeight = LayuiUI.containerTableHeight('.menu-table-scroll');
+        var cols = [[
+            {field: 'name', title: t('menu.name'), minWidth: 240, fixed: 'left', templet: function(d) {
+                var icon = d.icon ? '<i class="layui-icon ' + escapeHtml(d.icon) + ' icon-preview"></i>' : '';
+                return icon + escapeHtml(d.name);
+            }},
+            {field: 'icon', title: t('menu.icon'), width: 80, align: 'center', templet: function(d) {
+                return d.icon ? '<i class="layui-icon ' + escapeHtml(d.icon) + '" style="font-size:20px;"></i>' : '';
+            }},
+            {field: 'menu_type', title: t('menu.type'), width: 90, align: 'center', templet: function(d) {
+                var color = menuTypeColor[d.menu_type] || '#999';
+                return '<span style="color:' + color + ';font-weight:bold;">' + (menuTypeMap[d.menu_type] || t('common.unknown')) + '</span>';
+            }},
+            {field: 'sort', title: t('menu.sort'), width: 80, align: 'center'},
+            {field: 'visible', title: t('menu.visible'), width: 80, align: 'center', templet: function(d) {
+                return d.visible
+                    ? '<span class="layui-badge layui-bg-green">' + (t('common.show') || '显示') + '</span>'
+                    : '<span class="layui-badge layui-bg-gray">' + (t('common.hide') || '隐藏') + '</span>';
+            }},
+            {field: 'status', title: t('menu.status'), width: 80, align: 'center', templet: function(d) {
+                return d.status
+                    ? '<span class="layui-badge layui-bg-green">' + t('common.enable') + '</span>'
+                    : '<span class="layui-badge layui-bg-gray">' + t('common.disable') + '</span>';
+            }},
+            {field: 'backend_visible', title: t('menu.backendVisible') || '后台可见', width: 100, align: 'center', templet: function(d) {
+                return d.backend_visible
+                    ? '<span class="layui-badge layui-bg-green">' + (t('common.show') || '显示') + '</span>'
+                    : '<span class="layui-badge layui-bg-gray">' + (t('common.hide') || '隐藏') + '</span>';
+            }},
+            {field: 'frontend_visible', title: t('menu.frontendVisible') || '前台可见', width: 100, align: 'center', templet: function(d) {
+                return d.frontend_visible
+                    ? '<span class="layui-badge layui-bg-green">' + (t('common.show') || '显示') + '</span>'
+                    : '<span class="layui-badge layui-bg-gray">' + (t('common.hide') || '隐藏') + '</span>';
+            }},
+            {field: 'permission', title: t('menu.permission'), width: 160},
+            {field: 'create_time', title: t('common.createTime'), width: 180, align: 'center'},
+            {field: 'update_time', title: t('common.updateTime'), width: 180, align: 'center'},
+            {title: t('common.operation'), width: 170, align: 'center', fixed: 'right', toolbar: '#operateTpl'}
+        ]];
+        var options = {
             elem: '#menuTable',
-            toolbar: '#toolbarTpl',
-            defaultToolbar: [],
+            id: 'menuTable',
             data: rows,
             page: false,
-            height: LayuiUI.listHeight(),
+            height: tableHeight,
             even: true,
-            cols: [[
-                {field: 'name', title: t('menu.name'), minWidth: 200, templet: function(d) {
-                    var indent = '';
-                    for (var i = 0; i < d.level; i++) {
-                        indent += '&nbsp;&nbsp;&nbsp;&nbsp;';
-                    }
-                    var icon = d.icon ? '<i class="layui-icon ' + escapeHtml(d.icon) + ' icon-preview"></i>' : '';
-                    return indent + icon + escapeHtml(d.name);
-                }},
-                {field: 'icon', title: t('menu.icon'), width: 80, align: 'center', templet: function(d) {
-                    return d.icon ? '<i class="layui-icon ' + escapeHtml(d.icon) + '" style="font-size:20px;"></i>' : '';
-                }},
-                {field: 'menu_type', title: t('menu.type'), width: 90, align: 'center', templet: function(d) {
-                    var color = menuTypeColor[d.menu_type] || '#999';
-                    return '<span style="color:' + color + ';font-weight:bold;">' + (menuTypeMap[d.menu_type] || t('common.unknown')) + '</span>';
-                }},
-                {field: 'sort', title: t('menu.sort'), width: 80, align: 'center'},
-                {field: 'visible', title: t('menu.visible'), width: 80, align: 'center', templet: function(d) {
-                    return d.visible
-                        ? '<span class="layui-badge layui-bg-green">' + (t('common.show') || '显示') + '</span>'
-                        : '<span class="layui-badge layui-bg-gray">' + (t('common.hide') || '隐藏') + '</span>';
-                }},
-                {field: 'status', title: t('menu.status'), width: 80, align: 'center', templet: function(d) {
-                    return d.status
-                        ? '<span class="layui-badge layui-bg-green">' + t('common.enable') + '</span>'
-                        : '<span class="layui-badge layui-bg-gray">' + t('common.disable') + '</span>';
-                }},
-                {field: 'backend_visible', title: t('menu.backendVisible') || '后台可见', width: 100, align: 'center', templet: function(d) {
-                    return d.backend_visible
-                        ? '<span class="layui-badge layui-bg-green">' + (t('common.show') || '显示') + '</span>'
-                        : '<span class="layui-badge layui-bg-gray">' + (t('common.hide') || '隐藏') + '</span>';
-                }},
-                {field: 'frontend_visible', title: t('menu.frontendVisible') || '前台可见', width: 100, align: 'center', templet: function(d) {
-                    return d.frontend_visible
-                        ? '<span class="layui-badge layui-bg-green">' + (t('common.show') || '显示') + '</span>'
-                        : '<span class="layui-badge layui-bg-gray">' + (t('common.hide') || '隐藏') + '</span>';
-                }},
-                {field: 'permission', title: t('menu.permission'), width: 160},
-                {title: t('common.operation'), width: 170, align: 'center', fixed: 'right', toolbar: '#operateTpl'}
-            ]]
-        });
+            defaultToolbar: [],
+            tree: {
+                customName: {id: 'id', pid: 'parent_id', children: 'children'},
+                data: {isSimpleData: true, rootPid: 0, cascade: 'all'},
+                view: {expandAllDefault: true, showIcon: false},
+                async: {enable: false},
+                callback: {}
+            },
+            done: function() {
+                LayuiUI.stretchAllStandardTables();
+                LayuiUI.syncSwitchHints(document);
+            },
+            cols: cols
+        };
+        if (menuTableReady) {
+            treeTable.reload('menuTable', options);
+            return;
+        }
+        treeTable.render(options);
+        menuTableReady = true;
     }
 
-    // 加载表格
-    function loadTable() {
-        getApi('/admin/api/rbac/menus/tree/', function(res) {
+    // 加载表格：关键词由后端过滤，前端仅展示返回结果
+    function loadTable(keyword) {
+        var search = keyword === undefined ? menuTableKeyword() : keyword;
+        getApi('/admin/api/rbac/menus/tree/?keyword=' + encodeURIComponent(search), function(res) {
             if (res.code === 200) {
-                var treeData = enrichTree(res.data || [], 0);
-                menuFlatRows = flattenTree(treeData);
-                renderMenuTable(filteredMenuRows());
-                $('#menuTableSearch').off('input.menuTable').on('input.menuTable', function() {
-                    renderMenuTable(filteredMenuRows());
-                });
-                $('#menuTableSearchBtn').off('click.menuTable').on('click.menuTable', function() {
-                    renderMenuTable(filteredMenuRows());
-                });
-                $('#menuTableResetBtn').off('click.menuTable').on('click.menuTable', function() {
-                    $('#menuTableSearch').val('');
-                    renderMenuTable(menuFlatRows);
-                });
-                $('#menuTableSearch').off('keydown.menuTable').on('keydown.menuTable', function(event) {
-                    if (event.key === 'Enter') { event.preventDefault(); renderMenuTable(filteredMenuRows()); }
-                });
+                menuFlatRows = toSimpleMenuRows(res.data || []);
+                renderMenuTable(menuFlatRows);
             }
         });
     }
+
+    $('#menuTableSearch').off('input.menuTable').on('input.menuTable', function() {
+        clearTimeout(window.menuTableSearchTimer);
+        window.menuTableSearchTimer = setTimeout(function() { loadTable(); }, 200);
+    });
+    $('#menuTableSearchBtn').off('click.menuTable').on('click.menuTable', function() { loadTable(); });
+    $('#menuTableResetBtn').off('click.menuTable').on('click.menuTable', function() {
+        $('#menuTableSearch').val('');
+        loadTable('');
+    });
+    $('#menuTableSearch').off('keydown.menuTable').on('keydown.menuTable', function(event) {
+        if (event.key === 'Enter') { event.preventDefault(); loadTable(); }
+    });
 
     // 打开菜单表单弹窗
     function openMenuForm(menuData) {
@@ -566,7 +623,7 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
 
         getApi('/admin/api/rbac/menus/tree/', function(res) {
             if (res.code !== 200) return;
-            var treeData = enrichTree(res.data || [], 0);
+            var treeData = res.data || [];
 
             var layerIndex = LayuiUI.dialog({
                 type: 1,
@@ -869,15 +926,272 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
         });
     }
 
-    // 工具栏事件
-    table.on('toolbar(menuTable)', function(obj) {
-        if (obj.event === 'addTop') {
-            openMenuForm(null);
-        } else if (obj.event === 'refresh') {
-            loadMenuTree();
-            loadTable();
+    // 按钮权限生成：前缀规则与后端 generate_menu_buttons 保持一致
+    function derivePermissionPrefix(menu) {
+        var code = String(menu.permission || '').trim();
+        if (code.indexOf(':') > -1) return code.split(':')[0];
+        var path = String(menu.path || '').replace(/^\/+|\/+$/g, '');
+        if (path) {
+            var segment = path.split('/').pop().replace('.html', '').replace(/-/g, '_').toLowerCase();
+            if (segment) return segment;
         }
-    });
+        return 'menu';
+    }
+
+    function existingMenuActions(menu) {
+        var selected = {};
+        var prefix = derivePermissionPrefix(menu) + ':';
+        for (var i = 0; i < menuFlatRows.length; i += 1) {
+            var row = menuFlatRows[i];
+            var permission = String(row.permission || '');
+            if (Number(row.parent_id) === Number(menu.id) && Number(row.menu_type) === 3 &&
+                    row.permission_source === 'business' && permission.indexOf(prefix) === 0) {
+                selected[permission.slice(prefix.length)] = true;
+            }
+        }
+        return selected;
+    }
+
+    function openMenuPermissionsDialog(menu) {
+        var available = Array.isArray(currentUser.button_actions) ? currentUser.button_actions : [];
+        var selected = existingMenuActions(menu);
+        var layerIndex = null;
+        layerIndex = LayuiUI.dialog({
+            type: 1,
+            title: t('menu.buttonPermissions') + ' - ' + escapeHtml(menu.name),
+            area: ['560px', 'auto'],
+            maxHeight: '80vh',
+            content: renderTpl('menuPermissionsTpl'),
+            success: function(layero) {
+                var $list = layero.find('#menuPermissionActions');
+                if (!available.length) {
+                    $list.html('<div class="menu-permission-hint">' + escapeHtml(t('menu.noActionHint')) + '</div>');
+                    return;
+                }
+                var useChinese = String(I18N.getLang()).indexOf('zh') === 0;
+                var html = '';
+                for (var i = 0; i < available.length; i += 1) {
+                    var action = available[i];
+                    var value = String(action.value || '');
+                    var label = useChinese ? (action.zh_hans || value) : (action.en || value);
+                    html += '<label class="menu-permission-option">' +
+                        '<input type="checkbox" name="menuPermissionAction" value="' + escapeHtml(value) + '"' +
+                        (selected[value] ? ' checked' : '') + '> <span>' + escapeHtml(label) + '</span></label>';
+                }
+                $list.html(html);
+
+                layero.find('#menuPermissionCancelBtn').off('click').on('click', function() {
+                    layer.close(layerIndex);
+                });
+                layero.find('#menuPermissionGenerateBtn').off('click').on('click', function() {
+                    var values = [];
+                    layero.find('input[name="menuPermissionAction"]:checked').each(function() {
+                        values.push($(this).val());
+                    });
+                    if (!values.length) {
+                        layer.msg(t('menu.noActionHint'), {icon: 2});
+                        return;
+                    }
+                    var $btn = $(this).prop('disabled', true).addClass('layui-btn-disabled').text(t('common.loading'));
+                    postApi('/admin/api/rbac/menus/' + menu.id + '/generate-permissions/', {
+                        actions: values,
+                        replace: true
+                    }, function(res) {
+                        $btn.prop('disabled', false).removeClass('layui-btn-disabled').text(t('common.confirm'));
+                        if (res.code !== 200) {
+                            layer.msg(res.msg || t('common.fail'), {icon: 2});
+                            return;
+                        }
+                        layer.msg(res.msg || t('common.addSuccess'), {icon: 1});
+                        layer.close(layerIndex);
+                        loadMenuTree();
+                        loadTable();
+                    });
+                });
+            }
+        });
+    }
+
+    // ===== JSON 导入：文件/文本 -> 预览 -> 二次确认导入 =====
+    function setMenuImportError($dialog, message) {
+        $dialog.find('#menuImportError').text(message || '');
+    }
+
+    function clearMenuImportPreview($dialog) {
+        menuImportPreviewData = null;
+        $dialog.find('#menuImportConfirmBtn').prop('disabled', true).text(t('menu.import.confirm'));
+        $dialog.find('#menuImportPreview').text('').prop('hidden', true);
+        $dialog.find('#menuImportStatus').text('');
+    }
+
+    function renderMenuImportPreview($dialog, data) {
+        var lines = [];
+        lines.push(t('menu.import.menuCount') + ': ' + data.menu_count);
+        lines.push(t('menu.import.buttonCount') + ': ' + data.button_count);
+        lines.push('');
+        lines.push(t('menu.import.tree'));
+
+        function appendNode(node, level) {
+            var indent = '';
+            for (var i = 0; i < level; i += 1) { indent += '  '; }
+            lines.push(indent + '- ' + node.name + (node.path ? ' (' + node.path + ')' : ''));
+            var buttons = node.buttons || [];
+            for (var b = 0; b < buttons.length; b += 1) {
+                lines.push(indent + '  [' + t('menu.import.buttonBadge') + '] ' + buttons[b].name + ' (' + buttons[b].permission + ')');
+            }
+            var children = node.children || [];
+            for (var c = 0; c < children.length; c += 1) {
+                appendNode(children[c], level + 1);
+            }
+        }
+
+        var tree = data.tree || [];
+        for (var n = 0; n < tree.length; n += 1) { appendNode(tree[n], 0); }
+        lines.push('');
+        lines.push(t('menu.import.unmatched'));
+        var unmatched = data.unmatched_buttons || [];
+        if (!unmatched.length) {
+            lines.push('- ' + t('menu.import.noUnmatched'));
+        } else {
+            for (var u = 0; u < unmatched.length; u += 1) {
+                lines.push('- ' + unmatched[u].name + ' (' + unmatched[u].permission + ')');
+            }
+        }
+        $dialog.find('#menuImportPreview').text(lines.join('\n')).prop('hidden', false);
+    }
+
+    function openMenuImportDialog() {
+        menuImportPreviewData = null;
+        menuImportLayerIndex = LayuiUI.dialog({
+            type: 1,
+            title: t('menu.import.title'),
+            area: ['720px', 'auto'],
+            maxHeight: '85vh',
+            content: renderTpl('menuImportTpl'),
+            success: function(layero, index) {
+                menuImportLayerIndex = index;
+                var $dialog = $(layero);
+                var $previewBtn = $dialog.find('#menuImportPreviewBtn');
+                var $confirmBtn = $dialog.find('#menuImportConfirmBtn');
+                setMenuImportError($dialog, '');
+
+                $dialog.find('#menuImportFile').off('change.menuImport').on('change.menuImport', function() {
+                    var file = this.files && this.files[0];
+                    if (!file) return;
+                    if (!/\.json$/i.test(file.name || '')) {
+                        setMenuImportError($dialog, t('menu.import.invalidFile'));
+                        $(this).val('');
+                        return;
+                    }
+                    var reader = new FileReader();
+                    reader.onload = function() {
+                        $dialog.find('#menuImportText').val(String(reader.result || ''));
+                        clearMenuImportPreview($dialog);
+                        setMenuImportError($dialog, '');
+                    };
+                    reader.onerror = function() {
+                        setMenuImportError($dialog, t('menu.import.readFailed'));
+                    };
+                    reader.readAsText(file, 'UTF-8');
+                });
+
+                $dialog.find('#menuImportTemplateBtn').off('click.menuImport').on('click.menuImport', function() {
+                    var template = {
+                        menus: [{
+                            name: '我的应用', icon: 'layui-icon-app', menu_type: 1, sort: 10,
+                            children: [{
+                                name: '示例数据', icon: 'layui-icon-table',
+                                path: '/static/myapp/pages/demo.html', menu_type: 2, sort: 1
+                            }]
+                        }],
+                        buttons: [{
+                            name: '新增示例数据', parent: '示例数据',
+                            permission: 'myapp:add', sort: 1
+                        }],
+                        messages: {
+                            'zh-hans': {'myapp.menu': '我的应用'},
+                            en: {'myapp.menu': 'My App'}
+                        }
+                    };
+                    var blob = new Blob([JSON.stringify(template, null, 2)], {type: 'application/json;charset=utf-8'});
+                    var url = URL.createObjectURL(blob);
+                    var link = document.createElement('a');
+                    link.href = url;
+                    link.download = 'menu-import-template.json';
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    setTimeout(function() { URL.revokeObjectURL(url); }, 0);
+                });
+
+                $dialog.find('#menuImportText').off('input.menuImport').on('input.menuImport', function() {
+                    clearMenuImportPreview($dialog);
+                    setMenuImportError($dialog, '');
+                });
+
+                $previewBtn.off('click.menuImport').on('click.menuImport', function() {
+                    var text = String($dialog.find('#menuImportText').val() || '');
+                    if (!text.trim()) {
+                        clearMenuImportPreview($dialog);
+                        setMenuImportError($dialog, t('menu.import.noContent'));
+                        return;
+                    }
+                    $previewBtn.prop('disabled', true).text(t('menu.import.previewing'));
+                    setMenuImportError($dialog, '');
+                    $dialog.find('#menuImportStatus').text('');
+                    postApi('/admin/api/rbac/menus/import/preview/', {content: text}, function(res) {
+                        $previewBtn.prop('disabled', false).text(t('menu.import.preview'));
+                        if (res.code !== 200) {
+                            menuImportPreviewData = null;
+                            $confirmBtn.prop('disabled', true).text(t('menu.import.confirm'));
+                            $dialog.find('#menuImportPreview').text('').prop('hidden', true);
+                            setMenuImportError($dialog, res.msg || t('menu.import.error'));
+                            return;
+                        }
+                        menuImportPreviewData = {content: text, summary: res.data || {}};
+                        renderMenuImportPreview($dialog, menuImportPreviewData.summary);
+                        $confirmBtn.prop('disabled', false);
+                        $dialog.find('#menuImportStatus').text(t('menu.import.previewSuccess'));
+                    });
+                });
+
+                $confirmBtn.off('click.menuImport').on('click.menuImport', function() {
+                    if (!menuImportPreviewData || $confirmBtn.prop('disabled')) {
+                        setMenuImportError($dialog, t('menu.import.emptyPreview'));
+                        return;
+                    }
+                    var content = menuImportPreviewData.content;
+                    layer.confirm(t('menu.import.confirmQuestion'), {
+                        icon: 3,
+                        title: t('menu.import.title'),
+                        btn: [t('menu.import.confirm'), t('menu.import.cancel')]
+                    }, function(confirmIndex) {
+                        layer.close(confirmIndex);
+                        $previewBtn.prop('disabled', true).text(t('menu.import.previewing'));
+                        $confirmBtn.prop('disabled', true).text(t('menu.import.importing'));
+                        setMenuImportError($dialog, '');
+                        postApi('/admin/api/rbac/menus/import/', {content: content}, function(res) {
+                            $previewBtn.prop('disabled', false).text(t('menu.import.preview'));
+                            $confirmBtn.prop('disabled', false).text(t('menu.import.confirm'));
+                            if (res.code !== 200) {
+                                setMenuImportError($dialog, res.msg || t('menu.import.error'));
+                                return;
+                            }
+                            layer.msg(t('menu.import.success'), {icon: 1});
+                            layer.close(menuImportLayerIndex);
+                            loadMenuTree();
+                            loadTable();
+                        });
+                    });
+                });
+            }
+        });
+    }
+
+    if (!LayuiUI.hasPerm('menu:add')) $('#addMenuTopBtn').addClass('layui-hide');
+    $('#addMenuTopBtn').on('click', function() { openMenuForm(null); });
+    if (!LayuiUI.hasPerm('menu:edit')) $('#menuImportBtn').addClass('layui-hide');
+    $('#menuImportBtn').on('click', function() { openMenuImportDialog(); });
 
     // 操作列事件
     table.on('tool(menuTable)', function(obj) {
@@ -886,6 +1200,8 @@ layui.use(['table', 'tree', 'form', 'layer'], function(){
             openMenuForm({_parentId: data.id, _parentType: data.menu_type});
         } else if (obj.event === 'edit') {
             openMenuForm(data);
+        } else if (obj.event === 'generatePermissions') {
+            openMenuPermissionsDialog(data);
         } else if (obj.event === 'del') {
             layer.confirm(t('common.confirmDelete') + '<br><b>' + escapeHtml(data.name) + '</b>', {
                 icon: 3,

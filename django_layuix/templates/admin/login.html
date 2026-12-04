@@ -206,17 +206,27 @@
                 try {
                     var res = JSON.parse(xhr.responseText);
                     if (xhr.status === 200 && res.code === 200) {
-                        // 保存 token，后续所有 API 写请求必须使用显式 Token
-                        if (res.data && res.data.token) {
+                        var data = res.data || {};
+                        // 保存令牌对：access token 用于 API 认证，refresh token 用于过期后自动续期
+                        var accessToken = data.access_token || data.token || '';
+                        if (accessToken) {
                             try {
-                                sessionStorage.setItem('admin_token', res.data.token);
-                                localStorage.setItem('admin_token', res.data.token);
+                                sessionStorage.setItem('admin_token', accessToken);
+                                localStorage.setItem('admin_token', accessToken);
+                                if (data.refresh_token) {
+                                    sessionStorage.setItem('admin_refresh_token', data.refresh_token);
+                                    localStorage.setItem('admin_refresh_token', data.refresh_token);
+                                } else {
+                                    // 避免上一次登录的 refresh token 残留
+                                    sessionStorage.removeItem('admin_refresh_token');
+                                    localStorage.removeItem('admin_refresh_token');
+                                }
                             } catch (error) {
                                 console.warn('Unable to persist API token', error);
                             }
                         }
                         // 使用后端返回的next URL，如果没有则使用默认值
-                        var redirectUrl = (res.data && res.data.next) ? res.data.next : nextUrl;
+                        var redirectUrl = data.next ? data.next : nextUrl;
                         window.location.href = redirectUrl;
                     } else {
                         errorEl.textContent = res.msg || (t('login.error') || '用户名或密码错误');

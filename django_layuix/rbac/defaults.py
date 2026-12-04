@@ -12,6 +12,21 @@ import django_layuix
 WEBSSH_PROXY_PATH = '/webssh/'
 DEFAULT_WEBSSH_URL = 'http://localhost:8897/'
 
+# 邮箱配置示例：发件人默认取 from_email / default_from_email
+MAIL_CONFIG_EXAMPLE = {
+    'host': 'smtp.example.com',
+    'port': 587,
+    'username': 'notify@example.com',
+    'password': '请填写授权码或密码',
+    'use_tls': True,
+    'use_ssl': False,
+    'default_from_email': 'django-layuix <notify@example.com>',
+}
+
+
+# 不可删除的技术标记（不出现在常规默认配置列表，但禁止从 UI 删除）
+PROTECTED_INTERNAL_CONFIG_KEYS = frozenset({'menu_grouping_v2_applied'})
+
 
 def _json(value):
     return json.dumps(value, ensure_ascii=False, separators=(',', ':'))
@@ -81,4 +96,7 @@ def get_default_configs():
         {'key': 'rbac_max_roles_per_user', 'value': '0', 'description': 'RBAC2：每个用户最多可分配角色数，0表示不限', 'config_type': 'integer', 'sort': 15},
         {'key': 'rbac_prerequisite_strategy', 'value': 'auto_grant', 'description': 'RBAC4：前置角色策略 auto_grant/reject', 'config_type': 'string', 'sort': 16},
         {'key': 'rbac_dsd_strategy', 'value': 'greedy', 'description': 'RBAC4：DSD 激活策略 greedy/explicit', 'config_type': 'string', 'sort': 17},
+        {'key': 'mail_config', 'value': _json(MAIL_CONFIG_EXAMPLE),
+         'description': '邮箱推送配置（JSON）：host/port/username/password/use_tls/use_ssl/default_from_email；发件人默认使用 default_from_email',
+         'config_type': 'json', 'sort': 18},
     ]

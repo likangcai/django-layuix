@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<!-- 作者：影子 -->
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title></title>
+    <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
+    <link rel="stylesheet" href="/static/layui/lib/layui.css">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.88">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.88">
+    <script src="/static/layui/lib/layui.js"></script>
+    <script src="/static/layui/js/common.js?v=2.4.88"></script>
+    <script src="/static/layui/js/i18n.js?v=2.4.88"></script>
+    <style>
+        body { margin: 0; background: var(--bg-primary); color: var(--text-primary); font-size: 0.875rem; line-height: 1.6; }
+        .oauth2-page { padding: 24px; }
+        .oauth2-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; margin-bottom: 24px; }
+        .oauth2-heading p { margin: 0; font-size: 0.875rem; color: var(--text-secondary); }
+        .oauth2-live { margin: 0; font-size: 0.8125rem; color: var(--text-secondary); }
+        .oauth2-page :focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+        .oauth2-card { min-width: 0; padding: 24px; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 8px; box-shadow: var(--shadow-sm); }
+        .oauth2-card h2 { margin: 0; font-size: 1.25rem; line-height: 1.3; font-weight: 600; color: var(--text-primary); }
+        .oauth2-card h3 { margin: 0 0 16px; font-size: 1.125rem; line-height: 1.35; font-weight: 600; color: var(--text-primary); }
+        .oauth2-card-hint { margin: 8px 0 24px; font-size: 0.8125rem; color: var(--text-secondary); }
+        .oauth2-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+        .oauth2-clients-card { grid-column: 1 / -1; }
+        .oauth2-client-layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(320px, 0.9fr); gap: 24px; }
+        .oauth2-form { display: grid; gap: 16px; align-content: start; padding: 16px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; }
+        .oauth2-field { display: grid; gap: 8px; min-width: 0; }
+        .oauth2-field label { font-size: 0.8125rem; font-weight: 600; color: var(--text-primary); }
+        .oauth2-field input, .oauth2-field textarea, .oauth2-field select { width: 100%; box-sizing: border-box; padding: 8px 10px; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-primary); font: inherit; }
+        .oauth2-field textarea { min-height: 96px; resize: vertical; }
+        .oauth2-field-hint { margin: 0; font-size: 0.75rem; color: var(--text-secondary); }
+        .oauth2-form-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+        .oauth2-form-actions button[disabled], .oauth2-table button[disabled] { opacity: 0.6; cursor: not-allowed; }
+        .oauth2-inline-error { margin-bottom: 24px; padding: 12px 16px; border: 1px solid var(--danger-color); border-radius: 8px; background: var(--bg-secondary); color: var(--danger-color); font-size: 0.875rem; }
+        .oauth2-inline-error[hidden] { display: none; }
+        .oauth2-form-error { margin: 0; padding: 8px 10px; border: 1px solid var(--danger-color); border-radius: 6px; color: var(--danger-color); font-size: 0.8125rem; }
+        .oauth2-form-error[hidden] { display: none; }
+        .oauth2-table-scroll { overflow-x: auto; border: 1px solid var(--border-color); border-radius: 8px; }
+        .oauth2-table { width: 100%; border-collapse: collapse; }
+        .oauth2-clients-card .oauth2-table { min-width: 1040px; }
+        .oauth2-tokens-card .oauth2-table { min-width: 960px; }
+        .oauth2-devices-card .oauth2-table { min-width: 860px; }
+        .oauth2-table th, .oauth2-table td { padding: 12px 14px; border-bottom: 1px solid var(--border-color); text-align: left; vertical-align: top; }
+        .oauth2-table thead th { background: var(--bg-secondary); color: var(--text-secondary); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
+        .oauth2-table tbody tr:last-child td { border-bottom: 0; }
+        .oauth2-empty-cell { text-align: center; color: var(--text-secondary); }
+        .oauth2-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.8125rem; }
+        .oauth2-inline-copy { display: flex; align-items: center; gap: 8px; min-width: 0; }
+        .oauth2-inline-copy code { word-break: break-all; }
+        .oauth2-badge { display: inline-flex; align-items: center; padding: 2px 8px; border: 1px solid var(--border-color); border-radius: 999px; background: var(--bg-secondary); color: var(--text-secondary); font-size: 0.75rem; line-height: 1.5; white-space: nowrap; }
+        .oauth2-badge.is-active, .oauth2-badge.is-enabled, .oauth2-badge.is-approved { border-color: var(--success-color); color: var(--success-color); }
+        .oauth2-badge.is-revoked, .oauth2-badge.is-denied, .oauth2-badge.is-expired { border-color: var(--danger-color); color: var(--danger-color); }
+        .oauth2-badge.is-disabled, .oauth2-badge.is-used { color: var(--text-muted); }
+        .oauth2-badge.is-pending { border-color: var(--warning-color); color: var(--warning-color); }
+        .oauth2-badge.is-unknown { border-color: var(--warning-color); color: var(--warning-color); }
+        .oauth2-spinner { display: inline-block; width: 0.75rem; height: 0.75rem; margin-right: 8px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: oauth2-spin 0.8s linear infinite; vertical-align: -1px; }
+        .oauth2-spinner[hidden] { display: none; }
+        @keyframes oauth2-spin { to { transform: rotate(360deg); } }
+        .oauth2-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+        @media (max-width: 1200px) {
+            .oauth2-grid, .oauth2-client-layout { grid-template-columns: 1fr; }
+        }
+        @media (max-width: 720px) {
+            .oauth2-page { padding: 16px; }
+            .oauth2-card { padding: 16px; }
+            .oauth2-header { align-items: flex-start; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .oauth2-spinner { animation: none; border-right-color: currentColor; }
+        }
+    </style>
+</head>
+<body>
+<main class="oauth2-page" id="main-content" aria-busy="true">
+    <p class="sr-only" id="oauth2LiveStatus" role="status" aria-live="polite">{{ t('oauth2Settings.loading') }}</p>
+
+    <div class="oauth2-inline-error" id="oauth2Error" role="alert" aria-live="assertive" hidden></div>
+
+    <div class="oauth2-grid">
+        <section class="oauth2-card oauth2-clients-card" aria-labelledby="oauth2ClientsHeading">
+            <h2 id="oauth2ClientsHeading">{{ t('oauth2Settings.clientsTitle') }}</h2>
+            <p class="oauth2-card-hint">{{ t('oauth2Settings.clientsHint') }}</p>
+            <div class="oauth2-client-layout">
+                <div class="oauth2-table-scroll" role="region" tabindex="0" aria-label="{{ t('oauth2Settings.clientTableRegion') }}">
+                    <table class="oauth2-table">
+                        <caption class="oauth2-sr-only">{{ t('oauth2Settings.clientTableCaption') }}</caption>
+                        <thead>
+                        <tr>
+                            <th scope="col">{{ t('oauth2Settings.colClientId') }}</th>
+                            <th scope="col">{{ t('oauth2Settings.colName') }}</th>
+                            <th scope="col">{{ t('oauth2Settings.colRedirectUris') }}</th>
+                            <th scope="col">{{ t('oauth2Settings.colGrantTypes') }}</th>
+                            <th scope="col">{{ t('oauth2Settings.colScopes') }}</th>
+                            <th scope="col">{{ t('oauth2Settings.colSecret') }}</th>
+                            <th scope="col">{{ t('oauth2Settings.colStatus') }}</th>
+                            <th scope="col">{{ t('oauth2Settings.colCreatedAt') }}</th>
+                            <th scope="col">{{ t('oauth2Settings.colActions') }}</th>
+                        </tr>
+                        </thead>
+                        <tbody id="oauth2ClientRows">
+                        <tr><td class="oauth2-empty-cell" colspan="9">{{ t('oauth2Settings.loading') }}</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <form class="oauth2-form" id="oauth2ClientForm" novalidate>
+                    <h3 id="oauth2ClientFormTitle">{{ t('oauth2Settings.newClientTitle') }}</h3>
+                    <div class="oauth2-field">
+                        <label for="oauth2ClientId">{{ t('oauth2Settings.clientIdLabel') }}</label>
+                        <input type="text" id="oauth2ClientId" name="client_id" maxlength="100" autocomplete="off" placeholder="{{ t('oauth2Settings.clientIdPlaceholder') }}" aria-describedby="oauth2FormError">
+                    </div>
+                    <div class="oauth2-field">
+                        <label for="oauth2ClientName">{{ t('oauth2Settings.nameLabel') }}</label>
+                        <input type="text" id="oauth2ClientName" name="name" maxlength="150" autocomplete="off" placeholder="{{ t('oauth2Settings.namePlaceholder') }}" aria-describedby="oauth2FormError">
+                    </div>
+                    <div class="oauth2-field">
+                        <label for="oauth2ClientSecret">{{ t('oauth2Settings.secretLabel') }}</label>
+                        <input type="password" id="oauth2ClientSecret" name="client_secret" autocomplete="new-password" placeholder="{{ t('oauth2Settings.secretPlaceholder') }}" aria-describedby="oauth2SecretHint oauth2FormError">
+                        <p class="oauth2-field-hint" id="oauth2SecretHint">{{ t('oauth2Settings.secretCreateHint') }}</p>
+                    </div>
+                    <div class="oauth2-field">
+                        <label for="oauth2RedirectUris">{{ t('oauth2Settings.redirectUrisLabel') }}</label>
+                        <textarea id="oauth2RedirectUris" name="redirect_uris" placeholder="{{ t('oauth2Settings.redirectUrisPlaceholder') }}" aria-describedby="oauth2ArrayHint oauth2FormError"></textarea>
+                    </div>
+                    <div class="oauth2-field">
+                        <label for="oauth2GrantTypes">{{ t('oauth2Settings.grantTypesLabel') }}</label>
+                        <textarea id="oauth2GrantTypes" name="grant_types" placeholder="{{ t('oauth2Settings.grantTypesPlaceholder') }}" aria-describedby="oauth2ArrayHint oauth2FormError"></textarea>
+                    </div>
+                    <div class="oauth2-field">
+                        <label for="oauth2Scopes">{{ t('oauth2Settings.scopesLabel') }}</label>
+                        <textarea id="oauth2Scopes" name="scopes" placeholder="{{ t('oauth2Settings.scopesPlaceholder') }}" aria-describedby="oauth2ArrayHint oauth2FormError"></textarea>
+                        <p class="oauth2-field-hint" id="oauth2ArrayHint">{{ t('oauth2Settings.arrayHint') }}</p>
+                    </div>
+                    <div class="oauth2-field">
+                        <label for="oauth2ClientStatus">{{ t('oauth2Settings.statusLabel') }}</label>
+                        <select id="oauth2ClientStatus" name="status">
+                            <option value="true">{{ t('oauth2Settings.enabled') }}</option>
+                            <option value="false">{{ t('oauth2Settings.disabled') }}</option>
+                        </select>
+                    </div>
+                    <p class="oauth2-form-error" id="oauth2FormError" role="alert" hidden></p>
+                    <div class="oauth2-form-actions">
+                        <button type="submit" class="layui-btn layui-btn-sm" id="oauth2ClientSubmit">
+                            <span class="oauth2-spinner" id="oauth2SubmitSpinner" hidden aria-hidden="true"></span>
+                            <span id="oauth2SubmitLabel">{{ t('oauth2Settings.createButton') }}</span>
+                        </button>
+                        <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="oauth2ClientReset">{{ t('oauth2Settings.resetButton') }}</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <section class="oauth2-card oauth2-tokens-card" aria-labelledby="oauth2TokensHeading">
+            <h2 id="oauth2TokensHeading">{{ t('oauth2Settings.tokensTitle') }}</h2>
+            <p class="oauth2-card-hint">{{ t('oauth2Settings.tokensHint') }}</p>
+            <div class="oauth2-table-scroll" role="region" tabindex="0" aria-label="{{ t('oauth2Settings.tokenTableRegion') }}">
+                <table class="oauth2-table">
+                    <caption class="oauth2-sr-only">{{ t('oauth2Settings.tokenTableCaption') }}</caption>
+                    <thead>
+                    <tr>
+                        <th scope="col">{{ t('oauth2Settings.colClientId') }}</th>
+                        <th scope="col">{{ t('oauth2Settings.colUser') }}</th>
+                        <th scope="col">{{ t('oauth2Settings.colScope') }}</th>
+                        <th scope="col">{{ t('oauth2Settings.colJtiPrefix') }}</th>
+                        <th scope="col">{{ t('oauth2Settings.colExpiresAt') }}</th>
+                        <th scope="col">{{ t('oauth2Settings.colRefreshExpiresAt') }}</th>
+                        <th scope="col">{{ t('oauth2Settings.colRevokedAt') }}</th>
+                        <th scope="col">{{ t('oauth2Settings.colStatus') }}</th>
+                        <th scope="col">{{ t('oauth2Settings.colActions') }}</th>
+                    </tr>
+                    </thead>
+                    <tbody id="oauth2TokenRows">
+                    <tr><td class="oauth2-empty-cell" colspan="9">{{ t('oauth2Settings.loading') }}</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="oauth2-card oauth2-devices-card" aria-labelledby="oauth2DevicesHeading">
+            <h2 id="oauth2DevicesHeading">{{ t('oauth2Settings.devicesTitle') }}</h2>
+            <p class="oauth2-card-hint">{{ t('oauth2Settings.devicesHint') }}</p>
+            <div class="oauth2-table-scroll" role="region" tabindex="0" aria-label="{{ t('oauth2Settings.deviceTableRegion') }}">
+                <table class="oauth2-table">
+                    <caption class="oauth2-sr-only">{{ t('oauth2Settings.deviceTableCaption') }}</caption>
+                    <thead>
+                    <tr>
+                        <th scope="col">{{ t('oauth2Settings.colClientId') }}</th>
+                        <th scope="col">{{ t('oauth2Settings.colUserCode') }}</th>
+                        <th scope="col">{{ t('oauth2Settings.colDeviceCodePrefix') }}</th>
+                        <th scope="col">{{ t('oauth2Settings.colStatus') }}</th>
+                        <th scope="col">{{ t('oauth2Settings.colExpiresAt') }}</th>
+                        <th scope="col">{{ t('oauth2Settings.colVerificationUri') }}</th>
+                        <th scope="col">{{ t('oauth2Settings.colActions') }}</th>
+                    </tr>
+                    </thead>
+                    <tbody id="oauth2DeviceRows">
+                    <tr><td class="oauth2-empty-cell" colspan="7">{{ t('oauth2Settings.loading') }}</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+</main>
+
+<script>
+if (typeof inheritTheme === 'function') inheritTheme();
+I18N.getLang();
+renderI18n();
+document.title = t('oauth2Settings.title');
+
+layui.use(['layer'], function() {
+    'use strict';
+
+    var layer = layui.layer;
+    var CLIENTS_URL = '/admin/api/rbac/oauth2/admin/clients/';
+    var TOKENS_URL = '/admin/api/rbac/oauth2/admin/tokens/';
+    var DEVICES_URL = '/admin/api/rbac/oauth2/admin/device-codes/';
+    var main = document.getElementById('main-content');
+    var errorBox = document.getElementById('oauth2Error');
+    var liveStatus = document.getElementById('oauth2LiveStatus');
+    var form = document.getElementById('oauth2ClientForm');
+    var formTitle = document.getElementById('oauth2ClientFormTitle');
+    var formError = document.getElementById('oauth2FormError');
+    var clientIdInput = document.getElementById('oauth2ClientId');
+    var nameInput = document.getElementById('oauth2ClientName');
+    var secretInput = document.getElementById('oauth2ClientSecret');
+    var redirectInput = document.getElementById('oauth2RedirectUris');
+    var grantInput = document.getElementById('oauth2GrantTypes');
+    var scopeInput = document.getElementById('oauth2Scopes');
+    var statusSelect = document.getElementById('oauth2ClientStatus');
+    var secretHint = document.getElementById('oauth2SecretHint');
+    var submitBtn = document.getElementById('oauth2ClientSubmit');
+    var submitSpinner = document.getElementById('oauth2SubmitSpinner');
+    var submitLabel = document.getElementById('oauth2SubmitLabel');
+    var resetBtn = document.getElementById('oauth2ClientReset');
+    var clientRows = document.getElementById('oauth2ClientRows');
+    var tokenRows = document.getElementById('oauth2TokenRows');
+    var deviceRows = document.getElementById('oauth2DeviceRows');
+    var currentClients = [];
+    var currentTokens = [];
+    var currentDevices = [];
+    var editingClientId = '';
+
+    function text(value) {
+        return value == null ? '' : String(value);
+    }
+
+    function escapeHtml(value) {
+        return text(value).replace(/[&<>"']/g, function(ch) {
+            return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch];
+        });
+    }
+
+    function isTrue(value) {
+        return value === true || value === 1 || value === '1' || text(value).toLowerCase() === 'true';
+    }
+
+    function announce(message) {
+        liveStatus.textContent = message;
+    }
+
+    function clearError() {
+        errorBox.hidden = true;
+        errorBox.textContent = '';
+    }
+
+    function showError(message) {
+        errorBox.textContent = text(message).trim() || t('oauth2Settings.loadFailed');
+        errorBox.hidden = false;
+    }
+
+    function clearFormError() {
+        formError.hidden = true;
+        formError.textContent = '';
+    }
+
+    function showFormError(message) {
+        formError.textContent = message;
+        formError.hidden = false;
+    }
+
+    function formatTime(value) {
+        var raw = text(value);
+        if (!raw) return escapeHtml(t('oauth2Settings.notAvailable'));
+        var parsed = new Date(raw);
+        if (isNaN(parsed.getTime())) return escapeHtml(raw);
+        return escapeHtml(parsed.toLocaleString());
+    }
+
+    function splitLines(value) {
+        return text(value).split(/[\n,，]/).map(function(item) {
+            return item.trim();
+        }).filter(function(item) {
+            return !!item;
+        });
+    }
+
+    function clientStatusLabel(value) {
+        return isTrue(value) ? t('oauth2Settings.enabled') : t('oauth2Settings.disabled');
+    }
+
+    function clientStatusClass(value) {
+        return isTrue(value) ? 'is-enabled' : 'is-disabled';
+    }
+
+    function tokenStatusLabel(value) {
+        if (value === 'revoked') return t('oauth2Settings.revoked');
+        return t('oauth2Settings.active');
+    }
+
+    function tokenStatusClass(value) {
+        return value === 'revoked' ? 'is-revoked' : 'is-active';
+    }
+
+    function deviceStatusLabel(value) {
+        if (value === 'pending') return t('oauth2Settings.statusPending');
+        if (value === 'approved') return t('oauth2Settings.statusApproved');
+        if (value === 'denied') return t('oauth2Settings.statusDenied');
+        if (value === 'used') return t('oauth2Settings.statusUsed');
+        if (value === 'expired') return t('oauth2Settings.statusExpired');
+        return t('oauth2Settings.statusUnknown');
+    }
+
+    function deviceStatusClass(value) {
+        if (value === 'pending') return 'is-pending';
+        if (value === 'approved') return 'is-approved';
+        if (value === 'denied') return 'is-denied';
+        if (value === 'used') return 'is-used';
+        if (value === 'expired') return 'is-expired';
+        return 'is-unknown';
+    }
+
+    function renderClients(data) {
+        currentClients = Array.isArray(data && data.list) ? data.list : [];
+        if (!currentClients.length) {
+            clientRows.innerHTML = '<tr><td class="oauth2-empty-cell" colspan="9">'
+                + escapeHtml(t('oauth2Settings.noClients')) + '</td></tr>';
+            return;
+        }
+        clientRows.innerHTML = currentClients.map(function(row, index) {
+            var uris = Array.isArray(row.redirect_uris) ? row.redirect_uris.join(', ') : '';
+            var grants = Array.isArray(row.grant_types) ? row.grant_types.join(', ') : '';
+            var scopes = Array.isArray(row.scopes) ? row.scopes.join(', ') : '';
+            var secretLabel = isTrue(row.secret_hash)
+                ? t('oauth2Settings.secretConfigured') : t('oauth2Settings.secretMissing');
+            return '<tr>'
+                + '<td class="oauth2-mono"><div class="oauth2-inline-copy"><code>'
+                + escapeHtml(row.client_id) + '</code><button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-copy-kind="client" data-copy-index="'
+                + index + '" aria-label="' + escapeHtml(t('oauth2Settings.copyClientIdAria')) + '">'
+                + escapeHtml(t('oauth2Settings.copy')) + '</button></div></td>'
+                + '<td>' + escapeHtml(row.name) + '</td>'
+                + '<td>' + escapeHtml(uris || t('oauth2Settings.notAvailable')) + '</td>'
+                + '<td>' + escapeHtml(grants || t('oauth2Settings.notAvailable')) + '</td>'
+                + '<td>' + escapeHtml(scopes || t('oauth2Settings.notAvailable')) + '</td>'
+                + '<td><span class="oauth2-badge ' + (isTrue(row.secret_hash) ? 'is-active' : 'is-disabled') + '">'
+                + escapeHtml(secretLabel) + '</span></td>'
+                + '<td><span class="oauth2-badge ' + clientStatusClass(row.status) + '">'
+                + escapeHtml(clientStatusLabel(row.status)) + '</span></td>'
+                + '<td>' + formatTime(row.create_time) + '</td>'
+                + '<td><button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-edit-client="'
+                + index + '">' + escapeHtml(t('oauth2Settings.editButton')) + '</button></td>'
+                + '</tr>';
+        }).join('');
+    }
+
+    function renderTokens(data) {
+        currentTokens = Array.isArray(data && data.list) ? data.list : [];
+        if (!currentTokens.length) {
+            tokenRows.innerHTML = '<tr><td class="oauth2-empty-cell" colspan="9">'
+                + escapeHtml(t('oauth2Settings.noTokens')) + '</td></tr>';
+            return;
+        }
+        tokenRows.innerHTML = currentTokens.map(function(row, index) {
+            return '<tr>'
+                + '<td class="oauth2-mono">' + escapeHtml(row.client_id) + '</td>'
+                + '<td>' + escapeHtml(row.username == null ? t('oauth2Settings.notAvailable') : row.username) + '</td>'
+                + '<td>' + escapeHtml(row.scope || t('oauth2Settings.notAvailable')) + '</td>'
+                + '<td class="oauth2-mono">' + escapeHtml(row.jti_prefix || t('oauth2Settings.notAvailable')) + '</td>'
+                + '<td>' + formatTime(row.expires_at) + '</td>'
+                + '<td>' + formatTime(row.refresh_expires_at) + '</td>'
+                + '<td>' + formatTime(row.revoked_at) + '</td>'
+                + '<td><span class="oauth2-badge ' + tokenStatusClass(row.status) + '">'
+                + escapeHtml(tokenStatusLabel(row.status)) + '</span></td>'
+                + '<td><button type="button" class="layui-btn layui-btn-xs layui-btn-danger" data-revoke-token="'
+                + index + '"' + (row.revoked_at ? ' disabled' : '') + '>'
+                + escapeHtml(t('oauth2Settings.revokeButton')) + '</button></td>'
+                + '</tr>';
+        }).join('');
+    }
+
+    function renderDevices(data) {
+        currentDevices = Array.isArray(data && data.list) ? data.list : [];
+        if (!currentDevices.length) {
+            deviceRows.innerHTML = '<tr><td class="oauth2-empty-cell" colspan="7">'
+                + escapeHtml(t('oauth2Settings.noDevices')) + '</td></tr>';
+            return;
+        }
+        deviceRows.innerHTML = currentDevices.map(function(row, index) {
+            return '<tr>'
+                + '<td class="oauth2-mono">' + escapeHtml(row.client_id) + '</td>'
+                + '<td class="oauth2-mono"><div class="oauth2-inline-copy"><code>'
+                + escapeHtml(row.user_code) + '</code><button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-copy-kind="user" data-copy-index="'
+                + index + '" aria-label="' + escapeHtml(t('oauth2Settings.copyUserCodeAria')) + '">'
+                + escapeHtml(t('oauth2Settings.copy')) + '</button></div></td>'
+                + '<td class="oauth2-mono">' + escapeHtml(row.device_code_prefix || t('oauth2Settings.notAvailable')) + '</td>'
+                + '<td><span class="oauth2-badge ' + deviceStatusClass(row.status) + '">'
+                + escapeHtml(deviceStatusLabel(row.status)) + '</span></td>'
+                + '<td>' + formatTime(row.expires_at) + '</td>'
+                + '<td>' + escapeHtml(row.verification_uri || t('oauth2Settings.notAvailable')) + '</td>'
+                + '<td><span class="oauth2-badge is-unknown">' + escapeHtml(t('oauth2Settings.statusUnknown')) + '</span></td>'
+                + '</tr>';
+        }).join('');
+    }
+
+    function loadClients(message) {
+        clearError();
+        main.setAttribute('aria-busy', 'true');
+        announce(message || t('oauth2Settings.loading'));
+        getApi(CLIENTS_URL, function(res) {
+            main.setAttribute('aria-busy', 'false');
+            if (!res || res.code !== 200) {
+                showError((res && res.msg) || t('oauth2Settings.loadFailed'));
+                announce(t('oauth2Settings.loadFailed'));
+                return;
+            }
+            renderClients(res.data || {});
+            announce(message || t('oauth2Settings.ready'));
+        });
+    }
+
+    function loadTokens(message) {
+        clearError();
+        main.setAttribute('aria-busy', 'true');
+        announce(message || t('oauth2Settings.loading'));
+        getApi(TOKENS_URL, function(res) {
+            main.setAttribute('aria-busy', 'false');
+            if (!res || res.code !== 200) {
+                showError((res && res.msg) || t('oauth2Settings.loadFailed'));
+                announce(t('oauth2Settings.loadFailed'));
+                return;
+            }
+            renderTokens(res.data || {});
+            announce(message || t('oauth2Settings.ready'));
+        });
+    }
+
+    function loadDevices(message) {
+        clearError();
+        main.setAttribute('aria-busy', 'true');
+        announce(message || t('oauth2Settings.loading'));
+        getApi(DEVICES_URL, function(res) {
+            main.setAttribute('aria-busy', 'false');
+            if (!res || res.code !== 200) {
+                showError((res && res.msg) || t('oauth2Settings.loadFailed'));
+                announce(t('oauth2Settings.loadFailed'));
+                return;
+            }
+            renderDevices(res.data || {});
+            announce(message || t('oauth2Settings.ready'));
+        });
+    }
+
+    function setSubmitting(active) {
+        submitBtn.disabled = active;
+        resetBtn.disabled = active;
+        form.setAttribute('aria-busy', active ? 'true' : 'false');
+        submitSpinner.hidden = !active;
+        submitLabel.textContent = active
+            ? t('oauth2Settings.saving')
+            : (editingClientId ? t('oauth2Settings.saveButton') : t('oauth2Settings.createButton'));
+    }
+
+    function resetForm() {
+        editingClientId = '';
+        form.reset();
+        formTitle.textContent = t('oauth2Settings.newClientTitle');
+        submitLabel.textContent = t('oauth2Settings.createButton');
+        secretHint.textContent = t('oauth2Settings.secretCreateHint');
+        clientIdInput.readOnly = false;
+        clearFormError();
+    }
+
+    function fillForm(row) {
+        editingClientId = row.client_id;
+        clientIdInput.value = row.client_id;
+        nameInput.value = row.name || '';
+        secretInput.value = '';
+        redirectInput.value = Array.isArray(row.redirect_uris) ? row.redirect_uris.join('\n') : '';
+        grantInput.value = Array.isArray(row.grant_types) ? row.grant_types.join('\n') : '';
+        scopeInput.value = Array.isArray(row.scopes) ? row.scopes.join('\n') : '';
+        statusSelect.value = isTrue(row.status) ? 'true' : 'false';
+        formTitle.textContent = t('oauth2Settings.editClientTitle');
+        submitLabel.textContent = t('oauth2Settings.saveButton');
+        secretHint.textContent = t('oauth2Settings.secretUpdateHint');
+        clientIdInput.readOnly = true;
+        clearFormError();
+    }
+
+    function writeToClipboard(value) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            return navigator.clipboard.writeText(value);
+        }
+        return new Promise(function(resolve, reject) {
+            var input = document.createElement('textarea');
+            input.value = value;
+            input.setAttribute('readonly', '');
+            input.style.position = 'fixed';
+            input.style.top = '-9999px';
+            document.body.appendChild(input);
+            input.select();
+            try {
+                var copied = document.execCommand('copy');
+                document.body.removeChild(input);
+                if (copied) resolve(); else reject(new Error('copy failed'));
+            } catch (error) {
+                document.body.removeChild(input);
+                reject(error);
+            }
+        });
+    }
+
+    function flashCopy(button, message) {
+        clearTimeout(button._oauth2CopyTimer);
+        button.disabled = true;
+        button.textContent = message;
+        button._oauth2CopyTimer = setTimeout(function() {
+            button.textContent = t('oauth2Settings.copy');
+            button.disabled = false;
+        }, 2000);
+    }
+
+    clientRows.addEventListener('click', function(event) {
+        var button = event.target.closest('[data-edit-client]');
+        if (!button) return;
+        var index = Number(button.getAttribute('data-edit-client'));
+        if (currentClients[index]) fillForm(currentClients[index]);
+    });
+
+    tokenRows.addEventListener('click', function(event) {
+        var button = event.target.closest('[data-revoke-token]');
+        if (!button || button.disabled) return;
+        var index = Number(button.getAttribute('data-revoke-token'));
+        var row = currentTokens[index];
+        if (!row || !row.jti_prefix) return;
+        layer.confirm(t('oauth2Settings.confirmRevokeText'), {
+            icon: 3,
+            title: t('oauth2Settings.confirmRevokeTitle'),
+            btn: [t('oauth2Settings.confirmRevoke'), t('oauth2Settings.cancel')]
+        }, function(layerIndex) {
+            layer.close(layerIndex);
+            clearError();
+            setRevokeButtonState(button, true);
+            announce(t('oauth2Settings.revoking'));
+            var url = '/admin/api/rbac/oauth2/admin/tokens/' + encodeURIComponent(row.jti_prefix) + '/revoke/';
+            postApi(url, {}, function(res) {
+                setRevokeButtonState(button, false);
+                if (!res || res.code !== 200) {
+                    showError((res && res.msg) || t('oauth2Settings.revokeFailed'));
+                    announce(t('oauth2Settings.revokeFailed'));
+                    return;
+                }
+                loadTokens(t('oauth2Settings.revokeSuccess'));
+            });
+        });
+    });
+
+    function setRevokeButtonState(button, active) {
+        button.disabled = active;
+        button.setAttribute('aria-busy', active ? 'true' : 'false');
+        button.textContent = active ? t('oauth2Settings.revoking') : t('oauth2Settings.revokeButton');
+    }
+
+    document.addEventListener('click', function(event) {
+        var button = event.target.closest('[data-copy-kind]');
+        if (!button || button.disabled) return;
+        var kind = button.getAttribute('data-copy-kind');
+        var index = Number(button.getAttribute('data-copy-index'));
+        var row = kind === 'client' ? currentClients[index] : currentDevices[index];
+        var value = kind === 'client' ? row && row.client_id : row && row.user_code;
+        if (!value) return;
+        writeToClipboard(value).then(function() {
+            flashCopy(button, t('oauth2Settings.copied'));
+            announce(t('oauth2Settings.copied'));
+        }).catch(function() {
+            flashCopy(button, t('oauth2Settings.copyFailed'));
+            announce(t('oauth2Settings.copyFailed'));
+        });
+    });
+
+    form.addEventListener('submit', function(event) {
+        event.preventDefault();
+        clearFormError();
+        var clientId = clientIdInput.value.trim();
+        var name = nameInput.value.trim();
+        var secret = secretInput.value;
+        if (!clientId) {
+            showFormError(t('oauth2Settings.requiredClientId'));
+            return;
+        }
+        if (!name) {
+            showFormError(t('oauth2Settings.requiredName'));
+            return;
+        }
+        if (!editingClientId && !secret) {
+            showFormError(t('oauth2Settings.requiredSecret'));
+            return;
+        }
+        var payload = {
+            client_id: clientId,
+            name: name,
+            redirect_uris: splitLines(redirectInput.value),
+            grant_types: splitLines(grantInput.value),
+            scopes: splitLines(scopeInput.value),
+            status: statusSelect.value === 'true'
+        };
+        if (secret) payload.client_secret = secret;
+        var isEdit = !!editingClientId;
+        var url = isEdit
+            ? '/admin/api/rbac/oauth2/admin/clients/' + encodeURIComponent(editingClientId) + '/update/'
+            : CLIENTS_URL;
+        var confirmText = isEdit ? t('oauth2Settings.confirmSaveText') : t('oauth2Settings.confirmCreateText');
+        var confirmTitle = isEdit ? t('oauth2Settings.confirmSaveTitle') : t('oauth2Settings.confirmCreateTitle');
+        var confirmLabel = isEdit ? t('oauth2Settings.confirmSave') : t('oauth2Settings.confirmCreate');
+        layer.confirm(confirmText, {
+            icon: 3,
+            title: confirmTitle,
+            btn: [confirmLabel, t('oauth2Settings.cancel')]
+        }, function(layerIndex) {
+            layer.close(layerIndex);
+            setSubmitting(true);
+            announce(t('oauth2Settings.saving'));
+            postApi(url, payload, function(res) {
+                setSubmitting(false);
+                if (!res || res.code !== 200) {
+                    showError((res && res.msg) || t('oauth2Settings.saveFailed'));
+                    announce(t('oauth2Settings.saveFailed'));
+                    return;
+                }
+                resetForm();
+                loadClients(t('oauth2Settings.saveSuccess'));
+            });
+        });
+    });
+
+    resetBtn.addEventListener('click', function() {
+        resetForm();
+        announce(t('oauth2Settings.ready'));
+    });
+
+    loadClients();
+    loadTokens();
+    loadDevices();
+});
+</script>
+</body>
+</html>

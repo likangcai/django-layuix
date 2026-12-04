@@ -7,14 +7,12 @@
 from django import template
 from django.conf import settings
 
-from datetime import datetime
-
 import django_layuix
 
 register = template.Library()
 
-# 静态资源版本号：与 iframe 缓存参数保持同一量级（分钟级），避免两套口径
-_STATIC_VERSION = datetime.now().strftime('%Y%m%d%H%M')
+# 静态资源版本号：直接使用包版本，升版时浏览器缓存自动失效
+_STATIC_VERSION = django_layuix.__version__
 
 
 def _get_db_config(key, default=''):

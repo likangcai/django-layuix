@@ -29,7 +29,7 @@ python manage.py init_menu
 python manage.py collectstatic --noinput
 ```
 
-`0002_rbac3.py` 与 `0003_rbac4_extensions.py` 仅新增字段与表，不删列；回滚可执行：
+当前 RBAC 迁移已重建为单一 `0001_initial`；旧库需备份后重建，不可混用旧迁移记录。历史版本的 `0002_rbac3.py` 与 `0003_rbac4_extensions.py` 仅作演进记录；回滚示例：
 
 ```bash
 python manage.py migrate django_layuix_rbac 0001

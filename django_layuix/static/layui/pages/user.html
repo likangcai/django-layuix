@@ -6,7 +6,8 @@
     <title data-i18n="user.title">用户管理</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.66">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.88">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.88">
     <script>
         function syncParentTheme() {
             var themeMode = 'dark';
@@ -87,16 +88,16 @@
                             </div>
                         </div>
                         <div class="layui-inline search-btns">
-                            <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="searchBtn">
+                            <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="searchBtn" data-ui-action="search">
                                  {{ t('common.search') }}
                             </button>
-                            <button type="button" class="layui-btn layui-btn-sm layui-btn-normal permission-hidden" data-permission="user:add" id="toolbarAddBtn">
-                                <i class="layui-icon layui-icon-add-1"></i> {{ t('user.addForm.title') }}
+                            <button type="button" class="layui-btn layui-btn-sm layui-btn-normal permission-hidden" data-permission="user:add" id="toolbarAddBtn" data-ui-action="add">
+                                {{ t('common.add') }}
                             </button>
-                            <button type="button" class="layui-btn layui-btn-sm layui-btn-danger permission-hidden" data-permission="user:delete" id="batchDeleteBtn">
+                            <button type="button" class="layui-btn layui-btn-sm layui-btn-danger permission-hidden" data-permission="user:delete" id="batchDeleteBtn" data-ui-action="danger">
                                 <i class="layui-icon layui-icon-delete"></i> {{ t('user.batchDelete') }}
                             </button>
-                            <button type="reset" class="layui-btn layui-btn-sm layui-btn-primary" id="resetBtn">
+                            <button type="reset" class="layui-btn layui-btn-sm layui-btn-primary" id="resetBtn" data-ui-action="reset">
                                  {{ t('common.reset') }}
                             </button>
                         </div>
@@ -108,15 +109,6 @@
         </div>
     </div>
 </div>
-
-<!-- 工具栏模板 -->
-<script type="text/html" id="toolbarTpl">
-    <div class="layui-btn-container">
-        <button class="layui-btn layui-btn-sm layui-btn-primary" lay-event="refresh">
-             {{ t('common.refresh') }}
-        </button>
-    </div>
-</script>
 
 <!-- 操作列模板 -->
 <script type="text/html" id="operateTpl">
@@ -355,8 +347,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=1.10.66"></script>
-    <script src="/static/layui/js/i18n.js?v=1.10.66"></script>
+    <script src="/static/layui/js/common.js?v=2.4.88"></script>
+    <script src="/static/layui/js/i18n.js?v=2.4.88"></script>
     <script>
 inheritTheme();
 
@@ -618,7 +610,6 @@ layui.use(['table', 'form', 'layer', 'laypage'], function(){
                 keyword: $('#searchKeyword').val().trim(),
                 is_active: $('#searchStatus').val()
             },
-            toolbar: '#toolbarTpl',
             defaultToolbar: [],
             height: LayuiUI.listHeight(),
             page: LayuiUI.standardPage(),
@@ -644,6 +635,9 @@ layui.use(['table', 'form', 'layer', 'laypage'], function(){
                                 return '<span class="layui-badge layui-bg-cyan role-tags">' + escapeHtml(name) + '</span>';
                             }).join('');
                         }},
+                        {field: 'position_start_date', title: t('user.positionStartDate'), width: 140, align: 'center', templet: function(d) {
+                            return d.position_start_date ? escapeHtml(d.position_start_date) : '<span style="color:var(--text-muted);">-</span>';
+                        }},
                         {field: 'roles', title: t('user.role'), minWidth: 150, templet: function(d) {
                             if (!d.roles || d.roles.length === 0) return '<span style="color:var(--text-muted);">' + t('user.noRole') + '</span>';
                             var html = '';
@@ -662,6 +656,7 @@ layui.use(['table', 'form', 'layer', 'laypage'], function(){
                         {field: 'phone', title: t('user.phone'), width: 130},
                         {field: 'email', title: t('user.email'), width: 180},
                         {field: 'date_joined', title: t('user.createTime'), width: 170, align: 'center'},
+                        {field: 'last_login', title: t('common.lastLogin'), width: 180, align: 'center'},
                         {title: t('common.operation'), width: 190, align: 'center', fixed: 'right', toolbar: '#operateTpl'}
                     ]],
             done: function(res, curr, count) {
@@ -855,6 +850,7 @@ layui.use(['table', 'form', 'layer', 'laypage'], function(){
                             email: userData.email || '',
                             department_id: userData.department_id || '',
                             position_id: userData.position_id || '',
+                            position_start_date: userData.position_start_date || '',
                         });
                         var selectedPositionIds = (userData.position_ids || [])
                             .concat(userData.position_id ? [userData.position_id] : [])
@@ -1009,15 +1005,6 @@ layui.use(['table', 'form', 'layer', 'laypage'], function(){
         }
     });
 
-    // 工具栏事件
-    table.on('toolbar(userTable)', function(obj) {
-        if (obj.event === 'add') {
-            openAddUserForm();
-        } else if (obj.event === 'refresh') {
-            loadTable();
-        }
-    });
-
     $(document).off('click.userToolbarAdd').on('click.userToolbarAdd', '#toolbarAddBtn', function() {
         openAddUserForm();
     });
@@ -1079,7 +1066,12 @@ layui.use(['table', 'form', 'layer', 'laypage'], function(){
 
     // 操作列事件
     function openPositionHistory(userData) {
-        var html = '<div id="positionHistoryBody" style="padding:16px 20px;">' +
+        var html = '<div style="padding:16px 20px 0;display:flex;justify-content:flex-end;gap:8px;">' +
+            '<select id="positionHistoryExportFormat" class="layui-select" style="width:100px;height:36px;">' +
+            '<option value="csv">CSV</option><option value="xlsx">XLSX</option></select>' +
+            '<button type="button" class="layui-btn layui-btn-primary" id="exportPositionHistoryBtn" style="height:36px;line-height:34px;padding:0 14px;">' + t('data.export') + '</button>' +
+            '</div>' +
+            '<div id="positionHistoryBody" style="padding:16px 20px;">' +
             '<div style="color:var(--text-muted);">' + t('common.loading') + '</div></div>';
         var index = layer.open({
             type: 1,
@@ -1087,6 +1079,10 @@ layui.use(['table', 'form', 'layer', 'laypage'], function(){
             skin: 'layui-layer-admin',
             area: ['780px', 'auto'],
             content: html,
+        });
+        $('#exportPositionHistoryBtn').on('click', function () {
+            var format = $('#positionHistoryExportFormat').val() || 'csv';
+            window.open('/admin/api/rbac/position-assignments/export/?user_id=' + userData.id + '&format=' + format, '_blank');
         });
         function renderHistory() {
             getApi('/admin/api/rbac/users/' + userData.id + '/position-assignments/', function (res) {

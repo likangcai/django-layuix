@@ -7,7 +7,8 @@
     <title>AI 模型配置 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=1.10.66">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.88">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.88">
     <script>
         function syncParentTheme() {
             var themeMode = 'dark';
@@ -89,10 +90,13 @@
                 <div class="w-280">
                     <input type="text" id="searchInput" placeholder="{{ t('ai.searchPlaceholder') }}" class="layui-input" style="height: 36px;">
                 </div>
-                <button class="layui-btn layui-btn-sm layui-btn-normal" id="searchBtn">
+                <button class="layui-btn layui-btn-sm layui-btn-normal" id="searchBtn" data-ui-action="search">
                      <span data-i18n="common.search">搜索</span>
                 </button>
-                <button class="layui-btn layui-btn-sm layui-btn-primary" id="resetBtn">
+                <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="addAiConfigBtn" data-ui-action="add">
+                     {{ t('common.add') }}
+                </button>
+                <button class="layui-btn layui-btn-sm layui-btn-primary" id="resetBtn" data-ui-action="reset">
                      <span data-i18n="common.reset">重置</span>
                 </button>
             </div>
@@ -100,21 +104,6 @@
         </div>
     </div>
 </div>
-
-<!-- 工具栏模板 -->
-<script type="text/html" id="toolbarTpl">
-    <div class="layui-btn-container">
-        {{# var cu = (window.parent && window.parent.currentUser) || {}; var perms = cu.permissions || []; }}
-        {{# if(LayuiUI.hasPerm('ai_config:add')){ }}
-        <button class="layui-btn layui-btn-sm layui-btn-normal" lay-event="add">
-            <i class="layui-icon layui-icon-add-1"></i> {{ t('ai.addConfig') }}
-        </button>
-        {{# } }}
-        <button class="layui-btn layui-btn-sm layui-btn-primary" lay-event="refresh">
-             {{ t('common.refresh') }}
-        </button>
-    </div>
-</script>
 
 <!-- 新增/编辑弹窗模板 -->
 <script type="text/html" id="aiFormTpl">
@@ -198,8 +187,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=1.10.66"></script>
-<script src="/static/layui/js/i18n.js"></script>
+<script src="/static/layui/js/common.js?v=2.4.88"></script>
+<script src="/static/layui/js/i18n.js?v=2.4.88"></script>
 <script>
 inheritTheme();
 if (window.parent && window.parent.I18N) {
@@ -243,7 +232,6 @@ layui.use(['form', 'table', 'layer'], function(){
             where: searchParams,
             page: LayuiUI.standardPage(),
             height: LayuiUI.listHeight(),
-            toolbar: '#toolbarTpl',
             defaultToolbar: [],           // 禁用工具栏，与其他页面保持一致
             cols: [[
                 { field: 'name', title: t('ai.configName'), minWidth: 120, templet: function(d){
@@ -267,6 +255,8 @@ layui.use(['form', 'table', 'layer'], function(){
                         ? '<span style="color:#27c93f;">● ' + t('ai.configured') + '</span>'
                         : '<span style="color:#ff5555;">● ' + t('ai.notConfigured') + '</span>';
                 }},
+                { field: 'create_time', title: t('common.createTime'), width: 180, align: 'center' },
+                { field: 'update_time', title: t('common.updateTime'), width: 180, align: 'center' },
                 { title: t('common.operation'), width: 170, align: 'center', fixed: 'right', toolbar: '#operateTpl' },
             ]],
             done: function(res, curr, count) {
@@ -298,14 +288,8 @@ layui.use(['form', 'table', 'layer'], function(){
         }
     });
 
-    // ---- 工具栏事件 ----
-    table.on('toolbar(aiConfigTable)', function(obj){
-        if (obj.event === 'add') {
-            openForm(null);
-        } else if (obj.event === 'refresh') {
-            loadTable();
-        }
-    });
+    if (!LayuiUI.hasPerm('ai_config:add')) $('#addAiConfigBtn').addClass('layui-hide');
+    $('#addAiConfigBtn').on('click', function() { openForm(null); });
 
     // ---- 打开表单弹窗 ----
     var formLayerIndex = null;

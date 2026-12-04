@@ -4,11 +4,15 @@
 # @Date      : 2026-11-26 22:19
 # @FileName  : abac.py
 # -----------------------------
-"""1.4.2 无依赖 ABAC 表达式引擎。支持 and / or / not、== != > >= < <=、in / not in / contains、括号、点路径、字符串、数字和 true/false/null。表达式只能读取传入上下文中的键，不执行 eval()、属性调用、导入或任意 Python 代码。"""
+"""1.4.2 无依赖 ABAC 表达式引擎。支持 and / or / not、== != > >= < <=、in / not in / contains、括号、点路径、字符串、数字和 true/false/null。表达式只能读取传入上下文中的键，不执行 eval()、属性调用、导入或任意 Python 代码；另提供表达式下推为 ORM 条件、策略模拟、内存命中日志与模板加载能力。"""
+import json
+import os
 import re
 from dataclasses import dataclass
 from datetime import datetime
 
+from django.core.exceptions import FieldDoesNotExist
+from django.db.models import Q
 from django.utils import timezone
 
 
@@ -23,7 +27,7 @@ _TOKEN_RE = re.compile(
       | (?P<number>-?\d+(?:\.\d+)?)
       | (?P<op>==|!=|>=|<=|>|<|\bnot\s+in\b|\bin\b|\bcontains\b|\band\b|\bor\b|\bnot\b)
       | (?P<ident>[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)
-      | (?P<punct>[(),])
+      | (?P<punct>[(),\[\]])
     )
     """,
     re.IGNORECASE | re.VERBOSE,
@@ -191,6 +195,297 @@ def _compare(left, operator, right, context, validate=False):
     except TypeError as exc:
         raise AbacError('表达式类型不兼容：%s' % exc)
     return False
+
+
+def _mask_sensitive_expression(expression):
+    """遮蔽表达式中敏感字段对应的字面量，避免命中日志泄露密钥。"""
+    text = str(expression or '')
+    pattern = re.compile(
+        r"(?P<field>[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)\s*"
+        r"(?P<op>==|!=|>=|<=|>|<|\bin\b|\bnot\s+in\b|\bcontains\b)\s*"
+        r"(?P<value>\[[^\]]*\]|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*')",
+        re.IGNORECASE,
+    )
+
+    def replace(match):
+        # 仅当字段路径包含敏感词时才替换右侧字面量
+        field = match.group('field').lower()
+        if not any(token in field for token in _SENSITIVE_FIELD_TOKENS):
+            return match.group(0)
+        value = match.group('value')
+        masked = "['***']" if value.lstrip().startswith('[') else "'***'"
+        return '%s %s %s' % (match.group('field'), match.group('op'), masked)
+
+    return pattern.sub(replace, text)
+
+
+def _safe_context_summary(context, max_depth=3, max_items=12):
+    """生成不含敏感值的上下文摘要，并限制嵌套层级与条目数量。"""
+    seen = set()
+
+    def summarize(value, depth):
+        if depth > max_depth:
+            return '<已截断>'
+        if value is None or isinstance(value, (bool, int, float)):
+            return value
+        if isinstance(value, str):
+            return value if len(value) <= 120 else value[:117] + '...'
+        if hasattr(value, 'isoformat'):
+            try:
+                return value.isoformat()
+            except Exception:
+                return '<%s>' % type(value).__name__
+        if isinstance(value, dict):
+            if id(value) in seen:
+                return '<循环引用>'
+            seen.add(id(value))
+            result = {}
+            for key, item in value.items():
+                key_text = str(key)
+                if any(token in key_text.lower() for token in _SENSITIVE_FIELD_TOKENS):
+                    result[key_text] = '***'
+                else:
+                    result[key_text] = summarize(item, depth + 1)
+                if len(result) >= max_items:
+                    result['...'] = '<已截断>'
+                    break
+            seen.remove(id(value))
+            return result
+        if isinstance(value, (list, tuple, set)):
+            if id(value) in seen:
+                return '<循环引用>'
+            seen.add(id(value))
+            items = [summarize(item, depth + 1) for item in list(value)[:max_items]]
+            if len(value) > max_items:
+                items.append('<已截断>')
+            seen.remove(id(value))
+            return items
+        # 任意对象只记录类型名，不记录可能含敏感信息的字符串表示
+        return '<%s>' % type(value).__name__
+
+    return summarize(context, 0)
+
+
+class _QueryParser:
+    """把简单 ABAC 表达式解析为 Q 对象，仅接受字面量与 and/or。"""
+    _QUERY_OPERATORS = ('==', '!=', 'in', '>', '<')
+    _LOOKUP_SUFFIX = {'==': '', '!=': '', 'in': '__in', '>': '__gt', '<': '__lt'}
+
+    def __init__(self, tokens, model=None):
+        self.tokens = tokens
+        self.model = model
+        self.index = 0
+
+    def peek(self):
+        return self.tokens[self.index]
+
+    def consume(self):
+        token = self.tokens[self.index]
+        self.index += 1
+        return token
+
+    def parse(self):
+        if self.peek()[0] == 'eof':
+            raise AbacError('表达式为空，无法生成 Q 对象')
+        result = self.parse_or()
+        if self.peek()[0] != 'eof':
+            raise AbacError('表达式存在多余内容：%s' % self.peek()[1])
+        return result
+
+    def parse_or(self):
+        result = self.parse_and()
+        while self.peek() == ('op', 'or'):
+            self.consume()
+            result = result | self.parse_and()
+        return result
+
+    def parse_and(self):
+        result = self.parse_group()
+        while self.peek() == ('op', 'and'):
+            self.consume()
+            result = result & self.parse_group()
+        return result
+
+    def parse_group(self):
+        if self.peek() == ('punct', '('):
+            self.consume()
+            result = self.parse_or()
+            if self.consume() != ('punct', ')'):
+                raise AbacError('表达式缺少右括号')
+            return result
+        return self.parse_comparison()
+
+    def parse_comparison(self):
+        kind, value = self.consume()
+        if kind == 'op' and value == 'not':
+            raise AbacError('暂不支持 not 运算下推为 Q 对象')
+        if kind != 'ident' or value.lower() in ('true', 'false', 'null'):
+            raise AbacError('下推表达式左侧必须是字段名，实际为：%s' % value)
+        lookup = self._field_lookup(value)
+        kind, operator = self.consume()
+        if kind == 'eof':
+            raise AbacError('比较表达式缺少运算符')
+        if kind != 'op' or operator not in self._QUERY_OPERATORS:
+            raise AbacError(
+                '不支持下推的运算符：%s；仅支持 ==、!=、in、>、< 与 and/or 组合' % operator
+            )
+        if operator == 'in':
+            right = self._parse_literal_list()
+        else:
+            right = self._parse_literal()
+        if operator in ('>', '<') and (isinstance(right, bool) or not isinstance(right, (int, float))):
+            raise AbacError('大于/小于比较右侧必须是数字')
+        suffix = self._LOOKUP_SUFFIX[operator]
+        condition = Q(**{'%s%s' % (lookup, suffix): right})
+        return ~condition if operator == '!=' else condition
+
+    def _field_lookup(self, path):
+        parts = path.split('.')
+        if parts[0].lower() == 'resource':
+            parts = parts[1:]
+        elif parts[0].lower() in ('user', 'action', 'time', 'field'):
+            raise AbacError('上下文字段不能下推为 ORM 条件：%s' % path)
+        if not parts:
+            raise AbacError('字段名不能为空：%s' % path)
+        if self.model is not None:
+            self._validate_lookup(parts)
+        return '__'.join(parts)
+
+    def _validate_lookup(self, parts):
+        model_name = getattr(self.model, '__name__', type(self.model).__name__)
+        options = getattr(self.model, '_meta', None)
+        if options is None:
+            raise AbacError('model 参数不是 Django 模型：%s' % model_name)
+        for index, part in enumerate(parts):
+            try:
+                field = options.get_field(part)
+            except FieldDoesNotExist:
+                raise AbacError('模型 %s 不存在字段：%s' % (model_name, part))
+            if index < len(parts) - 1:
+                related = getattr(field, 'related_model', None)
+                if related is None:
+                    raise AbacError('字段 %s 不是关联字段，不能继续下推路径：%s' % (part, '.'.join(parts)))
+                options = related._meta
+
+    def _parse_literal(self):
+        kind, value = self.consume()
+        if kind == 'string':
+            quote = value[0]
+            return value[1:-1].replace(quote + '\\', quote).replace('\\\\', '\\')
+        if kind == 'number':
+            return float(value) if '.' in value else int(value)
+        if kind == 'ident':
+            lowered = value.lower()
+            if lowered == 'true':
+                return True
+            if lowered == 'false':
+                return False
+            if lowered == 'null':
+                return None
+            raise AbacError('右侧必须是字面量，不能引用上下文字段：%s' % value)
+        raise AbacError('表达式语法错误：%s' % value)
+
+    def _parse_literal_list(self):
+        if self.consume() != ('punct', '['):
+            raise AbacError('in 右侧必须以 [ 开始')
+        values = []
+        if self.peek() == ('punct', ']'):
+            raise AbacError('in 右侧列表不能为空')
+        while True:
+            values.append(self._parse_literal())
+            kind, value = self.consume()
+            if kind == 'punct' and value == ']':
+                break
+            if kind != 'punct' or value != ',':
+                raise AbacError('列表字面量格式错误，缺少逗号或右方括号')
+            if self.peek() == ('punct', ']'):
+                self.consume()
+                break
+        return values
+
+
+def expression_to_q(expression, model=None):
+    """把简单 ABAC 表达式下推为 Django ORM Q 对象，仅支持字面量与 and/or 组合。"""
+    text = str(expression or '').strip()
+    if not text:
+        raise AbacError('表达式为空，无法生成 Q 对象')
+    return _QueryParser(_tokenize(text), model=model).parse()
+
+
+# 内存命中日志，仅用于模拟与诊断，不写数据库
+ABAC_HIT_LOG = []
+
+
+def record_abac_hit(expression, context=None, allowed=False, reason='', decision='permit', matched_rules=None):
+    """写入一条内存命中记录，敏感字段值会被遮蔽后再保存。"""
+    summary = _safe_context_summary(context or {})
+    record = {
+        'expression': _mask_sensitive_expression(expression),
+        'context': summary,
+        'context_summary': summary,
+        'allowed': bool(allowed),
+        'result': 'permit' if allowed else 'deny',
+        'decision': str(decision or ''),
+        'matched_rules': [_mask_sensitive_expression(item) for item in (matched_rules or [])],
+        'reason': _mask_sensitive_expression(reason),
+        'time': timezone.now().isoformat(),
+    }
+    ABAC_HIT_LOG.append(record)
+    return dict(record)
+
+
+def clear_abac_hit_log():
+    """清空内存命中日志，返回清除的记录条数。"""
+    count = len(ABAC_HIT_LOG)
+    del ABAC_HIT_LOG[:]
+    return count
+
+
+def get_abac_hit_log():
+    """返回命中日志列表副本，避免调用方直接修改内部列表。"""
+    return [dict(record) for record in ABAC_HIT_LOG]
+
+
+def simulate_policy(expression, context, decision='permit'):
+    """模拟单条 ABAC 策略：命中时按效果返回决策，并写入一条内存命中记录。"""
+    raw_decision = str(decision or 'permit').strip().lower()
+    if raw_decision in ('permit', 'allow'):
+        effect = 'permit'
+    elif raw_decision in ('deny', 'reject'):
+        effect = 'deny'
+    else:
+        reason = '未知决策类型：%s；仅支持 permit/allow 或 deny/reject' % decision
+        result = {'allowed': False, 'matched_rules': [], 'reason': reason}
+        record_abac_hit(expression, context, False, reason, raw_decision)
+        return result
+
+    expression_text = str(expression or '').strip()
+    if not expression_text:
+        reason = '表达式为空，无法模拟'
+        result = {'allowed': False, 'matched_rules': [], 'reason': reason}
+        record_abac_hit(expression_text, context, False, reason, effect)
+        return result
+
+    try:
+        hit = evaluate_expression(expression_text, context or {})
+        error = ''
+    except (AbacError, ValueError, TypeError) as exc:
+        hit = False
+        error = str(exc)
+
+    matched = [expression_text] if hit else []
+    if error:
+        allowed = False
+        reason = '表达式求值失败：%s' % error
+    elif not hit:
+        allowed = False
+        reason = '表达式未命中，保持默认拒绝'
+    else:
+        allowed = effect == 'permit'
+        reason = '表达式命中，策略效果为%s' % ('允许' if allowed else '拒绝')
+    result = {'allowed': allowed, 'matched_rules': matched, 'reason': reason}
+    record_abac_hit(expression_text, context, allowed, reason, effect, matched)
+    return result
 
 
 def validate_expression(expression):
@@ -428,3 +723,30 @@ def filter_fields(user, action, resource, fields, extra_context=None):
         if decision.allowed and has_allow_whitelist and decision.matched:
             visible.append(field)
     return visible
+
+
+def load_abac_templates():
+    """读取内置 ABAC 模板列表，返回结构稳定的模板字典副本。"""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'abac_templates.json')
+    try:
+        with open(path, 'r', encoding='utf-8') as file_obj:
+            payload = json.load(file_obj)
+    except (OSError, ValueError) as exc:
+        raise AbacError('ABAC 模板文件读取失败：%s' % exc)
+
+    templates = payload.get('templates') if isinstance(payload, dict) else payload
+    if not isinstance(templates, list):
+        raise AbacError('ABAC 模板文件结构错误：顶层必须为 templates 列表')
+    required = (
+        'key', 'name', 'description', 'effect', 'resource', 'action', 'field',
+        'expression', 'orm_expression', 'required_context', 'sample_context',
+    )
+    result = []
+    for index, template in enumerate(templates):
+        if not isinstance(template, dict):
+            raise AbacError('ABAC 模板第 %s 项不是对象' % (index + 1))
+        missing = [field for field in required if field not in template]
+        if missing:
+            raise AbacError('ABAC 模板第 %s 项缺少字段：%s' % (index + 1, '、'.join(missing)))
+        result.append(dict(template))
+    return result

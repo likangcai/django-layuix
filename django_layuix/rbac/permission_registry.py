@@ -28,10 +28,21 @@ PAGE_PERMISSIONS = {
     '/static/layui/pages/server.html': 'server:view',
     '/static/layui/pages/log-analysis.html': 'server:view_log',
     '/static/layui/pages/abac.html': 'abac:view',
+    '/static/layui/pages/abac-debug.html': 'abac:debug',
     '/static/layui/pages/scope.html': 'scope:view',
     '/static/layui/pages/constraints.html': 'constraint:view',
     '/static/layui/pages/profile.html': 'profile:view',
+    '/static/layui/pages/token.html': 'token:view',
+    '/static/layui/pages/position-change.html': 'position_change:view',
+    '/static/layui/pages/job-level.html': 'job_level:view',
     '/static/layui/pages/frontend.html': 'frontend:view',
+    '/static/layui/pages/plugin-dependencies.html': 'plugin:view',
+    '/static/layui/pages/theme-editor.html': 'theme:view',
+    '/static/layui/pages/message.html': 'message:view',
+    '/static/layui/pages/oidc-settings.html': 'oidc:manage',
+    '/static/layui/pages/oauth2-settings.html': 'oauth2:manage',
+    '/static/layui/pages/tenant-settings.html': 'tenant:manage',
+    '/static/layui/pages/batch-task.html': 'batch:view',
     '/static/permission_demo/pages/order.html': 'permission_demo:view',
     '/static/store/pages/product.html': 'product:view',
     '/static/store/pages/category.html': 'category:view',
@@ -55,6 +66,9 @@ BUTTON_ACTIONS = {
     'set_default': ('设为默认', 'Set default'),
     'view_log': ('查看日志', 'View log'),
     'terminal': ('终端连接', 'Terminal'),
+    'send': ('发送消息', 'Send'),
+    'approve': ('审批', 'Approve'),
+    'manage': ('管理', 'Manage'),
 }
 
 PERMISSION_PREFIX_LABELS = {
@@ -81,12 +95,72 @@ PERMISSION_PREFIX_LABELS = {
     'product': ('商品管理', 'Product'),
     'category': ('分类管理', 'Category'),
     'store_order': ('订单管理', 'Order'),
+    'message': ('消息推送', 'Message Push'),
+    'batch': ('批量任务', 'Batch Task'),
+    'job_level': ('职级管理', 'Job Level'),
+    'plugin': ('插件管理', 'Plugin'),
+    'position_change': ('调岗审批', 'Position Change'),
+    'tenant': ('租户管理', 'Tenant'),
+    'token': ('访问令牌', 'Access Token'),
+    'theme': ('主题编辑器', 'Theme Editor'),
+    'oidc': ('OIDC 设置', 'OIDC Settings'),
+    'oauth2': ('OAuth2 管理', 'OAuth2 Management'),
 }
 
 PERMISSION_LABELS = {
+    'abac:debug': ('ABAC 策略调试', 'ABAC Policy Debugger'),
     'server:view_log': ('查看服务器日志', 'View Server Log'),
     'server:terminal': ('服务器终端', 'Server Terminal'),
+    'position_change:approve': ('审批调岗申请', 'Approve Position Change'),
+    'position_change:add': ('新建调岗申请', 'Create Position Change'),
+    'position_change:view': ('申请记录', 'Change Requests'),
+    'plugin:view': ('插件依赖查看', 'View Plugin Dependencies'),
+    'plugin:edit': ('插件配置', 'Plugin Configuration'),
+    'token:view': ('访问令牌', 'Access Tokens'),
+    'token:delete': ('撤销令牌', 'Revoke Token'),
+    'tenant:manage': ('租户管理', 'Tenant Management'),
+    'oidc:manage': ('OIDC 密钥管理', 'OIDC Key Management'),
+    'oauth2:manage': ('OAuth2 管理', 'OAuth2 Management'),
+    'batch:view': ('批量任务', 'Batch Tasks'),
+    'batch:edit': ('批量任务更新', 'Update Batch Task'),
 }
+
+EXTRA_PERMISSION_CODES = {
+    'position_change:approve',
+    'message:send',
+}
+
+# 代码中实际存在鉴权点或前端权限判断的权限码。
+# 目录只注册真实权限，避免“前缀 × 动作”笛卡尔积产生幽灵权限。
+ENFORCED_PERMISSION_CODES = frozenset({
+    'abac:add', 'abac:delete', 'abac:edit', 'abac:view',
+    'batch:edit', 'batch:view',
+    'ai_config:add', 'ai_config:delete', 'ai_config:edit',
+    'ai_config:set_default', 'ai_config:test', 'ai_config:view',
+    'config:add', 'config:delete', 'config:edit', 'config:view',
+    'constraint:add', 'constraint:delete', 'constraint:edit', 'constraint:view',
+    'dashboard:view',
+    'dept:add', 'dept:delete', 'dept:edit', 'dept:view',
+    'dict:add', 'dict:delete', 'dict:edit', 'dict:view',
+    'job_level:add', 'job_level:delete', 'job_level:edit', 'job_level:view',
+    'log:view',
+    'member_level:add', 'member_level:delete', 'member_level:edit', 'member_level:view',
+    'menu:add', 'menu:delete', 'menu:edit', 'menu:view',
+    'message:edit', 'message:send', 'message:view',
+    'permission:edit', 'permission:view',
+    'plugin:view', 'plugin:edit',
+    'position:add', 'position:delete', 'position:edit', 'position:view',
+    'position_change:add', 'position_change:approve', 'position_change:view',
+    'region:add', 'region:delete', 'region:edit', 'region:view',
+    'role:add', 'role:copy', 'role:delete', 'role:edit', 'role:view',
+    'scope:add', 'scope:delete', 'scope:edit', 'scope:view',
+    'tenant:manage', 'theme:view', 'oidc:manage', 'oauth2:manage',
+    'server:add', 'server:delete', 'server:edit', 'server:terminal',
+    'server:view', 'server:view_log',
+    'token:delete', 'token:view',
+    'user:add', 'user:delete', 'user:edit', 'user:reset_password',
+    'user:toggle_status', 'user:view',
+})
 
 
 def is_page_permission(code):
@@ -109,41 +183,139 @@ def page_path_for_permission(code):
     return ''
 
 
-def repair_permission_paths():
-    """为权限目录中的页面和按钮权限补齐所属页面路径。"""
-    from .models import Menu
+def _table_columns(table_name):
+    """返回当前数据库中指定表的列名集合。"""
+    from django.db import connection
 
-    updated = 0
-    rows = Menu.objects.filter(permission__gt='').select_related('parent')
-    for row in rows.iterator():
-        path = page_path_for_permission(row.permission)
-        if not path and row.parent_id and row.parent.path:
-            path = row.parent.path
-        if not path or row.path == path:
-            continue
-        Menu.objects.filter(pk=row.pk).update(path=path, update_time=timezone.now())
-        updated += 1
+    with connection.cursor() as cursor:
+        if table_name not in connection.introspection.table_names(cursor):
+            return set()
+        return {
+            column.name
+            for column in connection.introspection.get_table_description(cursor, table_name)
+        }
+
+
+def repair_permission_paths(model=None):
+    """为权限目录中的页面和按钮权限补齐所属页面路径。
+
+    历史迁移可传入旧模型状态；当前历史表结构缺少 `deleted_at` 时走原始 SQL。
+    """
+    from django.db import connection
+    from .models import Menu as CurrentMenu
+
+    Menu = model or CurrentMenu
+
+    columns = _table_columns('sys_menu')
+    if 'deleted_at' in columns:
+        updated = 0
+        rows = Menu._base_manager.filter(permission__gt='').select_related('parent')
+        for row in rows.iterator():
+            path = page_path_for_permission(row.permission)
+            if not path and row.parent_id and row.parent.path:
+                path = row.parent.path
+            if not path or row.path == path:
+                continue
+            Menu._base_manager.filter(pk=row.pk).update(
+                path=path, update_time=timezone.now()
+            )
+            updated += 1
+        if updated:
+            clear_permission_registry_cache()
+        return updated
+
+    quote = connection.ops.quote_name
+    with connection.cursor() as cursor:
+        cursor.execute(
+            'SELECT %s, %s, %s, %s FROM %s'
+            % (quote('id'), quote('permission'), quote('path'), quote('parent_id'), quote('sys_menu'))
+        )
+        rows = [
+            {'id': item[0], 'permission': item[1] or '', 'path': item[2] or '', 'parent_id': item[3]}
+            for item in cursor.fetchall()
+        ]
+        parent_paths = {row['id']: row['path'] for row in rows}
+        updated = 0
+        for row in rows:
+            path = page_path_for_permission(row['permission'])
+            if not path and row['parent_id']:
+                path = parent_paths.get(row['parent_id'], '')
+            if not path or row['path'] == path:
+                continue
+            cursor.execute(
+                'UPDATE %s SET %s = %%s, %s = %%s WHERE %s = %%s'
+                % (quote('sys_menu'), quote('path'), quote('update_time'), quote('id')),
+                [path, timezone.now(), row['id']],
+            )
+            updated += 1
+    if updated:
+        clear_permission_registry_cache()
     return updated
 
 
 def repair_permission_menu_names():
     """把历史数据库中以权限码作为名称的菜单改为可读名称。"""
+    from django.db import connection
     from django.db.models import Q
     from .models import Menu
 
-    updated = 0
-    rows = Menu.objects.exclude(permission='').filter(
-        Q(name__contains=':') | Q(name='')
-    )
-    for row in rows.iterator():
-        name = permission_label(row.permission, 'zh-hans')
-        name_en = permission_label(row.permission, 'en')
-        if row.name == name and row.name_en == name_en:
-            continue
-        Menu.objects.filter(pk=row.pk).update(
-            name=name, name_zh_hans=name, name_en=name_en, update_time=timezone.now()
+    columns = _table_columns('sys_menu')
+    if 'deleted_at' in columns:
+        updated = 0
+        rows = Menu._base_manager.exclude(permission='').filter(
+            Q(name__contains=':') | Q(name='')
         )
-        updated += 1
+        for row in rows.iterator():
+            name = permission_label(row.permission, 'zh-hans')
+            name_en = permission_label(row.permission, 'en')
+            if row.name == name and row.name_en == name_en:
+                continue
+            Menu._base_manager.filter(pk=row.pk).update(
+                name=name, name_zh_hans=name, name_en=name_en,
+                update_time=timezone.now(),
+            )
+            updated += 1
+        if updated:
+            clear_permission_registry_cache()
+        return updated
+
+    quote = connection.ops.quote_name
+    with connection.cursor() as cursor:
+        cursor.execute(
+            'SELECT %s, %s, %s, %s, %s FROM %s WHERE %s <> %%s'
+            % (
+                quote('id'), quote('permission'), quote('name'),
+                quote('name_zh_hans'), quote('name_en'), quote('sys_menu'),
+                quote('permission'),
+            ),
+            [''],
+        )
+        rows = [
+            {
+                'id': item[0], 'permission': item[1] or '', 'name': item[2] or '',
+                'name_zh_hans': item[3] or '', 'name_en': item[4] or '',
+            }
+            for item in cursor.fetchall()
+        ]
+        updated = 0
+        for row in rows:
+            if ':' not in row['name'] and row['name']:
+                continue
+            name = permission_label(row['permission'], 'zh-hans')
+            name_en = permission_label(row['permission'], 'en')
+            if row['name'] == name and row['name_en'] == name_en:
+                continue
+            cursor.execute(
+                'UPDATE %s SET %s = %%s, %s = %%s, %s = %%s, %s = %%s WHERE %s = %%s'
+                % (
+                    quote('sys_menu'), quote('name'), quote('name_zh_hans'),
+                    quote('name_en'), quote('update_time'), quote('id'),
+                ),
+                [name, name, name_en, timezone.now(), row['id']],
+            )
+            updated += 1
+    if updated:
+        clear_permission_registry_cache()
     return updated
 
 
@@ -237,11 +409,10 @@ def permission_for_path(path):
 
 @lru_cache(maxsize=1)
 def permission_catalog():
-    """返回集中目录中的全部内置权限码。"""
+    """返回实际可鉴权的页面/按钮权限码集合。"""
     codes = set(PAGE_PERMISSIONS.values())
-    for prefix in _button_prefixes():
-        for action in BUTTON_ACTIONS:
-            codes.add('%s:%s' % (prefix, action))
+    codes.update(EXTRA_PERMISSION_CODES)
+    codes.update(ENFORCED_PERMISSION_CODES)
     return sorted(codes)
 
 
@@ -387,6 +558,14 @@ def register_page_permissions():
         except IntegrityError:
             # 保留历史重复记录可读；第一条记录持有唯一键。
             continue
+    # 清理旧版本笛卡尔积生成的幽灵权限；仅处理内置目录节点，不触碰业务自定义权限。
+    stale_codes = Menu.all_objects.filter(
+        plugin_key='permission_catalog', permission_source='builtin'
+    ).exclude(permission='').exclude(
+        permission__in=set(permission_catalog())
+    )
+    stale_codes.delete()
+
     admin_role = Role.objects.filter(code='admin').first()
     if admin_role:
         admin_role.menus.add(parent)
@@ -396,4 +575,5 @@ def register_page_permissions():
             admin_role.menus.add(menu)
     repair_permission_menu_names()
     repair_permission_paths()
+    clear_permission_registry_cache()
     return created
