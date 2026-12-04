@@ -1,8 +1,8 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 # -----------------------------
 # @Author    : 影子
 # @Date      : 2026-11-26 22:19
 # @FileName  : __init__.py
 # -----------------------------
 """django-layuix - 基于 Layui 的 Django 后台主题"""
-__version__ = '2.4.85'
+__version__ = '2.4.86'

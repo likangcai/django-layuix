@@ -244,7 +244,7 @@
       "icon": "layui-icon-key",
       "path": "/static/layui/pages/token.html",
       "menu_type": 2,
-      "sort": 8,
+      "sort": 9,
       "parent": "权限管理",
       "permission": "token:view"
     },
@@ -299,7 +299,7 @@
       "icon": "layui-icon-key",
       "path": "/static/layui/pages/oidc-settings.html",
       "menu_type": 2,
-      "sort": 10,
+      "sort": 11,
       "parent": "权限管理",
       "permission": "oidc:manage"
     },
@@ -310,7 +310,7 @@
       "icon": "layui-icon-tree",
       "path": "/static/layui/pages/scope.html",
       "menu_type": 2,
-      "sort": 7,
+      "sort": 8,
       "parent": "权限管理",
       "permission": "scope:view"
     },
@@ -321,7 +321,7 @@
       "icon": "layui-icon-key",
       "path": "/static/layui/pages/oauth2-settings.html",
       "menu_type": 2,
-      "sort": 11,
+      "sort": 12,
       "parent": "权限管理",
       "permission": "oauth2:manage"
     },
@@ -343,7 +343,7 @@
       "icon": "layui-icon-group",
       "path": "/static/layui/pages/tenant-settings.html",
       "menu_type": 2,
-      "sort": 9,
+      "sort": 10,
       "parent": "权限管理",
       "permission": "tenant:manage"
     },
@@ -365,7 +365,7 @@
       "icon": "layui-icon-auz",
       "path": "/static/layui/pages/abac-debug.html",
       "menu_type": 2,
-      "sort": 12,
+      "sort": 7,
       "parent": "权限管理",
       "permission": "abac:debug"
     }

@@ -170,7 +170,7 @@ class Command(BaseCommand):
     def _ensure_142_menus(self):
         """为 1.4.2 之前创建的安装补齐 ABAC 策略和数据范围菜单。"""
         specs = [
-            ('ABAC 策略', 'ABAC Policies', 'ABAC 策略', 'layui-icon-auz', '/permission/abac', 7, '权限管理'),
+            ('ABAC 策略', 'ABAC Policies', 'ABAC 策略', 'layui-icon-auz', '/permission/abac', 6, '权限管理'),
             ('数据范围', 'Data Scope', '数据范围', 'layui-icon-tree', '/permission/data-scope', 8, '权限管理'),
         ]
         self._migrate_scope_menu()
@@ -447,7 +447,7 @@ class Command(BaseCommand):
             ('批量任务', 'Batch Tasks', '批量任务', 'layui-icon-table',
              '/static/layui/pages/batch-task.html', 'batch:view', 4, '数据管理'),
             ('ABAC 调试', 'ABAC Debugger', 'ABAC 调试', 'layui-icon-auz',
-             '/static/layui/pages/abac-debug.html', 'abac:debug', 12, '权限管理'),
+             '/static/layui/pages/abac-debug.html', 'abac:debug', 7, '权限管理'),
         ]
         admin_role = Role.objects.filter(code='admin').first()
         created_names = []
@@ -559,12 +559,12 @@ class Command(BaseCommand):
             ('权限总览', '权限管理', 4, '权限目录', 'Permission Catalog'),
             ('约束管理', '权限管理', 5, None, None),
             ('ABAC 策略', '权限管理', 6, None, None),
-            ('数据范围', '权限管理', 7, None, None),
-            ('访问令牌', '权限管理', 8, None, None),
-            ('租户管理', '权限管理', 9, None, None),
-            ('OIDC 管理', '权限管理', 10, None, None),
-            ('OAuth2 管理', '权限管理', 11, None, None),
-            ('ABAC 调试', '权限管理', 12, None, None),
+            ('ABAC 调试', '权限管理', 7, None, None),
+            ('数据范围', '权限管理', 8, None, None),
+            ('访问令牌', '权限管理', 9, None, None),
+            ('租户管理', '权限管理', 10, None, None),
+            ('OIDC 管理', '权限管理', 11, None, None),
+            ('OAuth2 管理', '权限管理', 12, None, None),
             ('部门管理', '组织人事', 1, None, None),
             ('岗位管理', '组织人事', 2, None, None),
             ('职级管理', '组织人事', 3, None, None),
@@ -843,12 +843,12 @@ class Command(BaseCommand):
             ('菜单管理', 'Menu', '菜单管理', 'layui-icon-menu-fill', '/permission/menu', 2, 3, '权限管理'),
             ('约束管理', 'Constraints', '约束管理', 'layui-icon-auz', '/system/rbac-constraints', 2, 5, '权限管理'),
             ('ABAC 策略', 'ABAC Policies', 'ABAC 策略', 'layui-icon-auz', '/permission/abac', 2, 6, '权限管理'),
-            ('数据范围', 'Data Scope', '数据范围', 'layui-icon-tree', '/permission/data-scope', 2, 7, '权限管理'),
-            ('访问令牌', 'Access Tokens', '访问令牌', 'layui-icon-key', '/static/layui/pages/token.html', 2, 8, '权限管理'),
-            ('租户管理', 'Tenant Management', '租户管理', 'layui-icon-group', '/static/layui/pages/tenant-settings.html', 2, 9, '权限管理'),
-            ('OIDC 管理', 'OIDC Management', 'OIDC 管理', 'layui-icon-key', '/static/layui/pages/oidc-settings.html', 2, 10, '权限管理'),
-            ('OAuth2 管理', 'OAuth2 Management', 'OAuth2 管理', 'layui-icon-key', '/static/layui/pages/oauth2-settings.html', 2, 11, '权限管理'),
-            ('ABAC 调试', 'ABAC Debugger', 'ABAC 调试', 'layui-icon-auz', '/static/layui/pages/abac-debug.html', 2, 12, '权限管理'),
+            ('ABAC 调试', 'ABAC Debugger', 'ABAC 调试', 'layui-icon-auz', '/static/layui/pages/abac-debug.html', 2, 7, '权限管理'),
+            ('数据范围', 'Data Scope', '数据范围', 'layui-icon-tree', '/permission/data-scope', 2, 8, '权限管理'),
+            ('访问令牌', 'Access Tokens', '访问令牌', 'layui-icon-key', '/static/layui/pages/token.html', 2, 9, '权限管理'),
+            ('租户管理', 'Tenant Management', '租户管理', 'layui-icon-group', '/static/layui/pages/tenant-settings.html', 2, 10, '权限管理'),
+            ('OIDC 管理', 'OIDC Management', 'OIDC 管理', 'layui-icon-key', '/static/layui/pages/oidc-settings.html', 2, 11, '权限管理'),
+            ('OAuth2 管理', 'OAuth2 Management', 'OAuth2 管理', 'layui-icon-key', '/static/layui/pages/oauth2-settings.html', 2, 12, '权限管理'),
 
             # ---- 组织人事 ----
             ('组织人事', 'Organization', '组织人事', 'layui-icon-group', '', 1, 2, None),

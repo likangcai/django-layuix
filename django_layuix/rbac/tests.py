@@ -7660,6 +7660,25 @@ class MenuImportTests(TestCase):
 class MenuOrderProtectionTests(TestCase):
     """菜单排序保护标记的行为测试。"""
 
+    def test_abac_policy_and_debug_are_adjacent(self):
+        """ABAC 策略与 ABAC 调试必须相邻，且权限管理组 sort 不重复。"""
+        import json
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/rbac/management/commands/init_menu.py').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn("('ABAC 策略', '权限管理', 6, None, None)", source)
+        self.assertIn("('ABAC 调试', '权限管理', 7, None, None)", source)
+
+        menus = json.loads((root / 'example/menus.json').read_text(encoding='utf-8'))
+        perm = [m for m in menus['menus'] if m.get('parent') == '权限管理']
+        sorts = [m['sort'] for m in perm]
+        self.assertEqual(len(sorts), len(set(sorts)), '权限管理组 sort 存在重复')
+        by_name = {m['name']: m['sort'] for m in perm}
+        self.assertEqual(by_name['ABAC 调试'], by_name['ABAC 策略'] + 1)
+
     def setUp(self):
         User = get_user_model()
         self.admin = User.objects.create_superuser(
