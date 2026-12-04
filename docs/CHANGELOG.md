@@ -9,6 +9,13 @@
 
 ## [Unreleased]
 
+## [2.4.89] - 2026-12-04
+
+### 🐛 发布打包修复
+- 🔴 **TOML BOM 修复** — 移除 `pyproject.toml` 的 UTF-8 BOM，修复 CI `pip install -e .` 报 `TOMLDecodeError: Invalid statement (at line 1, column 1)`
+- 🟡 **防复发测试** — 新增测试断言 pyproject.toml 无 BOM、可被 tomllib 解析且版本与包内一致
+- 🟡 **静态资源版本** — 页面缓存参数与包版本同步升级到 `2.4.89`
+
 ## [2.4.88] - 2026-12-04
 
 ### 📖 管理命令文档补全

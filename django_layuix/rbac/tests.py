@@ -7694,6 +7694,16 @@ class MenuImportTests(TestCase):
 class MenuOrderProtectionTests(TestCase):
     """菜单排序保护标记的行为测试。"""
 
+    def test_pyproject_toml_has_no_bom_and_parses(self):
+        """pyproject.toml 不能以 BOM 开头，否则 pip/tomllib 解析失败。"""
+        import tomllib
+
+        root = Path(__file__).resolve().parents[2]
+        raw = (root / 'pyproject.toml').read_bytes()
+        self.assertFalse(raw.startswith(b'\xef\xbb\xbf'), 'pyproject.toml 含 BOM 会导致发布打包失败')
+        data = tomllib.loads(raw.decode('utf-8'))
+        self.assertEqual(data['project']['version'], __import__('django_layuix').__version__)
+
     def test_all_builtin_commands_documented_in_readme(self):
         """所有库内置管理命令必须在 README 命令表中有用途说明。"""
         root = Path(__file__).resolve().parents[2]
