@@ -7400,10 +7400,10 @@ class FrontendVisibilityTests(SimpleTestCase):
             "('消息推送', '系统管理', 4",
             "('插件依赖', '系统管理', 5",
             "('批量任务', '数据管理', 4",
-            "('访问令牌', '权限管理', 8",
-            "('租户管理', '权限管理', 9",
-            "('OIDC 管理', '权限管理', 10",
-            "('OAuth2 管理', '权限管理', 11",
+            "('访问令牌', '权限管理', 9",
+            "('租户管理', '权限管理', 10",
+            "('OIDC 管理', '权限管理', 11",
+            "('OAuth2 管理', '权限管理', 12",
         ):
             self.assertIn(marker, source)
         from .menu_permissions import MENU_VIEW_PERMISSIONS
