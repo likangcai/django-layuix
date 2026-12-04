@@ -1024,6 +1024,8 @@ LAYUIX_SCOPE_TREE = {
 | `load_regions` | 加载中国省/市/县/街道/村社区地区数据 | `--file`、`--truncate`、`--dry-run`、`--skip-streets`、`--include-villages` | 是，`--dry-run` 除外 |
 | `repair_region_parents` | 按行政编码回填地区父子关系 | `--dry-run`、`--batch-size` | 是，`--dry-run` 除外 |
 | `cleanup_expired_tokens` | 清理过期 Token 与缓存状态 | `--dry-run`、`--batch-size` | 是，`--dry-run` 除外 |
+| `init_message_templates` | 初始化消息推送默认模板（markdown/html/text 各一个） | `--force` | 是 |
+| `install_plugin` | 安装并热加载插件（纯 Python 即时生效，含模型需迁移重启） | `<key>`、`<module_path>`、`--package` | 是 |
 | `rename_app_labels` | 旧库升级：修正迁移记录与 ContentType 的 app label | 无 | 是 |
 | `sync_db_comments` | 生成或写入数据库表/字段中文注释 | `--app-label`、`--output`、`--apply`、`--no-columns`、`--exclude-auto-created` | 仅 `--apply` 时 |
 | `menu_dry_run` | 校验 JSON 菜单声明并输出预览 | `--file`（必填）、`--plugin-key`、`--json` | 否 |
@@ -1180,6 +1182,30 @@ python manage.py cleanup_expired_tokens --batch-size 1000
 ```
 
 可配合 cron 或 Celery Beat 定时执行；详细说明见 [Token 认证指南](docs/TOKEN_AUTH_GUIDE.md)。
+
+#### init_message_templates
+
+单独补建消息推送默认模板（markdown / html / text 各一个），幂等，已存在的 code 会跳过。完整配置见 [消息推送指南](docs/MESSAGE_PUSH_GUIDE.md)。
+
+```bash
+python manage.py init_message_templates          # 已存在则跳过
+python manage.py init_message_templates --force  # 已存在也更新为代码默认内容
+```
+
+`init_menu` 建库时已包含这 3 个模板；仅在模板被误删或需要重置时使用本命令。`--force` 会覆盖用户对默认模板的自定义修改。
+
+#### install_plugin
+
+命令行安装并热加载插件。纯 Python 插件安装后即时生效；含 Django 模型或 `INSTALLED_APPS` 变更的插件需要执行 `migrate` 并重启服务。详见 [插件指南](docs/PLUGIN_GUIDE.md)。
+
+```bash
+python manage.py install_plugin my_plugin my_plugin.apps
+python manage.py install_plugin my_plugin my_plugin.apps --package 'my-plugin==1.2.0'
+```
+
+- `key`：插件唯一标识；`module_path`：Python 模块导入路径
+- `--package`：可选，先用当前解释器 `pip` 安装指定包/版本约束
+- 命令输出会提示代码加载、菜单注册数量，以及是否需要 migrate 与重启
 
 #### rename_app_labels
 

@@ -7694,6 +7694,23 @@ class MenuImportTests(TestCase):
 class MenuOrderProtectionTests(TestCase):
     """菜单排序保护标记的行为测试。"""
 
+    def test_all_builtin_commands_documented_in_readme(self):
+        """所有库内置管理命令必须在 README 命令表中有用途说明。"""
+        root = Path(__file__).resolve().parents[2]
+        readme = (root / 'README.md').read_text(encoding='utf-8-sig')
+        command_dirs = [
+            root / 'django_layuix/management/commands',
+            root / 'django_layuix/rbac/management/commands',
+        ]
+        missing = []
+        for directory in command_dirs:
+            for path in directory.glob('*.py'):
+                if path.name == '__init__.py':
+                    continue
+                if '`%s`' % path.stem not in readme:
+                    missing.append(path.stem)
+        self.assertEqual(missing, [], 'README 缺少命令说明：%s' % ', '.join(sorted(missing)))
+
     def test_abac_policy_and_debug_are_adjacent(self):
         """ABAC 策略与 ABAC 调试必须相邻，且权限管理组 sort 不重复。"""
         import json
