@@ -756,7 +756,7 @@ class Rbac142EnhancementTests(TestCase):
         rows = get_default_configs()
         keys = [row['key'] for row in rows]
         self.assertEqual(len(keys), len(set(keys)))
-        self.assertEqual(len(keys), 17)
+        self.assertEqual(len(keys), 18)
         for row in rows:
             self.assertTrue(all(field in row for field in ('value', 'description', 'config_type', 'sort')))
         for required in (
@@ -7365,7 +7365,10 @@ class FrontendVisibilityTests(SimpleTestCase):
 
     def test_packaging_extras_follow_install_profiles(self):
         """安装形态与 pyproject extras 保持一致。"""
-        import tomllib
+        try:
+            import tomllib
+        except ImportError:  # Python < 3.11，核心依赖提供 tomli
+            import tomli as tomllib
         root = Path(__file__).resolve().parents[2]
         config = tomllib.loads((root / 'pyproject.toml').read_text(encoding='utf-8-sig'))
         project = config['project']
@@ -7697,7 +7700,10 @@ class MenuOrderProtectionTests(TestCase):
 
     def test_pyproject_toml_has_no_bom_and_parses(self):
         """pyproject.toml 不能以 BOM 开头，否则 pip/tomllib 解析失败。"""
-        import tomllib
+        try:
+            import tomllib
+        except ImportError:  # Python < 3.11，核心依赖提供 tomli
+            import tomli as tomllib
 
         root = Path(__file__).resolve().parents[2]
         raw = (root / 'pyproject.toml').read_bytes()

@@ -9,6 +9,13 @@
 
 ## [Unreleased]
 
+## [2.4.92] - 2026-12-04
+
+### 🐛 CI 全量测试修复（Python 3.9）
+- 🔴 **tomllib 兼容** — Python 3.9 无内置 `tomllib`，两处测试改为 `try import tomllib / except import tomli as tomllib`；核心依赖新增 `tomli>=2.0; python_version < '3.11'`
+- 🟡 **配置数量断言** — `test_system_config_defaults_are_complete` 期望值从 17 同步为 18（`mail_config` 早已加入）
+- 🟡 **静态资源版本** — 页面缓存参数与包版本同步升级到 `2.4.92`
+
 ## [2.4.91] - 2026-12-04
 
 ### 🐛 CI 测试断言同步
