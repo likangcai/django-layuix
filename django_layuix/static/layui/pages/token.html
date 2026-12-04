@@ -6,8 +6,8 @@
     <title data-i18n="token.title">访问令牌</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.86">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.86">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.87">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.87">
     <script>
         (function() {
             var themeMode = 'light';
@@ -46,6 +46,7 @@
             <select id="tokenStatusFilter" aria-label="{{ t('token.status') }}">
                 <option value="">{{ t('token.allStatus') }}</option>
                 <option value="1">{{ t('token.active') }}</option>
+                <option value="2">{{ t('token.expired') }}</option>
                 <option value="0">{{ t('token.revoked') }}</option>
             </select>
             <div class="token-toolbar-actions">
@@ -61,7 +62,9 @@
 </div>
 
 <script type="text/html" id="tokenStatusTpl">
-    {{# if(d.status === 1){ }}
+    {{# if(d.display_status === 2){ }}
+    <span class="layui-badge layui-bg-orange">{{ t('token.expired') }}</span>
+    {{# } else if(d.display_status === 1){ }}
     <span class="layui-badge layui-bg-green">{{ t('token.active') }}</span>
     {{# } else { }}
     <span class="layui-badge layui-bg-gray">{{ t('token.revoked') }}</span>
@@ -77,14 +80,14 @@
 
 <!-- 撤销按钮不再由 LayuiUI.hasPerm('token:delete') 控制：用户可撤销自己的令牌 -->
 <script type="text/html" id="tokenOperateTpl">
-    {{# if(d.status === 1){ }}
+    {{# if(d.display_status === 1){ }}
     <button type="button" class="layui-btn layui-btn-xs layui-btn-danger" lay-event="revoke">{{ t('token.revoke') }}</button>
     {{# } }}
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=2.4.86"></script>
-<script src="/static/layui/js/i18n.js?v=2.4.86"></script>
+<script src="/static/layui/js/common.js?v=2.4.87"></script>
+<script src="/static/layui/js/i18n.js?v=2.4.87"></script>
 <script>
 I18N.getLang();
 renderI18n();

@@ -853,20 +853,45 @@ def api_token_list(request):
     status = request.GET.get('status')
     if status not in (None, ''):
         try:
-            queryset = queryset.filter(status=int(status))
+            status_value = int(status)
         except (TypeError, ValueError):
+            return error_response(_('状态值无效'), 400)
+        from django.utils import timezone
+        now = timezone.now()
+        if status_value == 1:  # 有效：未撤销且未过期
+            queryset = queryset.filter(status=1, expires_at__gt=now)
+        elif status_value == 2:  # 已过期：未撤销但已过有效期
+            queryset = queryset.filter(status=1, expires_at__lte=now)
+        elif status_value == 0:
+            queryset = queryset.filter(status=0)
+        else:
             return error_response(_('状态值无效'), 400)
 
     current_jti = _current_request_token_jti(request)
 
     def payload(row):
+        # 数据库 status 仅表示是否撤销；实际是否有效还取决于过期时间。
+        # 展示层按 (status, expires_at) 计算 display_status，避免过期仍显示"有效"。
+        from django.utils import timezone
+        is_expired = bool(row.status == 1 and row.expires_at and row.expires_at <= timezone.now())
+        if row.status == 0:
+            display_status = 0
+            status_label = _('已撤销')
+        elif is_expired:
+            display_status = 2
+            status_label = _('已过期')
+        else:
+            display_status = 1
+            status_label = _('有效')
         return {
             'id': row.pk,
             'jti': row.jti,
             'is_current': bool(current_jti and row.jti == current_jti),
             'token_type': row.token_type,
             'status': row.status,
-            'status_label': _('有效') if row.status == 1 else _('已撤销'),
+            'display_status': display_status,
+            'is_expired': is_expired,
+            'status_label': status_label,
             'device': row.device or 'Unknown',
             'client_ip': row.client_ip,
             'user_agent': row.user_agent,

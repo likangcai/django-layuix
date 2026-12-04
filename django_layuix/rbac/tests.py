@@ -3827,6 +3827,40 @@ class RuntimeGovernanceTests(TestCase):
         )
         self.assertIn("'/static/layui/pages/token.html': 'token:view'", common_js)
 
+    def test_expired_token_shows_expired_status(self):
+        """过期但未撤销的令牌必须显示"已过期"，不再误报"有效"。"""
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import AuthToken
+
+        now = timezone.now()
+        expired = AuthToken.objects.create(
+            user=self.admin, jti='expired-jti', issued_at=now - timedelta(days=2),
+            expires_at=now - timedelta(days=1), status=1,
+        )
+        active = AuthToken.objects.create(
+            user=self.admin, jti='active-jti', issued_at=now,
+            expires_at=now + timedelta(days=1), status=1,
+        )
+        response = self.client.get('/admin/api/rbac/tokens/')
+        self.assertEqual(response.status_code, 200)
+        rows = {r['jti']: r for r in response.json()['data']['list']}
+        self.assertEqual(rows[expired.jti]['display_status'], 2)
+        self.assertEqual(rows[expired.jti]['status_label'], '已过期')
+        self.assertTrue(rows[expired.jti]['is_expired'])
+        self.assertEqual(rows[active.jti]['display_status'], 1)
+
+        # 筛选：有效不含过期令牌，已过期只含过期未撤销令牌
+        only_active = self.client.get('/admin/api/rbac/tokens/?status=1')
+        self.assertNotIn(expired.jti, [r['jti'] for r in only_active.json()['data']['list']])
+        only_expired = self.client.get('/admin/api/rbac/tokens/?status=2')
+        self.assertEqual([r['jti'] for r in only_expired.json()['data']['list']], [expired.jti])
+
+        page = (Path(__file__).resolve().parents[2]
+                / 'django_layuix/static/layui/pages/token.html').read_text(encoding='utf-8-sig')
+        self.assertIn('d.display_status === 2', page)
+        self.assertIn("'token.expired'", page)
+
     def test_api_messages_translate_to_english(self):
         root = Path(__file__).resolve().parents[2]
         from django.utils.translation import gettext_lazy as _, override
