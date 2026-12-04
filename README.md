@@ -52,7 +52,7 @@ pip install django-layuix[ops]   # 运维管理相关（服务器管理、SSH �
 pip install django-layuix[ai]    # AI 日志分析或 AI 相关功能
 ```
 
-> 说明：extras 控制可选依赖，不拆分 wheel。代码与页面始终随包发布；运维与 AI 功能在依赖可用时启用。WebSSH 与 OpenAI 可选依赖需要 Python ≥ 3.10，Python 3.8/3.9 可安装基础功能。
+> 说明：extras 控制可选依赖，不拆分 wheel。代码与页面始终随包发布；运维与 AI 功能在依赖可用时启用。WebSSH 与 OpenAI 可选依赖需要 Python ≥ 3.10，Python 3.9 可安装基础功能。
 
 ### 2. 标准配置（必需步骤）
 
@@ -1350,9 +1350,9 @@ django-layuix 内置深色/浅色双模式切换功能：
 
 ## 环境要求
 
-- **Python**：3.8–3.14（CI 实际验证 3.8–3.14；3.8/3.9/3.14 仅验证核心依赖）
+- **Python**：3.9–3.14（CI 实际验证 3.9–3.14；3.9/3.14 仅验证核心依赖）
 - **Django**：4.2–6.1，需按 Python 版本选择兼容组合
-- 推荐组合：Python 3.12/3.13 + Django 5.2/6.0/6.1；旧环境建议 Python 3.8/3.9 + Django 4.2 LTS；Python 3.14 建议 Django 6.0/6.1
+- 推荐组合：Python 3.12/3.13 + Django 5.2/6.0/6.1；旧环境建议 Python 3.9 + Django 4.2 LTS；Python 3.14 建议 Django 6.0/6.1
 - 核心依赖：`Django>=4.2`、`psutil>=5.9.0`、`Pillow>=9.0.0`（头像 `ImageField` 需要）
 
 完整矩阵与兼容处理见 [COMPATIBILITY.md](docs/COMPATIBILITY.md)。

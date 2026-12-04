@@ -3946,13 +3946,12 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('`Django>=4.2,<7`', compatibility)
         self.assertIn("python_version >= '3.10'", compatibility)
 
-    def test_ci_covers_python_3_8_and_3_9_core(self):
+    def test_ci_covers_python_3_9_to_3_14(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / '.github/workflows/release.yml').read_text(encoding='utf-8')
-        self.assertIn('python: "3.8"', workflow)
+        self.assertNotIn('python: "3.8"', workflow)
         self.assertIn('python: "3.9"', workflow)
         self.assertIn('python: "3.14"', workflow)
-        self.assertIn('image: "python:3.8"', workflow)
         self.assertIn('image: "python:3.9"', workflow)
         self.assertIn('container: ${{ matrix.image }}', workflow)
         self.assertIn('django: "Django>=4.2,<5.0"', workflow)
@@ -3960,10 +3959,12 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('python -m pip install -e . "${{ matrix.django }}"', workflow)
         pyproject = (root / 'pyproject.toml').read_text(encoding='utf-8')
         self.assertIn('requires = ["setuptools>=82.0", "wheel"]', pyproject)
+        self.assertIn('requires-python = ">=3.9"', pyproject)
+        self.assertNotIn('"Programming Language :: Python :: 3.8"', pyproject)
         self.assertIn('"Programming Language :: Python :: 3.14"', pyproject)
         self.assertIn('"Framework :: Django :: 6.1"', pyproject)
         compatibility = (root / 'docs/COMPATIBILITY.md').read_text(encoding='utf-8')
-        self.assertIn('CI 实际验证：Python 3.8–3.14', compatibility)
+        self.assertIn('CI 实际验证：Python 3.9–3.14', compatibility)
 
     def test_list_page_heights_use_standard_helper(self):
         root = Path(__file__).resolve().parents[2]
