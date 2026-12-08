@@ -1,6 +1,6 @@
 ﻿# 运维监控与 AI 能力集成指南
 
-作者：影子（Yingzi）　版本：v1.5　日期：2026-12-08
+作者：影子（Yingzi）　版本：v1.6　日期：2026-12-08
 
 ## 1. 结论（TL;DR）
 
@@ -155,4 +155,5 @@ arq myproject.arq_worker.WorkerSettings
 ```
 
 【事实】`ops.ScheduledCommand` 通过后台配置 cron（5 段）、命令、目标服务器；`build_worker_settings()` 自动把启用的任务转成 arq cron_jobs。
-【边界】当前 cron 仅支持分钟/小时/星期的数字或 `*`；日/月字段保留在表达式中但不参与调度。复杂 cron 请直接用 arq 原生配置。未启动 worker 时任务不会执行——Web 界面只做配置，不负责调度。
+【Cron 支持】分钟/小时/星期字段支持标准写法：`*`、数字、`*/n`（如 `*/5` 每 5 分钟）、区间 `1-5`、列表 `1,3,5` 及组合 `1-5/2`。日/月字段保留在表达式中但不参与调度（arq cron 对象不直接支持 day/month）。
+【边界】**未启动 worker 时任务不会执行**：这是 ARQ 的架构——Web 界面保存的是**配置**，到点执行命令的是独立后台进程（worker）。必须在项目里建 `arq_worker.py` 并常驻运行 `arq myproject.arq_worker.WorkerSettings`，定时任务才会真正触发。

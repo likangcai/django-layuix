@@ -21,10 +21,55 @@ def get_redis_url(default='redis://127.0.0.1:6379/0'):
     return os.environ.get(REDIS_URL_ENV, default)
 
 
+def parse_cron_field(value, min_value=0, max_value=59):
+    """解析单个 cron 字段，返回 int/list/None（None 表示任意值）。
+
+    支持：*、5、*/5、1-5、1,3,5 及组合（如 1-5/2）。
+    超出范围的数值会被裁剪，避免 arq cron 抛异常。
+    """
+    if not value or value == '*':
+        return None
+
+    def clamp(number):
+        return max(min_value, min(max_value, number))
+
+    values = set()
+    for part in value.split(','):
+        step = 1
+        if '/' in part:
+            base, step_text = part.split('/', 1)
+            if not step_text.isdigit() or int(step_text) <= 0:
+                continue
+            step = int(step_text)
+        else:
+            base = part
+        if base == '*':
+            start, end = min_value, max_value
+        elif '-' in base:
+            begin, finish = base.split('-', 1)
+            if not begin.isdigit() or not finish.isdigit():
+                continue
+            start, end = int(begin), int(finish)
+        elif base.isdigit():
+            start = end = int(base)
+        else:
+            continue
+        if start > end:
+            continue
+        values.update(range(clamp(start), clamp(end) + 1, step))
+
+    if not values:
+        return None
+    ordered = sorted(values)
+    return ordered[0] if len(ordered) == 1 else ordered
+
+
 def build_cron_jobs(rows):
     """把 ScheduledCommand 行列表转成 arq cron_jobs 列表。
 
-    仅支持 5 段 cron 中的分钟/小时/星期数字或 *；复杂表达式请用 arq 原生 cron 配置。
+    支持标准 5 段 cron 的分钟、小时、星期字段（含 */n、区间、列表）。
+    日期/月份字段不参与调度——arq 的 cron 对象不直接支持 day/month 参数，
+    需要按日期调度的场景请直接用 arq 原生 cron 配置。
     """
     from arq import cron
 
@@ -34,15 +79,18 @@ def build_cron_jobs(rows):
         if len(parts) != 5:
             continue
         minute, hour, dom, month, dow = parts
-
-        def parse(value):
-            if value == '*' or not value.isdigit():
-                return None
-            return int(value)
+        # arq 星期：0=周一 ... 6=周日；标准 cron：0=周日。做兼容映射：7->0
+        weekday = parse_cron_field(dow, 0, 7)
+        if isinstance(weekday, list):
+            weekday = [0 if value == 7 else value for value in weekday]
+        elif weekday == 7:
+            weekday = 0
 
         jobs.append(cron(
             run_scheduled_command,
-            minute=parse(minute), hour=parse(hour), weekday=parse(dow),
+            minute=parse_cron_field(minute, 0, 59),
+            hour=parse_cron_field(hour, 0, 23),
+            weekday=weekday,
             args=(row.pk,), unique=True,
         ))
     return jobs

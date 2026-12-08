@@ -5708,6 +5708,18 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(value, 'Theme Only')
         db.assert_not_called()
 
+    def test_cron_parser_supports_step_and_ranges(self):
+        """ARQ cron 解析支持 */n、区间、列表；前端默认 */5 必须生效。"""
+        from django_layuix.integrations.arq import parse_cron_field
+
+        self.assertEqual(parse_cron_field('*'), None)
+        self.assertEqual(parse_cron_field('5'), 5)
+        self.assertEqual(parse_cron_field('*/5'), [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55])
+        self.assertEqual(parse_cron_field('1-3'), [1, 2, 3])
+        self.assertEqual(parse_cron_field('1,3,5'), [1, 3, 5])
+        self.assertEqual(parse_cron_field('invalid'), None)
+        self.assertEqual(parse_cron_field('99', 0, 23), 23)
+
     def test_ops_automation_models_and_time_fields(self):
         """P1/P2：凭据/审计/定时任务模型存在，时间字段已统一为 create_time/update_time。"""
         import os
