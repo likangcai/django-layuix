@@ -78,7 +78,7 @@ LAYUI_CONFIG = {
 ```
 
 【事实】`theme_only=True` 时，`LayuiAdminSite.each_context()` 与 `layui_config` 模板标签不会查询 `SystemConfig` 表，因此无需执行 `init_menu`、无需 `AUTH_USER_MODEL` 切换；Django 自带的用户/权限体系照常工作。
-【事实】主题-only **包含 Dashboard 与主题编辑器**：侧栏显示"仪表盘 + 系统管理 → 主题编辑器"。核心注入轻量 `/api/core/system-info/`（CPU/内存/磁盘/网络，仅依赖 psutil）与 `/api/core/theme/`（session 存储自定义主题，不依赖 UserProfile 字段）；Dashboard 自动切换到核心 API 并隐藏需 RBAC 的用户/角色统计卡片。
+【事实】主题-only **包含 Dashboard**：核心注入轻量 `/api/core/system-info/`（CPU/内存/磁盘/网络，仅依赖 psutil）；Dashboard 自动切换到该 API 并隐藏需 RBAC 的用户/角色统计卡片。
 【边界】主题-only 模式下不提供 RBAC 菜单、访问令牌、消息推送、组织人事等页面。若后续需要这些能力，再加入 `django_layuix.rbac` 并按"标准配置"设置 `AUTH_USER_MODEL`。
 
 ### 2. 标准配置（必需步骤）

@@ -50,13 +50,12 @@ class LayuiAdminSite(AdminSite):
         self._registry = site._registry
         # 核心轻量 API（主题-only 模式下 Dashboard 的数据源）
         from django.urls import include, path
-        from .core_api import core_mode_view, core_theme_view, system_info_view
+        from .core_api import core_mode_view, system_info_view
         from . import urls as core_urls
 
         core_patterns = [
             path('api/core/mode/', core_mode_view, name='layui_core_mode'),
             path('api/core/system-info/', system_info_view, name='layui_core_system_info'),
-            path('api/core/theme/', core_theme_view, name='layui_core_theme'),
         ]
         if getattr(core_urls, 'urlpatterns', None):
             core_patterns.append(path('api/core/', include((core_urls.urlpatterns, 'core'))))
