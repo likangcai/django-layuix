@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 # -----------------------------
 # @Author    : 影子（Yingzi）
 # @Date      : 2026-12-08
@@ -31,15 +31,15 @@ class AIModelConfig(models.Model):
     is_default = models.BooleanField('默认配置', default=False, help_text='标记为默认使用的配置')
     is_active = models.BooleanField('启用状态', default=True)
     description = models.TextField('描述', blank=True, default='')
-    created_at = models.DateTimeField('创建时间', auto_now_add=True)
-    updated_at = models.DateTimeField('更新时间', auto_now=True)
+    create_time = models.DateTimeField('创建时间', auto_now_add=True)
+    update_time = models.DateTimeField('更新时间', auto_now=True)
 
     class Meta:
         # 保持原表名：拆 App 不需要数据迁移
         db_table = 'ops_ai_model_config'
         verbose_name = 'AI模型配置'
         verbose_name_plural = verbose_name
-        ordering = ['-is_default', '-created_at']
+        ordering = ['-is_default', '-create_time']
 
     def __str__(self):
         default_mark = ' [默认]' if self.is_default else ''
@@ -69,8 +69,8 @@ class PromptTemplate(models.Model):
     variables = models.JSONField('变量列表', default=list, blank=True)
     is_active = models.BooleanField('启用', default=True)
     description = models.TextField('描述', blank=True, default='')
-    created_at = models.DateTimeField('创建时间', auto_now_add=True)
-    updated_at = models.DateTimeField('更新时间', auto_now=True)
+    create_time = models.DateTimeField('创建时间', auto_now_add=True)
+    update_time = models.DateTimeField('更新时间', auto_now=True)
 
     class Meta:
         db_table = 'ai_prompt_template'
@@ -109,8 +109,8 @@ class SkillDefinition(models.Model):
                               help_text='技能参数，如超时、输出格式等')
     is_active = models.BooleanField('启用', default=True)
     sort = models.IntegerField('排序', default=0)
-    created_at = models.DateTimeField('创建时间', auto_now_add=True)
-    updated_at = models.DateTimeField('更新时间', auto_now=True)
+    create_time = models.DateTimeField('创建时间', auto_now_add=True)
+    update_time = models.DateTimeField('更新时间', auto_now=True)
 
     class Meta:
         db_table = 'ai_skill_definition'
@@ -143,8 +143,8 @@ class MCPServer(models.Model):
     timeout = models.IntegerField('超时(秒)', default=30)
     is_active = models.BooleanField('启用', default=True)
     description = models.TextField('描述', blank=True, default='')
-    created_at = models.DateTimeField('创建时间', auto_now_add=True)
-    updated_at = models.DateTimeField('更新时间', auto_now=True)
+    create_time = models.DateTimeField('创建时间', auto_now_add=True)
+    update_time = models.DateTimeField('更新时间', auto_now=True)
 
     class Meta:
         db_table = 'ai_mcp_server'

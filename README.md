@@ -1428,7 +1428,7 @@ django-layuix 内置深色/浅色双模式切换功能：
 |------|------|---------------|---------|--------|
 | L1 | **Layui 主题 / Admin 皮肤** | `django_layuix`（+ `LAYUI_CONFIG.theme_only=True`） | 无 | ✅ 最低要求 |
 | L2 | **RBAC 引擎**（用户/角色/菜单/权限/Token/多租户/OAuth2/消息推送等） | 再加 `django_layuix.rbac` + `AUTH_USER_MODEL` | 无 | 🔵 按需 |
-| L3 | 服务器管理 + 日志查看 | 再加 `django_layuix.ops` | `paramiko`（`[ops]`） | 🔵 可选 |
+| L3 | 服务器管理 + 日志查看 + 批量执行 + ARQ 定时任务 | 再加 `django_layuix.ops` | `paramiko`/`arq`（`[ops]`） | 🔵 可选 |
 | L3 | Web SSH 终端 | 同上 | `webssh`（`[ops]`）+ 运行 wssh 服务 | 🔵 可选 |
 | L3 | AI 日志分析 | 同上（AI 代码在 ops 内） | `openai`（`[ai]`）+ 配置 AI Key | 🔵 可选 |
 

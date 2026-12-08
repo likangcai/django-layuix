@@ -1635,6 +1635,7 @@ var PAGE_PERMISSION_MAP = {
     '/static/layui/pages/ai-config.html': 'ai_config:view',
     '/static/layui/pages/ai-capabilities.html': 'ai_config:view',
     '/static/layui/pages/monitor.html': 'server:view',
+    '/static/layui/pages/ops-automation.html': 'server:view',
     '/static/layui/pages/server.html': 'server:view',
     '/static/layui/pages/log-analysis.html': 'server:view_log',
     '/static/layui/pages/abac.html': 'abac:view',

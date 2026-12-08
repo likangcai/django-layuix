@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 # -----------------------------
 # @Author    : 影子
 # @Date      : 2026-11-26 22:19
@@ -30,7 +30,7 @@ class ServerAdmin(admin.ModelAdmin):
 
 
 class AIModelConfigAdmin(admin.ModelAdmin):
-    list_display = ['id', 'name', 'provider', 'model', 'is_default', 'is_active', 'created_at']
+    list_display = ['id', 'name', 'provider', 'model', 'is_default', 'is_active', 'create_time']
     list_filter = ['provider', 'is_default', 'is_active']
     search_fields = ['name', 'model', 'base_url']
     list_editable = ['is_default', 'is_active']
@@ -48,7 +48,7 @@ class AIModelConfigAdmin(admin.ModelAdmin):
         }),
     )
     
-    readonly_fields = ['created_at', 'updated_at']
+    readonly_fields = ['create_time', 'update_time']
 
 
 admin.site.register(Server, ServerAdmin)

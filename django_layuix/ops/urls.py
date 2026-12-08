@@ -21,6 +21,20 @@ urlpatterns = [
     path('servers/<int:pk>/log/', views.server_log, name='ops_server_log'),
     path('servers/<int:pk>/exec/', views.server_exec, name='ops_server_exec'),
 
+    # ARQ 定时任务
+    path('scheduled-commands/', views.scheduled_command_list, name='ops_scheduled_list'),
+    path('scheduled-commands/save/', views.scheduled_command_save, name='ops_scheduled_save'),
+    path('scheduled-commands/<int:pk>/delete/', views.scheduled_command_delete, name='ops_scheduled_delete'),
+
+    # 批量执行与审计
+    path('batch-exec/', views.batch_exec, name='ops_batch_exec'),
+    path('ssh-logs/', views.ssh_operation_log_list, name='ops_ssh_log_list'),
+
+    # SSH 凭据管理
+    path('credentials/', views.credential_list, name='ops_credential_list'),
+    path('credentials/save/', views.credential_save, name='ops_credential_save'),
+    path('credentials/<int:pk>/delete/', views.credential_delete, name='ops_credential_delete'),
+
     # 第三方监控平台集成
     path('monitor/list/', views.monitor_platform_list, name='ops_monitor_list'),
     path('monitor/save/', views.monitor_platform_save, name='ops_monitor_save'),

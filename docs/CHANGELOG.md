@@ -9,6 +9,17 @@
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-08
+
+### 🚀 运维自动化 P1/P2 + DB 规范统一
+- 🟡 **P1a 独立凭据管理** — 新增 `ops.Credential`（Fernet 加密），`Server.credential` 可复用；SSH 优先用凭据，回退内嵌字段
+- 🟡 **P1b SSH 操作审计** — 新增 `SshOperationLog`（操作人/主机/命令/退出码/输出摘要/耗时/批次），单机与批量执行均落审计
+- 🟡 **P1c 批量执行** — `/api/ops/batch-exec/` 多主机并发（上限 10），结果汇总 + batch_id 聚合
+- 🟡 **P2 ARQ 定时任务** — `ScheduledCommand` 模型 + `integrations/arq.py` worker 配置；`[ops]` 新增 arq 依赖；cron 支持分/时/周数字与 `*`
+- 🟡 **DB 规范统一** — ops/ai 共 10 个时间字段从 created_at/updated_at 改为 create_time/update_time（RenameField 保留数据）
+- 🟡 **前端** — 新增 `ops-automation.html` 四标签配置台，server 页加入口
+- 🟡 **静态资源版本** — 页面缓存参数与包版本同步升级到 `3.1.0`
+
 ## [3.0.0] - 2026-12-08
 
 ### ⚠️ 破坏性变更：移除 AI 旧接口兼容 + 全面缺陷修复

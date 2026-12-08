@@ -1,6 +1,6 @@
 ﻿# 运维监控与 AI 能力集成指南
 
-作者：影子（Yingzi）　版本：v1.3　日期：2026-12-08
+作者：影子（Yingzi）　版本：v1.4　日期：2026-12-08
 
 ## 1. 结论（TL;DR）
 
@@ -118,3 +118,39 @@ python manage.py encrypt_ops_credentials
 ## 8. 参考项目对标
 
 详见 `OPS_PLATFORM_GAP_ANALYSIS.md`：逐一核对 AdminSet / Spug / OpsAnt / Orion / Rancher 的真实能力，并说明本项目"轻量 Admin 扩展"定位下哪些值得补、哪些不该搬入。
+
+## 9. 批量执行、审计与 ARQ 定时任务（3.1.0+）
+
+### 9.1 SSH 凭据管理
+
+【事实】`ops.Credential` 集中存放密码/私钥（Fernet 加密，同 Server 凭据），`Server.credential` 可引用它；`get_ssh_client()` 优先使用复用凭据，未配置时回退 Server 内嵌字段。
+【API】`/admin/api/ops/credentials/`（列表）、`/save/`（新建/更新）、`/<id>/delete/`（删除）。掩码 `******` 表示不修改原值。
+
+### 9.2 SSH 操作审计
+
+【事实】`ops.SshOperationLog` 记录操作人、目标服务器、命令、退出码、输出摘要（截断 2000 字符）、耗时、成功标志与批次 ID。单机 `server_exec` 与批量执行均写审计。
+【API】`GET /admin/api/ops/ssh-logs/`，支持 `server_id`/`success`/`batch_id` 过滤。
+【边界】只保存输出摘要不保存完整输出，避免日志表膨胀；危险命令黑名单在审计前拦截（被拦截命令不写入审计，因为未执行）。
+
+### 9.3 批量命令执行
+
+【API】`POST /admin/api/ops/batch-exec/`，请求体 `{"server_ids":[1,2],"command":"uptime","timeout":30}`。
+【事实】ThreadPoolExecutor 并发上限 10；返回每服务器结果 + `batch_id` + 成功计数；所有结果均写审计，可用 batch_id 聚合。
+
+### 9.4 ARQ 定时任务
+
+【启用】`pip install django-layuix[ops]`（含 `arq>=0.26`），在项目建 worker 配置：
+
+```python
+# myproject/arq_worker.py
+from django_layuix.integrations.arq import build_worker_settings
+WorkerSettings = build_worker_settings()
+```
+
+```bash
+export LAYUIX_ARQ_REDIS_URL='redis://127.0.0.1:6379/0'
+arq myproject.arq_worker.WorkerSettings
+```
+
+【事实】`ops.ScheduledCommand` 通过后台配置 cron（5 段）、命令、目标服务器；`build_worker_settings()` 自动把启用的任务转成 arq cron_jobs。
+【边界】当前 cron 仅支持分钟/小时/星期的数字或 `*`；日/月字段保留在表达式中但不参与调度。复杂 cron 请直接用 arq 原生配置。未启动 worker 时任务不会执行——Web 界面只做配置，不负责调度。

@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 # -----------------------------
 # @Author    : 影子（Yingzi）
 # @Date      : 2026-12-08
@@ -36,7 +36,7 @@ def _load_ai_configs():
     
     configs = []
     try:
-        db_configs = AIModelConfig.objects.all().order_by('-is_default', '-created_at')
+        db_configs = AIModelConfig.objects.all().order_by('-is_default', '-create_time')
         for cfg in db_configs:
             configs.append({
                 'id': str(cfg.id),
@@ -47,8 +47,8 @@ def _load_ai_configs():
                 'model': cfg.model,
                 'is_default': cfg.is_default,
                 'is_active': cfg.is_active,
-                'create_time': fmt_time(cfg.created_at),
-                'update_time': fmt_time(cfg.updated_at),
+                'create_time': fmt_time(cfg.create_time),
+                'update_time': fmt_time(cfg.update_time),
             })
     except Exception:
         pass
@@ -298,10 +298,10 @@ def ai_config_delete(request, config_id):
         return error_response(_('配置不存在'), 404)
     # 若删除的是默认配置，把剩余第一条启用配置设为默认
     if not AIModelConfig.objects.filter(is_default=True).exists():
-        first = AIModelConfig.objects.filter(is_active=True).order_by('-created_at').first()
+        first = AIModelConfig.objects.filter(is_active=True).order_by('-create_time').first()
         if first:
             first.is_default = True
-            first.save(update_fields=['is_default', 'updated_at'])
+            first.save(update_fields=['is_default', 'update_time'])
     return success_response(msg=_('配置已删除'))
 
 
@@ -467,7 +467,7 @@ def _resource_list_response(model, request):
             'id': row.pk, 'name': row.name, 'code': row.code,
             'is_active': row.is_active,
             'description': getattr(row, 'description', ''),
-            'created_at': fmt_time(getattr(row, 'created_at', None)),
+            'create_time': fmt_time(getattr(row, 'create_time', None)),
         }
         if isinstance(row, PromptTemplate):
             item.update({'category': row.category, 'content': row.content,

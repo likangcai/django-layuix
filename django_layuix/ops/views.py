@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 # -----------------------------
 # @Author    : 影子
 # @Date      : 2026-11-26 22:19
@@ -335,11 +335,65 @@ def server_log(request, pk):
         return error_response(f'获取日志失败: {str(e)}', 500)
 
 
+DANGEROUS_COMMAND_PATTERNS = [
+    r'rm\s+-rf\s+/', r'dd\s+if=', r'mkfs\.', r'shutdown',
+    r'reboot', r'chmod\s+777\s+/', r'>\s*/etc/', r'curl.*\|.*bash',
+    r'wget.*\|.*bash', r':\(\)\{.*\};', r'nc\s+-[el]', r'ncat\s+-[el]',
+]
+
+
+def check_command_safety(command):
+    """返回 None 表示安全，否则返回拦截原因。"""
+    for pattern in DANGEROUS_COMMAND_PATTERNS:
+        if re.search(pattern, command, re.IGNORECASE):
+            return '该命令存在安全风险，已被拦截'
+    return None
+
+
+def execute_on_server(server, command, user=None, batch_id='', timeout=30):
+    """在单台服务器执行命令并写审计日志。返回 (result_dict, error_response_or_None)。"""
+    import time
+    from .models import SshOperationLog
+
+    started = time.monotonic()
+    exit_code, output, error, failure = -1, '', '', None
+    try:
+        client = server.get_ssh_client()
+        stdin, stdout, stderr = client.exec_command(command, timeout=timeout)
+        exit_code = stdout.channel.recv_exit_status()
+        output = stdout.read().decode('utf-8', errors='replace')
+        error = stderr.read().decode('utf-8', errors='replace')
+        client.close()
+    except Exception as exc:
+        failure = str(exc)[:500]
+
+    duration_ms = int((time.monotonic() - started) * 1000)
+    success = failure is None and exit_code == 0
+    SshOperationLog.objects.create(
+        user=user if getattr(user, 'is_authenticated', False) else None,
+        server=server,
+        server_snapshot='%s:%s' % (server.host, server.port),
+        command=command[:5000],
+        exit_code=exit_code,
+        output_excerpt=(output or error)[:2000],
+        duration_ms=duration_ms,
+        success=success,
+        batch_id=batch_id,
+    )
+    if failure is not None:
+        return None, error_response('命令执行失败: %s' % failure, 500)
+    return {
+        'server_id': server.pk, 'server_name': server.name,
+        'output': output, 'error': error, 'exit_code': exit_code,
+        'success': success, 'duration_ms': duration_ms,
+    }, None
+
+
 @csrf_exempt
 @api_login_required
-@api_permission_required('server:terminal')
+@api_permission_required('server:edit')
 def server_exec(request, pk):
-    """在远程服务器执行命令。"""
+    """在远程服务器执行命令（带审计）。"""
     if request.method != 'POST':
         return error_response('Method not allowed', 405)
     from .models import Server
@@ -348,37 +402,17 @@ def server_exec(request, pk):
     except Server.DoesNotExist:
         return error_response(_('服务器不存在'), 404)
 
-    body = get_request_body(request)
-    command = body.get('command', '').strip()
-
+    command = get_request_body(request).get('command', '').strip()
     if not command:
         return error_response(_('命令不能为空'), 400)
+    reason = check_command_safety(command)
+    if reason:
+        return error_response(_(reason), 403)
 
-    # 危险命令黑名单
-    dangerous_patterns = [
-        r'rm\s+-rf\s+/', r'dd\s+if=', r'mkfs\.', r'shutdown',
-        r'reboot', r'chmod\s+777\s+/', r'>\s*/etc/', r'curl.*\|.*bash',
-        r'wget.*\|.*bash', r':\(\)\{.*\};', r'nc\s+-[el]', r'ncat\s+-[el]',
-    ]
-    for pattern in dangerous_patterns:
-        if re.search(pattern, command, re.IGNORECASE):
-            return error_response(_('该命令存在安全风险，已被拦截'), 403)
-
-    try:
-        client = server.get_ssh_client()
-        stdin, stdout, stderr = client.exec_command(command, timeout=30)
-        exit_code = stdout.channel.recv_exit_status()
-        output = stdout.read().decode('utf-8', errors='replace')
-        error = stderr.read().decode('utf-8', errors='replace')
-        client.close()
-
-        return success_response({
-            'output': output,
-            'error': error,
-            'exit_code': exit_code,
-        })
-    except Exception as e:
-        return error_response(f'命令执行失败: {str(e)}', 500)
+    result, err = execute_on_server(server, command, user=getattr(request, 'user', None))
+    if err:
+        return err
+    return success_response(result)
 
 
 # ==================== 第三方监控平台集成 ====================
@@ -491,3 +525,246 @@ def monitor_platform_check(request, pk):
     row.save(update_fields=['last_check_at', 'last_check_ok', 'update_time'])
     return success_response({'ok': ok, 'detail': detail, 'target': target})
 
+
+
+# ==================== SSH 凭据管理 ====================
+
+from .models import Credential  # noqa: E402
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('server:view')
+def credential_list(request):
+    """GET /api/ops/credentials/ - 凭据列表（敏感字段不回显）。"""
+    rows = [{
+        'id': c.pk, 'name': c.name, 'code': c.code, 'cred_type': c.cred_type,
+        'is_active': c.is_active, 'description': c.description,
+        'password_set': bool(c.password), 'private_key_set': bool(c.private_key),
+        'create_time': fmt_time(c.create_time),
+    } for c in Credential.objects.all()]
+    return success_response(paginate_list(rows, request))
+
+
+@csrf_exempt
+@api_login_required
+def credential_save(request):
+    """POST /api/ops/credentials/save/ - 新建或更新凭据。"""
+    if request.method != 'POST':
+        return error_response('Method not allowed', 405)
+    body = get_request_body(request)
+    pk = body.get('id')
+    required = 'server:edit' if pk else 'server:add'
+    if not has_permission(request.user, required, request):
+        return error_response(_('无权限'), 403)
+    data = {k: body[k] for k in ('name', 'code', 'cred_type', 'password',
+                                 'private_key', 'description', 'is_active') if k in body}
+    if not data.get('name') or not data.get('code'):
+        return error_response(_('名称与标识不能为空'), 400)
+    if pk:
+        obj = Credential.objects.filter(pk=pk).first()
+        if not obj:
+            return error_response(_('凭据不存在'), 404)
+        for k, v in data.items():
+            # 掩码值表示不修改
+            if v == '******':
+                continue
+            setattr(obj, k, v)
+        obj.save()
+    else:
+        obj = Credential.objects.create(**data)
+    return success_response({'id': obj.pk}, msg=_('保存成功'))
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('server:delete')
+def credential_delete(request, pk):
+    """DELETE /api/ops/credentials/<id>/delete/ - 删除凭据。"""
+    if request.method != 'DELETE':
+        return error_response('Method not allowed', 405)
+    deleted, _ = Credential.objects.filter(pk=pk).delete()
+    if not deleted:
+        return error_response(_('凭据不存在'), 404)
+    return success_response(msg=_('删除成功'))
+
+
+# ==================== 批量命令执行 ====================
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('server:terminal')
+def batch_exec(request):
+    """POST /api/ops/batch-exec/ - 多台服务器并发执行命令。
+
+    请求体：{server_ids: [1,2], command: '...', timeout: 30}
+    并发上限 10，避免对目标环境造成过大压力。
+    """
+    import uuid
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    from .models import Server
+
+    if request.method != 'POST':
+        return error_response('Method not allowed', 405)
+    body = get_request_body(request)
+    server_ids = body.get('server_ids') or []
+    command = str(body.get('command') or '').strip()
+    if not isinstance(server_ids, list) or not server_ids:
+        return error_response(_('请选择目标服务器'), 400)
+    if not command:
+        return error_response(_('命令不能为空'), 400)
+    reason = check_command_safety(command)
+    if reason:
+        return error_response(_(reason), 403)
+    try:
+        timeout = min(max(int(body.get('timeout') or 30), 1), 300)
+    except (TypeError, ValueError):
+        return error_response(_('超时时间无效'), 400)
+
+    servers = list(Server.objects.filter(pk__in=server_ids, is_active=True))
+    if not servers:
+        return error_response(_('没有可用的目标服务器'), 404)
+
+    batch_id = 'batch-' + uuid.uuid4().hex[:16]
+    results = []
+    with ThreadPoolExecutor(max_workers=min(10, len(servers))) as pool:
+        futures = {
+            pool.submit(execute_on_server, srv, command,
+                        getattr(request, 'user', None), batch_id, timeout): srv
+            for srv in servers
+        }
+        for future in as_completed(futures):
+            srv = futures[future]
+            try:
+                result, err = future.result()
+                results.append(result or {
+                    'server_id': srv.pk, 'server_name': srv.name,
+                    'success': False, 'exit_code': -1,
+                    'output': '', 'error': (err.content.decode() if err else '执行失败'),
+                })
+            except Exception as exc:
+                results.append({
+                    'server_id': srv.pk, 'server_name': srv.name,
+                    'success': False, 'exit_code': -1,
+                    'output': '', 'error': str(exc)[:200],
+                })
+
+    results.sort(key=lambda item: item.get('server_id', 0))
+    success_count = sum(1 for item in results if item.get('success'))
+    return success_response({
+        'batch_id': batch_id, 'total': len(results), 'success': success_count,
+        'results': results,
+    })
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('server:view_log')
+def ssh_operation_log_list(request):
+    """GET /api/ops/ssh-logs/ - SSH 操作审计日志（分页）。"""
+    from .models import SshOperationLog
+
+    queryset = SshOperationLog.objects.select_related('user', 'server').all()
+    batch_id = request.GET.get('batch_id', '').strip()
+    if batch_id:
+        queryset = queryset.filter(batch_id=batch_id)
+    server_id = request.GET.get('server_id', '').strip()
+    if server_id.isdigit():
+        queryset = queryset.filter(server_id=int(server_id))
+    success = request.GET.get('success', '')
+    if success in ('0', '1'):
+        queryset = queryset.filter(success=(success == '1'))
+
+    rows = [{
+        'id': log.pk,
+        'operator': log.user.username if log.user else '-',
+        'server': log.server.name if log.server else log.server_snapshot,
+        'command': log.command[:200],
+        'exit_code': log.exit_code, 'success': log.success,
+        'duration_ms': log.duration_ms, 'batch_id': log.batch_id,
+        'output_excerpt': log.output_excerpt[:200],
+        'create_time': fmt_time(log.create_time),
+    } for log in queryset]
+    return success_response(paginate_list(rows, request))
+
+
+# ==================== ARQ 定时任务 ====================
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('server:view')
+def scheduled_command_list(request):
+    """GET /api/ops/scheduled-commands/ - 定时任务列表。"""
+    from .models import ScheduledCommand
+
+    rows = [{
+        'id': s.pk, 'name': s.name, 'code': s.code,
+        'cron_expression': s.cron_expression, 'command': s.command[:200],
+        'server_ids': list(s.servers.values_list('pk', flat=True)),
+        'timeout': s.timeout, 'is_active': s.is_active,
+        'last_run_at': fmt_time(s.last_run_at), 'description': s.description,
+    } for s in ScheduledCommand.objects.prefetch_related('servers').all()]
+    return success_response(paginate_list(rows, request))
+
+
+@csrf_exempt
+@api_login_required
+def scheduled_command_save(request):
+    """POST /api/ops/scheduled-commands/save/ - 新建或更新定时任务。"""
+    if request.method != 'POST':
+        return error_response('Method not allowed', 405)
+    from .models import ScheduledCommand
+
+    body = get_request_body(request)
+    pk = body.get('id')
+    required = 'server:edit' if pk else 'server:add'
+    if not has_permission(request.user, required, request):
+        return error_response(_('无权限'), 403)
+    cron_expression = str(body.get('cron_expression') or '').strip()
+    if len(cron_expression.split()) != 5:
+        return error_response(_('Cron 表达式必须为 5 段'), 400)
+    command = str(body.get('command') or '').strip()
+    if not command:
+        return error_response(_('命令不能为空'), 400)
+    reason = check_command_safety(command)
+    if reason:
+        return error_response(_(reason), 403)
+
+    data = {
+        'name': str(body.get('name') or '').strip(),
+        'code': str(body.get('code') or '').strip(),
+        'cron_expression': cron_expression, 'command': command,
+        'timeout': body.get('timeout') or 30,
+        'is_active': bool(body.get('is_active', True)),
+        'description': str(body.get('description') or ''),
+    }
+    if not data['name'] or not data['code']:
+        return error_response(_('名称与标识不能为空'), 400)
+    if pk:
+        obj = ScheduledCommand.objects.filter(pk=pk).first()
+        if not obj:
+            return error_response(_('任务不存在'), 404)
+        for k, v in data.items():
+            setattr(obj, k, v)
+        obj.save()
+    else:
+        obj = ScheduledCommand.objects.create(**data)
+    server_ids = body.get('server_ids') or []
+    if isinstance(server_ids, list):
+        obj.servers.set([sid for sid in server_ids if str(sid).isdigit()])
+    return success_response({'id': obj.pk}, msg=_('保存成功'))
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('server:delete')
+def scheduled_command_delete(request, pk):
+    """DELETE /api/ops/scheduled-commands/<id>/delete/ - 删除定时任务。"""
+    if request.method != 'DELETE':
+        return error_response('Method not allowed', 405)
+    from .models import ScheduledCommand
+
+    deleted, _ = ScheduledCommand.objects.filter(pk=pk).delete()
+    if not deleted:
+        return error_response(_('任务不存在'), 404)
+    return success_response(msg=_('删除成功'))

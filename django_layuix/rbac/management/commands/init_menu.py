@@ -577,6 +577,7 @@ class Command(BaseCommand):
             ('服务器管理', '运维管理', 1, None, None),
             ('AI 配置', '运维管理', 2, None, None),
             ('监控平台', '运维管理', 4, None, None),
+            ('运维自动化', '运维管理', 6, None, None),
             ('AI 能力', '运维管理', 5, None, None),
             ('操作日志', '运维管理', 3, '操作日志', 'Operation Log'),
             ('字典管理', '数据管理', 1, None, None),
@@ -872,6 +873,7 @@ class Command(BaseCommand):
             ('服务器管理', 'Server', '服务器管理', 'layui-icon-console', '/ops/server', 2, 1, '运维管理'),
             ('AI 配置', 'AI Config', 'AI 配置', 'layui-icon-light', '/ops/ai-config', 2, 2, '运维管理'),
             ('监控平台', 'Monitor Platforms', '监控平台', 'layui-icon-console', '/static/layui/pages/monitor.html', 2, 4, '运维管理'),
+            ('运维自动化', 'Ops Automation', '运维自动化', 'layui-icon-engine', '/static/layui/pages/ops-automation.html', 2, 6, '运维管理'),
             ('AI 能力', 'AI Capabilities', 'AI 能力', 'layui-icon-light', '/static/layui/pages/ai-capabilities.html', 2, 5, '运维管理'),
             ('操作日志', 'Operation Log', '操作日志', 'layui-icon-log', '/system/log', 2, 3, '运维管理'),
 

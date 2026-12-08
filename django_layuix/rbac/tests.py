@@ -5708,6 +5708,37 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(value, 'Theme Only')
         db.assert_not_called()
 
+    def test_ops_automation_models_and_time_fields(self):
+        """P1/P2：凭据/审计/定时任务模型存在，时间字段已统一为 create_time/update_time。"""
+        import os
+        from unittest import mock
+        from cryptography.fernet import Fernet
+        from django_layuix.ops.models import (
+            Credential, SshOperationLog, ScheduledCommand, MonitorPlatform, Server,
+        )
+        from django_layuix.ai.models import (
+            AIModelConfig, PromptTemplate, SkillDefinition, MCPServer,
+        )
+
+        mutable_models = (Credential, ScheduledCommand, MonitorPlatform,
+                          AIModelConfig, PromptTemplate, SkillDefinition, MCPServer)
+        for model in mutable_models + (SshOperationLog,):
+            names = {f.name for f in model._meta.fields}
+            self.assertIn('create_time', names, model.__name__)
+            self.assertNotIn('created_at', names, model.__name__)
+            self.assertNotIn('updated_at', names, model.__name__)
+        for model in mutable_models:
+            self.assertIn('update_time', {f.name for f in model._meta.fields}, model.__name__)
+
+        key = Fernet.generate_key().decode()
+        with mock.patch.dict(os.environ, {'LAYUIX_OPS_FERNET_KEY': key}):
+            cred = Credential.objects.create(name='root', code='root-pwd',
+                                             password='Secret123', cred_type='password')
+            self.assertNotEqual(cred.password, 'Secret123')
+            self.assertEqual(cred.get_password(), 'Secret123')
+        self.assertEqual(SshOperationLog._meta.db_table, 'ops_ssh_operation_log')
+        self.assertEqual(ScheduledCommand._meta.db_table, 'ops_scheduled_command')
+
     def test_review_bugs_fixed(self):
         """审查修复：AI 旧路由移除、删除真删库、新建权限、局部更新不覆盖凭据。"""
         from django.urls import resolve, Resolver404

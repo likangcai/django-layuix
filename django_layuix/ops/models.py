@@ -5,7 +5,60 @@
 # @FileName  : models.py
 # -----------------------------
 """django-layuix 运维模型，包含 SSH 服务器管理和用于智能日志分析的 AI 模型配置。"""
+from django.conf import settings
 from django.db import models
+
+
+class Credential(models.Model):
+    """SSH 凭据：集中存放密码/私钥，供多台服务器复用。
+
+    敏感字段使用与 Server 相同的 Fernet 字段级加密；密钥来自
+    LAYUIX_OPS_FERNET_KEY 环境变量。
+    """
+    TYPE_CHOICES = (('password', '密码'), ('key', '私钥'))
+    name = models.CharField('凭据名称', max_length=100)
+    code = models.CharField('标识', max_length=100, unique=True)
+    cred_type = models.CharField('凭据类型', max_length=20, choices=TYPE_CHOICES, default='password')
+    password = models.CharField('密码', max_length=500, blank=True, default='')
+    private_key = models.TextField('私钥', blank=True, default='')
+    description = models.TextField('描述', blank=True, default='')
+    is_active = models.BooleanField('启用', default=True)
+    create_time = models.DateTimeField('创建时间', auto_now_add=True)
+    update_time = models.DateTimeField('更新时间', auto_now=True)
+
+    class Meta:
+        db_table = 'ops_credential'
+        verbose_name = 'SSH凭据'
+        verbose_name_plural = verbose_name
+        ordering = ['code']
+        indexes = [
+            models.Index(fields=['is_active', 'cred_type'], name='idx_ops_cred_active_type'),
+        ]
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        from .crypto import encrypt, is_encrypted
+        encrypted_fields = set()
+        if self.password and not is_encrypted(self.password):
+            self.password = encrypt(self.password)
+            encrypted_fields.add('password')
+        if self.private_key and not is_encrypted(self.private_key):
+            self.private_key = encrypt(self.private_key)
+            encrypted_fields.add('private_key')
+        update_fields = kwargs.get('update_fields')
+        if update_fields is not None and encrypted_fields:
+            kwargs['update_fields'] = set(update_fields) | encrypted_fields
+        super().save(*args, **kwargs)
+
+    def get_password(self):
+        from .crypto import decrypt
+        return decrypt(self.password)
+
+    def get_private_key(self):
+        from .crypto import decrypt
+        return decrypt(self.private_key)
 
 
 class Server(models.Model):
@@ -14,6 +67,10 @@ class Server(models.Model):
     host = models.CharField(max_length=200, verbose_name='主机地址')
     port = models.IntegerField(default=22, verbose_name='SSH端口')
     username = models.CharField(max_length=100, verbose_name='SSH用户名')
+    credential = models.ForeignKey(
+        'Credential', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='servers', verbose_name='复用凭据',
+    )
     auth_type = models.CharField(max_length=20, choices=(
         ('password', '密码认证'),
         ('key', '密钥认证')
@@ -67,6 +124,12 @@ class Server(models.Model):
             kwargs['update_fields'] = set(update_fields) | encrypted_fields
         super().save(*args, **kwargs)
 
+    def resolve_credentials(self):
+        """优先使用复用的 Credential；否则用 Server 内嵌凭据。返回 (password, private_key)。"""
+        if self.credential_id and self.credential.is_active:
+            return self.credential.get_password(), self.credential.get_private_key()
+        return self.get_password(), self.get_private_key()
+
     def get_ssh_client(self):
         """获取 SSH 连接客户端"""
         import paramiko
@@ -101,7 +164,7 @@ class Server(models.Model):
                     hostname=self.host,
                     port=self.port,
                     username=self.username,
-                    password=self.get_password(),
+                    password=password,
                     timeout=10,
                     allow_agent=False,
                     look_for_keys=False
@@ -161,8 +224,8 @@ class MonitorPlatform(models.Model):
     sort = models.IntegerField('排序', default=0)
     last_check_at = models.DateTimeField('最后检查时间', null=True, blank=True)
     last_check_ok = models.BooleanField('最后检查状态', default=False)
-    created_at = models.DateTimeField('创建时间', auto_now_add=True)
-    updated_at = models.DateTimeField('更新时间', auto_now=True)
+    create_time = models.DateTimeField('创建时间', auto_now_add=True)
+    update_time = models.DateTimeField('更新时间', auto_now=True)
 
     class Meta:
         db_table = 'ops_monitor_platform'
@@ -194,3 +257,64 @@ class MonitorPlatform(models.Model):
         from .crypto import decrypt
         return decrypt(self.auth_token)
 
+
+
+class SshOperationLog(models.Model):
+    """SSH 命令操作审计日志。"""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+                             null=True, blank=True, related_name='ssh_operations', verbose_name='操作人')
+    server = models.ForeignKey(Server, on_delete=models.SET_NULL, null=True, blank=True,
+                               related_name='ssh_logs', verbose_name='目标服务器')
+    server_snapshot = models.CharField('服务器快照', max_length=300, blank=True, default='',
+                                       help_text='服务器删除后仍保留主机信息')
+    command = models.TextField('执行命令')
+    exit_code = models.IntegerField('退出码', default=0)
+    output_excerpt = models.TextField('输出摘要', blank=True, default='',
+                                      help_text='截断保存，避免日志表膨胀')
+    duration_ms = models.IntegerField('耗时(毫秒)', default=0)
+    success = models.BooleanField('成功', default=True)
+    batch_id = models.CharField('批次ID', max_length=64, blank=True, default='',
+                                help_text='批量执行时用于聚合同一批次的记录')
+    create_time = models.DateTimeField('创建时间', auto_now_add=True)
+
+    class Meta:
+        db_table = 'ops_ssh_operation_log'
+        verbose_name = 'SSH操作审计'
+        verbose_name_plural = verbose_name
+        ordering = ['-create_time']
+        indexes = [
+            models.Index(fields=['user', 'create_time'], name='idx_ops_sshlog_user_time'),
+            models.Index(fields=['batch_id'], name='idx_ops_sshlog_batch'),
+        ]
+
+    def __str__(self):
+        return '%s @ %s' % (self.command[:40], self.server_snapshot)
+
+
+class ScheduledCommand(models.Model):
+    """ARQ 定时命令任务：按 cron 表达式在多台服务器执行命令。"""
+    name = models.CharField('任务名称', max_length=100)
+    code = models.CharField('标识', max_length=100, unique=True)
+    cron_expression = models.CharField('Cron 表达式', max_length=100,
+                                       help_text='5 段：分 时 日 月 周，如 "*/5 * * * *"')
+    command = models.TextField('执行命令')
+    servers = models.ManyToManyField(Server, blank=True, related_name='scheduled_commands',
+                                     verbose_name='目标服务器')
+    timeout = models.IntegerField('超时(秒)', default=30)
+    is_active = models.BooleanField('启用', default=True)
+    last_run_at = models.DateTimeField('最后执行', null=True, blank=True)
+    description = models.TextField('描述', blank=True, default='')
+    create_time = models.DateTimeField('创建时间', auto_now_add=True)
+    update_time = models.DateTimeField('更新时间', auto_now=True)
+
+    class Meta:
+        db_table = 'ops_scheduled_command'
+        verbose_name = '定时任务'
+        verbose_name_plural = verbose_name
+        ordering = ['code']
+        indexes = [
+            models.Index(fields=['is_active'], name='idx_ops_sched_active'),
+        ]
+
+    def __str__(self):
+        return self.name
