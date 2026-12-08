@@ -29,6 +29,7 @@ urlpatterns = [
     # 批量执行与审计
     path('batch-exec/', views.batch_exec, name='ops_batch_exec'),
     path('ssh-logs/', views.ssh_operation_log_list, name='ops_ssh_log_list'),
+    path('ssh-logs/<int:pk>/', views.ssh_operation_log_detail, name='ops_ssh_log_detail'),
 
     # SSH 凭据管理
     path('credentials/', views.credential_list, name='ops_credential_list'),

@@ -1,6 +1,6 @@
 ﻿# 运维监控与 AI 能力集成指南
 
-作者：影子（Yingzi）　版本：v1.4　日期：2026-12-08
+作者：影子（Yingzi）　版本：v1.5　日期：2026-12-08
 
 ## 1. 结论（TL;DR）
 
@@ -128,7 +128,9 @@ python manage.py encrypt_ops_credentials
 
 ### 9.2 SSH 操作审计
 
-【事实】`ops.SshOperationLog` 记录操作人、目标服务器、命令、退出码、输出摘要（截断 2000 字符）、耗时、成功标志与批次 ID。单机 `server_exec` 与批量执行均写审计。
+【事实】`ops.SshOperationLog` 记录操作人、目标服务器、命令、退出码、输出摘要、耗时、成功标志与批次 ID。单机 `server_exec` 与批量执行均写审计。
+【边界】**为什么要截断**：SSH 输出可能极大（`cat` 大文件/日志 tail/`find /`），全量入库会撑爆审计表并拖慢列表查询，且输出中可能含密码/令牌回显——摘要存储降低泄露面。审计目标是"谁在何时执行了什么命令、结果如何"，不是完整输出归档。
+【配置】`LAYUIX_OPS_AUDIT_OUTPUT_LIMIT`（默认 2000 字符，`0` 表示不截断，需自行评估存储与合规风险）。列表 API 固定截 200 字符显示；详情 API `/api/ops/ssh-logs/<id>/` 返回存储的完整摘要。
 【API】`GET /admin/api/ops/ssh-logs/`，支持 `server_id`/`success`/`batch_id` 过滤。
 【边界】只保存输出摘要不保存完整输出，避免日志表膨胀；危险命令黑名单在审计前拦截（被拦截命令不写入审计，因为未执行）。
 

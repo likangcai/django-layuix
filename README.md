@@ -1,4 +1,4 @@
-﻿# django-layuix
+﻿﻿# django-layuix
 
 基于 Layui 的 Django Admin 主题，它使用现代化的 Layui 界面替换 Django 默认的后台管理界面，并结合ai功能实现日志分析。
 
@@ -10,6 +10,7 @@
 - 📥 菜单 JSON 导入（管理页预览 dry-run 后确认创建，受 `menu:edit` 权限控制）
 - 🛡️ 写接口强制 Token（后台 API 写操作默认要求显式 Bearer Token，登录/注册除外）
 - 📊 Dashboard 仪表盘（CPU/内存折线图、磁盘饼图、网络监控）
+- 🖥️ 轻量运维自动化（SSH 凭据复用、批量命令执行、操作审计、ARQ 定时任务、监控平台跳转）
 - 📝 操作日志（自动记录用户操作，支持自定义路径前缀，可记录前端 API）
 - ⚙️ 系统配置（键值对配置，数据库动态管理，实时生效）
 - 🧩 数据管理（字典、部门、岗位、地区、会员等级；统一树/表格布局、CSV/Excel 导入导出与批量操作）
@@ -895,6 +896,51 @@ LAYUI_AI_BASE_URL = ''                # API 地址（OpenAI 可留空）
 - 修复建议和命令
 
 ---
+
+## 运维自动化（可选 App `django_layuix.ops`）
+
+启用方式：`INSTALLED_APPS` 加入 `django_layuix.ops`，安装 `pip install django-layuix[ops]`（含 paramiko/webssh/arq）。
+
+| 能力 | 页面/API | 说明 |
+|------|---------|------|
+| SSH 凭据 | `/api/ops/credentials/` | 密码/私钥 Fernet 加密，可供多台服务器复用；掩码 `******` 表示不修改 |
+| 批量执行 | `POST /api/ops/batch-exec/` | 多主机并发（上限 10），body：`{"server_ids":[1,2],"command":"uptime","timeout":30}` |
+| 操作审计 | `/api/ops/ssh-logs/`、详情页 | 记录操作人/主机/命令/退出码/耗时/批次；列表截 200 字符显示，详情返回完整摘要 |
+| 定时任务 | `/api/ops/scheduled-commands/` | cron（5 段）+ 多主机；依赖外部 ARQ worker 执行 |
+| 监控平台 | `/api/ops/monitor/` | 11 类预置模板、连通性探测、一键跳转 |
+
+配置：
+
+```python
+# settings.py
+LAYUIX_OPS_AUDIT_OUTPUT_LIMIT = 2000   # 审计输出摘要字符数，0 表示不截断
+LAYUIX_ARQ_REDIS_URL = 'redis://127.0.0.1:6379/0'
+```
+
+生成加密密钥：
+
+```bash
+python manage.py generate_ops_key
+export LAYUIX_OPS_FERNET_KEY='<生成的密钥>'
+python manage.py encrypt_ops_credentials --dry-run
+python manage.py encrypt_ops_credentials
+```
+
+> **为什么审计输出要截断**：SSH 命令输出可能极大（`cat` 大文件、`find /`、日志 tail），全量入库会撑爆审计表并拖慢列表查询；摘要也减少密码/令牌回显的泄露面。审计的目标是"谁在何时执行了什么命令、结果如何"，不是完整输出归档。默认 2000 字符，可通过 `LAYUIX_OPS_AUDIT_OUTPUT_LIMIT=0` 关闭截断（需自行评估存储与合规风险）。
+
+ARQ worker 启动：
+
+```python
+# myproject/arq_worker.py
+from django_layuix.integrations.arq import build_worker_settings
+WorkerSettings = build_worker_settings()
+```
+
+```bash
+arq myproject.arq_worker.WorkerSettings
+```
+
+详见 [运维监控与 AI 集成指南](docs/OPS_AI_INTEGRATION.md) 第 9 节。
 
 ## 工作原理
 

@@ -367,15 +367,28 @@ def execute_on_server(server, command, user=None, batch_id='', timeout=30):
     except Exception as exc:
         failure = str(exc)[:500]
 
+    from django.conf import settings
+
     duration_ms = int((time.monotonic() - started) * 1000)
     success = failure is None and exit_code == 0
+    # 审计日志只保留摘要：SSH 输出可能极大（cat 大文件/日志 tail），全量入库会
+    # 撑爆表并拖慢列表；摘要也降低密码/令牌回显的泄露面。
+    # 0 表示不截断，由管理员按存储与合规要求自行决定。
+    limit = getattr(settings, 'LAYUIX_OPS_AUDIT_OUTPUT_LIMIT', 2000)
+    try:
+        limit = int(limit)
+    except (TypeError, ValueError):
+        limit = 2000
+    def _trim(value):
+        return value if limit <= 0 else value[:limit]
+
     SshOperationLog.objects.create(
         user=user if getattr(user, 'is_authenticated', False) else None,
         server=server,
         server_snapshot='%s:%s' % (server.host, server.port),
-        command=command[:5000],
+        command=_trim(command),
         exit_code=exit_code,
-        output_excerpt=(output or error)[:2000],
+        output_excerpt=_trim(output or error),
         duration_ms=duration_ms,
         success=success,
         batch_id=batch_id,
@@ -768,3 +781,25 @@ def scheduled_command_delete(request, pk):
     if not deleted:
         return error_response(_('任务不存在'), 404)
     return success_response(msg=_('删除成功'))
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('server:view_log')
+def ssh_operation_log_detail(request, pk):
+    """GET /api/ops/ssh-logs/<id>/ - 审计详情（返回存储的完整摘要）。"""
+    from .models import SshOperationLog
+
+    log = SshOperationLog.objects.select_related('user', 'server').filter(pk=pk).first()
+    if not log:
+        return error_response(_('审计记录不存在'), 404)
+    return success_response({
+        'id': log.pk,
+        'operator': log.user.username if log.user else '-',
+        'server': log.server.name if log.server else log.server_snapshot,
+        'command': log.command,
+        'exit_code': log.exit_code, 'success': log.success,
+        'duration_ms': log.duration_ms, 'batch_id': log.batch_id,
+        'output_excerpt': log.output_excerpt,
+        'create_time': fmt_time(log.create_time),
+    })
