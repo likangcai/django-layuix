@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 # -----------------------------
 # @Author    : 影子
 # @Date      : 2026-11-26 22:19
@@ -274,8 +274,13 @@ def _verify_standard_token(token, expected_use='access'):
     token_use = payload.get('token_use', 'access')
     if token_use != expected_use:
         return {'valid': False, 'error': 'Token type mismatch'}
-    if 'exp' not in payload or payload['exp'] < time.time():
+    now = time.time()
+    if 'exp' not in payload or payload['exp'] < now:
         return {'valid': False, 'error': 'Token expired'}
+    # iat 必须存在且不能来自未来（容忍 60 秒时钟偏差）
+    issued_at = payload.get('iat')
+    if not isinstance(issued_at, (int, float)) or issued_at > now + 60:
+        return {'valid': False, 'error': 'Invalid token issued-at'}
 
     User = get_user_model()
     try:

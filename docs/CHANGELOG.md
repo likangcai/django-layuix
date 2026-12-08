@@ -9,6 +9,15 @@
 
 ## [Unreleased]
 
+## [3.1.7] - 2026-12-08
+
+### 🔐 认证安全加固
+- 🟠 **开放重定向** — `api_login` 用 `url_has_allowed_host_and_scheme` 校验 `next`，外部域名回退 `/admin/`；登录页前端同步只接受站内相对路径
+- 🟠 **登录爆破防护** — 按 IP+用户名计数（Django cache），默认 5 次/5 分钟锁定，可配置 `LAYUIX_LOGIN_THROTTLE/MAX_ATTEMPTS/LOCK_SECONDS`
+- 🟡 **JWT iat 校验** — 令牌签发时间必须存在且不能来自未来（容忍 60 秒时钟偏差）
+- 🟡 **死代码清理** — 删除 middleware 中未调用的 `_get_request_params`
+- 🟡 **静态资源版本** — 页面缓存参数与包版本同步升级到 `3.1.7`
+
 ## [3.1.6] - 2026-12-08
 
 ### 🔍 代码审查修复（致命/严重）

@@ -1651,20 +1651,53 @@ def api_login(request):
     from django.contrib.auth import authenticate, login as django_login
     from .token_auth import generate_token_pair
 
+    from django.utils.http import url_has_allowed_host_and_scheme
+    from django.conf import settings as django_settings
+    from django.core.cache import cache
+    import hashlib
+
     body = get_request_body(request)
     username = body.get('username', '').strip()
     password = body.get('password', '')
-    next_url = body.get('next', '/admin/')
+    next_url = body.get('next') or '/admin/'
+    # 防止开放重定向：next 必须是本站相对路径或显式允许的主机
+    allowed_hosts = {request.get_host()} | set(getattr(django_settings, 'ALLOWED_HOSTS', []))
+    if not url_has_allowed_host_and_scheme(
+        next_url, allowed_hosts=allowed_hosts, require_https=request.is_secure()
+    ):
+        next_url = '/admin/'
 
     if not username or not password:
         return error_response(_('请输入用户名和密码'), 400)
 
+    # 登录失败限流：按 IP+用户名计数，防止在线爆破/撞库
+    throttle_enabled = getattr(django_settings, 'LAYUIX_LOGIN_THROTTLE', True)
+    max_attempts = int(getattr(django_settings, 'LAYUIX_LOGIN_MAX_ATTEMPTS', 5))
+    lock_seconds = int(getattr(django_settings, 'LAYUIX_LOGIN_LOCK_SECONDS', 300))
+    client_ip = request.META.get('REMOTE_ADDR', 'unknown')
+    raw_key = 'login-fail:%s:%s' % (client_ip, username.lower())
+    throttle_key = 'layui:' + hashlib.sha256(raw_key.encode('utf-8')).hexdigest()[:32]
+    if throttle_enabled:
+        attempts = cache.get(throttle_key, 0)
+        if attempts >= max_attempts:
+            return error_response(
+                _('登录失败次数过多，请 %d 秒后重试') % lock_seconds, 429,
+            )
+
     user = authenticate(request, username=username, password=password)
     if user is None:
+        if throttle_enabled:
+            try:
+                cache.incr(throttle_key)
+            except ValueError:
+                cache.set(throttle_key, 1, lock_seconds)
         return error_response(_('用户名或密码错误'), 401)
 
     if not user.is_active:
         return error_response(_('用户已被禁用'), 403)
+
+    if throttle_enabled:
+        cache.delete(throttle_key)
 
     # Django Session登录（保持兼容）
     django_login(request, user)

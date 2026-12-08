@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 # -----------------------------
 # @Author    : 影子
 # @Date      : 2026-11-26 22:19
@@ -8,7 +8,6 @@
 OperationLogMiddleware - 自动记录 API 操作日志
 支持通过 Django settings 配置需要记录的路径前缀
 """
-import json
 import logging
 import re
 from urllib.parse import urlsplit
@@ -216,22 +215,6 @@ class OperationLogMiddleware:
                 return f'查看{module}日志 (ID:{relative[-2]})'
 
         return f'{action_prefix}{module}'
-
-    def _get_request_params(self, request):
-        """获取请求参数（脱敏处理）"""
-        try:
-            if request.content_type == 'application/json' and request.body:
-                body = json.loads(request.body)
-                # 脱敏：移除密码字段
-                sensitive_fields = ('password', 'new_password', 'old_password', 'confirm_password',
-                                    'secret_key', 'private_key', 'token')
-                for field in sensitive_fields:
-                    if field in body:
-                        body[field] = '******'
-                return json.dumps(body, ensure_ascii=False)[:2000]
-        except (json.JSONDecodeError, ValueError):
-            pass
-        return ''
 
     def _record_log(self, request, response):
         """记录操作日志"""

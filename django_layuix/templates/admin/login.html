@@ -1,4 +1,4 @@
-{% load i18n static layui_tags %}
+﻿{% load i18n static layui_tags %}
 {% static_version as sv %}
 <!DOCTYPE html>
 <html lang="{{ LANGUAGE_CODE }}">
@@ -225,8 +225,12 @@
                                 console.warn('Unable to persist API token', error);
                             }
                         }
-                        // 使用后端返回的next URL，如果没有则使用默认值
-                        var redirectUrl = data.next ? data.next : nextUrl;
+                        // 只接受站内相对路径，避免开放重定向
+                        function safeRedirectUrl(value) {
+                            if (!value || value.charAt(0) !== '/' || value.charAt(1) === '/') return '/admin/';
+                            return value;
+                        }
+                        var redirectUrl = safeRedirectUrl(data.next || nextUrl);
                         window.location.href = redirectUrl;
                     } else {
                         errorEl.textContent = res.msg || (t('login.error') || '用户名或密码错误');

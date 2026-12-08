@@ -5728,6 +5728,58 @@ class RuntimeGovernanceTests(TestCase):
         self.assertTrue(inspect.iscoroutinefunction(arq.run_scheduled_command))
         self.assertIn('sync_to_async', inspect.getsource(arq.run_scheduled_command))
 
+    def test_auth_hardening_next_throttle_iat(self):
+        """认证加固：next 开放重定向拦截、登录失败限流、iat 校验。"""
+        import json
+        import time
+        from unittest import mock
+        from django.core.cache import cache
+        from django.test import RequestFactory
+        from django_layuix.rbac.views import api_login
+        from django_layuix.rbac.token_auth import (
+            generate_token_pair, verify_token, _b64url_decode, _b64url_encode,
+        )
+        from django.contrib.auth import get_user_model
+
+        cache.clear()
+        user = get_user_model().objects.create_superuser(
+            username='auth_admin', password='WrongPass123',
+        )
+
+        req = RequestFactory().post('/admin/api/rbac/login/',
+            data=json.dumps({'username': 'auth_admin', 'password': 'WrongPass123',
+                             'next': 'https://evil.example/phish'}),
+            content_type='application/json')
+        with mock.patch('django.contrib.auth.authenticate', return_value=user), \
+             mock.patch('django.contrib.auth.login'), \
+             mock.patch('django_layuix.rbac.token_auth.generate_token_pair',
+                        return_value={'access_token': 'a', 'refresh_token': 'r',
+                                      'token_type': 'Bearer', 'expires_in': 1,
+                                      'refresh_expires_in': 1}):
+            resp = api_login(req)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(json.loads(resp.content.decode())['data']['next'], '/admin/')
+
+        cache.clear()
+        fail_req = RequestFactory().post('/admin/api/rbac/login/',
+            data=json.dumps({'username': 'brute_user', 'password': 'bad'}),
+            content_type='application/json')
+        with mock.patch('django.contrib.auth.authenticate', return_value=None):
+            codes = [api_login(fail_req).status_code for _ in range(6)]
+        self.assertEqual(codes[-1], 429)
+
+        pair = generate_token_pair(user)
+        token = pair['access_token']
+        header_b64, payload_b64, sig_b64 = token.split('.')
+        payload = json.loads(_b64url_decode(payload_b64).decode())
+        payload['iat'] = int(time.time()) + 600
+        bad_token = '%s.%s.%s' % (header_b64, _b64url_encode(
+            json.dumps(payload, separators=(',', ':')).encode()), sig_b64)
+        result = verify_token(bad_token)
+        self.assertFalse(result['valid'])
+        self.assertIn('issued-at', result['error'])
+        cache.clear()
+
     def test_theme_only_dashboard_core_api(self):
         """主题-only：核心 system-info API 可用且不依赖 rbac 表。"""
         from django.urls import resolve
