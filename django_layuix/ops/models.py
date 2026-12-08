@@ -136,9 +136,10 @@ class Server(models.Model):
         client = paramiko.SSHClient()
         client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
         try:
-            if self.auth_type == 'key' and self.private_key:
+            password, private_key = self.resolve_credentials()
+            if self.auth_type == 'key' and private_key:
                 import io
-                key_file = io.StringIO(self.get_private_key())
+                key_file = io.StringIO(private_key)
                 # 尝试不同的键类型
                 pkey = None
                 for key_cls in [paramiko.RSAKey, paramiko.ECDSAKey, paramiko.Ed25519Key]:

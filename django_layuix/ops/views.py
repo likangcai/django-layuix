@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 # -----------------------------
 # @Author    : 影子
 # @Date      : 2026-11-26 22:19
@@ -473,6 +473,9 @@ def monitor_platform_save(request):
         if not obj:
             return error_response(_('平台不存在'), 404)
         for k, v in data.items():
+            # auth_token 空值/掩码表示保留原值
+            if k == 'auth_token' and v in ('', '******'):
+                continue
             setattr(obj, k, v)
         obj.save()
     else:
@@ -579,8 +582,8 @@ def credential_save(request):
         if not obj:
             return error_response(_('凭据不存在'), 404)
         for k, v in data.items():
-            # 掩码值表示不修改
-            if v == '******':
+            # 敏感字段：掩码或空值表示不修改，避免编辑其他字段时清空凭据
+            if k in ('password', 'private_key') and (v == '******' or v == ''):
                 continue
             setattr(obj, k, v)
         obj.save()

@@ -5708,6 +5708,26 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(value, 'Theme Only')
         db.assert_not_called()
 
+    def test_review_critical_fixes(self):
+        """审查修复：ai 无重复监控代码、SSH 凭据可解析、ARQ 协程用 sync_to_async。"""
+        import inspect
+        from django_layuix.ai import views as ai_views
+        from django_layuix.ops.models import Server, Credential
+        from django_layuix.integrations import arq
+
+        # ai/views.py 不应引用 ops 的 MonitorPlatform
+        self.assertNotIn('MonitorPlatform', inspect.getsource(ai_views))
+        self.assertFalse(hasattr(ai_views, 'monitor_platform_list'))
+
+        # get_ssh_client 使用 resolve_credentials 而非未定义变量
+        src = inspect.getsource(Server.get_ssh_client)
+        self.assertIn('resolve_credentials()', src)
+        self.assertNotIn('password=self.password', src)
+
+        # ARQ 入口是 async 且用 sync_to_async
+        self.assertTrue(inspect.iscoroutinefunction(arq.run_scheduled_command))
+        self.assertIn('sync_to_async', inspect.getsource(arq.run_scheduled_command))
+
     def test_theme_only_dashboard_core_api(self):
         """主题-only：核心 system-info API 可用且不依赖 rbac 表。"""
         from django.urls import resolve

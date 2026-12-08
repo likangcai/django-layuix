@@ -9,6 +9,16 @@
 
 ## [Unreleased]
 
+## [3.1.6] - 2026-12-08
+
+### 🔍 代码审查修复（致命/严重）
+- 🔴 **AI 模块 ImportError** — 删除 `ai/views.py` 尾部误留的重复监控平台代码（引用不存在的 `MonitorPlatform`），该 bug 会导致全部 AI API 静默消失
+- 🔴 **SSH 连接失效** — `get_ssh_client()` 的 `password` 未定义、密钥分支绕过 `resolve_credentials()`；统一用解密后的凭据
+- 🔴 **ARQ 定时任务失败** — async 协程里同步 ORM 触发 `SynchronousOnlyOperation`；用 `sync_to_async` 包裹同步执行体
+- 🟡 **凭据被清空** — 编辑凭据/监控平台时空值不再覆盖已加密字段
+- 🟡 **Dashboard 时序** — core/mode 异步兜底 + 动态 systemInfoUrl，避免直接打开页面误判模式
+- 🟡 **静态资源版本** — 页面缓存参数与包版本同步升级到 `3.1.6`
+
 ## [3.1.4] - 2026-12-08
 
 ### 📊 主题-only 模式支持 Dashboard

@@ -98,8 +98,8 @@ def build_cron_jobs(rows):
     return jobs
 
 
-async def run_scheduled_command(ctx, scheduled_command_id):
-    """ARQ 任务入口：执行一条 ScheduledCommand。"""
+def _run_scheduled_command_sync(scheduled_command_id):
+    """同步执行体：Django ORM 与 SSH 都是阻塞调用，必须在 worker 线程中运行。"""
     from django.utils import timezone
     from django_layuix.ops.models import ScheduledCommand
     from django_layuix.ops.views import execute_on_server
@@ -120,6 +120,17 @@ async def run_scheduled_command(ctx, scheduled_command_id):
     row.last_run_at = timezone.now()
     row.save(update_fields=['last_run_at', 'update_time'])
     return {'ok': True, 'task_id': row.pk, 'results': results}
+
+
+async def run_scheduled_command(ctx, scheduled_command_id):
+    """ARQ 任务入口。
+
+    arq 在 asyncio 事件循环里执行协程；Django ORM（默认）禁止在事件循环中
+    同步访问，paramiko 也是阻塞调用，因此统一用 sync_to_async 包裹。
+    """
+    from asgiref.sync import sync_to_async
+
+    return await sync_to_async(_run_scheduled_command_sync)(scheduled_command_id)
 
 
 def build_worker_settings(rows=None):
