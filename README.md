@@ -1409,18 +1409,19 @@ django-layuix 内置深色/浅色双模式切换功能：
 
 ## 三、功能开启对照表
 
-| 功能 | 需要的包 | 需要的配置 | 必需性 |
-|------|---------|-----------|--------|
-| **Layui 基础框架** | django-layuix | INSTALLED_APPS 加 `django_layuix` | ✅ **必需** |
-| **RBAC 引擎（API/用户/菜单）** | django-layuix（内置） | 加 `django_layuix.rbac` + `AUTH_USER_MODEL` | ✅ **必需** |
-| 服务器管理 + 日志查看 | paramiko | 加 `django_layuix.ops`（API 路由自动注册） | 🔵 可选 |
-| Web SSH 终端 | webssh | 运行 wssh 命令 + 配置 webssh_url | 🔵 可选 |
-| AI 日志分析 | openai | 配置 AI Key（后台界面或 settings.py） | 🔵 可选 |
+| 层级 | 功能 | INSTALLED_APPS | 额外依赖 | 必需性 |
+|------|------|---------------|---------|--------|
+| L1 | **Layui 主题 / Admin 皮肤** | `django_layuix`（+ `LAYUI_CONFIG.theme_only=True`） | 无 | ✅ 最低要求 |
+| L2 | **RBAC 引擎**（用户/角色/菜单/权限/Token/多租户/OAuth2/消息推送等） | 再加 `django_layuix.rbac` + `AUTH_USER_MODEL` | 无 | 🔵 按需 |
+| L3 | 服务器管理 + 日志查看 | 再加 `django_layuix.ops` | `paramiko`（`[ops]`） | 🔵 可选 |
+| L3 | Web SSH 终端 | 同上 | `webssh`（`[ops]`）+ 运行 wssh 服务 | 🔵 可选 |
+| L3 | AI 日志分析 | 同上（AI 代码在 ops 内） | `openai`（`[ai]`）+ 配置 AI Key | 🔵 可选 |
 
 > **说明**：
-> - ✅ **必需组件**：`django_layuix` 和 `django_layuix.rbac` 是使用 django-layuix 的**最低要求**
-> - 🔵 **可选功能**：运维管理和 AI 分析需要额外安装依赖包
-> - 完整安装命令：`pip install django-layuix[all]`（包含所有可选功能）
+> - ✅ **最低要求**：只需皮肤时，`django_layuix` 单个 App 即可，无需 `AUTH_USER_MODEL` 切换、无需 `init_menu`
+> - 🔵 **按需启用**：RBAC 是 L2 能力底座；`ops` 依赖 rbac，二者不能平级；AI 能力位于 `ops` 内部，`[ai]` 只安装 openai 库
+> - 三级安装模型与各层职责详见 [安装层级与职责边界](docs/INSTALLATION_TIERS.md)
+> - 完整安装命令：`pip install django-layuix[all]`（包含所有可选依赖）
 
 ---
 
