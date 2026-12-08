@@ -5708,6 +5708,56 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(value, 'Theme Only')
         db.assert_not_called()
 
+    def test_theme_only_sidebar_has_public_menus(self):
+        """主题-only 下侧栏渲染仪表盘与系统管理/主题编辑器，不查 rbac 表。"""
+        from unittest import mock
+        from django.test import RequestFactory
+        from django.contrib.auth import get_user_model
+        from django_layuix.templatetags.sidebar_menu import render_sidebar_menu
+
+        req = RequestFactory().get('/admin/')
+        req.user = get_user_model().objects.create_superuser(
+            username='sidebar_user', password='pass12345',
+        )
+        ctx = {'request': req}
+        with mock.patch.dict('django.conf.settings.LAYUI_CONFIG',
+                             {'theme_only': True}, clear=False):
+            html = render_sidebar_menu(ctx)
+        self.assertIn('仪表盘', html)
+        self.assertIn('系统管理', html)
+        self.assertIn('主题编辑器', html)
+        self.assertIn('/static/layui/pages/theme-editor.html', html)
+
+    def test_theme_only_core_theme_api(self):
+        """主题-only：core theme API 用 session 存储，不依赖 UserProfile 字段。"""
+        from django.test import RequestFactory
+        from django.contrib.auth import get_user_model
+        from django.contrib.sessions.middleware import SessionMiddleware
+        from django_layuix.core_api import core_theme_view
+
+        user = get_user_model().objects.create_superuser(
+            username='theme_user', password='pass12345',
+        )
+        req = RequestFactory().post('/api/core/theme/',
+                                    data='{"variables":{"primary":"#ff0000"}}',
+                                    content_type='application/json')
+        req.user = user
+        SessionMiddleware(lambda r: None).process_request(req)
+        req.session.save()
+        resp = core_theme_view(req)
+        self.assertEqual(resp.status_code, 200)
+        import json
+        data = json.loads(resp.content.decode())['data']
+        self.assertEqual(data['variables']['primary'], '#ff0000')
+
+        # GET 回来的仍是同session存的值
+        get_req = RequestFactory().get('/api/core/theme/')
+        get_req.user = user
+        get_req.session = req.session
+        resp2 = core_theme_view(get_req)
+        data2 = json.loads(resp2.content.decode())['data']
+        self.assertEqual(data2['variables']['primary'], '#ff0000')
+
     def test_theme_only_dashboard_core_api(self):
         """主题-only：核心 system-info API 可用且不依赖 rbac 表。"""
         from django.urls import resolve

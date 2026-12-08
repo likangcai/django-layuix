@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 # -----------------------------
 # @Author    : 影子
 # @Date      : 2026-11-26 22:19
@@ -63,8 +63,29 @@ def render_sidebar_menu(context):
     request = context.get("request")
     if not request or not request.user.is_authenticated:
         return mark_safe("")
+    from django.conf import settings
     user = request.user
     lang = getattr(user, "language", "zh-hans") if hasattr(user, "language") else "zh-hans"
+
+    # 主题-only 模式：没有 rbac 菜单表，用硬编码的公共菜单树
+    if getattr(settings, 'LAYUI_CONFIG', {}).get('theme_only'):
+        tree = [
+            {'id': 'core-dashboard', 'parent_id': None, 'name': '仪表盘',
+             'name_zh_hans': '仪表盘', 'name_en': 'Dashboard',
+             'icon': 'layui-icon-chart', 'path': '/static/layui/pages/dashboard.html',
+             'component': '', 'menu_type': 2, 'sort': 1, 'children': []},
+            {'id': 'core-system', 'parent_id': None, 'name': '系统管理',
+             'name_zh_hans': '系统管理', 'name_en': 'System',
+             'icon': 'layui-icon-set', 'path': '', 'component': '',
+             'menu_type': 1, 'sort': 2, 'children': [
+                 {'id': 'core-theme-editor', 'parent_id': 'core-system', 'name': '主题编辑器',
+                  'name_zh_hans': '主题编辑器', 'name_en': 'Theme Editor',
+                  'icon': 'layui-icon-theme', 'path': '/static/layui/pages/theme-editor.html',
+                  'component': '', 'menu_type': 2, 'sort': 1, 'children': []},
+             ]},
+        ]
+        return mark_safe(_render_tree(tree, lang, request.path))
+
     from django_layuix.rbac.engine import visible_menu_queryset
     qs = visible_menu_queryset(user, 'backend').order_by("sort", "id")
     tree = _build_menu_tree(qs)

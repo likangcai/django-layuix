@@ -171,3 +171,62 @@ def core_mode_view(request):
             'system_info_url': '/admin/api/core/system-info/',
         },
     })
+
+
+def core_theme_view(request):
+    """GET/POST/DELETE /api/core/theme/ - 主题-only 模式的主题编辑器。
+
+    主题-only 没有 UserProfile.custom_theme 字段，用 session 存储当前会话的
+    自定义主题；服务端只做白名单校验与 CSS 生成，数据不跨设备同步。
+    """
+    from django_layuix.rbac.custom_theme import (
+        DEFAULT_THEME, build_theme_css, normalize_theme,
+        theme_variables_for_frontend,
+    )
+
+    if not request.user.is_authenticated:
+        return JsonResponse({'code': 401, 'msg': '未登录'}, status=401)
+
+    session_key = 'layui_core_custom_theme'
+    if request.method == 'GET':
+        variables = normalize_theme(request.session.get(session_key))
+        return JsonResponse({
+            'code': 200, 'msg': 'success',
+            'data': {
+                'variables': variables, 'defaults': DEFAULT_THEME,
+                'cssVariables': theme_variables_for_frontend(variables),
+                'css': build_theme_css(variables),
+            },
+        })
+
+    if request.method == 'DELETE':
+        request.session.pop(session_key, None)
+        variables = dict(DEFAULT_THEME)
+        return JsonResponse({
+            'code': 200, 'msg': 'success',
+            'data': {
+                'variables': variables, 'defaults': DEFAULT_THEME,
+                'cssVariables': theme_variables_for_frontend(variables),
+                'css': build_theme_css(variables),
+            },
+        })
+
+    if request.method == 'POST':
+        import json
+        try:
+            body = json.loads(request.body.decode('utf-8')) if request.body else {}
+        except (ValueError, UnicodeDecodeError):
+            return JsonResponse({'code': 400, 'msg': '请求体不是合法 JSON'}, status=400)
+        payload = body.get('variables') if isinstance(body.get('variables'), dict) else body
+        variables = normalize_theme(payload)
+        request.session[session_key] = variables
+        return JsonResponse({
+            'code': 200, 'msg': 'success',
+            'data': {
+                'variables': variables, 'defaults': DEFAULT_THEME,
+                'cssVariables': theme_variables_for_frontend(variables),
+                'css': build_theme_css(variables),
+            },
+        })
+
+    return JsonResponse({'code': 405, 'msg': 'Method not allowed'}, status=405)

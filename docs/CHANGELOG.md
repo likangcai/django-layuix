@@ -9,6 +9,15 @@
 
 ## [Unreleased]
 
+## [3.1.5] - 2026-12-08
+
+### 🎨 主题-only 公共菜单：系统管理/主题编辑器
+- 🟡 **公共侧栏** — 主题-only 模式侧栏显示"仪表盘 + 系统管理 → 主题编辑器"，不查询 rbac 菜单表
+- 🟡 **核心主题 API** — 新增 `/api/core/theme/`（GET/POST/DELETE），用 session 存储自定义主题，不依赖 UserProfile.custom_theme 字段
+- 🟡 **编辑器自动切换** — theme-editor.html 按 `LAYUI_CONFIG.theme_only` 选 core/rbac API；主题-only 下数据仅当前会话有效
+- 🟡 **边界明确** — 系统配置/个人中心/消息推送/插件依赖仍需 L2/L3，不放主题-only
+- 🟡 **静态资源版本** — 页面缓存参数与包版本同步升级到 `3.1.5`
+
 ## [3.1.4] - 2026-12-08
 
 ### 📊 主题-only 模式支持 Dashboard
