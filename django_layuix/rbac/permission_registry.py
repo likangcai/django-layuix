@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 # -----------------------------
 # @Author    : 影子
 # @Date      : 2026-11-26 22:19
@@ -25,6 +25,8 @@ PAGE_PERMISSIONS = {
     '/static/layui/pages/region.html': 'region:view',
     '/static/layui/pages/member-level.html': 'member_level:view',
     '/static/layui/pages/ai-config.html': 'ai_config:view',
+    '/static/layui/pages/ai-capabilities.html': 'ai_config:view',
+    '/static/layui/pages/monitor.html': 'server:view',
     '/static/layui/pages/server.html': 'server:view',
     '/static/layui/pages/log-analysis.html': 'server:view_log',
     '/static/layui/pages/abac.html': 'abac:view',

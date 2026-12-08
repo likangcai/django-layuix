@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>监控平台集成</title>
+    <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
+    <link rel="stylesheet" href="/static/layui/lib/layui.css">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.98">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.98">
+    <script>
+        (function () {
+            var mode = 'light';
+            try {
+                if (window.parent && window.parent.document) {
+                    mode = window.parent.document.documentElement.getAttribute('data-theme-mode') || 'light';
+                }
+            } catch (e) {}
+            document.documentElement.setAttribute('data-theme-mode', mode);
+        })();
+        window.addEventListener('message', function (e) {
+            if (e.data && e.data.type === 'themeChange') {
+                document.documentElement.setAttribute('data-theme-mode', e.data.themeMode);
+            }
+        });
+    </script>
+    <style>
+        body { padding: 0; margin: 0; background: var(--bg-primary); color: var(--text-primary); }
+        .page-container { padding: 24px; min-height: 100%; }
+        .page-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
+        .page-head h2 { margin: 0; font-size: 1.5rem; font-weight: 600; }
+        .page-head p { margin: 8px 0 0; font-size: 0.875rem; color: var(--text-secondary); }
+        .monitor-toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 24px; }
+        .monitor-toolbar select, .monitor-toolbar input { min-width: 180px; }
+
+        .monitor-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+        .monitor-card {
+            display: flex; flex-direction: column; gap: 12px; min-width: 0;
+            padding: 20px; background: var(--card-bg); border: 1px solid var(--card-border);
+            border-radius: 12px; box-shadow: var(--shadow-sm);
+            transition: transform 0.18s var(--ease-out, ease), box-shadow 0.18s ease;
+        }
+        .monitor-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+        .monitor-card:focus-within { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+        .monitor-card-head { display: flex; align-items: center; gap: 12px; }
+        .monitor-icon {
+            flex: 0 0 auto; width: 44px; height: 44px; display: grid; place-items: center;
+            border-radius: 10px; background: rgba(30, 159, 255, 0.1); color: var(--primary-color); font-size: 22px;
+        }
+        .monitor-title { min-width: 0; }
+        .monitor-title h3 { margin: 0; font-size: 1.0625rem; font-weight: 600; overflow-wrap: anywhere; }
+        .monitor-title span { font-size: 0.75rem; color: var(--text-secondary); }
+        .monitor-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; border: 1px solid var(--border-color); color: var(--text-secondary); }
+        .monitor-badge.ok { border-color: var(--success-color); color: var(--success-color); }
+        .monitor-badge.bad { border-color: var(--danger-color); color: var(--danger-color); }
+        .monitor-url { font-size: 0.8125rem; color: var(--text-secondary); overflow-wrap: anywhere; }
+        .monitor-desc { font-size: 0.8125rem; color: var(--text-secondary); min-height: 1.25rem; overflow-wrap: anywhere; }
+        .monitor-card-foot { display: flex; gap: 8px; margin-top: auto; flex-wrap: wrap; }
+        .monitor-empty { grid-column: 1 / -1; padding: 48px 16px; text-align: center; color: var(--text-secondary); background: var(--bg-secondary); border: 1px dashed var(--border-color); border-radius: 12px; }
+        @media (prefers-reduced-motion: reduce) { .monitor-card { transition: none; } .monitor-card:hover { transform: none; } }
+        @media (max-width: 720px) { .page-container { padding: 16px; } .monitor-toolbar select, .monitor-toolbar input { width: 100%; } }
+        .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+    </style>
+</head>
+<body>
+<main class="page-container" aria-busy="false">
+    <div class="page-head">
+        <div>
+            <h2>监控平台集成</h2>
+            <p>集中配置第三方监控与运维平台，支持连通性探测与一键跳转。</p>
+        </div>
+        <button type="button" class="layui-btn layui-btn-sm" id="addMonitorBtn">新增平台</button>
+    </div>
+
+    <div class="monitor-toolbar">
+        <select id="categoryFilter" aria-label="平台分类">
+            <option value="">全部分类</option>
+            <option value="metrics">指标监控</option>
+            <option value="tracing">链路追踪</option>
+            <option value="logging">日志</option>
+            <option value="ci">持续集成</option>
+            <option value="infra">基础设施</option>
+            <option value="custom">自定义</option>
+        </select>
+        <input type="text" id="keywordInput" class="layui-input" placeholder="搜索名称/标识" aria-label="搜索平台" style="width:220px;">
+        <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="searchMonitorBtn">查询</button>
+        <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="resetMonitorBtn">重置</button>
+        <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="initPresetsBtn">初始化常用平台模板</button>
+    </div>
+
+    <div id="monitorGrid" class="monitor-grid" role="list" aria-label="监控平台列表">
+        <div class="monitor-empty">加载中...</div>
+    </div>
+</main>
+
+<script type="text/html" id="monitorFormTpl">
+    <form class="layui-form" lay-filter="monitorForm" style="padding:20px 24px 0;">
+        <input type="hidden" name="id">
+        <div class="layui-form-item">
+            <label class="layui-form-label">平台名称</label>
+            <div class="layui-input-block"><input name="name" required class="layui-input" placeholder="如：生产环境 Grafana"></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">标识</label>
+            <div class="layui-input-block"><input name="code" required class="layui-input" placeholder="英文标识，如 prod-grafana"></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">平台类型</label>
+            <div class="layui-input-block">
+                <select name="platform_type">
+                    <option value="prometheus">Prometheus</option>
+                    <option value="grafana">Grafana</option>
+                    <option value="zabbix">Zabbix</option>
+                    <option value="netdata">Netdata</option>
+                    <option value="nightingale">夜莺 Nightingale</option>
+                    <option value="skywalking">SkyWalking</option>
+                    <option value="opentelemetry">OpenTelemetry</option>
+                    <option value="zipkin">Zipkin</option>
+                    <option value="jenkins">Jenkins</option>
+                    <option value="nginx">NGINX Status</option>
+                    <option value="kibana">Kibana</option>
+                    <option value="custom">自定义</option>
+                </select>
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">分类</label>
+            <div class="layui-input-block">
+                <select name="category">
+                    <option value="metrics">指标监控</option>
+                    <option value="tracing">链路追踪</option>
+                    <option value="logging">日志</option>
+                    <option value="ci">持续集成</option>
+                    <option value="infra">基础设施</option>
+                    <option value="custom">自定义</option>
+                </select>
+            </div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">访问地址</label>
+            <div class="layui-input-block"><input name="url" required class="layui-input" placeholder="https://grafana.example.com"></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">健康检查路径</label>
+            <div class="layui-input-block"><input name="health_path" class="layui-input" placeholder="留空不检查，如 /api/health"></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">访问令牌</label>
+            <div class="layui-input-block"><input name="auth_token" class="layui-input" placeholder="可选，健康检查 Bearer Token"></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">图标</label>
+            <div class="layui-input-block"><input name="icon" class="layui-input" placeholder="layui-icon-website"></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">描述</label>
+            <div class="layui-input-block"><textarea name="description" class="layui-textarea"></textarea></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">排序</label>
+            <div class="layui-input-block"><input name="sort" type="number" class="layui-input" value="0"></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">启用</label>
+            <div class="layui-input-block"><input type="checkbox" name="is_active" lay-skin="switch" lay-text="是|否" checked></div>
+        </div>
+    </form>
+</script>
+
+<script src="/static/layui/lib/layui.js"></script>
+<script src="/static/layui/js/common.js?v=2.4.98"></script>
+<script>
+layui.use(['form', 'layer', 'jquery'], function () {
+    var form = layui.form, layer = layui.layer, $ = layui.jquery;
+    var grid = document.getElementById('monitorGrid');
+
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+            return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+        });
+    }
+
+    function renderRows(rows) {
+        if (!rows.length) {
+            grid.innerHTML = '<div class="monitor-empty">暂无监控平台配置，点击"新增平台"或"初始化常用平台模板"。</div>';
+            return;
+        }
+        grid.innerHTML = rows.map(function (row, i) {
+            var badge = row.last_check_at
+                ? (row.last_check_ok
+                    ? '<span class="monitor-badge ok">连通正常</span>'
+                    : '<span class="monitor-badge bad">连通失败</span>')
+                : '<span class="monitor-badge">未检测</span>';
+            return '<article class="monitor-card" role="listitem">'
+                + '<div class="monitor-card-head">'
+                + '<div class="monitor-icon"><i class="layui-icon ' + esc(row.icon || 'layui-icon-website') + '"></i></div>'
+                + '<div class="monitor-title"><h3>' + esc(row.name) + '</h3><span>' + esc(row.code) + ' · ' + esc(row.platform_type) + '</span></div>'
+                + badge + '</div>'
+                + '<div class="monitor-url"><a href="' + esc(row.url) + '" target="_blank" rel="noopener noreferrer">' + esc(row.url) + '</a></div>'
+                + '<div class="monitor-desc">' + esc(row.description || '暂无描述') + '</div>'
+                + '<div class="monitor-card-foot">'
+                + '<a class="layui-btn layui-btn-xs" href="' + esc(row.url) + '" target="_blank" rel="noopener noreferrer">打开平台</a>'
+                + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-check="' + i + '">检测连通</button>'
+                + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-edit="' + i + '">编辑</button>'
+                + '<button type="button" class="layui-btn layui-btn-xs layui-btn-danger" data-del="' + i + '">删除</button>'
+                + '</div></article>';
+        }).join('');
+    }
+
+    var currentRows = [];
+    function load() {
+        var category = $('#categoryFilter').val();
+        var keyword = $('#keywordInput').val();
+        grid.setAttribute('aria-busy', 'true');
+        getApi('/admin/api/ops/monitor/list/?category=' + encodeURIComponent(category) + '&keyword=' + encodeURIComponent(keyword), function (res) {
+            grid.setAttribute('aria-busy', 'false');
+            if (res.code !== 200) { layer.msg(res.msg || '加载失败', {icon: 2}); return; }
+            currentRows = res.data.list || [];
+            renderRows(currentRows);
+        });
+    }
+
+    function openForm(row) {
+        var html = $('#monitorFormTpl').html();
+        layer.open({
+            type: 1, title: row ? '编辑平台' : '新增平台', area: ['560px', '640px'],
+            content: html, btn: ['保存', '取消'],
+            success: function () {
+                form.render();
+                if (row) form.val('monitorForm', row);
+            },
+            yes: function (index) {
+                var data = form.val('monitorForm');
+                if (!data.name || !data.code || !data.url) { layer.msg('请填写名称、标识与地址', {icon: 2}); return; }
+                postApi('/admin/api/ops/monitor/save/', data, function (res) {
+                    if (res.code !== 200) { layer.msg(res.msg || '保存失败', {icon: 2}); return; }
+                    layer.close(index); layer.msg('保存成功', {icon: 1}); load();
+                });
+            }
+        });
+    }
+
+    // 预置常用平台模板（仅填 URL 占位，用户后续编辑成实际地址）
+    var PRESETS = [
+        ['prometheus', 'Prometheus', 'metrics', 'http://localhost:9090', '/-/healthy'],
+        ['grafana', 'Grafana', 'metrics', 'http://localhost:3000', '/api/health'],
+        ['zabbix', 'Zabbix', 'metrics', 'http://localhost/zabbix', '/index.php'],
+        ['netdata', 'Netdata', 'metrics', 'http://localhost:19999', '/api/v1/info'],
+        ['nightingale', '夜莺 Nightingale', 'metrics', 'http://localhost:17000', '/api/v1/n9e/health'],
+        ['skywalking', 'SkyWalking', 'tracing', 'http://localhost:8080', '/graphql'],
+        ['opentelemetry', 'OpenTelemetry Collector', 'tracing', 'http://localhost:13133', '/'],
+        ['zipkin', 'Zipkin', 'tracing', 'http://localhost:9411', '/health'],
+        ['jenkins', 'Jenkins', 'ci', 'http://localhost:8080', '/login'],
+        ['nginx', 'NGINX Status', 'infra', 'http://localhost/nginx_status', '/'],
+        ['kibana', 'Kibana', 'logging', 'http://localhost:5601', '/api/status']
+    ];
+
+    $('#initPresetsBtn').on('click', function () {
+        layer.confirm('将添加 11 个常用平台模板（地址为 localhost 占位，可后续编辑），是否继续？', function (idx) {
+            layer.close(idx);
+            var pending = PRESETS.length;
+            PRESETS.forEach(function (p) {
+                postApi('/admin/api/ops/monitor/save/', {
+                    name: p[1], code: 'preset-' + p[0], platform_type: p[0],
+                    category: p[2], url: p[3], health_path: p[4],
+                    icon: 'layui-icon-website', is_active: true, sort: 100
+                }, function () {
+                    if (--pending === 0) { layer.msg('模板初始化完成', {icon: 1}); load(); }
+                });
+            });
+        });
+    });
+
+    $('#addMonitorBtn').on('click', function () { openForm(null); });
+    $('#searchMonitorBtn').on('click', load);
+    $('#resetMonitorBtn').on('click', function () { $('#categoryFilter').val(''); $('#keywordInput').val(''); form.render(); load(); });
+
+    grid.addEventListener('click', function (e) {
+        var t = e.target.closest('button');
+        if (!t) return;
+        var row = currentRows[Number(t.getAttribute('data-edit') || t.getAttribute('data-del') || t.getAttribute('data-check'))];
+        if (!row) return;
+        if (t.hasAttribute('data-edit')) openForm(row);
+        else if (t.hasAttribute('data-del')) {
+            layer.confirm('确认删除 ' + esc(row.name) + '？', function (idx) {
+                $.ajax({url: '/admin/api/ops/monitor/' + row.id + '/delete/', type: 'DELETE', success: function (res) {
+                    layer.close(idx); layer.msg(res.msg || '已删除', {icon: 1}); load();
+                }});
+            });
+        } else if (t.hasAttribute('data-check')) {
+            postApi('/admin/api/ops/monitor/' + row.id + '/check/', {}, function (res) {
+                layer.msg((res.data && res.data.ok ? '连通正常：' : '连通失败：') + (res.data ? res.data.detail : res.msg), {icon: res.data && res.data.ok ? 1 : 2});
+                load();
+            });
+        }
+    });
+
+    load();
+});
+</script>
+</body>
+</html>

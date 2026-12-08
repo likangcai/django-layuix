@@ -195,6 +195,13 @@ class RbacConfig(AppConfig):
                 )
             except (ImportError, ModuleNotFoundError):
                 pass
+            try:
+                from django_layuix.ai import urls as ai_urls
+                custom_urls.append(
+                    path('api/ai/', include((ai_urls.urlpatterns, 'ai')))
+                )
+            except (ImportError, ModuleNotFoundError):
+                pass
             return custom_urls + urls
 
         site.get_urls = patched_get_urls

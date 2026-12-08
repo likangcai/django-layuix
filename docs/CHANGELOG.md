@@ -9,6 +9,15 @@
 
 ## [Unreleased]
 
+## [2.4.98] - 2026-12-08
+
+### 🚀 运维监控与 AI 能力扩展
+- 🔴 **AI 独立 App** — 新增 `django_layuix.ai`：`AIModelConfig` 迁出但 db_table 保持 `ops_ai_model_config`，state-only 迁移实现**零数据迁移**；ops 全量 re-export 向后兼容；可只装 `[ai]` 不装 ops
+- 🟡 **AI 能力配置** — 新增 `PromptTemplate`（`{{变量}}` 渲染 + 预览 API）、`SkillDefinition`、`MCPServer`（STDIO/HTTP）模型与 CRUD API；新增 `ai-capabilities.html` 配置台
+- 🟡 **运维监控平台** — 新增 `MonitorPlatform` 模型、11 类常用平台预置模板（Prometheus/Grafana/夜莺/SkyWalking/Zipkin/Jenkins/Zabbix 等）、连通性探测与一键跳转；`monitor.html` 卡片网格布局
+- 🟡 **菜单权限** — 新增"监控平台""AI 能力"菜单与新页面权限映射
+- 🟡 **静态资源版本** — 页面缓存参数与包版本同步升级到 `2.4.98`
+
 ## [2.4.97] - 2026-12-08
 
 ### 🗄️ 数据库约束完整化

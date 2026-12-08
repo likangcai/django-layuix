@@ -5708,6 +5708,28 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(value, 'Theme Only')
         db.assert_not_called()
 
+    def test_ai_app_split_compatibility(self):
+        """AI 拆 App 后：re-export 可用、提示词变量渲染正确、监控模型存在。"""
+        from django_layuix.ops.models import AIModelConfig as LegacyAI
+        from django_layuix.ai.models import AIModelConfig, PromptTemplate, SkillDefinition, MCPServer
+
+        self.assertIs(LegacyAI, AIModelConfig)
+        self.assertEqual(AIModelConfig._meta.db_table, 'ops_ai_model_config')
+
+        prompt = PromptTemplate.objects.create(
+            name='test', code='test-prompt', content='你好 {{name}}，共 {{count}} 条',
+        )
+        self.assertEqual(
+            prompt.render({'name': '张三', 'count': 3}),
+            '你好 张三，共 3 条',
+        )
+        self.assertEqual(prompt.render({'name': '李四'}), '你好 李四，共 {{count}} 条')
+        self.assertEqual(SkillDefinition._meta.db_table, 'ai_skill_definition')
+        self.assertEqual(MCPServer._meta.db_table, 'ai_mcp_server')
+
+        from django_layuix.ops.models import MonitorPlatform
+        self.assertEqual(MonitorPlatform._meta.db_table, 'ops_monitor_platform')
+
     def test_db_constraints_enforced(self):
         """4 项 DB 约束生效：默认模板/租户唯一、软删释放 catalog_key、status 范围。"""
         from django.contrib.auth import get_user_model

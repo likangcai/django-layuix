@@ -1,0 +1,25 @@
+# -*- coding: utf-8 -*-
+# -----------------------------
+# @Author    : 影子（Yingzi）
+# @Date      : 2026-12-08
+# @FileName  : urls.py
+# -----------------------------
+"""AI 能力 API 路由。"""
+from django.urls import path
+
+from . import views
+
+urlpatterns = [
+    path('config/', views.ai_config_get, name='ai_config_get'),
+    path('config/list/', views.ai_config_list, name='ai_config_list'),
+    path('config/save/', views.ai_config_save, name='ai_config_save'),
+    path('config/test/', views.ai_config_test, name='ai_config_test'),
+    path('config/<str:config_id>/delete/', views.ai_config_delete, name='ai_config_delete'),
+    path('config/<str:config_id>/set-default/', views.ai_config_set_default, name='ai_config_set_default'),
+
+    # 提示词 / 技能 / MCP 客户端
+    path('<str:resource>/', views.ai_resource_list, name='ai_resource_list'),
+    path('<str:resource>/save/', views.ai_resource_save, name='ai_resource_save'),
+    path('<str:resource>/<int:pk>/delete/', views.ai_resource_delete, name='ai_resource_delete'),
+    path('prompts/<int:pk>/render/', views.ai_prompt_render, name='ai_prompt_render'),
+]

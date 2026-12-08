@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 能力配置</title>
+    <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
+    <link rel="stylesheet" href="/static/layui/lib/layui.css">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.98">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.98">
+    <script>
+        (function () {
+            var mode = 'light';
+            try {
+                if (window.parent && window.parent.document) {
+                    mode = window.parent.document.documentElement.getAttribute('data-theme-mode') || 'light';
+                }
+            } catch (e) {}
+            document.documentElement.setAttribute('data-theme-mode', mode);
+        })();
+        window.addEventListener('message', function (e) {
+            if (e.data && e.data.type === 'themeChange') {
+                document.documentElement.setAttribute('data-theme-mode', e.data.themeMode);
+            }
+        });
+    </script>
+    <style>
+        body { padding: 0; margin: 0; background: var(--bg-primary); color: var(--text-primary); }
+        .page-container { padding: 24px; min-height: 100%; }
+        .page-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
+        .page-head h2 { margin: 0; font-size: 1.5rem; font-weight: 600; }
+        .page-head p { margin: 8px 0 0; font-size: 0.875rem; color: var(--text-secondary); }
+        .cap-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+        .cap-card { display: flex; flex-direction: column; gap: 10px; padding: 18px; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 12px; box-shadow: var(--shadow-sm); }
+        .cap-card h3 { margin: 0; font-size: 1.0625rem; font-weight: 600; overflow-wrap: anywhere; }
+        .cap-card .cap-code { font-size: 0.75rem; color: var(--text-secondary); }
+        .cap-card pre { margin: 0; padding: 10px; background: var(--bg-secondary); border-radius: 6px; font-size: 0.75rem; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 120px; overflow-y: auto; }
+        .cap-card-foot { display: flex; gap: 8px; margin-top: auto; flex-wrap: wrap; }
+        .cap-empty { grid-column: 1/-1; padding: 40px 16px; text-align: center; color: var(--text-secondary); border: 1px dashed var(--border-color); border-radius: 12px; }
+        @media (max-width: 720px) { .page-container { padding: 16px; } }
+    </style>
+</head>
+<body>
+<main class="page-container">
+    <div class="page-head">
+        <div>
+            <h2>AI 能力配置</h2>
+            <p>管理提示词模板、Skill 技能与 MCP 客户端；配置在 AI 会话中按需启用。</p>
+        </div>
+        <a class="layui-btn layui-btn-sm layui-btn-primary" href="/static/layui/pages/ai-config.html">返回模型配置</a>
+    </div>
+
+    <div class="layui-tab layui-tab-card" lay-filter="capTab">
+        <ul class="layui-tab-title">
+            <li class="layui-this" data-resource="prompts">提示词</li>
+            <li data-resource="skills">Skill 技能</li>
+            <li data-resource="mcp-servers">MCP 客户端</li>
+        </ul>
+        <div class="layui-tab-content">
+            <div class="layui-tab-item layui-show">
+                <div style="margin:16px 0;"><button type="button" class="layui-btn layui-btn-sm" data-add="prompts">新增提示词</button></div>
+                <div class="cap-grid" id="grid-prompts" role="list"></div>
+            </div>
+            <div class="layui-tab-item">
+                <div style="margin:16px 0;"><button type="button" class="layui-btn layui-btn-sm" data-add="skills">新增技能</button></div>
+                <div class="cap-grid" id="grid-skills" role="list"></div>
+            </div>
+            <div class="layui-tab-item">
+                <div style="margin:16px 0;"><button type="button" class="layui-btn layui-btn-sm" data-add="mcp-servers">新增 MCP 客户端</button></div>
+                <div class="cap-grid" id="grid-mcp-servers" role="list"></div>
+            </div>
+        </div>
+    </div>
+</main>
+
+<script type="text/html" id="capFormTpl">
+    <form class="layui-form" lay-filter="capForm" style="padding:20px 24px 0;">
+        <input type="hidden" name="id">
+        <div class="layui-form-item">
+            <label class="layui-form-label">名称</label>
+            <div class="layui-input-block"><input name="name" required class="layui-input"></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">标识</label>
+            <div class="layui-input-block"><input name="code" required class="layui-input"></div>
+        </div>
+        <div class="layui-form-item cap-extra" data-resource="prompts">
+            <label class="layui-form-label">分类</label>
+            <div class="layui-input-block"><input name="category" class="layui-input" value="general"></div>
+        </div>
+        <div class="layui-form-item cap-extra" data-resource="prompts">
+            <label class="layui-form-label">提示词</label>
+            <div class="layui-input-block"><textarea name="content" class="layui-textarea" placeholder="支持 {{变量名}}"></textarea></div>
+        </div>
+        <div class="layui-form-item cap-extra" data-resource="skills">
+            <label class="layui-form-label">技能提示词</label>
+            <div class="layui-input-block"><textarea name="prompt" class="layui-textarea"></textarea></div>
+        </div>
+        <div class="layui-form-item cap-extra" data-resource="skills">
+            <label class="layui-form-label">排序</label>
+            <div class="layui-input-block"><input name="sort" type="number" class="layui-input" value="0"></div>
+        </div>
+        <div class="layui-form-item cap-extra" data-resource="mcp-servers">
+            <label class="layui-form-label">传输方式</label>
+            <div class="layui-input-block">
+                <select name="transport"><option value="stdio">STDIO</option><option value="http">HTTP/SSE</option></select>
+            </div>
+        </div>
+        <div class="layui-form-item cap-extra" data-resource="mcp-servers">
+            <label class="layui-form-label">启动命令</label>
+            <div class="layui-input-block"><input name="command" class="layui-input" placeholder="STDIO 方式命令"></div>
+        </div>
+        <div class="layui-form-item cap-extra" data-resource="mcp-servers">
+            <label class="layui-form-label">服务地址</label>
+            <div class="layui-input-block"><input name="url" class="layui-input" placeholder="HTTP 方式 URL"></div>
+        </div>
+        <div class="layui-form-item cap-extra" data-resource="mcp-servers">
+            <label class="layui-form-label">超时(秒)</label>
+            <div class="layui-input-block"><input name="timeout" type="number" class="layui-input" value="30"></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">描述</label>
+            <div class="layui-input-block"><textarea name="description" class="layui-textarea"></textarea></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">启用</label>
+            <div class="layui-input-block"><input type="checkbox" name="is_active" lay-skin="switch" lay-text="是|否" checked></div>
+        </div>
+    </form>
+</script>
+
+<script src="/static/layui/lib/layui.js"></script>
+<script src="/static/layui/js/common.js?v=2.4.98"></script>
+<script>
+layui.use(['form', 'layer', 'jquery', 'element'], function () {
+    var form = layui.form, layer = layui.layer, $ = layui.jquery;
+    var currentResource = 'prompts';
+    var rowsByResource = {prompts: [], skills: [], 'mcp-servers': []};
+
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+            return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+        });
+    }
+
+    function render(resource) {
+        var rows = rowsByResource[resource] || [];
+        var host = document.getElementById('grid-' + resource);
+        if (!rows.length) {
+            host.innerHTML = '<div class="cap-empty">暂无配置，点击上方按钮新增。</div>';
+            return;
+        }
+        host.innerHTML = rows.map(function (row, i) {
+            var body = '';
+            if (resource === 'prompts') body = '<pre>' + esc(row.content || '') + '</pre>';
+            else if (resource === 'skills') body = '<pre>' + esc(row.prompt || '（无技能提示词）') + '</pre>';
+            else body = '<pre>' + esc((row.transport || '') + ' · ' + (row.command || row.url || '')) + '</pre>';
+            return '<article class="cap-card">'
+                + '<h3>' + esc(row.name) + '</h3>'
+                + '<div class="cap-code">' + esc(row.code) + ' · ' + (row.is_active ? '启用' : '停用') + '</div>'
+                + body
+                + '<div class="cap-card-foot">'
+                + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-edit="' + i + '">编辑</button>'
+                + '<button type="button" class="layui-btn layui-btn-xs layui-btn-danger" data-del="' + i + '">删除</button>'
+                + (resource === 'prompts' ? '<button type="button" class="layui-btn layui-btn-xs layui-btn-normal" data-render="' + i + '">预览渲染</button>' : '')
+                + '</div></article>';
+        }).join('');
+    }
+
+    function load(resource) {
+        getApi('/admin/api/ai/' + resource + '/', function (res) {
+            if (res.code !== 200) { layer.msg(res.msg || '加载失败', {icon: 2}); return; }
+            rowsByResource[resource] = res.data.list || [];
+            render(resource);
+        });
+    }
+
+    function openForm(resource, row) {
+        var html = $('#capFormTpl').html();
+        var index = layer.open({
+            type: 1, title: row ? '编辑' : '新增', area: ['560px', '680px'], content: html,
+            btn: ['保存', '取消'],
+            success: function () {
+                $('.cap-extra').hide();
+                $('.cap-extra[data-resource="' + resource + '"]').show();
+                form.render();
+                if (row) form.val('capForm', row);
+            },
+            yes: function () {
+                var data = form.val('capForm');
+                if (!data.name || !data.code) { layer.msg('请填写名称与标识', {icon: 2}); return; }
+                postApi('/admin/api/ai/' + resource + '/save/', data, function (res) {
+                    if (res.code !== 200) { layer.msg(res.msg || '保存失败', {icon: 2}); return; }
+                    layer.close(index); layer.msg('保存成功', {icon: 1}); load(resource);
+                });
+            }
+        });
+    }
+
+    $('[data-add]').on('click', function () { openForm($(this).data('add'), null); });
+
+    ['prompts', 'skills', 'mcp-servers'].forEach(function (r) {
+        document.getElementById('grid-' + r).addEventListener('click', function (e) {
+            var btn = e.target.closest('button');
+            if (!btn) return;
+            var row = rowsByResource[r][Number(btn.getAttribute('data-edit') || btn.getAttribute('data-del') || btn.getAttribute('data-render'))];
+            if (!row) return;
+            if (btn.hasAttribute('data-edit')) openForm(r, row);
+            else if (btn.hasAttribute('data-del')) {
+                layer.confirm('确认删除 ' + esc(row.name) + '？', function (idx) {
+                    $.ajax({url: '/admin/api/ai/' + r + '/' + row.id + '/delete/', type: 'DELETE', success: function (res) {
+                        layer.close(idx); layer.msg(res.msg || '已删除', {icon: 1}); load(r);
+                    }});
+                });
+            } else if (btn.hasAttribute('data-render')) {
+                layer.prompt({title: '输入变量 JSON（如 {"name":"张三"}）', formType: 2, value: '{}'}, function (text, idx) {
+                    var variables;
+                    try { variables = JSON.parse(text); } catch (err) { layer.msg('JSON 格式错误', {icon: 2}); return; }
+                    postApi('/admin/api/ai/prompts/' + row.id + '/render/', {variables: variables}, function (res) {
+                        if (res.code !== 200) { layer.msg(res.msg || '渲染失败', {icon: 2}); return; }
+                        layer.close(idx);
+                        layer.alert('<pre style="white-space:pre-wrap">' + esc(res.data.content) + '</pre>', {title: '渲染结果'});
+                    });
+                });
+            }
+        });
+    });
+
+    layui.element.on('tab(capTab)', function (data) {
+        currentResource = $(this).attr('data-resource');
+        load(currentResource);
+    });
+    load('prompts');
+});
+</script>
+</body>
+</html>

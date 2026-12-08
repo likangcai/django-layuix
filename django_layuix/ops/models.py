@@ -79,50 +79,66 @@ class Server(models.Model):
         return client
 
 
-class AIModelConfig(models.Model):
-    """AI 模型配置 - 用于智能日志分析"""
-    PROVIDER_CHOICES = [
-        ('openai', 'OpenAI'),
-        ('zhipu', '智谱清言'),
-        ('qwen', '通义千问'),
-        ('deepseek', 'DeepSeek'),
-        ('moonshot', '月之暗面 (Kimi)'),
+
+# ---- AIModelConfig 已迁移到 django_layuix.ai.models，此处 re-export 保持向后兼容 ----
+from django_layuix.ai.models import AIModelConfig  # noqa: E402,F401
+
+
+class MonitorPlatform(models.Model):
+    """第三方监控/运维平台集成配置。
+
+    预置常见平台类型，用户只需填写 URL 与可选凭据即可一键跳转；
+    health_path 用于连通性探测（GET 请求，2xx 视为健康）。
+    """
+    TYPE_CHOICES = (
+        ('prometheus', 'Prometheus'),
+        ('grafana', 'Grafana'),
+        ('zabbix', 'Zabbix'),
+        ('netdata', 'Netdata'),
+        ('nightingale', '夜莺 Nightingale'),
+        ('skywalking', 'SkyWalking'),
+        ('opentelemetry', 'OpenTelemetry Collector'),
+        ('zipkin', 'Zipkin'),
+        ('jenkins', 'Jenkins'),
+        ('nginx', 'NGINX Status'),
+        ('kibana', 'Kibana'),
         ('custom', '自定义'),
-    ]
-    
-    name = models.CharField('配置名称', max_length=100)
-    provider = models.CharField('服务商', max_length=50, choices=PROVIDER_CHOICES, default='custom')
-    api_key = models.CharField('API Key', max_length=500, blank=True, default='', help_text='服务商提供的 API 密钥')
-    base_url = models.CharField('Base URL', max_length=500, blank=True, default='', help_text='API 基础地址，留空则使用默认地址')
-    model = models.CharField('模型名称', max_length=100, help_text='例如：gpt-4o-mini, qwen-turbo, glm-4')
-    is_default = models.BooleanField('默认配置', default=False, help_text='标记为默认使用的配置')
-    is_active = models.BooleanField('启用状态', default=True)
+    )
+    CATEGORY_CHOICES = (
+        ('metrics', '指标监控'),
+        ('tracing', '链路追踪'),
+        ('logging', '日志'),
+        ('ci', '持续集成'),
+        ('infra', '基础设施'),
+        ('custom', '自定义'),
+    )
+
+    name = models.CharField('平台名称', max_length=100)
+    code = models.CharField('标识', max_length=100, unique=True)
+    platform_type = models.CharField('平台类型', max_length=30, choices=TYPE_CHOICES, default='custom')
+    category = models.CharField('分类', max_length=20, choices=CATEGORY_CHOICES, default='metrics')
+    url = models.CharField('访问地址', max_length=500, help_text='平台首页 URL，用于一键跳转')
+    health_path = models.CharField('健康检查路径', max_length=200, blank=True, default='',
+                                   help_text='留空则不检查；如 /api/v1/query 或 /-/healthy')
+    auth_token = models.CharField('访问令牌', max_length=500, blank=True, default='',
+                                  help_text='可选，仅用于健康检查请求头 Bearer Token')
+    icon = models.CharField('图标类名', max_length=100, blank=True, default='layui-icon-website')
     description = models.TextField('描述', blank=True, default='')
+    is_active = models.BooleanField('启用', default=True)
+    sort = models.IntegerField('排序', default=0)
+    last_check_at = models.DateTimeField('最后检查时间', null=True, blank=True)
+    last_check_ok = models.BooleanField('最后检查状态', default=False)
     created_at = models.DateTimeField('创建时间', auto_now_add=True)
     updated_at = models.DateTimeField('更新时间', auto_now=True)
-    
+
     class Meta:
-        db_table = 'ops_ai_model_config'
-        verbose_name = 'AI模型配置'
+        db_table = 'ops_monitor_platform'
+        verbose_name = '监控平台集成'
         verbose_name_plural = verbose_name
-        ordering = ['-is_default', '-created_at']
-    
+        ordering = ['sort', 'id']
+        indexes = [
+            models.Index(fields=['is_active', 'category'], name='idx_ops_monitor_active_cat'),
+        ]
+
     def __str__(self):
-        default_mark = ' [默认]' if self.is_default else ''
-        return f'{self.name}{default_mark}'
-    
-    def save(self, *args, **kwargs):
-        """确保只有一个默认配置"""
-        if self.is_default:
-            # 将其他配置的 is_default 设为 False
-            AIModelConfig.objects.filter(is_default=True).exclude(id=self.id).update(is_default=False)
-        super().save(*args, **kwargs)
-    
-    @classmethod
-    def get_default_config(cls):
-        """获取默认配置"""
-        config = cls.objects.filter(is_default=True, is_active=True).first()
-        if not config:
-            # 如果没有默认配置，返回第一个启用的配置
-            config = cls.objects.filter(is_active=True).first()
-        return config
+        return self.name

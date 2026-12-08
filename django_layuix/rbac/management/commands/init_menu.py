@@ -576,6 +576,8 @@ class Command(BaseCommand):
             ('插件依赖', '系统管理', 5, '插件管理', 'Plugin Management'),
             ('服务器管理', '运维管理', 1, None, None),
             ('AI 配置', '运维管理', 2, None, None),
+            ('监控平台', '运维管理', 4, None, None),
+            ('AI 能力', '运维管理', 5, None, None),
             ('操作日志', '运维管理', 3, '操作日志', 'Operation Log'),
             ('字典管理', '数据管理', 1, None, None),
             ('地区管理', '数据管理', 2, None, None),
@@ -869,6 +871,8 @@ class Command(BaseCommand):
             ('运维管理', 'Operations', '运维管理', 'layui-icon-console', '', 1, 4, None),
             ('服务器管理', 'Server', '服务器管理', 'layui-icon-console', '/ops/server', 2, 1, '运维管理'),
             ('AI 配置', 'AI Config', 'AI 配置', 'layui-icon-light', '/ops/ai-config', 2, 2, '运维管理'),
+            ('监控平台', 'Monitor Platforms', '监控平台', 'layui-icon-console', '/static/layui/pages/monitor.html', 2, 4, '运维管理'),
+            ('AI 能力', 'AI Capabilities', 'AI 能力', 'layui-icon-light', '/static/layui/pages/ai-capabilities.html', 2, 5, '运维管理'),
             ('操作日志', 'Operation Log', '操作日志', 'layui-icon-log', '/system/log', 2, 3, '运维管理'),
 
             # ---- 数据管理 ----

@@ -21,6 +21,12 @@ urlpatterns = [
     path('servers/<int:pk>/log/', views.server_log, name='ops_server_log'),
     path('servers/<int:pk>/exec/', views.server_exec, name='ops_server_exec'),
 
+    # 第三方监控平台集成
+    path('monitor/list/', views.monitor_platform_list, name='ops_monitor_list'),
+    path('monitor/save/', views.monitor_platform_save, name='ops_monitor_save'),
+    path('monitor/<int:pk>/delete/', views.monitor_platform_delete, name='ops_monitor_delete'),
+    path('monitor/<int:pk>/check/', views.monitor_platform_check, name='ops_monitor_check'),
+
     # AI 分析
     path('ai/analyze-log/', views.ai_analyze_log, name='ops_ai_analyze_log'),
 
