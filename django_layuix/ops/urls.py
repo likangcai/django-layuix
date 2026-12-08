@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 # -----------------------------
 # @Author    : 影子
 # @Date      : 2026-11-26 22:19
@@ -27,14 +27,4 @@ urlpatterns = [
     path('monitor/<int:pk>/delete/', views.monitor_platform_delete, name='ops_monitor_delete'),
     path('monitor/<int:pk>/check/', views.monitor_platform_check, name='ops_monitor_check'),
 
-    # AI 分析
-    path('ai/analyze-log/', views.ai_analyze_log, name='ops_ai_analyze_log'),
-
-    # AI 配置（多模型）
-    path('ai/config/', views.ai_config_get, name='ops_ai_config_get'),           # GET legacy / GET?id=xxx
-    path('ai/config/list/', views.ai_config_list, name='ops_ai_config_list'),    # GET all
-    path('ai/config/save/', views.ai_config_save, name='ops_ai_config_save'),    # POST create/update
-    path('ai/config/test/', views.ai_config_test, name='ops_ai_config_test'),    # POST test
-    path('ai/config/<str:config_id>/delete/', views.ai_config_delete, name='ops_ai_config_delete'),
-    path('ai/config/<str:config_id>/set-default/', views.ai_config_set_default, name='ops_ai_config_set_default'),
 ]

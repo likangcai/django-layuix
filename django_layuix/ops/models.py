@@ -53,14 +53,18 @@ class Server(models.Model):
 
     def save(self, *args, **kwargs):
         """保存时把明文凭据自动加密；已加密值不重复加密。"""
-        from .crypto import encrypt
-        if self.password and not str(self.password).startswith('gAAAAA'):
+        from .crypto import encrypt, is_encrypted
+        encrypted_fields = set()
+        if self.password and not is_encrypted(self.password):
             self.password = encrypt(self.password)
-        if self.private_key and not str(self.private_key).startswith('gAAAAA'):
+            encrypted_fields.add('password')
+        if self.private_key and not is_encrypted(self.private_key):
             self.private_key = encrypt(self.private_key)
+            encrypted_fields.add('private_key')
         update_fields = kwargs.get('update_fields')
-        if update_fields is not None:
-            kwargs['update_fields'] = set(update_fields) | {'password', 'private_key'}
+        if update_fields is not None and encrypted_fields:
+            # 只在实际发生加密时补字段，避免局部更新把空值写进凭据列
+            kwargs['update_fields'] = set(update_fields) | encrypted_fields
         super().save(*args, **kwargs)
 
     def get_ssh_client(self):
@@ -171,3 +175,22 @@ class MonitorPlatform(models.Model):
 
     def __str__(self):
         return self.name
+    def save(self, *args, **kwargs):
+        """auth_token 字段级加密；掩码值不覆盖已存令牌。"""
+        from .crypto import encrypt, is_encrypted
+        if self.auth_token == '******':
+            # 前端回显掩码，保留原值需要重新读取
+            if self.pk:
+                self.auth_token = MonitorPlatform.objects.filter(pk=self.pk).values_list(
+                    'auth_token', flat=True
+                ).first() or ''
+            else:
+                self.auth_token = ''
+        if self.auth_token and not is_encrypted(self.auth_token):
+            self.auth_token = encrypt(self.auth_token)
+        super().save(*args, **kwargs)
+
+    def get_auth_token(self):
+        from .crypto import decrypt
+        return decrypt(self.auth_token)
+

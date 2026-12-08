@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
@@ -7,8 +7,8 @@
     <title>AI 模型配置 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.99">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.99">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.0.0">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.0.0">
     <script>
         function syncParentTheme() {
             var themeMode = 'dark';
@@ -190,8 +190,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=2.4.99"></script>
-<script src="/static/layui/js/i18n.js?v=2.4.99"></script>
+<script src="/static/layui/js/common.js?v=3.0.0"></script>
+<script src="/static/layui/js/i18n.js?v=3.0.0"></script>
 <script>
 inheritTheme();
 if (window.parent && window.parent.I18N) {
@@ -230,7 +230,7 @@ layui.use(['form', 'table', 'layer'], function(){
     function loadTable() {
         LayuiUI.serverTable({
             elem: '#aiConfigTable',
-            url: '/admin/api/ops/ai/config/list/',
+            url: '/admin/api/ai/config/list/',
             method: 'get',
             where: searchParams,
             page: LayuiUI.standardPage(),
@@ -358,7 +358,7 @@ layui.use(['form', 'table', 'layer'], function(){
         if ($btn.hasClass('layui-btn-disabled')) return;
         $btn.prop('disabled', true).addClass('layui-btn-disabled').html('<i class="layui-icon layui-icon-loading-1 layui-anim layui-anim-rotate layui-anim-loop"></i> ' + (t('common.submitting') || '提交中...'));
 
-        postApi('/admin/api/ops/ai/config/save/', fields, function(res){
+        postApi('/admin/api/ai/config/save/', fields, function(res){
             // 恢复按钮状态
             $btn.prop('disabled', false).removeClass('layui-btn-disabled').text(t('common.save') || '保存');
             
@@ -384,7 +384,7 @@ layui.use(['form', 'table', 'layer'], function(){
             layer.confirm('确认删除配置 <b>' + escapeHtml(data.name) + '</b>？', {
                 icon: 3, title: '删除确认', btn: ['确认删除', '取消']
             }, function(idx){
-                deleteApi('/admin/api/ops/ai/config/' + data.id + '/delete/', function(res){
+                deleteApi('/admin/api/ai/config/' + data.id + '/delete/', function(res){
                     if (res.code === 200) {
                         layer.msg('已删除', {icon:1});
                         layer.close(idx);
@@ -395,7 +395,7 @@ layui.use(['form', 'table', 'layer'], function(){
                 });
             });
         } else if (obj.event === 'setDefault') {
-            postApi('/admin/api/ops/ai/config/' + data.id + '/set-default/', {}, function(res){
+            postApi('/admin/api/ai/config/' + data.id + '/set-default/', {}, function(res){
                 if (res.code === 200) {
                     layer.msg('已设为默认分析模型', {icon:1});
                     loadTable();
@@ -405,7 +405,7 @@ layui.use(['form', 'table', 'layer'], function(){
             });
         } else if (obj.event === 'test') {
             var loadIdx = layer.load(1);
-            postApi('/admin/api/ops/ai/config/test/', {id: data.id}, function(res){
+            postApi('/admin/api/ai/config/test/', {id: data.id}, function(res){
                 layer.close(loadIdx);
                 if (res.code === 200) {
                     layer.msg('✓ 连接成功，模型: ' + (res.data && res.data.model || '') + '，回复: ' + (res.data && res.data.reply || ''), {icon:1, time:4000});

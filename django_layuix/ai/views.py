@@ -120,11 +120,6 @@ def _get_default_ai_config():
     }
 
 
-# 兼容旧代码调用
-def _get_ai_settings():
-    return _get_default_ai_config()
-
-
 # ---------- API 视图 ----------
 
 @csrf_exempt
@@ -196,7 +191,7 @@ def ai_config_list(request):
 @api_login_required
 @api_permission_required('ai_config:view')
 def ai_config_get(request):
-    """按 ID 获取单个 AI 配置；未传 ID 时返回默认配置（兼容旧版）。"""
+    """按 ID 获取单个 AI 配置。"""
     config_id = request.GET.get('id', '')
     configs = _load_ai_configs()
     if config_id:
@@ -213,15 +208,7 @@ def ai_config_get(request):
                     'is_default': c.get('is_default', False),
                 })
         return error_response(_('配置不存在'), 404)
-    # 兼容旧接口：返回默认配置
-    cfg = _get_default_ai_config()
-    api_key = cfg.get('api_key', '')
-    return success_response({
-        'api_key': _mask_key(api_key),
-        'api_key_set': bool(api_key),
-        'base_url': cfg.get('base_url', ''),
-        'model': cfg.get('model', 'gpt-4o-mini'),
-    })
+    return error_response(_('缺少配置 ID'), 400)
 
 
 @csrf_exempt
@@ -304,14 +291,17 @@ def ai_config_delete(request, config_id):
     """按 ID 删除 AI 配置。"""
     if request.method != 'DELETE':
         return error_response('Method not allowed', 405)
-    configs = _load_ai_configs()
-    new_configs = [c for c in configs if c.get('id') != config_id]
-    if len(new_configs) == len(configs):
+    from django_layuix.ai.models import AIModelConfig
+
+    removed = AIModelConfig.objects.filter(pk=config_id).delete()[0]
+    if not removed:
         return error_response(_('配置不存在'), 404)
-    # 如果删掉的是默认配置，把第一条设为默认
-    if new_configs and not any(c.get('is_default') for c in new_configs):
-        new_configs[0]['is_default'] = True
-    _save_ai_configs(new_configs)
+    # 若删除的是默认配置，把剩余第一条启用配置设为默认
+    if not AIModelConfig.objects.filter(is_default=True).exists():
+        first = AIModelConfig.objects.filter(is_active=True).order_by('-created_at').first()
+        if first:
+            first.is_default = True
+            first.save(update_fields=['is_default', 'updated_at'])
     return success_response(msg=_('配置已删除'))
 
 
@@ -515,6 +505,10 @@ def ai_resource_save(request, resource):
         return error_response(_('资源不存在'), 404)
     body = get_request_body(request)
     pk = body.get('id')
+    # 新建需要 add 权限；装饰器只校验了 edit，不能让新建绕过
+    required = 'ai_config:edit' if pk else 'ai_config:add'
+    if not has_permission(request.user, required, request):
+        return error_response(_('无权限'), 403)
     fields = {'name', 'code', 'description', 'is_active'}
     if model is PromptTemplate:
         fields |= {'category', 'content', 'variables'}
@@ -563,3 +557,167 @@ def ai_prompt_render(request, pk):
         return error_response(_('提示词不存在'), 404)
     body = get_request_body(request) if request.method == 'POST' else {}
     return success_response({'content': prompt.render(body.get('variables') or {})})
+
+
+# ==================== AI 日志分析 ====================
+@csrf_exempt
+@api_login_required
+@api_permission_required('ai_config:test')
+def ai_analyze_log(request):
+    """使用 AI 分析服务器日志内容。"""
+    if request.method != 'POST':
+        return error_response('Method not allowed', 405)
+
+    body = get_request_body(request)
+    log_content = body.get('content', '').strip()
+    server_name = body.get('server_name', '')
+    log_path = body.get('log_path', '')
+
+    if not log_content:
+        return error_response(_('日志内容不能为空'), 400)
+
+    # 限制日志内容长度
+    if len(log_content) > 50000:
+        log_content = log_content[-50000:]
+
+    # 获取 AI 配置（动态 JSON 文件优先于 settings.py）
+    config = _get_default_ai_config()
+    if not config.get('api_key'):
+        return JsonResponse({'code': 401, 'msg': '未配置 AI 模型', 'data': {'need_config': True}}, status=200)
+
+    try:
+        from openai import OpenAI
+        client_kwargs = {'api_key': config['api_key']}
+        if config.get('base_url'):
+            client_kwargs['base_url'] = config['base_url']
+        client = OpenAI(**client_kwargs)
+
+        system_prompt = """你是一个专业的运维工程师，擅长分析服务器日志。
+请对用户提供的日志进行分析，包括：
+1. **日志概览**：日志类型、时间范围、总体状态
+2. **异常检测**：识别错误、警告、异常模式
+3. **根因分析**：分析可能的原因
+4. **修复建议**：给出具体的修复建议和命令
+
+请用中文回复，使用 Markdown 格式，结构清晰。"""
+
+        user_prompt = f"服务器: {server_name}\n日志路径: {log_path}\n\n请分析以下日志内容：\n\n```\n{log_content}\n```"
+
+        response = client.chat.completions.create(
+            model=config['model'],
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            temperature=0.3,
+            max_tokens=4000,
+        )
+        analysis = response.choices[0].message.content
+
+        return success_response({'analysis': analysis})
+
+    except ImportError:
+        return error_response(_('未安装 openai 库，请运行: pip install openai'), 400)
+    except Exception as e:
+        return error_response(f'AI 分析失败: {str(e)}', 500)
+
+
+# ==================== 第三方监控平台集成 ====================
+
+from .models import MonitorPlatform  # noqa: E402
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('server:view')
+def monitor_platform_list(request):
+    """GET /api/ops/monitor/list/ - 监控平台配置列表。"""
+    queryset = MonitorPlatform.objects.all()
+    category = request.GET.get('category', '').strip()
+    if category:
+        queryset = queryset.filter(category=category)
+    rows = [{
+        'id': row.pk, 'name': row.name, 'code': row.code,
+        'platform_type': row.platform_type, 'category': row.category,
+        'url': row.url, 'icon': row.icon, 'description': row.description,
+        'is_active': row.is_active, 'sort': row.sort,
+        'last_check_ok': row.last_check_ok,
+        'last_check_at': fmt_time(row.last_check_at),
+        'has_token': bool(row.auth_token),
+    } for row in queryset]
+    return success_response(paginate_list(rows, request))
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('server:add')
+def monitor_platform_save(request):
+    """POST /api/ops/monitor/save/ - 新建或更新监控平台。"""
+    if request.method != 'POST':
+        return error_response('Method not allowed', 405)
+    body = get_request_body(request)
+    pk = body.get('id')
+    fields = ('name', 'code', 'platform_type', 'category', 'url', 'health_path',
+              'auth_token', 'icon', 'description', 'is_active', 'sort')
+    data = {k: body[k] for k in fields if k in body}
+    if not data.get('name') or not data.get('url'):
+        return error_response(_('平台名称与访问地址不能为空'), 400)
+    if pk:
+        obj = MonitorPlatform.objects.filter(pk=pk).first()
+        if not obj:
+            return error_response(_('平台不存在'), 404)
+        for k, v in data.items():
+            setattr(obj, k, v)
+        obj.save()
+    else:
+        obj = MonitorPlatform.objects.create(**data)
+    return success_response({'id': obj.pk}, msg=_('保存成功'))
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('server:delete')
+def monitor_platform_delete(request, pk):
+    """DELETE /api/ops/monitor/<id>/delete/ - 删除监控平台配置。"""
+    if request.method != 'DELETE':
+        return error_response('Method not allowed', 405)
+    deleted, _ = MonitorPlatform.objects.filter(pk=pk).delete()
+    if not deleted:
+        return error_response(_('平台不存在'), 404)
+    return success_response(msg=_('删除成功'))
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('server:edit')
+def monitor_platform_check(request, pk):
+    """POST /api/ops/monitor/<id>/check/ - 连通性探测。
+
+    只发 GET 请求到用户配置的 URL + health_path，不执行脚本、不读取响应体以外的信息。
+    """
+    import httpx
+    from django.utils import timezone
+    from urllib.parse import urljoin
+
+    row = MonitorPlatform.objects.filter(pk=pk).first()
+    if not row:
+        return error_response(_('平台不存在'), 404)
+    if not row.health_path:
+        return error_response(_('未配置健康检查路径'), 400)
+    target = urljoin(row.url.rstrip('/') + '/', row.health_path.lstrip('/'))
+    headers = {}
+    if row.auth_token:
+        headers['Authorization'] = 'Bearer ' + row.auth_token
+    ok, detail = False, ''
+    try:
+        with httpx.Client(timeout=10, follow_redirects=True) as client:
+            resp = client.get(target, headers=headers)
+            ok = 200 <= resp.status_code < 300
+            detail = 'HTTP %s' % resp.status_code
+    except Exception as exc:
+        detail = str(exc)[:200]
+    row.last_check_at = timezone.now()
+    row.last_check_ok = ok
+    row.save(update_fields=['last_check_at', 'last_check_ok', 'update_time'])
+    return success_response({'ok': ok, 'detail': detail, 'target': target})
+

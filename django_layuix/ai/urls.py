@@ -22,4 +22,5 @@ urlpatterns = [
     path('<str:resource>/save/', views.ai_resource_save, name='ai_resource_save'),
     path('<str:resource>/<int:pk>/delete/', views.ai_resource_delete, name='ai_resource_delete'),
     path('prompts/<int:pk>/render/', views.ai_prompt_render, name='ai_prompt_render'),
+    path('analyze-log/', views.ai_analyze_log, name='ai_analyze_log'),
 ]

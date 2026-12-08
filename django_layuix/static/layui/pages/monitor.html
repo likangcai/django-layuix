@@ -6,8 +6,8 @@
     <title>监控平台集成</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=2.4.99">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=2.4.99">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.0.0">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.0.0">
     <script>
         (function () {
             var mode = 'light';
@@ -168,7 +168,7 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=2.4.99"></script>
+<script src="/static/layui/js/common.js?v=3.0.0"></script>
 <script>
 layui.use(['form', 'layer', 'jquery'], function () {
     var form = layui.form, layer = layui.layer, $ = layui.jquery;
@@ -178,6 +178,13 @@ layui.use(['form', 'layer', 'jquery'], function () {
         return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
             return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
         });
+    }
+
+    function safeUrl(value) {
+        try {
+            var parsed = new URL(String(value || ''), window.location.href);
+            return (parsed.protocol === 'http:' || parsed.protocol === 'https:') ? esc(parsed.href) : '#';
+        } catch (e) { return '#'; }
     }
 
     function renderRows(rows) {
@@ -196,10 +203,10 @@ layui.use(['form', 'layer', 'jquery'], function () {
                 + '<div class="monitor-icon"><i class="layui-icon ' + esc(row.icon || 'layui-icon-website') + '"></i></div>'
                 + '<div class="monitor-title"><h3>' + esc(row.name) + '</h3><span>' + esc(row.code) + ' · ' + esc(row.platform_type) + '</span></div>'
                 + badge + '</div>'
-                + '<div class="monitor-url"><a href="' + esc(row.url) + '" target="_blank" rel="noopener noreferrer">' + esc(row.url) + '</a></div>'
+                + '<div class="monitor-url"><a href="' + safeUrl(row.url) + '" target="_blank" rel="noopener noreferrer">' + esc(row.url) + '</a></div>'
                 + '<div class="monitor-desc">' + esc(row.description || '暂无描述') + '</div>'
                 + '<div class="monitor-card-foot">'
-                + '<a class="layui-btn layui-btn-xs" href="' + esc(row.url) + '" target="_blank" rel="noopener noreferrer">打开平台</a>'
+                + '<a class="layui-btn layui-btn-xs" href="' + safeUrl(row.url) + '" target="_blank" rel="noopener noreferrer">打开平台</a>'
                 + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-check="' + i + '">检测连通</button>'
                 + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-edit="' + i + '">编辑</button>'
                 + '<button type="button" class="layui-btn layui-btn-xs layui-btn-danger" data-del="' + i + '">删除</button>'

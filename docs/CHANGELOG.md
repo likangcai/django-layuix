@@ -9,6 +9,18 @@
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-08
+
+### ⚠️ 破坏性变更：移除 AI 旧接口兼容 + 全面缺陷修复
+- 🔴 **移除兼容层** — 删除 ops 的 AIModelConfig re-export、9 个视图 re-export、6 条旧 AI 路由；`ai_analyze_log` 迁入 ai app；前端统一 `/admin/api/ai/*`。用户已确认使用者少、此时调整成本最低
+- 🔴 **AI 配置删除 bug** — `ai_config_delete` 原先只从列表移除、DB 记录残留；改为 ORM 真删除并自动补默认项
+- 🟡 **权限绕过** — `ai_resource_save` 新建时改查 `ai_config:add`，不再用 edit 权限绕过
+- 🟡 **凭据局部更新** — `Server.save(update_fields=['name'])` 不再用空值覆盖密码/私钥
+- 🟡 **监控探测 SSRF** — 复用消息推送的公网 IP 校验+IP pinning，禁止重定向；内网需显式白名单
+- 🟡 **前端 XSS** — monitor 页面 URL 增加 http/https scheme 白名单，阻断 `javascript:` 跳转
+- 🟡 **auth_token 加密** — MonitorPlatform 访问令牌改为字段级加密，健康检查用解密值
+- 🟡 **静态资源版本** — 页面缓存参数与包版本同步升级到 `3.0.0`
+
 ## [2.4.99] - 2026-12-08
 
 ### 🔐 运维凭据加密（P0 安全修复）

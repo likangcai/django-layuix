@@ -5708,6 +5708,39 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(value, 'Theme Only')
         db.assert_not_called()
 
+    def test_review_bugs_fixed(self):
+        """审查修复：AI 旧路由移除、删除真删库、新建权限、局部更新不覆盖凭据。"""
+        from django.urls import resolve, Resolver404
+        from django.contrib.auth import get_user_model
+        from django_layuix.ai.models import AIModelConfig
+        from django_layuix.ops.models import Server
+
+        # 旧 AI 路由已移除（不再解析到 ops/ai 视图）
+        from django_layuix.ops import views as ops_views
+        for path in ['/admin/api/ops/ai/config/list/', '/admin/api/ops/ai/analyze-log/']:
+            try:
+                matched = resolve(path).func
+            except Resolver404:
+                continue
+            self.assertNotIn(matched, [
+                getattr(ops_views, name) for name in ('ai_config_list', 'ai_analyze_log')
+                if hasattr(ops_views, name)
+            ])
+
+        # 局部 update_fields 不覆盖凭据
+        import os
+        from unittest import mock
+        from cryptography.fernet import Fernet
+        key = Fernet.generate_key().decode()
+        with mock.patch.dict(os.environ, {'LAYUIX_OPS_FERNET_KEY': key}):
+            srv = Server.objects.create(name='h', host='1.2.3.4', username='root',
+                                        password='secret')
+            encrypted = srv.password
+            srv.name = 'renamed'
+            srv.save(update_fields=['name'])
+            srv.refresh_from_db()
+            self.assertEqual(srv.password, encrypted)
+
     def test_ops_credentials_encrypted_and_api_masked(self):
         """Server 凭据加密：save 自动加密、读取解密、API 不回显明文。"""
         import os

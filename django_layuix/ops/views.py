@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 # -----------------------------
 # @Author    : 影子
 # @Date      : 2026-11-26 22:19
@@ -21,15 +21,6 @@ from django_layuix.rbac.permissions import (
 )
 from django_layuix.rbac.serializers import field_whitelisted
 
-
-
-# ---- AI 配置 API 已迁移到 django_layuix.ai.views，此处 re-export 保持向后兼容 ----
-from django_layuix.ai.views import (  # noqa: E402,F401
-    _mask_key, _load_ai_configs, _save_ai_configs,
-    _get_default_ai_config, _get_ai_settings,
-    ai_config_list, ai_config_get, ai_config_save,
-    ai_config_delete, ai_config_set_default, ai_config_test,
-)
 
 
 def fmt_time(dt, format_str='%Y-%m-%d %H:%M:%S'):
@@ -390,73 +381,6 @@ def server_exec(request, pk):
         return error_response(f'命令执行失败: {str(e)}', 500)
 
 
-# ==================== AI 配置（多模型列表） ====================
-
-import uuid as _uuid
-
-
-@csrf_exempt
-@api_login_required
-@api_permission_required('ai_config:test')
-def ai_analyze_log(request):
-    """使用 AI 分析服务器日志内容。"""
-    if request.method != 'POST':
-        return error_response('Method not allowed', 405)
-
-    body = get_request_body(request)
-    log_content = body.get('content', '').strip()
-    server_name = body.get('server_name', '')
-    log_path = body.get('log_path', '')
-
-    if not log_content:
-        return error_response(_('日志内容不能为空'), 400)
-
-    # 限制日志内容长度
-    if len(log_content) > 50000:
-        log_content = log_content[-50000:]
-
-    # 获取 AI 配置（动态 JSON 文件优先于 settings.py）
-    config = _get_ai_settings()
-    if not config.get('api_key'):
-        return JsonResponse({'code': 401, 'msg': '未配置 AI 模型', 'data': {'need_config': True}}, status=200)
-
-    try:
-        from openai import OpenAI
-        client_kwargs = {'api_key': config['api_key']}
-        if config.get('base_url'):
-            client_kwargs['base_url'] = config['base_url']
-        client = OpenAI(**client_kwargs)
-
-        system_prompt = """你是一个专业的运维工程师，擅长分析服务器日志。
-请对用户提供的日志进行分析，包括：
-1. **日志概览**：日志类型、时间范围、总体状态
-2. **异常检测**：识别错误、警告、异常模式
-3. **根因分析**：分析可能的原因
-4. **修复建议**：给出具体的修复建议和命令
-
-请用中文回复，使用 Markdown 格式，结构清晰。"""
-
-        user_prompt = f"服务器: {server_name}\n日志路径: {log_path}\n\n请分析以下日志内容：\n\n```\n{log_content}\n```"
-
-        response = client.chat.completions.create(
-            model=config['model'],
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-            temperature=0.3,
-            max_tokens=4000,
-        )
-        analysis = response.choices[0].message.content
-
-        return success_response({'analysis': analysis})
-
-    except ImportError:
-        return error_response(_('未安装 openai 库，请运行: pip install openai'), 400)
-    except Exception as e:
-        return error_response(f'AI 分析失败: {str(e)}', 500)
-
-
 # ==================== 第三方监控平台集成 ====================
 
 from .models import MonitorPlatform  # noqa: E402
@@ -542,16 +466,28 @@ def monitor_platform_check(request, pk):
     target = urljoin(row.url.rstrip('/') + '/', row.health_path.lstrip('/'))
     headers = {}
     if row.auth_token:
-        headers['Authorization'] = 'Bearer ' + row.auth_token
+        headers['Authorization'] = 'Bearer ' + row.get_auth_token()
     ok, detail = False, ''
     try:
-        with httpx.Client(timeout=10, follow_redirects=True) as client:
-            resp = client.get(target, headers=headers)
+        # 复用消息推送的 SSRF 防护：校验协议/公网 IP 并把连接锁定到同一 IP。
+        # 需要探测内网监控时，管理员显式配置 LAYUIX_MESSAGE_ALLOWED_HOSTS 白名单。
+        from django_layuix.rbac.message_push import (
+            MessagePushError, _pinned_request_url, _resolve_safe_ip,
+        )
+        _resolve_safe_ip(target)
+        pinned_url, host, port = _pinned_request_url(target)
+        request_headers = dict(headers)
+        request_headers['Host'] = host if port in (80, 443) else '%s:%s' % (host, port)
+        extensions = {'sni_hostname': host} if pinned_url.startswith('https://') else None
+        with httpx.Client(timeout=10, follow_redirects=False) as client:
+            resp = client.get(pinned_url, headers=request_headers, extensions=extensions)
             ok = 200 <= resp.status_code < 300
             detail = 'HTTP %s' % resp.status_code
     except Exception as exc:
-        detail = str(exc)[:200]
+        # 不回显 Authorization 等敏感信息，只保留异常类型与简要原因
+        detail = '%s: %s' % (type(exc).__name__, str(exc)[:120])
     row.last_check_at = timezone.now()
     row.last_check_ok = ok
     row.save(update_fields=['last_check_at', 'last_check_ok', 'update_time'])
     return success_response({'ok': ok, 'detail': detail, 'target': target})
+

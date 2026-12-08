@@ -1,6 +1,6 @@
 ﻿# 运维监控与 AI 能力集成指南
 
-作者：影子（Yingzi）　版本：v1.2　日期：2026-12-08
+作者：影子（Yingzi）　版本：v1.3　日期：2026-12-08
 
 ## 1. 结论（TL;DR）
 
@@ -29,8 +29,8 @@ pip install django-layuix[ai]     # 只装 openai 依赖
 ### 2.2 兼容性
 
 - 【事实】物理表 `ops_ai_model_config` 未改名、未重建；已有 AI 配置原样保留
-- 【事实】`from django_layuix.ops.models import AIModelConfig` 仍可用（re-export）
-- 【事实】旧 API `/admin/api/ops/ai/config/*` 保留；新 API `/admin/api/ai/config/*` 为权威入口
+- 【事实】2.4.100 起**不再保留 AI 旧接口兼容**：ops 的模型 re-export、视图 re-export、旧路由已全部移除；前端统一调用 `/admin/api/ai/*`
+- 【事实】`ai_analyze_log` 已迁入 `django_layuix.ai.views`，路由为 `/admin/api/ai/analyze-log/`
 - 【迁移】`ai.0001_initial` 为 state-only 迁移（`SeparateDatabaseAndState`），不执行 DDL
 
 ## 3. AI 能力配置
