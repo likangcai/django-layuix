@@ -5658,6 +5658,14 @@ class RuntimeGovernanceTests(TestCase):
             self.assertIn("callback: {}", source, page_name)
             self.assertIn("children: 'children'", source, page_name)
 
+    def test_initial_migration_has_no_replaces(self):
+        """0001 作为初始迁移不能残留 replaces，否则已有库会被 loader 剔除。"""
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/rbac/migrations/0001_initial.py').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertNotIn('replaces', source, 'squash 产物作为初始迁移发布必须删除 replaces')
+
     def test_recent_fields_use_incremental_migration(self):
         root = Path(__file__).resolve().parents[2]
         base = (root / 'django_layuix/rbac/migrations/0001_initial.py').read_text(

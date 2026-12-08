@@ -9,6 +9,15 @@
 
 ## [Unreleased]
 
+## [2.4.93] - 2026-12-08
+
+### 🐛 集成兼容性修复（外部审查）
+- 🔴 **迁移 replaces 残留** — 删除 `0001_initial.py` 的 `replaces`（30 个从未随包发布的旧迁移），避免已有库被 loader 剔除 0001 导致 `InconsistentMigrationHistory`；加回归测试
+- 🟡 **OperationLog 反向名冲突** — `user` FK 加 `related_name='+'`，避免与宿主同名模型默认 `operationlog_set` 冲突；新增递增迁移 `0008`
+- 🟡 **用户模型边界文档** — `INTEGRATION_GUIDE.md` 新增第 10 节说明与宿主 `AbstractUser` 子类二选一，不共存
+- 🟡 **决策清单** — 新增 `INTEGRATION_DECISIONS.md`：主题-only 安装、用户同步命令、`LayuixUser` 中间表、`UserProfile related_name` 4 项待确认架构决策
+- 🟡 **静态资源版本** — 页面缓存参数与包版本同步升级到 `2.4.93`
+
 ## [2.4.92] - 2026-12-04
 
 ### 🐛 CI 全量测试修复（Python 3.9）

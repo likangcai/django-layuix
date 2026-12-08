@@ -13,38 +13,6 @@ class Migration(migrations.Migration):
 
     initial = True
 
-    replaces = [
-        ('django_layuix_rbac', '0002_rbac3'),
-        ('django_layuix_rbac', '0003_rbac4_extensions'),
-        ('django_layuix_rbac', '0004_plugin_registry'),
-        ('django_layuix_rbac', '0005_plugin_system'),
-        ('django_layuix_rbac', '0006_scope_and_parent'),
-        ('django_layuix_rbac', '0007_sod_compat'),
-        ('django_layuix_rbac', '0008_abac_and_scope_nodes'),
-        ('django_layuix_rbac', '0009_move_scope_menu'),
-        ('django_layuix_rbac', '0010_core_authorization_and_plugin_state'),
-        ('django_layuix_rbac', '0011_add_view_permission_buttons'),
-        ('django_layuix_rbac', '0012_auth_token_state'),
-        ('django_layuix_rbac', '0013_default_light_theme'),
-        ('django_layuix_rbac', '0014_dictionary_dictionaryitem'),
-        ('django_layuix_rbac', '0015_memberlevel_position_department_region'),
-        ('django_layuix_rbac', '0016_userprofile_department_userprofile_position'),
-        ('django_layuix_rbac', '0017_userprofile_positions'),
-        ('django_layuix_rbac', '0018_menu_catalog_key'),
-        ('django_layuix_rbac', '0019_position_assignment_history'),
-        ('django_layuix_rbac', '0020_region_level_index'),
-        ('django_layuix_rbac', '0021_menu_permission_source'),
-        ('django_layuix_rbac', '0022_permission_menu_labels'),
-        ('django_layuix_rbac', '0023_remove_is_tester'),
-        ('django_layuix_rbac', '0024_repair_region_parents'),
-        ('django_layuix_rbac', '0025_repair_permission_paths'),
-        ('django_layuix_rbac', '0026_remove_region_extra_fields'),
-        ('django_layuix_rbac', '0027_add_auth_token_device'),
-        ('django_layuix_rbac', '0028_add_position_change_flow'),
-        ('django_layuix_rbac', '0029_add_job_level'),
-        ('django_layuix_rbac', '0030_indexes_soft_delete_message_refresh_token'),
-    ]
-
     dependencies = [
         ('auth', '0012_alter_user_first_name_max_length'),
     ]

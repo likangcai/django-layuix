@@ -1,6 +1,6 @@
-# 认证与权限桥接指南
+﻿# 认证与权限桥接指南
 
-版本：v1.11　适用版本：django-layuix 1.4.2+
+版本：v1.12　适用版本：django-layuix 2.4.93+
 
 ## 1. 结论
 
@@ -246,3 +246,21 @@ export default router
 【判断】iframe 直接嵌入 django-q 自带视图无法可靠携带 Bearer/X-Token；代理视图复用 `api_login_required` 与 `api_permission_required('task:q_monitor:view')`，只返回统计摘要。
 【处理】权限码 `task:q_monitor:view` 需先注册到权限目录并授权；菜单指向业务侧代理地址（如 `/admin/api/demo/q-monitor/summary/`），不要把 django-q 管理视图直接挂到 admin site。
 【边界】监控页只读，不提供任务重试、删除或调度编辑；完整配置、任务提交、进度接口与验收清单见 `DJANGO_Q_INTEGRATION.md`。
+
+
+---
+
+## 10. 用户模型集成边界
+
+【事实】启用 `django_layuix.rbac` 时，项目必须设置 `AUTH_USER_MODEL = 'django_layuix_rbac.UserProfile'`。`UserProfile` 继承 `AbstractUser`，Django 要求同一项目中只能有一个启用的 `AbstractUser` 具体子类。
+
+【风险】如果宿主项目**保留自建的 `AbstractUser` 子类**（如 `users.User`）并同时启用 `django_layuix.rbac`，Django 的 `auth.E304` 检查会报错：两者都定义了 `groups` / `user_permissions` 反向访问器，且未定制 `related_name`。
+
+【处理】二选一，不要共存：
+
+1. **推荐**：采用 `django_layuix_rbac.UserProfile` 作为唯一用户模型，宿主业务表通过 `AUTH_USER_MODEL` 外键引用它；存量用户数据用数据迁移脚本导入（见下文）。
+2. 宿主必须保留自己的用户模型时：不要启用 `django_layuix.rbac`，只安装核心主题包（见 `INTEGRATION_DECISIONS.md` D-01）。
+
+【事实】`OperationLog.user` 外键已设置 `related_name='+'`，不会在宿主项目产生 `operationlog_set` 反向访问器冲突。
+
+【边界】切换 `AUTH_USER_MODEL` 属于项目初始化期决策，运行中切换需要数据迁移；本项目不提供自动迁移宿主用户表的命令（见 `INTEGRATION_DECISIONS.md` D-02）。

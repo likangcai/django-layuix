@@ -435,7 +435,10 @@ class UserProfile(AbstractUser):
 class OperationLog(models.Model):
     """操作日志模型"""
     # BUG-27 FIX: 使用 settings.AUTH_USER_MODEL 而非硬编码 UserProfile
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, verbose_name='操作用户')
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
+        related_name='+', verbose_name='操作用户',
+    )
     module = models.CharField(max_length=50, blank=True, default='', verbose_name='模块')
     action = models.CharField(max_length=200, verbose_name='操作内容')
     ip = models.GenericIPAddressField(blank=True, null=True, verbose_name='IP地址')
