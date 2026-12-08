@@ -6,8 +6,8 @@
     <title>Dashboard</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.3">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.3">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.4">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.4">
     <script>
         function syncParentTheme() {
             var themeMode = 'dark';
@@ -236,8 +236,8 @@
     </div>
 
     <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=3.1.3"></script>
-    <script src="/static/layui/js/i18n.js?v=3.1.3"></script>
+    <script src="/static/layui/js/common.js?v=3.1.4"></script>
+    <script src="/static/layui/js/i18n.js?v=3.1.4"></script>
     <script>
         // 主题继承：从父窗口读取当前主题并应用
         (function() {
@@ -423,11 +423,21 @@
                 $container.html(html);
             }
             
-            // 先渲染统计卡片
-            renderStatCards();
+            // 安装模式：优先读父窗口配置（同步），API 探测仅兜底
+            var parentConfig = (window.parent && window.parent.LAYUI_CONFIG) || {};
+            var DASHBOARD_MODE = {
+                theme_only: !!parentConfig.theme_only,
+                stats_available: !parentConfig.theme_only
+            };
+            if (DASHBOARD_MODE.theme_only) {
+                $('#statCards').html('<div style="padding:16px;color:var(--text-secondary);font-size:13px;">统计卡片需启用 RBAC 模块；当前为主题-only 模式，仅显示系统环境监控。</div>');
+            }
+
+            // 先渲染统计卡片（主题-only 下跳过）
+            if (!DASHBOARD_MODE.theme_only) renderStatCards();
 
             // Get stats and fill data dynamically
-            getApi('/admin/api/rbac/stats/', function(res) {
+            if (DASHBOARD_MODE.stats_available) getApi('/admin/api/rbac/stats/', function(res) {
                 if (res.code === 200 && res.data) {
                     // 动态填充统计数据
                     $('[data-api-field]').each(function() {
@@ -780,7 +790,8 @@
             initCharts();
             
             // 首次加载系统信息（接口兜底）
-            getApi('/admin/api/rbac/system/info/', function(res) {
+            var systemInfoUrl = DASHBOARD_MODE.theme_only ? '/admin/api/core/system-info/' : '/admin/api/rbac/system/info/';
+            getApi(systemInfoUrl, function(res) {
                 if (res.code === 200 && res.data) {
                     updateSystemInfo(res.data);
                 }
@@ -791,7 +802,7 @@
             function startPolling() {
                 if (pollTimer) return;
                 pollTimer = setInterval(function() {
-                    getApi('/admin/api/rbac/system/info/', function(res) {
+                    getApi(systemInfoUrl, function(res) {
                         if (res.code === 200 && res.data) {
                             updateSystemInfo(res.data);
                         }
@@ -803,7 +814,7 @@
                 sseFailed = sessionStorage.getItem('layui_sse_failed') === '1';
             } catch(e) {}
 
-            if (sseFailed) {
+            if (sseFailed || DASHBOARD_MODE.theme_only) {
                 startPolling();
             } else {
                 try {

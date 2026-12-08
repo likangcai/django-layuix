@@ -1,4 +1,4 @@
-# 安装层级与职责边界
+﻿# 安装层级与职责边界
 
 作者：影子（Yingzi）　版本：v1.0　日期：2026-12-08
 
@@ -23,9 +23,11 @@
 
 ### L1 主题-only（`django_layuix` 核心）
 
-**包含**：Admin 站点替换（`LayuiAdminSite`）、Layui 资源、深色/浅色主题、模板标签（`layui_config`、`layui_version` 等）、通用认证桥接（`integrations.auth`）、DRF/Ninja 可选适配器。
+**包含**：Admin 站点替换（`LayuiAdminSite`）、Layui 资源、深色/浅色主题、模板标签（`layui_config`、`layui_version` 等）、通用认证桥接（`integrations.auth`）、DRF/Ninja 可选适配器、**Dashboard 系统监控**（`/api/core/system-info/`，CPU/内存/磁盘/网络）。
 
-**不包含**：用户/角色/菜单管理、权限判定、登录 Token、操作日志、系统配置存储、消息推送、OAuth2、多租户、组织人事、地区数据、运维能力。
+【事实】Dashboard 在主题-only 下自动降级：通过父窗口 `LAYUI_CONFIG.theme_only` 判断，使用核心轻量 API，隐藏依赖 RBAC 表的用户/角色/菜单/日志统计卡片；不启用 SSE 轮询（改用 5 秒定时拉取）。
+
+**不包含**：用户/角色/菜单管理、权限判定、登录 Token、操作日志、系统配置存储、消息推送、OAuth2、多租户、组织人事、地区数据、运维能力。Dashboard 的 RBAC 统计卡片（用户/角色/菜单/日志数）也需 L2 才可用。
 
 **配置**：`theme_only=True` 时 admin 上下文与模板标签只读 `LAYUI_CONFIG`，不查询 `SystemConfig` 表；无需 `migrate init_menu`、无需切换 `AUTH_USER_MODEL`。
 

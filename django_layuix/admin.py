@@ -48,7 +48,18 @@ class LayuiAdminSite(AdminSite):
         """每次获取 URL 时同步注册表，确保包含所有最新注册的模型"""
         # 重新同步注册表（解决菜单丢失问题）
         self._registry = site._registry
-        return super().get_urls()
+        # 核心轻量 API（主题-only 模式下 Dashboard 的数据源）
+        from django.urls import include, path
+        from .core_api import core_mode_view, system_info_view
+        from . import urls as core_urls
+
+        core_patterns = [
+            path('api/core/mode/', core_mode_view, name='layui_core_mode'),
+            path('api/core/system-info/', system_info_view, name='layui_core_system_info'),
+        ]
+        if getattr(core_urls, 'urlpatterns', None):
+            core_patterns.append(path('api/core/', include((core_urls.urlpatterns, 'core'))))
+        return core_patterns + super().get_urls()
     
     def each_context(self, request):
         """扩展模板上下文，添加 layui 配置"""

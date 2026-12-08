@@ -5708,6 +5708,31 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(value, 'Theme Only')
         db.assert_not_called()
 
+    def test_theme_only_dashboard_core_api(self):
+        """主题-only：核心 system-info API 可用且不依赖 rbac 表。"""
+        from django.urls import resolve
+        from django.test import RequestFactory
+        from django.contrib.auth import get_user_model
+        from django_layuix.core_api import system_info_view, core_mode_view
+
+        self.assertEqual(
+            resolve('/admin/api/core/system-info/').func.__name__, 'system_info_view'
+        )
+        self.assertEqual(resolve('/admin/api/core/mode/').func.__name__, 'core_mode_view')
+
+        req = RequestFactory().get('/api/core/system-info/')
+        req.user = get_user_model().objects.create_superuser(
+            username='dash_admin', password='pass12345',
+        )
+        resp = system_info_view(req)
+        self.assertEqual(resp.status_code, 200)
+        import json
+        data = json.loads(resp.content.decode())['data']
+        self.assertIn('cpu_percent', data)
+        self.assertIn('memory', data)
+        self.assertIn('disk', data)
+        self.assertIn('network', data)
+
     def test_cron_weekday_uses_standard_cron_semantics(self):
         """标准 cron 0/7=周日、1=周一…6=周六 → arq datetime.weekday() 0=周一…6=周日。"""
         from unittest import mock

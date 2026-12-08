@@ -9,6 +9,15 @@
 
 ## [Unreleased]
 
+## [3.1.4] - 2026-12-08
+
+### 📊 主题-only 模式支持 Dashboard
+- 🟡 **核心轻量 API** — 新增 `django_layuix/core_api.py`：`/api/core/mode/`（安装模式探测）与 `/api/core/system-info/`（CPU/内存/磁盘/网络，仅依赖 psutil，不访问 rbac 表）
+- 🟡 **Dashboard 自动降级** — 主题-only 下用核心 API 替代 rbac API、隐藏需 RBAC 的用户/角色/菜单/日志统计卡片、关闭 SSE 改用 5 秒轮询
+- 🟡 **配置透出** — admin index 模板 `window.LAYUI_CONFIG` 新增 `theme_only` 供子页面同步读取
+- 🟡 **文档与测试** — README/INSTALLATION_TIERS 说明主题-only 包含 Dashboard；新增核心 API 测试
+- 🟡 **静态资源版本** — 页面缓存参数与包版本同步升级到 `3.1.4`
+
 ## [3.1.3] - 2026-12-08
 
 ### 🐛 Cron 星期映射修正为标准语义
