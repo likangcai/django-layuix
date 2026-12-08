@@ -79,12 +79,14 @@ def build_cron_jobs(rows):
         if len(parts) != 5:
             continue
         minute, hour, dom, month, dow = parts
-        # arq 星期：0=周一 ... 6=周日；标准 cron：0=周日。做兼容映射：7->0
+        # 标准 cron 星期：0/7=周日，1=周一 ... 6=周六
+        # arq 用 Python datetime.weekday()：0=周一 ... 6=周日
+        # 映射公式：(standard + 6) % 7 —— 0→6(周日), 1→0(周一), ..., 6→5(周六), 7→6(周日)
         weekday = parse_cron_field(dow, 0, 7)
         if isinstance(weekday, list):
-            weekday = [0 if value == 7 else value for value in weekday]
-        elif weekday == 7:
-            weekday = 0
+            weekday = sorted({(value + 6) % 7 for value in weekday})
+        elif weekday is not None:
+            weekday = (weekday + 6) % 7
 
         jobs.append(cron(
             run_scheduled_command,

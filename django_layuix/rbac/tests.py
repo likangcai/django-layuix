@@ -5708,6 +5708,31 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(value, 'Theme Only')
         db.assert_not_called()
 
+    def test_cron_weekday_uses_standard_cron_semantics(self):
+        """标准 cron 0/7=周日、1=周一…6=周六 → arq datetime.weekday() 0=周一…6=周日。"""
+        from unittest import mock
+        from django_layuix.integrations.arq import build_cron_jobs
+
+        class FakeRow:
+            def __init__(self, pk, expression):
+                self.pk = pk
+                self.cron_expression = expression
+
+        rows = [
+            FakeRow(1, '0 9 * * 0'),   # 标准 cron 周日 -> arq 6
+            FakeRow(2, '0 9 * * 1'),   # 周一 -> arq 0
+            FakeRow(3, '0 9 * * 6'),   # 周六 -> arq 5
+            FakeRow(4, '0 9 * * 7'),   # 7 也是周日 -> arq 6
+            FakeRow(5, '0 9 * * 0,6'), # 周日+周六 -> arq [5, 6]
+        ]
+        # 不安装 arq 也能测：注入假 arq 模块，cron 收集参数
+        fake_arq = mock.Mock()
+        fake_arq.cron.side_effect = lambda coroutine, **kw: kw
+        with mock.patch.dict('sys.modules', {'arq': fake_arq}):
+            jobs = build_cron_jobs(rows)
+        weeks = [job['weekday'] for job in jobs]
+        self.assertEqual(weeks, [6, 0, 5, 6, [5, 6]])
+
     def test_cron_parser_supports_step_and_ranges(self):
         """ARQ cron 解析支持 */n、区间、列表；前端默认 */5 必须生效。"""
         from django_layuix.integrations.arq import parse_cron_field
