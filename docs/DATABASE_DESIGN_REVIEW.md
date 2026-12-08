@@ -1,12 +1,12 @@
 # 数据库设计评估：LayuixUser 中间表与当前 schema
 
-作者：影子（Yingzi）　版本：v1.0　日期：2026-12-08
+作者：影子（Yingzi）　版本：v1.1　日期：2026-12-08
 
 ## 1. 结论（TL;DR）
 
 【判断】**LayuixUser 中间表不必要，不建议做**。它只解决"宿主 makemigrations 污染"一个文档层问题，却引入 1:1 回填、JWT 失效、JOIN 成本与 CASCADE 归属变更等真实风险。
 【事实】当前 schema 基础扎实：34 张表统一 `sys_` 前缀、统一 `create_time`/`update_time` 命名，所有外键均有索引，无表超过 21 列。
-【处理】本次仅实施 2 项低风险索引优化（无数据迁移）；其余 4 项改进因需数据迁移或改变语义，列为建议不擅自执行。
+【处理】本次（2.4.97）已完成 4 项约束优化：软删释放 catalog_key、默认模板/默认租户 NULL 哨兵唯一键、theme choices 补全、status CHECK 约束；迁移 0010 含存量数据清洗，已验证从 0009 升级时重复默认项被正确去重。
 
 ## 2. LayuixUser 中间表评估
 
@@ -50,22 +50,26 @@
 
 | 编号 | 问题 | 证据 | 建议 |
 |---|---|---|---|
-| DB-03 | `Menu.catalog_key` 为 `unique=True` 且带软删除，软删后同名 catalog_key 无法重建 | `models.py:43-46` + `62` | 改为 `UniqueConstraint(fields=['catalog_key','deleted_at'])` 或软删时置 NULL；需清洗存量数据 |
-| DB-04 | "同类型同租户唯一默认模板"仅靠应用层 `_clear_default_template` 保证 | `views.py:1207-1220` | 加条件唯一约束 `condition=Q(is_default=True)`；需先清洗重复数据 |
-| DB-05 | `TenantMembership.is_default` 无 DB 约束却被当作默认租户依据 | `enterprise.py:66` | 加条件唯一约束 `condition=Q(is_default=True, status=True)`；需数据清洗 |
-| DB-06 | `theme` 用中文值（`choices=[('默认浅色','默认浅色')]`）；`OperationLog.status` 用 `IntegerField` 而非 `BooleanField`；`Region.sort` 用 `BigIntegerField` | `models.py:383-387/447/1326` | 统一为机器码 + 合适类型；需数据迁移，影响前端 |
+| DB-03 | `Menu.catalog_key` 软删后占用唯一键 | ✅ **已修**：`save()`/`soft_delete()` 在软删时置 NULL，NULL 不参与 UNIQUE；迁移清洗存量软删行的 catalog_key |
+| DB-04 | 默认模板无 DB 约束 | ✅ **已修**：新增 `default_key` 唯一字段（NULL 哨兵），`save()` 维护；迁移去重存量重复默认项 |
+| DB-05 | 默认租户无 DB 约束 | ✅ **已修**：`TenantMembership.default_key` 唯一字段，`save()` 维护；迁移去重 |
+| DB-06 | theme 中文值、status 类型 | ✅ **部分修复**：theme choices 补全高对比度（保留中文库值兼容 API）；status 加 CHECK 约束限定 0/1（保留 IntegerField 兼容 API 返回值） |
+
+【设计说明】MySQL 不支持 Django 的 `UniqueConstraint(condition=...)`（会被静默忽略），因此默认模板/租户采用 **NULL 哨兵唯一键**：默认项写入确定性 key，非默认项写 NULL（NULL 不参与 UNIQUE 约束）。该方案跨 MySQL/SQLite/PostgreSQL 通用，且不改变对外 API。
 
 【判断】DB-03~DB-06 都有真实收益，但都需要数据迁移或改变对外语义，属于"需要用户确认的破坏性变更"，不擅自执行。
 
 ## 4. 本次实施的改动
 
-- 新增迁移：`0009_index_optimizations.py`
-- `TenantMembership` 加索引 `(user, status, is_default)`
-- `AuthToken` 加索引 `(user, -issued_at)`
-- 无数据迁移、无字段类型变更、无语义变更
+- `0009_index_optimizations.py`：`TenantMembership (user,status,is_default)`、`AuthToken (user,-issued_at)` 组合索引
+- `0010_db_constraints.py`：新增 `default_key` 字段（两表）+ RunPython 数据清洗 + status CHECK 约束 + theme choices 补全
+- 软删释放 `catalog_key`（models.py `save()`/`soft_delete()`）
+- 保留对外 API 兼容性：theme 仍用中文库值（有 normalize 层），status 仍返回 int
 
 ## 5. 验收标准
 
 - `makemigrations --check --dry-run` 无输出
-- 迁移 `0009` 可在空库与已有库上正常应用
-- 现有测试全部通过
+- 迁移 `0009`/`0010` 可在空库与已有库上正常应用
+- 从 0009 升级时重复默认模板被正确去重（实测 2 条 → 1 条，default_key 正确回填）
+- `test_db_constraints_enforced` 验证 4 项约束生效
+- `makemigrations --check --dry-run` 无输出

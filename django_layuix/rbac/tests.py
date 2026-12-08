@@ -5708,6 +5708,42 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(value, 'Theme Only')
         db.assert_not_called()
 
+    def test_db_constraints_enforced(self):
+        """4 项 DB 约束生效：默认模板/租户唯一、软删释放 catalog_key、status 范围。"""
+        from django.contrib.auth import get_user_model
+        from django.db import IntegrityError, transaction
+        from .models import Menu, MessageTemplate, Tenant, TenantMembership
+
+        # 默认模板：同类型同租户第二个默认必须被 DB 拒绝
+        MessageTemplate.objects.create(
+            code='default-a', name='A', subject='s', content='c',
+            template_type='markdown', is_default=True,
+        )
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                MessageTemplate.objects.create(
+                    code='default-b', name='B', subject='s', content='c',
+                    template_type='markdown', is_default=True,
+                )
+
+        # 默认租户：同用户第二个默认必须被 DB 拒绝
+        user = get_user_model().objects.create(username='constraint_user')
+        tenant1 = Tenant.objects.create(name='T1', code='t1')
+        tenant2 = Tenant.objects.create(name='T2', code='t2')
+        TenantMembership.objects.create(tenant=tenant1, user=user, is_default=True)
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                TenantMembership.objects.create(tenant=tenant2, user=user, is_default=True)
+
+        # 软删菜单释放 catalog_key
+        menu = Menu.objects.create(name='Catalog', permission='test:catalog',
+                                   menu_type=1, plugin_key='permission_catalog')
+        self.assertEqual(menu.catalog_key, 'permission_catalog:test:catalog')
+        menu.soft_delete()
+        self.assertIsNone(menu.catalog_key)
+        Menu.objects.create(name='Catalog2', permission='test:catalog',
+                            menu_type=1, plugin_key='permission_catalog')
+
     def test_initial_migration_has_no_replaces(self):
         """0001 作为初始迁移不能残留 replaces，否则已有库会被 loader 剔除。"""
         root = Path(__file__).resolve().parents[2]

@@ -8,6 +8,7 @@
 import django
 from django.contrib.auth.models import AbstractUser
 from django.db import models
+from django.db.models import Q
 from django.conf import settings
 from django.utils import timezone
 
@@ -80,10 +81,14 @@ class Menu(models.Model):
         return self.name
 
     def soft_delete(self, save=True):
-        """软删除菜单，默认同步写入数据库。"""
+        """软删除菜单，默认同步写入数据库。
+
+        同时释放 catalog_key（置 NULL），否则软删后同名权限目录无法重建。
+        """
         self.deleted_at = timezone.now()
+        self.catalog_key = None
         if save:
-            self.save(update_fields=['deleted_at', 'update_time'])
+            self.save(update_fields=['deleted_at', 'catalog_key', 'update_time'])
         return self
     
     def get_name_by_lang(self, lang_code='zh-hans'):
@@ -95,10 +100,11 @@ class Menu(models.Model):
         return lang_map.get(lang_code, self.name)
 
     def save(self, *args, **kwargs):
-        if self.plugin_key == 'permission_catalog' and self.permission:
+        if self.deleted_at is None and self.plugin_key == 'permission_catalog' and self.permission:
             self.catalog_key = 'permission_catalog:%s' % self.permission
             self.permission_source = 'builtin'
         else:
+            # 软删或非目录菜单释放唯一键，允许后续重建同名目录
             self.catalog_key = None
         update_fields = kwargs.get('update_fields')
         if update_fields is not None:
@@ -384,6 +390,7 @@ class UserProfile(AbstractUser):
     THEME_CHOICES = [
         ('默认浅色', '默认浅色'),
         ('默认深色', '默认深色'),
+        ('高对比度', '高对比度'),
     ]
     theme = models.CharField(max_length=20, default='默认浅色', choices=THEME_CHOICES, verbose_name='主题')
     custom_theme = models.JSONField(
@@ -461,6 +468,11 @@ class OperationLog(models.Model):
         indexes = [
             models.Index(fields=['deleted_at', 'status', 'create_time'], name='idx_oplog_deleted_status_time'),
             models.Index(fields=['deleted_at', 'module', 'status'], name='idx_oplog_del_module_status'),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(status__in=[0, 1]), name='ck_oplog_status_0_1',
+            ),
         ]
 
     def __str__(self):
@@ -588,6 +600,10 @@ class MessageTemplate(models.Model):
     default_values = models.JSONField(default=dict, blank=True, verbose_name='变量默认值',
                                       help_text='未填变量时使用的兜底值，JSON 键值对')
     is_default = models.BooleanField(default=False, verbose_name='默认模板')
+    # NULL 哨兵唯一键：仅默认模板写入，非默认为 NULL（NULL 不参与 UNIQUE）。
+    # MySQL 不支持 Django 的 condition 唯一约束，此方案跨 MySQL/SQLite/PostgreSQL 通用。
+    default_key = models.CharField(max_length=120, null=True, blank=True, unique=True,
+                                   editable=False, verbose_name='默认模板唯一键')
     enabled = models.BooleanField(default=True, verbose_name='是否启用')
     sort = models.IntegerField(default=0, verbose_name='排序')
     create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
@@ -609,6 +625,19 @@ class MessageTemplate(models.Model):
 
     def __str__(self):
         return self.name
+
+    def save(self, *args, **kwargs):
+        # 维护默认模板唯一键：仅默认且未软删的模板写入，其余为 NULL。
+        if self.is_default and self.deleted_at is None:
+            self.default_key = 'tpl:%s:%s' % (
+                self.template_type, self.tenant_id or 0,
+            )
+        else:
+            self.default_key = None
+        update_fields = kwargs.get('update_fields')
+        if update_fields is not None:
+            kwargs['update_fields'] = set(update_fields) | {'default_key'}
+        super().save(*args, **kwargs)
 
     @classmethod
     def get_default_template(cls, template_type=None, tenant_id=None):
@@ -636,6 +665,7 @@ class MessageTemplate(models.Model):
         self.enabled = False
         self.is_default = False
         if save:
+            # save() 会按 is_default=False 清空 default_key
             self.save(update_fields=['deleted_at', 'enabled', 'is_default', 'update_time'])
         return self
 
@@ -735,6 +765,9 @@ class TenantMembership(models.Model):
         related_name='tenant_memberships', verbose_name='用户',
     )
     is_default = models.BooleanField(default=False, verbose_name='默认租户')
+    # NULL 哨兵唯一键：同一用户只允许一个默认租户（MySQL 不支持条件唯一约束）
+    default_key = models.CharField(max_length=120, null=True, blank=True, unique=True,
+                                   editable=False, verbose_name='默认租户唯一键')
     status = models.BooleanField(default=True, verbose_name='状态')
     create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
 
@@ -757,6 +790,17 @@ class TenantMembership(models.Model):
 
     def __str__(self):
         return '%s @ %s' % (self.user_id, self.tenant_id)
+
+    def save(self, *args, **kwargs):
+        # 仅默认且启用的成员关系写入唯一键，其余为 NULL
+        if self.is_default and self.status:
+            self.default_key = 'tenant:%s' % self.user_id
+        else:
+            self.default_key = None
+        update_fields = kwargs.get('update_fields')
+        if update_fields is not None:
+            kwargs['update_fields'] = set(update_fields) | {'default_key'}
+        super().save(*args, **kwargs)
 
 
 class OAuth2Client(models.Model):
