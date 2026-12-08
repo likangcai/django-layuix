@@ -274,6 +274,7 @@ class AuthToken(models.Model):
         ordering = ['-issued_at']
         indexes = [
             models.Index(fields=['user', 'status', 'expires_at'], name='idx_auth_token_user_status_exp'),
+            models.Index(fields=['user', '-issued_at'], name='idx_auth_token_user_issued'),
             models.Index(fields=['expires_at'], name='idx_auth_token_expires_at'),
             models.Index(fields=['refresh_expires_at'], name='idx_auth_token_refresh_exp'),
         ]
@@ -742,6 +743,12 @@ class TenantMembership(models.Model):
         verbose_name = '租户成员'
         verbose_name_plural = verbose_name
         ordering = ['-is_default', 'id']
+        indexes = [
+            models.Index(
+                fields=['user', 'status', 'is_default'],
+                name='idx_tenant_mem_user_st_default',
+            ),
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=['tenant', 'user'], name='uk_tenant_membership_tenant_user'
