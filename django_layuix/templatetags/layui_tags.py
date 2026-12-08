@@ -19,6 +19,8 @@ def _get_db_config(key, default=''):
     """从数据库读取配置，settings 作为兜底"""
     config = getattr(settings, 'LAYUI_CONFIG', {})
     settings_value = config.get(key, default)
+    if config.get('theme_only'):
+        return settings_value
     try:
         from django_layuix.rbac.models import SystemConfig
         db_config = SystemConfig.objects.filter(key=key).first()

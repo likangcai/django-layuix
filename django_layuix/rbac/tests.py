@@ -5658,6 +5658,56 @@ class RuntimeGovernanceTests(TestCase):
             self.assertIn("callback: {}", source, page_name)
             self.assertIn("children: 'children'", source, page_name)
 
+    def test_import_auth_users_preserves_password_hash_and_maps_role(self):
+        """import_auth_users 原样迁移密码哈希，并按 role-map 绑定角色。"""
+        from django.contrib.auth import get_user_model
+        from django.core.management import call_command
+        from django.db import connection
+        from io import StringIO
+        from .models import Role
+
+        User = get_user_model()
+        role = Role.objects.create(name='Editor', code='editor')
+        with connection.cursor() as cursor:
+            cursor.execute('''
+                CREATE TABLE legacy_user (
+                    username varchar(150) NOT NULL PRIMARY KEY,
+                    password varchar(128) NOT NULL,
+                    email varchar(254) NOT NULL,
+                    is_staff integer NOT NULL DEFAULT 0
+                )
+            ''')
+            cursor.execute(
+                'INSERT INTO legacy_user (username, password, email, is_staff) VALUES (%s, %s, %s, %s)',
+                ['legacy_user', 'pbkdf2_sha256$dummy$hash', 'legacy@example.com', 1],
+            )
+
+        out = StringIO()
+        call_command(
+            'import_auth_users', '--source-table', 'legacy_user',
+            '--role-map', 'is_staff=editor', stdout=out,
+        )
+        user = User.objects.filter(username='legacy_user').first()
+        self.assertIsNotNone(user)
+        self.assertEqual(user.password, 'pbkdf2_sha256$dummy$hash')
+        self.assertEqual(user.email, 'legacy@example.com')
+        self.assertTrue(user.roles.filter(pk=role.pk).exists())
+        self.assertIn('新建 1', out.getvalue())
+
+        with connection.cursor() as cursor:
+            cursor.execute('DROP TABLE legacy_user')
+
+    def test_theme_only_skips_db_config_lookup(self):
+        """theme_only=True 时模板标签只读 settings，不查询 SystemConfig。"""
+        from django.test import override_settings
+        from django_layuix.templatetags.layui_tags import _get_db_config
+
+        with override_settings(LAYUI_CONFIG={'theme_only': True, 'system_name': 'Theme Only'}):
+            with mock.patch('django_layuix.rbac.models.SystemConfig.objects.filter') as db:
+                value = _get_db_config('system_name', 'default')
+        self.assertEqual(value, 'Theme Only')
+        db.assert_not_called()
+
     def test_initial_migration_has_no_replaces(self):
         """0001 作为初始迁移不能残留 replaces，否则已有库会被 loader 剔除。"""
         root = Path(__file__).resolve().parents[2]

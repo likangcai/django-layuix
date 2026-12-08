@@ -9,6 +9,15 @@
 
 ## [Unreleased]
 
+## [2.4.94] - 2026-12-08
+
+### 🧭 集成决策落地（D-01~D-04）
+- 🟡 **D-01 主题-only 模式** — `LAYUI_CONFIG` 新增 `theme_only` 开关，开启时 admin 上下文与模板标签跳过 `SystemConfig` 查询；README 增加一等安装模式配置示例
+- 🟡 **D-02 用户迁移工具** — 新增 `import_auth_users` 命令：密码哈希原样迁移、`--role`/`--role-map` 角色映射、SQL 注入防护；集成指南补 SQL 模板
+- 🟡 **D-03 中间表评估** — `LayuixUser` 重构评估结论为延后（11 处 AUTH_USER_MODEL 外键、成本远大于收益），记录于 `INTEGRATION_DECISIONS.md`
+- 🟡 **D-04 模型决策** — 确认不给 UserProfile 加 `related_name`，用文档边界替代
+- 🟡 **静态资源版本** — 页面缓存参数与包版本同步升级到 `2.4.94`
+
 ## [2.4.93] - 2026-12-08
 
 ### 🐛 集成兼容性修复（外部审查）

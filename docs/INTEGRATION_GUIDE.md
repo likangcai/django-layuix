@@ -1,6 +1,6 @@
 ﻿# 认证与权限桥接指南
 
-版本：v1.12　适用版本：django-layuix 2.4.93+
+版本：v1.12　适用版本：django-layuix 2.4.94+
 
 ## 1. 结论
 
@@ -263,4 +263,41 @@ export default router
 
 【事实】`OperationLog.user` 外键已设置 `related_name='+'`，不会在宿主项目产生 `operationlog_set` 反向访问器冲突。
 
-【边界】切换 `AUTH_USER_MODEL` 属于项目初始化期决策，运行中切换需要数据迁移；本项目不提供自动迁移宿主用户表的命令（见 `INTEGRATION_DECISIONS.md` D-02）。
+【边界】切换 `AUTH_USER_MODEL` 属于项目初始化期决策，运行中切换需要数据迁移。
+
+### 10.1 存量用户导入
+
+提供 `import_auth_users` 命令，从宿主旧用户表导入用户到 `sys_user`：
+
+```bash
+# 预览（不写库）
+python manage.py import_auth_users --source-table auth_user --dry-run
+
+# 导入并给所有用户绑定 admin 角色（密码哈希原样迁移）
+python manage.py import_auth_users --source-table auth_user --role admin
+
+# 按源表字段映射角色：is_staff 非 0 的用户绑定 editor 角色
+python manage.py import_auth_users --source-table users_user --role-map 'is_staff=editor' --skip-existing
+```
+
+【事实】命令直接拷贝 `password` 字段（不调用 `set_password`），旧系统密码哈希继续可用；`phone`、`create_time` 等 NOT NULL 列由模型默认值填充，不需要在 SQL 中显式指定。
+【边界】命令要求 `AUTH_USER_MODEL = django_layuix_rbac.UserProfile`；源表名与列名只允许字母数字下划线，防止 SQL 注入；导入前建议先 `--dry-run` 预览。
+
+如需手写 SQL（例如源表结构与 Django 完全不同），按以下模板处理 NOT NULL 列：
+
+```sql
+INSERT INTO sys_user (
+    username, password, email, first_name, last_name,
+    is_active, is_staff, is_superuser,
+    phone, theme, language, create_time, update_time
+)
+SELECT
+    username, password, email, first_name, last_name,
+    is_active, is_staff, is_superuser,
+    '', '默认浅色', 'zh-hans', NOW(), NOW()
+FROM auth_user
+WHERE username NOT IN (SELECT username FROM sys_user);
+```
+
+【事实】`phone` 有 `default=''`、`theme`/`language` 有默认值、`create_time`/`update_time` 有 `auto_now_add/auto_now`，但直接写 INSERT ... SELECT 时这些列必须显式给值（MySQL 严格模式不隐式套默认值）。
+

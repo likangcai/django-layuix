@@ -58,6 +58,11 @@ class LayuiAdminSite(AdminSite):
         layui_config = dict(getattr(settings, 'LAYUI_CONFIG', {}))
         
         # 从数据库读取系统配置，优先级高于 settings.py
+        # 主题-only 模式没有 rbac 表，直接使用 settings 配置
+        if layui_config.get('theme_only'):
+            context['layui_config'] = layui_config
+            context['available_themes'] = get_all_themes()
+            return context
         try:
             from .rbac.models import SystemConfig
             db_configs = SystemConfig.objects.all()

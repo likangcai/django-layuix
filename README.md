@@ -54,6 +54,31 @@ pip install django-layuix[ai]    # AI 日志分析或 AI 相关功能
 
 > 说明：extras 控制可选依赖，不拆分 wheel。代码与页面始终随包发布；运维与 AI 功能在依赖可用时启用。WebSSH 与 OpenAI 可选依赖需要 Python ≥ 3.10，Python 3.9 可安装基础功能。
 
+#### 主题-only 模式（仅替换 Admin 皮肤）
+
+如果你只需要替换 Django Admin 的外观（与 django-simpleui 同级），不需要 RBAC、菜单管理、数据管理、Dashboard 等能力，可以只启用核心 App，不启用 `django_layuix.rbac`：
+
+```python
+INSTALLED_APPS = [
+    'django_layuix',   # 仅核心：Admin 皮肤、主题、模板标签
+    # 不要加 'django_layuix.rbac'
+    'django.contrib.admin',
+    'django.contrib.auth',
+    'django.contrib.contenttypes',
+    'django.contrib.sessions',
+    'django.contrib.messages',
+    'django.contrib.staticfiles',
+]
+
+LAYUI_CONFIG = {
+    'system_name': 'My Admin',
+    'theme_only': True,   # 显式声明：跳过数据库配置读取，只用 LAYUI_CONFIG
+}
+```
+
+【事实】`theme_only=True` 时，`LayuiAdminSite.each_context()` 与 `layui_config` 模板标签不会查询 `SystemConfig` 表，因此无需执行 `init_menu`、无需 `AUTH_USER_MODEL` 切换；Django 自带的用户/权限体系照常工作。
+【边界】主题-only 模式下不提供 RBAC 菜单、访问令牌、消息推送、组织人事等页面。若后续需要这些能力，再加入 `django_layuix.rbac` 并按"标准配置"设置 `AUTH_USER_MODEL`。
+
 ### 2. 标准配置（必需步骤）
 
 > ⚠️ **重要说明**：django-layuix 由两个**必需组件**组成：
@@ -1025,6 +1050,7 @@ LAYUIX_SCOPE_TREE = {
 | `repair_region_parents` | 按行政编码回填地区父子关系 | `--dry-run`、`--batch-size` | 是，`--dry-run` 除外 |
 | `cleanup_expired_tokens` | 清理过期 Token 与缓存状态 | `--dry-run`、`--batch-size` | 是，`--dry-run` 除外 |
 | `init_message_templates` | 初始化消息推送默认模板（markdown/html/text 各一个） | `--force` | 是 |
+| `import_auth_users` | 从宿主旧用户表导入用户（密码哈希原样迁移、角色映射） | `--source-table`、`--role`、`--role-map`、`--dry-run`、`--skip-existing` | 是 |
 | `install_plugin` | 安装并热加载插件（纯 Python 即时生效，含模型需迁移重启） | `<key>`、`<module_path>`、`--package` | 是 |
 | `rename_app_labels` | 旧库升级：修正迁移记录与 ContentType 的 app label | 无 | 是 |
 | `sync_db_comments` | 生成或写入数据库表/字段中文注释 | `--app-label`、`--output`、`--apply`、`--no-columns`、`--exclude-auto-created` | 仅 `--apply` 时 |
@@ -1193,6 +1219,16 @@ python manage.py init_message_templates --force  # 已存在也更新为代码�
 ```
 
 `init_menu` 建库时已包含这 3 个模板；仅在模板被误删或需要重置时使用本命令。`--force` 会覆盖用户对默认模板的自定义修改。
+
+#### import_auth_users
+
+从宿主旧用户表导入用户到 `sys_user`，密码哈希原样迁移，支持角色映射。详见 [认证与权限桥接指南](docs/INTEGRATION_GUIDE.md) 第 10.1 节。
+
+```bash
+python manage.py import_auth_users --source-table auth_user --dry-run
+python manage.py import_auth_users --source-table auth_user --role admin
+python manage.py import_auth_users --source-table users_user --role-map 'is_staff=editor'
+```
 
 #### install_plugin
 
