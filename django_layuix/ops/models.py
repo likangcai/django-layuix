@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 # -----------------------------
 # @Author    : 影子
 # @Date      : 2026-11-26 22:19
@@ -34,6 +34,35 @@ class Server(models.Model):
     def __str__(self):
         return f'{self.name} ({self.host})'
 
+    # ---- 凭据加解密（兼容存量明文） ----
+    def set_password(self, value):
+        from .crypto import encrypt
+        self.password = encrypt(value)
+
+    def get_password(self):
+        from .crypto import decrypt
+        return decrypt(self.password)
+
+    def set_private_key(self, value):
+        from .crypto import encrypt
+        self.private_key = encrypt(value)
+
+    def get_private_key(self):
+        from .crypto import decrypt
+        return decrypt(self.private_key)
+
+    def save(self, *args, **kwargs):
+        """保存时把明文凭据自动加密；已加密值不重复加密。"""
+        from .crypto import encrypt
+        if self.password and not str(self.password).startswith('gAAAAA'):
+            self.password = encrypt(self.password)
+        if self.private_key and not str(self.private_key).startswith('gAAAAA'):
+            self.private_key = encrypt(self.private_key)
+        update_fields = kwargs.get('update_fields')
+        if update_fields is not None:
+            kwargs['update_fields'] = set(update_fields) | {'password', 'private_key'}
+        super().save(*args, **kwargs)
+
     def get_ssh_client(self):
         """获取 SSH 连接客户端"""
         import paramiko
@@ -42,7 +71,7 @@ class Server(models.Model):
         try:
             if self.auth_type == 'key' and self.private_key:
                 import io
-                key_file = io.StringIO(self.private_key)
+                key_file = io.StringIO(self.get_private_key())
                 # 尝试不同的键类型
                 pkey = None
                 for key_cls in [paramiko.RSAKey, paramiko.ECDSAKey, paramiko.Ed25519Key]:
@@ -68,7 +97,7 @@ class Server(models.Model):
                     hostname=self.host,
                     port=self.port,
                     username=self.username,
-                    password=self.password,
+                    password=self.get_password(),
                     timeout=10,
                     allow_agent=False,
                     look_for_keys=False

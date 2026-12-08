@@ -1051,6 +1051,8 @@ LAYUIX_SCOPE_TREE = {
 | `cleanup_expired_tokens` | 清理过期 Token 与缓存状态 | `--dry-run`、`--batch-size` | 是，`--dry-run` 除外 |
 | `init_message_templates` | 初始化消息推送默认模板（markdown/html/text 各一个） | `--force` | 是 |
 | `import_auth_users` | 从宿主旧用户表导入用户（密码哈希原样迁移、角色映射） | `--source-table`、`--role`、`--role-map`、`--dry-run`、`--skip-existing` | 是 |
+| `generate_ops_key` | 生成运维凭据加密密钥（`LAYUIX_OPS_FERNET_KEY`） | 无 | 否 |
+| `encrypt_ops_credentials` | 把存量明文 Server 密码/私钥加密（幂等） | `--dry-run` | 是 |
 | `install_plugin` | 安装并热加载插件（纯 Python 即时生效，含模型需迁移重启） | `<key>`、`<module_path>`、`--package` | 是 |
 | `rename_app_labels` | 旧库升级：修正迁移记录与 ContentType 的 app label | 无 | 是 |
 | `sync_db_comments` | 生成或写入数据库表/字段中文注释 | `--app-label`、`--output`、`--apply`、`--no-columns`、`--exclude-auto-created` | 仅 `--apply` 时 |
@@ -1219,6 +1221,19 @@ python manage.py init_message_templates --force  # 已存在也更新为代码�
 ```
 
 `init_menu` 建库时已包含这 3 个模板；仅在模板被误删或需要重置时使用本命令。`--force` 会覆盖用户对默认模板的自定义修改。
+
+#### generate_ops_key / encrypt_ops_credentials
+
+运维凭据加密工具。先生成密钥并设为环境变量 `LAYUIX_OPS_FERNET_KEY`，再加密存量明文：
+
+```bash
+python manage.py generate_ops_key
+export LAYUIX_OPS_FERNET_KEY='<上一步输出的密钥>'
+python manage.py encrypt_ops_credentials --dry-run
+python manage.py encrypt_ops_credentials
+```
+
+【事实】未配置密钥时，加密操作明确报错而不静默降级为明文；存量明文在读取时兼容，保存时自动加密。
 
 #### import_auth_users
 

@@ -1,6 +1,6 @@
 ﻿# 运维监控与 AI 能力集成指南
 
-作者：影子（Yingzi）　版本：v1.1　日期：2026-12-08
+作者：影子（Yingzi）　版本：v1.2　日期：2026-12-08
 
 ## 1. 结论（TL;DR）
 
@@ -93,3 +93,28 @@ pip install django-layuix[ai]     # 只装 openai 依赖
 - `ai_prompt_template`、`ai_skill_definition`、`ai_mcp_server`：`code` 唯一、启用状态索引、JSON 配置字段
 - `ops_monitor_platform`：`code` 唯一、`(is_active,category)` 组合索引、记录最近检查结果
 - 【事实】拆 App 未新增数据迁移：AI 物理表沿用原名，ops 迁移中的 DeleteModel 与 ai 迁移的 CreateModel 均为 state-only，不执行 DDL
+
+## 7. 运维凭据加密（2.4.99+）
+
+【风险】历史版本 `ops_server.password` / `private_key` 明文入库，且 `server_detail` API 曾原样返回。
+【处理】
+
+- 字段级 Fernet 加密：密钥来自环境变量 `LAYUIX_OPS_FERNET_KEY`，未配置时**明确报错、不静默降级**
+- `Server.set_password()/get_password()`、`set_private_key()/get_private_key()` 提供显式接口；`save()` 自动加密明文输入
+- 存量兼容：Fernet 密文以 `gAAAAA` 开头；历史明文读取时原样返回、保存时自动加密，无需停机迁移
+- SSH 连接使用解密后的值；`server_detail` 只返回 `password_set`/`private_key_set` 标记，不再回显明文
+- 提供 `generate_ops_key` 与 `encrypt_ops_credentials` 两个管理命令
+
+```bash
+python manage.py generate_ops_key
+export LAYUIX_OPS_FERNET_KEY='<生成的密钥>'
+python manage.py encrypt_ops_credentials --dry-run
+python manage.py encrypt_ops_credentials
+```
+
+【边界】密钥由部署方保管，丢失后已加密凭据无法恢复；项目不落盘密钥、不提供密钥找回。
+【待确认】密钥轮换方案（重新加密已有凭据）未实现，如需支持请单独提出。
+
+## 8. 参考项目对标
+
+详见 `OPS_PLATFORM_GAP_ANALYSIS.md`：逐一核对 AdminSet / Spug / OpsAnt / Orion / Rancher 的真实能力，并说明本项目"轻量 Admin 扩展"定位下哪些值得补、哪些不该搬入。

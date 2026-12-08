@@ -183,8 +183,11 @@ def server_detail(request, pk):
         'port': server.port,
         'username': server.username,
         'auth_type': server.auth_type,
-        'password': server.password,
-        'private_key': server.private_key,
+        # 凭据永不回显；只告知是否已设置，避免私钥/密码经 API 泄漏
+        'password_set': bool(server.password),
+        'private_key_set': bool(server.private_key),
+        'password': '******' if server.password else '',
+        'private_key': '******' if server.private_key else '',
         'description': server.description,
         'is_active': server.is_active,
     })
@@ -293,7 +296,7 @@ def server_test(request, pk):
                 f'私钥文件错误: 私钥内容无效或格式不支持\n\n'
                 f'=== 当前配置 ===\n'
                 f'认证方式: 密钥认证\n'
-                f'私钥长度: {len(server.private_key)} 字符\n\n'
+                f'私钥: {"已配置" if server.private_key else "未配置"}\n\n'
                 f'=== 建议操作 ===\n'
                 f'• 确认私钥格式正确（支持 RSA/ECDSA/Ed25519）\n'
                 f'• 私钥应包含完整的 PEM 格式（包括 -----BEGIN ...----- 和 -----END ...-----）\n'

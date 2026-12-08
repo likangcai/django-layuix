@@ -5708,6 +5708,51 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(value, 'Theme Only')
         db.assert_not_called()
 
+    def test_ops_credentials_encrypted_and_api_masked(self):
+        """Server 凭据加密：save 自动加密、读取解密、API 不回显明文。"""
+        import os
+        from unittest import mock
+        from django.core.exceptions import ImproperlyConfigured
+        from django.contrib.auth import get_user_model
+        from django_layuix.ops.crypto import ENV_KEY, encrypt, decrypt, is_encrypted
+        from django_layuix.ops.models import Server
+
+        from cryptography.fernet import Fernet
+        key = Fernet.generate_key().decode()
+
+        with mock.patch.dict(os.environ, {ENV_KEY: key}):
+            server = Server.objects.create(
+                name='secure-host', host='10.0.0.1', username='root',
+                password='PlainPass123', private_key='-----BEGIN KEY-----',
+            )
+            self.assertTrue(is_encrypted(server.password))
+            self.assertNotEqual(server.password, 'PlainPass123')
+            self.assertEqual(server.get_password(), 'PlainPass123')
+            self.assertEqual(server.get_private_key(), '-----BEGIN KEY-----')
+
+            # 存量明文兼容：绕过 save 直接写入明文
+            Server.objects.filter(pk=server.pk).update(password='LegacyPlain')
+            server.refresh_from_db()
+            self.assertEqual(server.get_password(), 'LegacyPlain')
+
+            # API 脱敏
+            force_login_with_token(self.client, get_user_model().objects.create_superuser(
+                username='crypto_admin', password='pass12345',
+            ))
+            # 通过 HTTP 层验证：凭据明文绝不出现在响应中
+            resp = self.client.get('/admin/api/ops/servers/%d/detail/' % server.pk)
+            self.assertEqual(resp.status_code, 200)
+            body = resp.content.decode()
+            self.assertNotIn('LegacyPlain', body)
+            self.assertNotIn('PlainPass123', body)
+            self.assertNotIn('-----BEGIN KEY-----', body)
+            self.assertNotIn('gAAAAA', body)  # 密文也不外泄
+
+        # 密钥缺失：明确报错，不静默降级
+        with mock.patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(ImproperlyConfigured):
+                encrypt('some-value')
+
     def test_ai_app_split_compatibility(self):
         """AI 拆 App 后：re-export 可用、提示词变量渲染正确、监控模型存在。"""
         from django_layuix.ops.models import AIModelConfig as LegacyAI
