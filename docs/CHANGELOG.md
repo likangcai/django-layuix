@@ -9,6 +9,15 @@
 
 ## [Unreleased]
 
+## [3.1.11] - 2026-12-08
+
+### 🔐 四项遗留加固
+- 🟠 **Fernet 密钥轮换** — 改用 MultiFernet：`LAYUIX_OPS_FERNET_KEY` 主密钥加密、`LAYUIX_OPS_FERNET_OLD_KEYS` 历史密钥只读；`encrypt_ops_credentials --rotate` 重新加密存量密文
+- 🟠 **凭据迁移覆盖全字段** — 命令覆盖 Server/Credential/MonitorPlatform 的 password/private_key/auth_token
+- 🟠 **默认键并发安全** — MessageTemplate/TenantMembership 的 default_key 维护改为事务内原子清除+设置，批量 update 绕过 save 递归
+- 🟠 **AI 异常不吞** — `_save_ai_configs` 抛出 RuntimeError，三个调用点统一返回 500，不再伪装成功
+- 🟡 **静态资源版本** — 页面缓存参数与包版本同步升级到 `3.1.11`
+
 ## [3.1.10] - 2026-12-08
 
 ### 🔍 五维审查第二轮修复

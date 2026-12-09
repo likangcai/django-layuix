@@ -7,7 +7,7 @@
 """django-layuix RBAC 模型。必需 RBAC 引擎，将 'django_layuix.rbac' 加入 INSTALLED_APPS 后启用。"""
 import django
 from django.contrib.auth.models import AbstractUser
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Q
 from django.conf import settings
 from django.utils import timezone
@@ -628,16 +628,28 @@ class MessageTemplate(models.Model):
 
     def save(self, *args, **kwargs):
         # 维护默认模板唯一键：仅默认且未软删的模板写入，其余为 NULL。
+        key = None
         if self.is_default and self.deleted_at is None:
-            self.default_key = 'tpl:%s:%s' % (
-                self.template_type, self.tenant_id or 0,
-            )
-        else:
-            self.default_key = None
+            key = 'tpl:%s:%s' % (self.template_type, self.tenant_id or 0)
+        self.default_key = key
         update_fields = kwargs.get('update_fields')
         if update_fields is not None:
             kwargs['update_fields'] = set(update_fields) | {'default_key'}
-        super().save(*args, **kwargs)
+
+        if not key:
+            super().save(*args, **kwargs)
+            return
+        # 并发安全：在同一事务内原子清除同 scope 的其他默认项，
+        # 用 QuerySet.update 绕过 save 递归；事务保证"清+设"不被并发穿插。
+        with transaction.atomic():
+            MessageTemplate.objects.filter(
+                is_default=True,
+                tenant_id=self.tenant_id,
+                template_type=self.template_type,
+            ).exclude(pk=self.pk).update(
+                is_default=False, default_key=None, update_time=timezone.now(),
+            )
+            super().save(*args, **kwargs)
 
     @classmethod
     def get_default_template(cls, template_type=None, tenant_id=None):
@@ -793,14 +805,20 @@ class TenantMembership(models.Model):
 
     def save(self, *args, **kwargs):
         # 仅默认且启用的成员关系写入唯一键，其余为 NULL
-        if self.is_default and self.status:
-            self.default_key = 'tenant:%s' % self.user_id
-        else:
-            self.default_key = None
+        key = 'tenant:%s' % self.user_id if (self.is_default and self.status) else None
+        self.default_key = key
         update_fields = kwargs.get('update_fields')
         if update_fields is not None:
             kwargs['update_fields'] = set(update_fields) | {'default_key'}
-        super().save(*args, **kwargs)
+
+        if not key:
+            super().save(*args, **kwargs)
+            return
+        with transaction.atomic():
+            TenantMembership.objects.filter(
+                user_id=self.user_id, is_default=True,
+            ).exclude(pk=self.pk).update(is_default=False, default_key=None)
+            super().save(*args, **kwargs)
 
 
 class OAuth2Client(models.Model):

@@ -89,8 +89,19 @@ def _save_ai_configs(configs):
             if not config_id or config_id != str(cfg_obj.id):
                 cfg_data['id'] = str(cfg_obj.id)
                 
-    except Exception as e:
-        print(f"Error: Failed to save AI configs to database: {e}")
+    except Exception as exc:
+        # 不吞异常：DB 失败必须让调用方返回 500，不能伪装成功
+        raise RuntimeError('保存 AI 配置失败：%s' % exc) from exc
+
+
+
+def _save_or_error(configs):
+    """保存配置；失败时返回 500 响应，成功返回 None。"""
+    try:
+        _save_ai_configs(configs)
+    except Exception as exc:
+        return error_response(str(exc), 500)
+    return None
 
 
 def _get_default_ai_config():
@@ -257,7 +268,9 @@ def ai_config_save(request):
                     c['is_default'] = False
         if not found:
             return error_response(_('配置不存在'), 404)
-        _save_ai_configs(configs)
+        err = _save_or_error(configs)
+        if err:
+            return err
         return success_response(msg=_('配置更新成功'))
     else:
         # 创建新记录
@@ -279,7 +292,9 @@ def ai_config_save(request):
             'is_default': is_default,
         }
         configs.append(new_entry)
-        _save_ai_configs(configs)
+        err = _save_or_error(configs)
+        if err:
+            return err
         # 返回数据库生成的真实ID（_save_ai_configs已更新new_entry的id）
         return success_response({'id': new_entry.get('id', new_id)}, msg=_('配置添加成功'))
 
@@ -322,7 +337,9 @@ def ai_config_set_default(request, config_id):
             c['is_default'] = False
     if not found:
         return error_response(_('配置不存在'), 404)
-    _save_ai_configs(configs)
+    err = _save_or_error(configs)
+    if err:
+        return err
     return success_response(msg=_('已设为默认'))
 
 

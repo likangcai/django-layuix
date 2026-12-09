@@ -1,35 +1,73 @@
 # -*- coding: utf-8 -*-
 # @Author    : 影子（Yingzi）
-"""把存量明文 Server 凭据加密（幂等，可重复执行）。"""
+"""把运维敏感字段存量明文加密，或轮换密钥后重新加密（幂等）。"""
 from django.core.management.base import BaseCommand
 
-from django_layuix.ops.crypto import encrypt, is_encrypted
+from django_layuix.ops.crypto import decrypt, encrypt, is_encrypted
 
 
 class Command(BaseCommand):
-    help = '把 ops_server 中存量明文密码/私钥加密（幂等）'
+    help = '加密 Server/Credential/MonitorPlatform 的存量明文敏感字段（幂等）'
 
     def add_arguments(self, parser):
         parser.add_argument('--dry-run', action='store_true', help='只统计，不写库')
+        parser.add_argument(
+            '--rotate', action='store_true',
+            help='密钥轮换后把旧密钥加密的密文重加密为新密钥（需配置 OLD_KEYS）',
+        )
 
     def handle(self, *args, **options):
-        from django_layuix.ops.models import Server
+        from django_layuix.ops.models import Credential, MonitorPlatform, Server
 
-        qs = Server.objects.all()
-        encrypted = 0
-        for server in qs:
+        targets = []
+        for server in Server.objects.all():
+            targets.append((server, [('password', server.password),
+                                     ('private_key', server.private_key)]))
+        for cred in Credential.objects.all():
+            targets.append((cred, [('password', cred.password),
+                                   ('private_key', cred.private_key)]))
+        for platform in MonitorPlatform.objects.all():
+            targets.append((platform, [('auth_token', platform.auth_token)]))
+
+        changed_rows = 0
+        changed_fields = 0
+        dry_run = options['dry_run']
+        rotate = options['rotate']
+
+        for obj, fields in targets:
             changed = False
-            if server.password and not is_encrypted(server.password):
-                if not options['dry_run']:
-                    server.password = encrypt(server.password)
+            update_fields = []
+            for field_name, value in fields:
+                if not value:
+                    continue
+                if rotate:
+                    if not is_encrypted(value):
+                        continue
+                    try:
+                        plaintext = decrypt(value)
+                        new_value = encrypt(plaintext)
+                    except Exception as exc:
+                        self.stderr.write(
+                            '警告：%s.%s 重加密失败：%s' % (obj.__class__.__name__, field_name, exc)
+                        )
+                        continue
+                else:
+                    if is_encrypted(value):
+                        continue
+                    new_value = encrypt(value)
+                if not dry_run:
+                    setattr(obj, field_name, new_value)
+                    update_fields.append(field_name)
                 changed = True
-            if server.private_key and not is_encrypted(server.private_key):
-                if not options['dry_run']:
-                    server.private_key = encrypt(server.private_key)
-                changed = True
-            if changed and not options['dry_run']:
-                server.save(update_fields=['password', 'private_key', 'update_time'])
+                changed_fields += 1
             if changed:
-                encrypted += 1
-        prefix = '[dry-run] ' if options['dry_run'] else ''
-        self.stdout.write(self.style.SUCCESS('%s已加密 %d 台服务器的明文凭据' % (prefix, encrypted)))
+                changed_rows += 1
+                if not dry_run and update_fields:
+                    update_fields.append('update_time')
+                    obj.save(update_fields=update_fields)
+
+        prefix = '[dry-run] ' if dry_run else ''
+        mode = '重加密（密钥轮换）' if rotate else '明文加密'
+        self.stdout.write(self.style.SUCCESS(
+            '%s%s完成：%d 条记录，%d 个字段' % (prefix, mode, changed_rows, changed_fields)
+        ))

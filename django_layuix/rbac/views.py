@@ -1215,9 +1215,9 @@ def _clear_default_template(template_type, tenant_id=None, exclude_pk=None):
         queryset = queryset.filter(tenant_id__isnull=True)
     if exclude_pk:
         queryset = queryset.exclude(pk=exclude_pk)
-    for row in queryset:
-        row.is_default = False
-        row.save(update_fields=['is_default', 'update_time'])
+    # 批量原子清除：用 update 绕过 save 的默认键维护，避免逐行递归与竞态
+    from django.utils import timezone
+    queryset.update(is_default=False, default_key=None, update_time=timezone.now())
 
 
 def _resolve_template(template_id, tenant_id=None):

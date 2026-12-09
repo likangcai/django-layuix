@@ -5737,6 +5737,59 @@ class RuntimeGovernanceTests(TestCase):
         self.assertTrue(inspect.iscoroutinefunction(arq.run_scheduled_command))
         self.assertIn('sync_to_async', inspect.getsource(arq.run_scheduled_command))
 
+    def test_fernet_rotation_and_migration_command(self):
+        """密钥轮换：旧密钥解密、新密钥加密；迁移命令覆盖三个模型。"""
+        import io
+        import os
+        from unittest import mock
+        from cryptography.fernet import Fernet
+        from django.core.management import call_command
+        from django_layuix.ops.crypto import (
+            encrypt, decrypt, ENV_KEY, ENV_OLD_KEYS,
+        )
+        from django_layuix.ops.models import Server, Credential, MonitorPlatform
+
+        old_key, new_key = Fernet.generate_key().decode(), Fernet.generate_key().decode()
+        with mock.patch.dict(os.environ, {ENV_KEY: old_key}, clear=True):
+            old_cipher = encrypt('secret')
+
+        with mock.patch.dict(os.environ, {ENV_KEY: new_key, ENV_OLD_KEYS: old_key}, clear=True):
+            self.assertEqual(decrypt(old_cipher), 'secret')
+            # 存量明文记录（三个模型）
+            srv = Server.objects.create(name='h', host='1.2.3.4', username='root')
+            cred = Credential.objects.create(name='c', code='c1')
+            platform = MonitorPlatform.objects.create(name='m', code='m1',
+                                                      url='http://localhost')
+            # 绕过 save() 的自动加密，模拟历史存量明文
+            Server.objects.filter(pk=srv.pk).update(password='plain-pass')
+            Credential.objects.filter(pk=cred.pk).update(password='cred-pass')
+            MonitorPlatform.objects.filter(pk=platform.pk).update(auth_token='tok')
+            out = io.StringIO()
+            call_command('encrypt_ops_credentials', stdout=out)
+            self.assertIn('3 条记录', out.getvalue())
+            srv.refresh_from_db(); cred.refresh_from_db(); platform.refresh_from_db()
+            self.assertEqual(srv.get_password(), 'plain-pass')
+            self.assertEqual(cred.get_password(), 'cred-pass')
+            self.assertEqual(platform.get_auth_token(), 'tok')
+
+    def test_ai_save_error_returns_500(self):
+        """AI 配置保存失败不能伪装成功。"""
+        import json
+        from unittest import mock
+        from django.test import RequestFactory
+        from django_layuix.ai.views import ai_config_save
+        from .models import AuthToken
+
+        req = RequestFactory().post('/save/',
+            data=json.dumps({'name': 'x', 'provider': 'custom',
+                             'api_key': 'sk-test', 'model': 'm'}),
+            content_type='application/json')
+        req.user = self.admin
+        with mock.patch('django_layuix.ai.views._save_ai_configs',
+                        side_effect=RuntimeError('db down')):
+            resp = ai_config_save(req)
+        self.assertEqual(resp.status_code, 500)
+
     def test_server_update_preserves_masked_credentials(self):
         """审查修复：编辑服务器提交掩码 '******' 不覆盖真实凭据。"""
         import json
