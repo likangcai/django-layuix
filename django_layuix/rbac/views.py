@@ -1605,7 +1605,22 @@ def register(request):
     """POST /api/rbac/register/ - 用户注册（默认关闭）"""
     if request.method != 'POST':
         return error_response('Method not allowed', 405)
-    if not getattr(settings, 'LAYUI_ALLOW_REGISTRATION', False):
+    # 注册开关：后台「系统配置」优先，settings.LAYUI_ALLOW_REGISTRATION 兜底。
+    # 值经 as_bool 解析，兼容历史数据 1/true/True/yes/on/是/启用 等写法。
+    allow_registration = getattr(settings, 'LAYUI_ALLOW_REGISTRATION', False)
+    try:
+        from .defaults import as_bool, resolve_config_value
+        from .models import SystemConfig
+
+        row = SystemConfig.objects.filter(key='allow_registration').first()
+        if row:
+            allow_registration = resolve_config_value(
+                allow_registration, row.value, row.is_default,
+            )
+        allow_registration = as_bool(allow_registration, False)
+    except Exception:
+        allow_registration = as_bool(allow_registration, False)
+    if not allow_registration:
         return error_response(_('注册功能未开放'), 403)
 
     User = _get_user_model()

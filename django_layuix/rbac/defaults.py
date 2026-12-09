@@ -99,7 +99,31 @@ def get_default_configs():
         {'key': 'mail_config', 'value': _json(MAIL_CONFIG_EXAMPLE),
          'description': '邮箱推送配置（JSON）：host/port/username/password/use_tls/use_ssl/default_from_email；发件人默认使用 default_from_email',
          'config_type': 'json', 'sort': 18},
+        {'key': 'allow_registration', 'value': 'false',
+         'description': '是否开放用户自助注册（布尔）：true/false 或 1/0，后台可动态开启',
+         'config_type': 'boolean', 'sort': 19},
     ]
+
+
+def as_bool(value, default=False):
+    """统一的真值判断，兼容历史数据中的多种写法。
+
+    真值：True / 1 / '1' / 'true' / 'True' / 'yes' / 'on' / 'active' / '是' / '启用'
+    假值：False / 0 / '0' / 'false' / 'False' / 'no' / 'off' / '' / None
+    其他值返回 default。
+    """
+    if value is None or value == '':
+        return default
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    normalized = str(value).strip().lower()
+    if normalized in ('1', 'true', 'yes', 'on', 'active', '是', '启用'):
+        return True
+    if normalized in ('0', 'false', 'no', 'off', '否', '禁用'):
+        return False
+    return default
 
 
 def get_default_value(key):

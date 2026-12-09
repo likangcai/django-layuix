@@ -5737,6 +5737,48 @@ class RuntimeGovernanceTests(TestCase):
         self.assertTrue(inspect.iscoroutinefunction(arq.run_scheduled_command))
         self.assertIn('sync_to_async', inspect.getsource(arq.run_scheduled_command))
 
+    def test_boolean_default_config_and_truthy_compat(self):
+        """8种类型都有默认项；as_bool 兼容历史真值写法；注册开关可用。"""
+        import json
+        from unittest import mock
+        from django.test import RequestFactory, override_settings
+        from django_layuix.rbac.defaults import get_default_configs, as_bool
+        from django_layuix.rbac.views import register
+        from .models import SystemConfig
+
+        types = {item['config_type'] for item in get_default_configs()}
+        self.assertEqual(
+            types,
+            {'string', 'integer', 'boolean', 'json', 'image', 'color', 'text', 'url'},
+        )
+
+        for truthy in (True, 1, '1', 'true', 'True', 'yes', 'on', 'active', '是', '启用'):
+            self.assertTrue(as_bool(truthy), repr(truthy))
+        for falsy in (False, 0, '0', 'false', 'False', 'no', 'off', '', None):
+            self.assertFalse(as_bool(falsy), repr(falsy))
+        self.assertTrue(as_bool('unknown', True))
+        self.assertFalse(as_bool('unknown', False))
+
+        req = RequestFactory().post('/register/',
+            data=json.dumps({'username': 'u1', 'password': 'pass12345'}),
+            content_type='application/json')
+        # 无 DB 行 + settings 关闭 → 403
+        with override_settings(LAYUI_ALLOW_REGISTRATION=False):
+            self.assertEqual(register(req).status_code, 403)
+        # DB 仍默认 false → 403
+        SystemConfig.objects.update_or_create(
+            key='allow_registration',
+            defaults={'value': 'false', 'config_type': 'boolean', 'is_default': True},
+        )
+        with override_settings(LAYUI_ALLOW_REGISTRATION=False):
+            self.assertEqual(register(req).status_code, 403)
+        # 后台改为 'True'（历史写法）→ 不再 403（进入后续用户名校验）
+        SystemConfig.objects.filter(key='allow_registration').update(
+            value='True', is_default=False)
+        with override_settings(LAYUI_ALLOW_REGISTRATION=False):
+            resp = register(req)
+        self.assertNotEqual(resp.status_code, 403)
+
     def test_all_eight_config_types_supported(self):
         """8 种配置类型：后端校验 + 前端下拉/映射齐全。"""
         from django_layuix.rbac.views import _validate_config_value
@@ -7590,8 +7632,8 @@ class FrontendVisibilityTests(SimpleTestCase):
         """系统配置列表/查看/编辑统一用真值函数，兼容 '1' 与 'true'。"""
         source = self._read(self.pages_dir / 'config.html')
         self.assertIn('function isConfigTruthy(value)', source)
-        self.assertIn("value === '1'", source)
-        self.assertIn("value === 'true'", source)
+        # 兼容历史多种真值写法（1/true/yes/on 与中文）
+        self.assertIn("'1', 'true', 'yes', 'on', 'active', '是', '启用'", source)
         # 列表、查看弹窗、编辑回显三处都应使用统一函数
         self.assertGreaterEqual(source.count('isConfigTruthy('), 4)
 
