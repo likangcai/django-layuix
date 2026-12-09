@@ -438,10 +438,18 @@ from .models import MonitorPlatform  # noqa: E402
 @api_permission_required('server:view')
 def monitor_platform_list(request):
     """GET /api/ops/monitor/list/ - 监控平台配置列表。"""
+    from django.db.models import Q
+
     queryset = MonitorPlatform.objects.all()
     category = request.GET.get('category', '').strip()
     if category:
         queryset = queryset.filter(category=category)
+    keyword = request.GET.get('keyword', '').strip()
+    if keyword:
+        queryset = queryset.filter(
+            Q(name__icontains=keyword) | Q(code__icontains=keyword)
+            | Q(platform_type__icontains=keyword)
+        )
     rows = [{
         'id': row.pk, 'name': row.name, 'code': row.code,
         'platform_type': row.platform_type, 'category': row.category,

@@ -6,8 +6,8 @@
     <title>Dashboard</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.8">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.8">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.9">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.9">
     <script>
         function syncParentTheme() {
             var themeMode = 'dark';
@@ -236,8 +236,8 @@
     </div>
 
     <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=3.1.8"></script>
-    <script src="/static/layui/js/i18n.js?v=3.1.8"></script>
+    <script src="/static/layui/js/common.js?v=3.1.9"></script>
+    <script src="/static/layui/js/i18n.js?v=3.1.9"></script>
     <script>
         // 主题继承：从父窗口读取当前主题并应用
         (function() {
@@ -436,29 +436,39 @@
             }
             applyDashboardMode();
             // 直接打开页面（父窗口未就绪）时，用核心 mode API 兜底确认
-            getApi('/admin/api/core/mode/', function(res) {
-                if (res.code === 200 && res.data && res.data.theme_only && !DASHBOARD_MODE.theme_only) {
-                    DASHBOARD_MODE.theme_only = true;
-                    DASHBOARD_MODE.stats_available = false;
-                    applyDashboardMode();
-                }
-            });
+            function loadStats() {
+                if (!DASHBOARD_MODE.stats_available) return;
+                getApi('/admin/api/rbac/stats/', function(res) {
+                    if (res.code === 200 && res.data) {
+                        $('[data-api-field]').each(function() {
+                            var apiField = $(this).data('api-field');
+                            if (apiField && res.data[apiField] !== undefined) {
+                                $(this).text(res.data[apiField]);
+                            }
+                        });
+                    }
+                });
+            }
+            // 父窗口配置明确时直接初始化；否则等 mode API 兜底
+            var modeKnown = parentConfig.theme_only === true || parentConfig.theme_only === false;
+            if (modeKnown) {
+                loadStats();
+                if (typeof window.__dashboardStartRealtime === 'function') window.__dashboardStartRealtime();
+            } else {
+                getApi('/admin/api/core/mode/', function(res) {
+                    if (res.code === 200 && res.data && res.data.theme_only) {
+                        DASHBOARD_MODE.theme_only = true;
+                        DASHBOARD_MODE.stats_available = false;
+                        applyDashboardMode();
+                    }
+                    loadStats();
+                    if (typeof window.__dashboardStartRealtime === 'function') window.__dashboardStartRealtime();
+                });
+            }
 
             // 先渲染统计卡片（主题-only 下跳过）
             if (!DASHBOARD_MODE.theme_only) renderStatCards();
 
-            // Get stats and fill data dynamically
-            if (DASHBOARD_MODE.stats_available) getApi('/admin/api/rbac/stats/', function(res) {
-                if (res.code === 200 && res.data) {
-                    // 动态填充统计数据
-                    $('[data-api-field]').each(function() {
-                        var apiField = $(this).data('api-field');
-                        if (apiField && res.data[apiField] !== undefined) {
-                            $(this).text(res.data[apiField]);
-                        }
-                    });
-                }
-            });
 
             // Render quick links from config
             function renderQuickLinks() {
@@ -825,9 +835,10 @@
                 sseFailed = sessionStorage.getItem('layui_sse_failed') === '1';
             } catch(e) {}
 
-            if (sseFailed || DASHBOARD_MODE.theme_only) {
+            window.__dashboardStartRealtime = function () {
+              if (sseFailed || DASHBOARD_MODE.theme_only) {
                 startPolling();
-            } else {
+              } else {
                 try {
                     var eventSource = new EventSource('/admin/api/rbac/system/info/stream/');
 
@@ -855,7 +866,8 @@
                     } catch(err) {}
                     startPolling();
                 }
-            }
+              }
+            };
 
         });
     </script>

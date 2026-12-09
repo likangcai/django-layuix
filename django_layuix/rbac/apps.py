@@ -73,6 +73,12 @@ class RbacConfig(AppConfig):
         if getattr(settings, 'LAYUIX_IFRAME_CROSS_ORIGIN', False):
             settings.CSRF_COOKIE_SAMESITE = 'None'
             settings.SESSION_COOKIE_SAMESITE = 'None'
+            # 浏览器会丢弃没有 Secure 的 SameSite=None Cookie，跨站 iframe 场景
+            # 必须走 HTTPS；未显式配置时自动补齐，避免会话静默失效。
+            if not getattr(settings, 'CSRF_COOKIE_SECURE', False):
+                settings.CSRF_COOKIE_SECURE = True
+            if not getattr(settings, 'SESSION_COOKIE_SECURE', False):
+                settings.SESSION_COOKIE_SECURE = True
 
         # 确保已加载 LocaleMiddleware 以支持国际化
         locale_middleware = 'django.middleware.locale.LocaleMiddleware'
@@ -194,13 +200,20 @@ class RbacConfig(AppConfig):
                 )
             except (ImportError, ModuleNotFoundError):
                 pass
-            try:
-                from django_layuix.ai import urls as ai_urls
-                custom_urls.append(
-                    path('api/ai/', include((ai_urls.urlpatterns, 'ai')))
-                )
-            except (ImportError, ModuleNotFoundError):
-                pass
+            # AI 路由只在 ai App 真正安装时注册；否则 /api/ai/* 会访问
+            # 未创建的 ai_* 表并返回 500。
+            from django.conf import settings as django_settings
+            if any(
+                app_name in django_settings.INSTALLED_APPS
+                for app_name in ('django_layuix.ai', 'django_layuix.apps.AIConfig')
+            ):
+                try:
+                    from django_layuix.ai import urls as ai_urls
+                    custom_urls.append(
+                        path('api/ai/', include((ai_urls.urlpatterns, 'ai')))
+                    )
+                except (ImportError, ModuleNotFoundError):
+                    pass
             return custom_urls + urls
 
         site.get_urls = patched_get_urls

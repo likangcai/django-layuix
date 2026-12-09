@@ -1496,7 +1496,7 @@ django-layuix 内置深色/浅色双模式切换功能：
 
 > **说明**：
 > - ✅ **最低要求**：只需皮肤时，`django_layuix` 单个 App 即可，无需 `AUTH_USER_MODEL` 切换、无需 `init_menu`
-> - 🔵 **按需启用**：RBAC 是 L2 能力底座；`ops` 依赖 rbac，二者不能平级；AI 能力位于 `ops` 内部，`[ai]` 只安装 openai 库
+> - 🔵 **按需启用**：RBAC 是 L2 能力底座；`ops` 依赖 rbac，二者不能平级；AI 已拆为独立 `django_layuix.ai` App，`[ai]` 安装 openai 库并需启用该 App
 > - 三级安装模型与各层职责详见 [安装层级与职责边界](docs/INSTALLATION_TIERS.md)
 > - 完整安装命令：`pip install django-layuix[all]`（包含所有可选依赖）
 
@@ -1696,9 +1696,9 @@ EOF
 **方案 B: 检查 CSRF 配置**
 ```python
 # settings.py
-# iframe 嵌入场景必须禁用 SameSite
-CSRF_COOKIE_SAMESITE = None
-SESSION_COOKIE_SAMESITE = None
+# 跨站 iframe 嵌入场景才需显式开启（会自动设 SameSite=None + Secure）
+LAYUIX_IFRAME_CROSS_ORIGIN = True
+# 同站 iframe 无需配置，保持 Django 默认 Lax 即可
 
 # 如果使用了 XFrameOptionsMiddleware，请移除它
 MIDDLEWARE = [

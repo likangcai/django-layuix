@@ -5737,6 +5737,32 @@ class RuntimeGovernanceTests(TestCase):
         self.assertTrue(inspect.iscoroutinefunction(arq.run_scheduled_command))
         self.assertIn('sync_to_async', inspect.getsource(arq.run_scheduled_command))
 
+    def test_review_fixes_ai_route_guard_and_secure_cookie(self):
+        """审查修复：AI 路由仅装 ai app 时注册；跨站 iframe 自动补 Secure。"""
+        import importlib
+        from unittest import mock
+        from django.conf import settings
+        from django.test import override_settings
+        from django.urls import resolve, Resolver404
+        from .apps import RbacConfig
+
+        # AI 路由注册前必须检查 INSTALLED_APPS（避免未装 ai app 时 500）
+        import inspect
+        from . import apps as rbac_apps
+        src = inspect.getsource(rbac_apps)
+        self.assertIn("django_settings.INSTALLED_APPS", src)
+        self.assertIn("django_layuix.ai", src)
+
+        # 跨站 iframe 开关：SameSite=None 必须配 Secure
+        app = RbacConfig('django_layuix.rbac', importlib.import_module('django_layuix.rbac'))
+        with override_settings(LAYUIX_IFRAME_CROSS_ORIGIN=True,
+                               CSRF_COOKIE_SAMESITE='Lax', SESSION_COOKIE_SAMESITE='Lax',
+                               CSRF_COOKIE_SECURE=False, SESSION_COOKIE_SECURE=False):
+            app._ensure_base_app_registered()
+            self.assertEqual(settings.CSRF_COOKIE_SAMESITE, 'None')
+            self.assertTrue(settings.CSRF_COOKIE_SECURE)
+            self.assertTrue(settings.SESSION_COOKIE_SECURE)
+
     def test_originless_public_write_rejected_by_default(self):
         """iframe 解耦：无 Origin 的公共写默认 403，显式开关才放行。"""
         import json

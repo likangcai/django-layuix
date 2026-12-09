@@ -9,6 +9,17 @@
 
 ## [Unreleased]
 
+## [3.1.9] - 2026-12-08
+
+### 🔍 五维审查修复
+- 🔴 **AI 路由泄漏** — 未安装 `django_layuix.ai` App 时不再注册 `/api/ai/*`，避免查询不存在的表返回 500
+- 🟠 **Cookie Secure 配套** — `LAYUIX_IFRAME_CROSS_ORIGIN=True` 时自动补 `*_COOKIE_SECURE=True`，避免浏览器丢弃 SameSite=None Cookie
+- 🟠 **限流 DoS** — 反代场景可配 `LAYUIX_TRUST_X_FORWARDED_FOR=True` 取真实 IP，避免 NAT 下跨用户 429
+- 🟡 **Dashboard 时序** — stats/SSE 初始化移入 mode 探测回调，直接打开主题-only 页不再请求不存在的 API
+- 🟡 **监控搜索** — monitor 列表后端补 keyword 过滤，前端搜索框真正生效
+- 🟡 **文档修正** — README 修正"AI 在 ops 内部"与旧 iframe 配置说明
+- 🟡 **静态资源版本** — 页面缓存参数与包版本同步升级到 `3.1.9`
+
 ## [3.1.8] - 2026-12-08
 
 ### 🔓 iframe 场景解耦

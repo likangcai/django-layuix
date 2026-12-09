@@ -1674,7 +1674,13 @@ def api_login(request):
     throttle_enabled = getattr(django_settings, 'LAYUIX_LOGIN_THROTTLE', True)
     max_attempts = int(getattr(django_settings, 'LAYUIX_LOGIN_MAX_ATTEMPTS', 5))
     lock_seconds = int(getattr(django_settings, 'LAYUIX_LOGIN_LOCK_SECONDS', 300))
-    client_ip = request.META.get('REMOTE_ADDR', 'unknown')
+    # 反代/NAT 下 REMOTE_ADDR 可能是代理 IP，所有用户共享会导致跨用户 429。
+    # 显式信任 X-Forwarded-For 时才取其首段；默认只用 REMOTE_ADDR。
+    if getattr(django_settings, 'LAYUIX_TRUST_X_FORWARDED_FOR', False):
+        forwarded = str(request.META.get('HTTP_X_FORWARDED_FOR') or '').split(',')[0].strip()
+        client_ip = forwarded or request.META.get('REMOTE_ADDR', 'unknown')
+    else:
+        client_ip = request.META.get('REMOTE_ADDR', 'unknown')
     raw_key = 'login-fail:%s:%s' % (client_ip, username.lower())
     throttle_key = 'layui:' + hashlib.sha256(raw_key.encode('utf-8')).hexdigest()[:32]
     if throttle_enabled:
