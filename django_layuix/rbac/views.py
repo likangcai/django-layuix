@@ -3632,6 +3632,7 @@ def config_create(request):
         description=body.get('description', ''),
         config_type=config_type,
         sort=_safe_int(body.get('sort', 0), 0),
+        is_default=False,  # 后台创建即显式配置
     )
     config.save()
     return success_response({'id': config.id}, msg=_('创建成功'))
@@ -3676,6 +3677,7 @@ def config_update(request, pk):
         config.description = body['description']
     if 'sort' in body:
         config.sort = _safe_int(body['sort'], 0)
+    config.is_default = False  # 后台更新即显式配置
     config.save()
     return success_response(msg=_('更新成功'))
 

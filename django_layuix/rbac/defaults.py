@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 # -----------------------------
 # @Author    : 影子
 # @Date      : 2026-11-26 22:19
@@ -110,22 +110,20 @@ def get_default_value(key):
     return None
 
 
-def resolve_config_value(key, settings_value, db_value):
-    """解析配置优先级，避免库默认值覆盖 settings 的显式配置。
+def resolve_config_value(settings_value, db_value, is_default=True):
+    """解析配置优先级，基于 SystemConfig.is_default 标记。
 
     优先级规则：
-    1. 后台显式改过的值（db_value != 库默认值）→ 最高，DB 优先
-    2. DB 仍是库默认值，且 settings 显式配置了不同值 → settings 优先
-    3. 都没有 → DB 值（即库默认值）
+    1. 后台改过的值（is_default=False）→ DB 优先
+    2. 仍是库默认值（is_default=True）且 settings 显式配置 → settings 优先
+    3. 都没有 → 库默认值（db_value）
 
-    【背景】init_menu 会把 18 项默认值写入 sys_config。若 DB 无条件覆盖
-    settings，开发者在 settings.py 里写的 system_name 等显式配置会被
-    init_menu 写入的默认值覆盖，配置形同虚设。
+    【为什么不用值比较】值比较无法识别"后台改回默认值"、库默认值变更等场景，
+    用显式布尔标记表达状态更准确。
     """
     if db_value is None:
         return settings_value
-    default = get_default_value(key)
-    if default is not None and str(db_value) == str(default):
-        if settings_value is not None and str(settings_value) != str(default):
-            return settings_value
+    if is_default and settings_value is not None and str(settings_value) != str(db_value):
+        return settings_value
     return db_value
+

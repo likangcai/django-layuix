@@ -26,7 +26,7 @@ def _get_db_config(key, default=''):
         from django_layuix.rbac.models import SystemConfig
         db_config = SystemConfig.objects.filter(key=key).first()
         if db_config:
-            return resolve_config_value(key, settings_value, db_config.value)
+            return resolve_config_value(settings_value, db_config.value, db_config.is_default)
     except Exception:
         pass
     return settings_value

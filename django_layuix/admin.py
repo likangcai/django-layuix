@@ -91,7 +91,9 @@ class LayuiAdminSite(AdminSite):
                         parsed = json.loads(raw)
                     except (json.JSONDecodeError, TypeError):
                         parsed = raw
-                effective = resolve_config_value(cfg.key, settings_value, parsed if parsed is not None else raw)
+                effective = resolve_config_value(
+                    settings_value, parsed if parsed is not None else raw, cfg.is_default,
+                )
                 layui_config[cfg.key] = effective
         except Exception:
             # 数据库查询失败时忽略，使用 settings.py 中的默认值

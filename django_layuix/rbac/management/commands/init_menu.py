@@ -1296,6 +1296,7 @@ class Command(BaseCommand):
                     cfg.description = desc
                     cfg.config_type = config_type
                     cfg.sort = sort
+                    cfg.is_default = True  # --force 明确重置为库默认值
                     cfg.save()
                     updated_count += 1
                     self.stdout.write(self.style.WARNING(f'  更新配置: {key} (重置为默认值)'))

@@ -1139,6 +1139,9 @@ class SystemConfig(models.Model):
         verbose_name='配置类型'
     )
     sort = models.IntegerField(default=0, verbose_name='排序')
+    # True=init_menu 写入的库默认值；False=后台显式修改过。
+    # 用于配置优先级判定：库默认值不覆盖 settings 显式配置，后台改过的值优先。
+    is_default = models.BooleanField(default=True, verbose_name='是否为库默认值')
     create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
     update_time = models.DateTimeField(auto_now=True, verbose_name='更新时间')
 

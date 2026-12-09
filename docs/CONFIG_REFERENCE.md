@@ -1,4 +1,4 @@
-﻿# 配置项参考
+# 配置项参考
 
 作者：影子（Yingzi）　版本：v1.0　日期：2026-12-08
 
@@ -13,16 +13,16 @@
 | `settings.LAYUIX_*` / `LAYUI_*` | 行为/安全/部署类 | **是** | 代码启动时读取，不进数据库 |
 | 环境变量 | 密钥类 | **是** | 凭据加密密钥，不落盘 |
 
-### 1.1 展示类配置优先级（3.1.12 修正）
+### 1.1 展示类配置优先级（3.1.15 改为标记字段）
 
-【事实】早期实现是"DB 无条件覆盖 settings"，导致 `init_menu` 写入的库默认值覆盖开发者在 settings.py 的显式配置。
-【判断】修正后的 `resolve_config_value()` 规则：
+【事实】早期实现是"DB 无条件覆盖 settings"，导致 `init_menu` 写入的库默认值覆盖开发者在 settings.py 的显式配置。3.1.12 曾用"值比较"修正，但无法识别"后台改回默认值"和"库默认值变更"。
+【事实】现基于 `sys_config.is_default` 布尔标记（`True`=库默认值，`False`=后台改过）：
 
-1. 后台**显式改过**的值（`db_value != 库默认值`）→ DB 优先
-2. DB 仍是库默认值，且 settings 显式配置了不同值 → **settings 优先**
+1. 后台**显式改过**的值（`is_default=False`）→ DB 优先
+2. 仍是库默认值（`is_default=True`）且 settings 显式配置 → **settings 优先**
 3. 都没有 → 库默认值
 
-示例：`init_menu` 写入 `system_name=Django Layuix Admin`，settings 配 `MyCompany Admin` → 生效 `MyCompany Admin`；后台改成 `Admin Edited Name` 后 → 生效 `Admin Edited Name`。
+示例：`init_menu` 写入 `system_name=Django Layuix Admin`（`is_default=True`），settings 配 `MyCompany Admin` → 生效 `MyCompany Admin`；后台改成 `Admin Edited Name` 后 → 生效 `Admin Edited Name`（即使改回与库默认值相同仍以 DB 为准）；`init_menu --force` 重置后 `is_default=True`，settings 再次生效。
 
 ## 2. 系统配置表（18 项，后台可改）
 

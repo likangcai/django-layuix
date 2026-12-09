@@ -9,6 +9,15 @@
 
 ## [Unreleased]
 
+## [3.1.15] - 2026-12-08
+
+### 🗄️ 配置优先级切换到标记字段方案
+- 🟠 **is_default 标记** — `sys_config` 加 `is_default` 布尔字段（True=库默认值，False=后台改过），替代值比较方案
+- 🟠 **存量迁移** — `0011_config_is_default`：AddField(default=True) + RunPython 探测并标记已改过的存量行
+- 🟡 **保存路径** — 后台创建/更新配置标记 `is_default=False`；`init_menu --force` 重置为 True
+- 🟡 **优先级逻辑** — `resolve_config_value` 改读布尔，彻底解决"改回默认值"与"库默认值变更"误判
+- 🟡 **静态资源版本** — 页面缓存参数与包版本同步升级到 `3.1.15`
+
 ## [3.1.14] - 2026-12-08
 
 ### 🔧 8 种配置类型完整性修复

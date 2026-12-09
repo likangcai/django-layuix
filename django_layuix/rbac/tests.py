@@ -5812,29 +5812,44 @@ class RuntimeGovernanceTests(TestCase):
         from django_layuix.rbac.defaults import resolve_config_value, get_default_value
         from .models import SystemConfig
 
-        # 纯函数级
-        self.assertEqual(resolve_config_value('system_name', 'Mine', 'Django Layuix Admin'), 'Mine')
-        self.assertEqual(resolve_config_value('system_name', 'Mine', 'Edited'), 'Edited')
-        self.assertEqual(resolve_config_value('system_name', None, 'Edited'), 'Edited')
+        # 纯函数级：基于 is_default 布尔，而非值比较
+        self.assertEqual(resolve_config_value('Mine', 'Django Layuix Admin', True), 'Mine')
+        self.assertEqual(resolve_config_value('Mine', 'Edited', False), 'Edited')
+        self.assertEqual(resolve_config_value('Mine', 'Django Layuix Admin', False), 'Django Layuix Admin')
+        self.assertEqual(resolve_config_value(None, 'Edited', True), 'Edited')
         self.assertEqual(get_default_value('system_name'), 'Django Layuix Admin')
 
-        # 端到端：init_menu 写入默认值后，settings 显式值仍生效
+        # 端到端：init_menu 写入默认值（is_default=True），settings 显式值生效
         call_command('init_menu', verbosity=0)
-        self.assertEqual(
-            SystemConfig.objects.filter(key='system_name').first().value,
-            get_default_value('system_name'),
-        )
+        row = SystemConfig.objects.filter(key='system_name').first()
+        self.assertEqual(row.value, get_default_value('system_name'))
+        self.assertTrue(row.is_default)
+
         req = RequestFactory().get('/admin/')
         req.user = self.admin
         with override_settings(LAYUI_CONFIG={'system_name': 'MyCompany Admin'}):
             ctx = LayuiAdminSite().each_context(req)
         self.assertEqual(ctx['layui_config']['system_name'], 'MyCompany Admin')
 
-        # 后台显式改过 → DB 优先
-        SystemConfig.objects.filter(key='system_name').update(value='Admin Edited Name')
+        # 后台显式改过（is_default=False）→ DB 优先，即使值改回与库默认值相同
+        SystemConfig.objects.filter(key='system_name').update(
+            value='Admin Edited Name', is_default=False)
         with override_settings(LAYUI_CONFIG={'system_name': 'MyCompany Admin'}):
             ctx = LayuiAdminSite().each_context(req)
         self.assertEqual(ctx['layui_config']['system_name'], 'Admin Edited Name')
+
+        SystemConfig.objects.filter(key='system_name').update(
+            value=get_default_value('system_name'), is_default=False)
+        with override_settings(LAYUI_CONFIG={'system_name': 'MyCompany Admin'}):
+            ctx = LayuiAdminSite().each_context(req)
+        self.assertEqual(ctx['layui_config']['system_name'], get_default_value('system_name'))
+
+        # --force 重置为库默认值后，settings 再次生效
+        call_command('init_menu', verbosity=0, force=True)
+        self.assertTrue(SystemConfig.objects.filter(key='system_name').first().is_default)
+        with override_settings(LAYUI_CONFIG={'system_name': 'MyCompany Admin'}):
+            ctx = LayuiAdminSite().each_context(req)
+        self.assertEqual(ctx['layui_config']['system_name'], 'MyCompany Admin')
 
     def test_fernet_rotation_and_migration_command(self):
         """密钥轮换：旧密钥解密、新密钥加密；迁移命令覆盖三个模型。"""

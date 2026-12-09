@@ -114,7 +114,7 @@ def resolve_config_value(key, settings_value, db_value):
 3. 方案 B 的 3 个缺陷（JSON、"改回默认值"、默认值变更）都是**真实可触发**的，不是理论问题
 4. 配置系统是基础设施，语义错误会持续产生难以排查的行为差异
 
-【本期不做】当前 3.1.12 已上线方案 B 且满足主要场景。切换方案 A 属于行为变更，需要：加字段 + 数据迁移 + 后台保存路径改造 + 测试，建议列入下个版本。
+【已实施】3.1.15 已切换到方案 A：`sys_config.is_default` 布尔标记 + 迁移 `0011_config_is_default`（AddField + RunPython 存量探测）+ 后台保存 API 标记 `is_default=False` + `init_menu --force` 重置为 True + `resolve_config_value` 改读布尔。第 6 节实施要点已全部落地。
 
 ## 6. 若采用方案 A 的实施要点
 
