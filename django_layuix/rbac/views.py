@@ -1684,7 +1684,11 @@ def api_login(request):
     raw_key = 'login-fail:%s:%s' % (client_ip, username.lower())
     throttle_key = 'layui:' + hashlib.sha256(raw_key.encode('utf-8')).hexdigest()[:32]
     if throttle_enabled:
-        attempts = cache.get(throttle_key, 0)
+        try:
+            attempts = cache.get(throttle_key, 0)
+        except Exception:
+            # 缓存后端故障时降级为不限流，避免登录整体 500
+            attempts = 0
         if attempts >= max_attempts:
             return error_response(
                 _('登录失败次数过多，请 %d 秒后重试') % lock_seconds, 429,
@@ -1696,14 +1700,22 @@ def api_login(request):
             try:
                 cache.incr(throttle_key)
             except ValueError:
-                cache.set(throttle_key, 1, lock_seconds)
+                try:
+                    cache.set(throttle_key, 1, lock_seconds)
+                except Exception:
+                    pass
+            except Exception:
+                pass
         return error_response(_('用户名或密码错误'), 401)
 
     if not user.is_active:
         return error_response(_('用户已被禁用'), 403)
 
     if throttle_enabled:
-        cache.delete(throttle_key)
+        try:
+            cache.delete(throttle_key)
+        except Exception:
+            pass
 
     # Django Session登录（保持兼容）
     django_login(request, user)

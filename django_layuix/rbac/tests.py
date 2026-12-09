@@ -5737,6 +5737,33 @@ class RuntimeGovernanceTests(TestCase):
         self.assertTrue(inspect.iscoroutinefunction(arq.run_scheduled_command))
         self.assertIn('sync_to_async', inspect.getsource(arq.run_scheduled_command))
 
+    def test_server_update_preserves_masked_credentials(self):
+        """审查修复：编辑服务器提交掩码 '******' 不覆盖真实凭据。"""
+        import json
+        import os
+        from unittest import mock
+        from cryptography.fernet import Fernet
+        from django.test import RequestFactory
+        from django_layuix.ops.views import server_update
+        from django_layuix.ops.models import Server
+
+        key = Fernet.generate_key().decode()
+        with mock.patch.dict(os.environ, {'LAYUIX_OPS_FERNET_KEY': key}):
+            srv = Server.objects.create(
+                name='host', host='1.2.3.4', username='root', password='RealSecret',
+            )
+            original = srv.password
+            req = RequestFactory().put('/update/',
+                data=json.dumps({'password': '******', 'private_key': '',
+                                 'description': 'changed'}),
+                content_type='application/json')
+            req.user = self.admin
+            resp = server_update(req, srv.pk)
+            self.assertEqual(resp.status_code, 200)
+            srv.refresh_from_db()
+            self.assertEqual(srv.password, original)
+            self.assertEqual(srv.get_password(), 'RealSecret')
+
     def test_review_fixes_ai_route_guard_and_secure_cookie(self):
         """审查修复：AI 路由仅装 ai app 时注册；跨站 iframe 自动补 Secure。"""
         import importlib

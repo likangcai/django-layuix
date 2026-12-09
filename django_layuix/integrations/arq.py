@@ -39,7 +39,7 @@ def parse_cron_field(value, min_value=0, max_value=59):
         if '/' in part:
             base, step_text = part.split('/', 1)
             if not step_text.isdigit() or int(step_text) <= 0:
-                continue
+                raise ValueError('非法 cron 步长：%s' % value)
             step = int(step_text)
         else:
             base = part
@@ -79,6 +79,12 @@ def build_cron_jobs(rows):
         if len(parts) != 5:
             continue
         minute, hour, dom, month, dow = parts
+        try:
+            parsed_minute = parse_cron_field(minute, 0, 59)
+            parsed_hour = parse_cron_field(hour, 0, 23)
+        except ValueError:
+            # 非法表达式跳过，避免退化为"每分钟"高频任务
+            continue
         # 标准 cron 星期：0/7=周日，1=周一 ... 6=周六
         # arq 用 Python datetime.weekday()：0=周一 ... 6=周日
         # 映射公式：(standard + 6) % 7 —— 0→6(周日), 1→0(周一), ..., 6→5(周六), 7→6(周日)
@@ -90,8 +96,7 @@ def build_cron_jobs(rows):
 
         jobs.append(cron(
             run_scheduled_command,
-            minute=parse_cron_field(minute, 0, 59),
-            hour=parse_cron_field(hour, 0, 23),
+            minute=parsed_minute, hour=parsed_hour,
             weekday=weekday,
             args=(row.pk,), unique=True,
         ))

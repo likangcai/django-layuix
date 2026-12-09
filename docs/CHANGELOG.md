@@ -9,6 +9,18 @@
 
 ## [Unreleased]
 
+## [3.1.10] - 2026-12-08
+
+### 🔍 五维审查第二轮修复
+- 🔴 **凭据被掩码覆盖** — 编辑服务器提交 `password='******'` 会覆盖真实 SSH 密码/私钥；server_update 跳过掩码，前端编辑表单不再预填掩码
+- 🔴 **SSH 大输出挂起** — 先 drain stdout/stderr 再取退出码，避免 paramiko `recv_exit_status()` 永久阻塞
+- 🟠 **权限码不一致** — `server_exec` 从 `server:edit` 改为 `server:terminal`，防止编辑权限绕过终端授权
+- 🟠 **缓存容错** — 登录限流 cache 操作加 try/except，Redis 故障时降级不限流而非 500
+- 🟠 **cron 非法步长** — `*/0`/`*/abc` 明确报错并跳过任务，避免退化为每分钟高频执行
+- 🟡 **整数校验** — monitor `sort` / scheduled `timeout` 做范围校验，非数字返回 400
+- 🟡 **前端** — 删除操作补 AJAX error 回调，两页引入 i18n.js
+- 🟡 **静态资源版本** — 页面缓存参数与包版本同步升级到 `3.1.10`
+
 ## [3.1.9] - 2026-12-08
 
 ### 🔍 五维审查修复

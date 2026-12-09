@@ -147,10 +147,12 @@ def server_update(request, pk):
                 setattr(server, field, body[field] is True or body[field] == 'on')
             else:
                 setattr(server, field, body[field])
-    # 敏感字段：仅在显式提供且非空时更新
+    # 敏感字段：详情接口回显掩码 '******'，编辑表单会原样提交；
+    # 掩码与空值都表示"不修改"，否则真实凭据会被字面量覆盖。
     for field in ['password', 'private_key']:
-        if field in body and body[field]:
-            setattr(server, field, body[field])
+        value = body.get(field)
+        if value and value != '******':
+            setattr(server, field, value)
     server.save()
     return success_response(msg=_('更新成功'))
 
@@ -360,9 +362,12 @@ def execute_on_server(server, command, user=None, batch_id='', timeout=30):
     try:
         client = server.get_ssh_client()
         stdin, stdout, stderr = client.exec_command(command, timeout=timeout)
-        exit_code = stdout.channel.recv_exit_status()
+        channel = stdout.channel
+        # 必须先读完 stdout/stderr 再取退出码：paramiko 文档明确警告
+        # recv_exit_status() 在输出未 drain 时会永久阻塞（大输出场景）。
         output = stdout.read().decode('utf-8', errors='replace')
         error = stderr.read().decode('utf-8', errors='replace')
+        exit_code = channel.recv_exit_status()
         client.close()
     except Exception as exc:
         failure = str(exc)[:500]
@@ -404,7 +409,7 @@ def execute_on_server(server, command, user=None, batch_id='', timeout=30):
 
 @csrf_exempt
 @api_login_required
-@api_permission_required('server:edit')
+@api_permission_required('server:terminal')
 def server_exec(request, pk):
     """在远程服务器执行命令（带审计）。"""
     if request.method != 'POST':
@@ -476,6 +481,10 @@ def monitor_platform_save(request):
     data = {k: body[k] for k in fields if k in body}
     if not data.get('name') or not data.get('url'):
         return error_response(_('平台名称与访问地址不能为空'), 400)
+    try:
+        data['sort'] = int(data.get('sort') or 0)
+    except (TypeError, ValueError):
+        return error_response(_('排序值必须为整数'), 400)
     if pk:
         obj = MonitorPlatform.objects.filter(pk=pk).first()
         if not obj:
@@ -549,6 +558,15 @@ def monitor_platform_check(request, pk):
     row.save(update_fields=['last_check_at', 'last_check_ok', 'update_time'])
     return success_response({'ok': ok, 'detail': detail, 'target': target})
 
+
+
+def _parse_int(value, default, minimum, maximum):
+    """把外部输入解析为限定范围内的整数，非法时返回默认值。"""
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        return default
+    return max(minimum, min(maximum, parsed))
 
 
 # ==================== SSH 凭据管理 ====================
@@ -758,7 +776,7 @@ def scheduled_command_save(request):
         'name': str(body.get('name') or '').strip(),
         'code': str(body.get('code') or '').strip(),
         'cron_expression': cron_expression, 'command': command,
-        'timeout': body.get('timeout') or 30,
+        'timeout': _parse_int(body.get('timeout'), 30, 1, 300),
         'is_active': bool(body.get('is_active', True)),
         'description': str(body.get('description') or ''),
     }
