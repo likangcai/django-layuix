@@ -53,7 +53,7 @@
 `OAuth2Client` 关键字段：
 
 - `status`：停用客户端一律拒绝。
-- `is_public`：显式公开标记（布尔，3.1.30+）。`true` 为公开客户端（如 SPA），无需 `client_secret`，授权码流程强制 PKCE；`false` 为机密客户端，必须配置并安全保存 `client_secret`。
+- `is_public`：显式公开标记（布尔，3.1.31+）。`true` 为公开客户端（如 SPA），无需 `client_secret`，授权码流程强制 PKCE；`false` 为机密客户端，必须配置并安全保存 `client_secret`。
 - `client_secret_hash`：仅机密客户端保存 `client_secret` 的 SHA-256 哈希，公开客户端为空；旧数据中空 hash 由迁移回填为 `is_public=true`，代码保留空 hash 兼容 fallback。
 - `grant_types`：允许 `authorization_code`、`implicit`、`client_credentials`、`password`、`refresh_token`、`urn:ietf:params:oauth:grant-type:device_code`，越界返回 `unauthorized_client` 或 `unsupported_response_type`。
 - `scopes`：请求 `scope` 必须是其子集，否则返回 `invalid_scope`。

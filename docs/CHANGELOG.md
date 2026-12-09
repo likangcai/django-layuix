@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [3.1.31] - 2026-12-09
+
+### 🔧 Django 版本兼容性修复
+- 🔴 **CheckConstraint 参数兼容** — `OperationLog.Meta` 与 `0010_db_constraints` 迁移按 Django 版本选择 `condition`（5.1+）或 `check`（4.2/5.0），修复 Python 3.9 + Django 4.2 启动时 `TypeError: unexpected keyword argument 'condition'`
+- 🟡 **跨版本验证** — Django 4.2 与 Django 5.2 下 `manage.py check`、`makemigrations --check --dry-run` 均通过
+
 ## [3.1.30] - 2026-12-09
 
 ### 🔒 遗留审查建议收口

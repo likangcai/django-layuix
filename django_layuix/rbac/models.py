@@ -13,6 +13,9 @@ from django.db.models import Q
 from django.conf import settings
 from django.utils import timezone
 
+# Django 5.1 将 CheckConstraint 的 check 参数改名为 condition，6.0 移除旧名。
+_CHECK_CONSTRAINT_CONDITION_KWARG = 'condition' if django.VERSION >= (5, 1) else 'check'
+
 
 class SoftDeleteManager(models.Manager):
     """默认排除软删除记录的模型管理器。"""
@@ -513,9 +516,10 @@ class OperationLog(models.Model):
             models.Index(fields=['deleted_at', 'module', 'status'], name='idx_oplog_del_module_status'),
         ]
         constraints = [
-            models.CheckConstraint(
-                condition=Q(status__in=[0, 1]), name='ck_oplog_status_0_1',
-            ),
+            models.CheckConstraint(**{
+                _CHECK_CONSTRAINT_CONDITION_KWARG: Q(status__in=[0, 1]),
+                'name': 'ck_oplog_status_0_1',
+            }),
         ]
 
     def __str__(self):
