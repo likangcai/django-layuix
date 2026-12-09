@@ -7,6 +7,7 @@
 """RBAC API 视图：用户信息、菜单数据、系统信息和个人资料管理。"""
 from django.utils.translation import gettext_lazy as _
 import json
+import re
 import os
 import platform
 import socket
@@ -2159,7 +2160,7 @@ def menu_create(request):
         component=body.get('component', ''),
         menu_type=int(body.get('menu_type', 2)),
         permission=body.get('permission', ''),
-        sort=int(body.get('sort', 0)),
+        sort=_safe_int(body.get('sort', 0), 0),
         visible=bool(body.get('visible', True)),
         status=bool(body.get('status', True)),
         backend_visible=bool(body.get('backend_visible', True)),
@@ -3555,6 +3556,48 @@ def config_list(request):
     return success_response(paginate_queryset(configs, request, payload))
 
 
+def _safe_int(value, default=0):
+    """把外部输入安全转成整数，失败返回默认值。"""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _validate_config_value(config_type, value):
+    """按配置类型校验值，返回错误文本或 None。
+
+    value 统一以字符串存储（SystemConfig.value 是 TextField），
+    这里只做格式校验，转换由消费方按需进行。
+    """
+    import json as _json
+    from urllib.parse import urlparse
+
+    text = '' if value is None else str(value)
+    if config_type == 'json':
+        try:
+            _json.loads(text)
+        except (ValueError, TypeError) as exc:
+            return 'JSON 格式错误: %s' % exc
+    elif config_type == 'integer':
+        try:
+            int(text)
+        except (ValueError, TypeError):
+            return '整数类型配置值必须是数字'
+    elif config_type == 'boolean':
+        if text.lower() not in ('0', '1', 'true', 'false'):
+            return '布尔类型配置值必须是 true/false 或 0/1'
+    elif config_type in ('url', 'image'):
+        if text:
+            parsed = urlparse(text)
+            if parsed.scheme not in ('http', 'https') or not parsed.netloc:
+                return 'URL 类型配置值必须是完整的 http/https 地址'
+    elif config_type == 'color':
+        if text and not re.match(r'^#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?$', text):
+            return '颜色类型配置值必须是 #RGB 或 #RRGGBB 格式'
+    return None
+
+
 @csrf_exempt
 @api_login_required
 @api_permission_required('config:add')
@@ -3578,20 +3621,17 @@ def config_create(request):
     if config_type not in valid_types:
         return error_response(f'无效的配置类型: {config_type}，支持的类型: {", ".join(valid_types)}', 400)
 
-    # 如果是 json 类型，验证 JSON 格式
-    if config_type == 'json':
-        value = body.get('value', '')
-        try:
-            json.loads(value)
-        except (json.JSONDecodeError, TypeError) as e:
-            return error_response(f'JSON 格式错误: {str(e)}', 400)
+    # 按配置类型校验值
+    error = _validate_config_value(config_type, body.get('value', ''))
+    if error:
+        return error_response(error, 400)
 
     config = SystemConfig(
         key=key,
         value=body.get('value', ''),
         description=body.get('description', ''),
         config_type=config_type,
-        sort=int(body.get('sort', 0)),
+        sort=_safe_int(body.get('sort', 0), 0),
     )
     config.save()
     return success_response({'id': config.id}, msg=_('创建成功'))
@@ -3621,28 +3661,21 @@ def config_update(request, pk):
         if config_type not in valid_types:
             return error_response(f'无效的配置类型: {config_type}，支持的类型: {", ".join(valid_types)}', 400)
         
-        # 如果是 json 类型，验证 JSON 格式
-        if config_type == 'json':
-            value = body.get('value', config.value)
-            try:
-                json.loads(value)
-            except (json.JSONDecodeError, TypeError) as e:
-                return error_response(f'JSON 格式错误: {str(e)}', 400)
-        
+        error = _validate_config_value(config_type, body.get('value', config.value))
+        if error:
+            return error_response(error, 400)
+
         config.config_type = config_type
     
     if 'value' in body:
-        # 如果 config_type 是 json，验证 JSON 格式
-        if config.config_type == 'json':
-            try:
-                json.loads(body['value'])
-            except (json.JSONDecodeError, TypeError) as e:
-                return error_response(f'JSON 格式错误: {str(e)}', 400)
+        error = _validate_config_value(config.config_type, body['value'])
+        if error:
+            return error_response(error, 400)
         config.value = body['value']
     if 'description' in body:
         config.description = body['description']
     if 'sort' in body:
-        config.sort = int(body['sort'])
+        config.sort = _safe_int(body['sort'], 0)
     config.save()
     return success_response(msg=_('更新成功'))
 

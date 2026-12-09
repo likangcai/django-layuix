@@ -9,6 +9,14 @@
 
 ## [Unreleased]
 
+## [3.1.14] - 2026-12-08
+
+### 🔧 8 种配置类型完整性修复
+- 🟠 **url 类型前端缺失** — 配置类型下拉、typeTagMap、typeNameMap 补齐 `url`；此前 url 类型配置在列表显示 undefined 且无法选回
+- 🟠 **后端类型校验** — 新增 `_validate_config_value()`：integer/boolean/json/url/image/color 格式校验；此前仅 json 有校验
+- 🟡 **sort 容错** — `_safe_int()` 避免非数字 sort 导致 500
+- 🟡 **静态资源版本** — 页面缓存参数与包版本同步升级到 `3.1.14`
+
 ## [3.1.13] - 2026-12-08
 
 ### 📦 分场景配置模板

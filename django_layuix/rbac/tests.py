@@ -5737,6 +5737,40 @@ class RuntimeGovernanceTests(TestCase):
         self.assertTrue(inspect.iscoroutinefunction(arq.run_scheduled_command))
         self.assertIn('sync_to_async', inspect.getsource(arq.run_scheduled_command))
 
+    def test_all_eight_config_types_supported(self):
+        """8 种配置类型：后端校验 + 前端下拉/映射齐全。"""
+        from django_layuix.rbac.views import _validate_config_value
+        from django_layuix.rbac.models import SystemConfig
+
+        expected = {'string', 'integer', 'boolean', 'json', 'image', 'color', 'text', 'url'}
+        actual = {choice[0] for choice in SystemConfig.CONFIG_TYPE_CHOICES}
+        self.assertEqual(actual, expected)
+
+        # 合法值全部通过
+        valid = {
+            'string': 'abc', 'integer': '42', 'boolean': 'true',
+            'json': '{"a":1}', 'image': 'https://example.com/a.png',
+            'color': '#1e9fff', 'text': 'hello', 'url': 'https://example.com',
+        }
+        for kind, value in valid.items():
+            self.assertIsNone(_validate_config_value(kind, value), kind)
+
+        # 非法值被拒绝
+        self.assertIsNotNone(_validate_config_value('integer', 'abc'))
+        self.assertIsNotNone(_validate_config_value('boolean', 'maybe'))
+        self.assertIsNotNone(_validate_config_value('json', '{bad'))
+        self.assertIsNotNone(_validate_config_value('url', 'not-a-url'))
+        self.assertIsNotNone(_validate_config_value('color', 'red'))
+
+        # 前端 8 个 option + 两个映射表都含 url
+        from pathlib import Path as _Path
+        root = _Path(__file__).resolve().parents[2]
+        page = (root / 'django_layuix/static/layui/pages/config.html').read_text(encoding='utf-8')
+        for kind in expected:
+            self.assertIn('<option value="%s">' % kind, page)
+        self.assertIn("'url': 'url'", page)
+        self.assertIn("'url': t('config.type.url')", page)
+
     def test_settings_templates_exist_and_scoped(self):
         """分场景 settings 模板存在且场景 App 组合正确。"""
         import ast
