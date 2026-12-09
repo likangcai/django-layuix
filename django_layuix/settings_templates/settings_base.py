@@ -35,6 +35,8 @@ MIDDLEWARE = [
     # 注意：不要加 XFrameOptionsMiddleware，否则侧边菜单 iframe 无法显示
 ]
 
+# 必改：把 'myproject' 换成你自己项目的包名（含 urls.py 的 Python 包）。
+# 也可以通过环境变量 DJANGO_URLCONF 覆盖，无需改本文件。
 ROOT_URLCONF = os.environ.get('DJANGO_URLCONF', 'myproject.urls')
 
 TEMPLATES = [{
@@ -48,6 +50,7 @@ TEMPLATES = [{
     ]},
 }]
 
+# 必改：同上，把 'myproject' 换成你自己项目的包名
 WSGI_APPLICATION = 'myproject.wsgi.application'
 
 LANGUAGE_CODE = 'zh-hans'
