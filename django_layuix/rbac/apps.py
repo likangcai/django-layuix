@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 # -----------------------------
 # @Author    : 影子
 # @Date      : 2026-11-26 22:19
@@ -67,13 +67,12 @@ class RbacConfig(AppConfig):
             settings.LANGUAGE_CODE = 'zh-hans'
         settings.USE_I18N = True
 
-        # 修复 iframe/嵌入环境下的 CSRF Cookie
-        # Keep Django's default cookie behavior for normal HTTP deployments.
-        # 跨域 API 客户端应使用 Bearer Token，而不是会话 Cookie。
-        if getattr(settings, 'CSRF_COOKIE_SAMESITE', 'Lax') != 'None':
-            settings.CSRF_COOKIE_SAMESITE = None
-        if getattr(settings, 'SESSION_COOKIE_SAMESITE', 'Lax') != 'None':
-            settings.SESSION_COOKIE_SAMESITE = None
+        # Cookie SameSite：默认不修改 Django 配置（同站 iframe 用 Lax 即可正常工作）。
+        # 只有跨站嵌入 iframe 时才需显式开启 LAYUIX_IFRAME_CROSS_ORIGIN=True，
+        # 此时才把 Cookie 设为 SameSite=None；跨域 API 客户端应使用 Bearer Token。
+        if getattr(settings, 'LAYUIX_IFRAME_CROSS_ORIGIN', False):
+            settings.CSRF_COOKIE_SAMESITE = 'None'
+            settings.SESSION_COOKIE_SAMESITE = 'None'
 
         # 确保已加载 LocaleMiddleware 以支持国际化
         locale_middleware = 'django.middleware.locale.LocaleMiddleware'

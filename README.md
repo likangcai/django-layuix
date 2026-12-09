@@ -81,9 +81,24 @@ LAYUI_CONFIG = {
 【事实】主题-only **包含 Dashboard**：核心注入轻量 `/api/core/system-info/`（CPU/内存/磁盘/网络，仅依赖 psutil）；Dashboard 自动切换到该 API 并隐藏需 RBAC 的用户/角色统计卡片。
 【边界】主题-only 模式下不提供 RBAC 菜单、访问令牌、消息推送、组织人事等页面。若后续需要这些能力，再加入 `django_layuix.rbac` 并按"标准配置"设置 `AUTH_USER_MODEL`。
 
+### iframe 嵌入配置（显式开关）
+
+【事实】框架默认**不修改** Django 的 Cookie `SameSite` 配置——同站 iframe（同一域名）用默认的 `Lax` 即可正常工作。只有跨站嵌入时才需显式开启：
+
+```python
+LAYUIX_IFRAME_CROSS_ORIGIN = True   # 跨站 iframe 时才设 SameSite=None
+```
+
+【事实】无 `Origin`/`Referer` 的写请求（登录/注册等公共接口）默认返回 403，避免 CSRF 绕过。非浏览器客户端需要这类请求时显式开启：
+
+```python
+LAYUIX_ALLOW_ORIGINLESS_PUBLIC_WRITES = True
+```
+
+
 ### 2. 标准配置（必需步骤）
 
-> ⚠️ **重要说明**：django-layuix 由两个**必需组件**组成：
+> ⚠️ **完整功能说明**：启用完整 RBAC 功能需要以下两个组件（仅用主题时见上一节"主题-only 模式"）：
 >
 > | 组件 | 包名 | 功能 |
 > |------|------|------|

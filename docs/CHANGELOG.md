@@ -9,6 +9,14 @@
 
 ## [Unreleased]
 
+## [3.1.8] - 2026-12-08
+
+### 🔓 iframe 场景解耦
+- 🟠 **Cookie SameSite 解耦** — 不再无条件强制 `SameSite=None`；默认保持 Django 的 Lax（同站 iframe 正常工作），跨站嵌入需显式 `LAYUIX_IFRAME_CROSS_ORIGIN=True`
+- 🟠 **无来源写请求默认拒绝** — 无 Origin/Referer 的公共写（login/register）默认 403；非浏览器客户端需显式 `LAYUIX_ALLOW_ORIGINLESS_PUBLIC_WRITES=True`
+- 🟡 **测试与文档** — 覆盖默认/显式开关两种行为；README 修正"必需组件"矛盾表述
+- 🟡 **静态资源版本** — 页面缓存参数与包版本同步升级到 `3.1.8`
+
 ## [3.1.7] - 2026-12-08
 
 ### 🔐 认证安全加固

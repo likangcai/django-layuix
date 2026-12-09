@@ -272,7 +272,12 @@ class ApiOriginGuardMiddleware:
 
         source = request.META.get('HTTP_ORIGIN') or request.META.get('HTTP_REFERER')
         if not source:
-            if self._is_public_api_path(request.path):
+            # 默认拒绝无来源的写请求；仅显式开启时才放行公共写路径
+            # （如非浏览器客户端的登录/注册），避免 CSRF 绕过。
+            if (
+                self._is_public_api_path(request.path)
+                and getattr(settings, 'LAYUIX_ALLOW_ORIGINLESS_PUBLIC_WRITES', False)
+            ):
                 return self.get_response(request)
             return JsonResponse({'code': 403, 'msg': 'Origin or Referer is required'}, status=403)
 

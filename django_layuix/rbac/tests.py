@@ -1212,11 +1212,20 @@ class RbacFinalAuditTests(TestCase):
         from .apps import RbacConfig
 
         app = RbacConfig('django_layuix.rbac', importlib.import_module('django_layuix.rbac'))
-        with override_settings(LANGUAGE_CODE='en', USE_I18N=True):
+        # 默认不修改 Cookie SameSite（同站 iframe 用 Lax 即可）
+        with override_settings(LANGUAGE_CODE='en', USE_I18N=True,
+                               CSRF_COOKIE_SAMESITE='Lax', SESSION_COOKIE_SAMESITE='Lax'):
             app._ensure_base_app_registered()
             self.assertEqual(settings.LANGUAGE_CODE, 'en')
-            self.assertIn(settings.CSRF_COOKIE_SAMESITE, (None, 'None'))
-            self.assertIn(settings.SESSION_COOKIE_SAMESITE, (None, 'None'))
+            self.assertEqual(settings.CSRF_COOKIE_SAMESITE, 'Lax')
+            self.assertEqual(settings.SESSION_COOKIE_SAMESITE, 'Lax')
+        # 跨站 iframe 显式开关才设为 None
+        with override_settings(LANGUAGE_CODE='en', USE_I18N=True,
+                               LAYUIX_IFRAME_CROSS_ORIGIN=True,
+                               CSRF_COOKIE_SAMESITE='Lax', SESSION_COOKIE_SAMESITE='Lax'):
+            app._ensure_base_app_registered()
+            self.assertEqual(settings.CSRF_COOKIE_SAMESITE, 'None')
+            self.assertEqual(settings.SESSION_COOKIE_SAMESITE, 'None')
 
     def test_scope_node_database_expansion(self):
         from .models import ScopeNode
@@ -5727,6 +5736,30 @@ class RuntimeGovernanceTests(TestCase):
         # ARQ 入口是 async 且用 sync_to_async
         self.assertTrue(inspect.iscoroutinefunction(arq.run_scheduled_command))
         self.assertIn('sync_to_async', inspect.getsource(arq.run_scheduled_command))
+
+    def test_originless_public_write_rejected_by_default(self):
+        """iframe 解耦：无 Origin 的公共写默认 403，显式开关才放行。"""
+        import json
+        from unittest import mock
+        from django.test import RequestFactory
+        from django_layuix.rbac.middleware import ApiOriginGuardMiddleware
+
+        mw = ApiOriginGuardMiddleware(lambda r: None)
+        req = RequestFactory().post('/admin/api/rbac/login/',
+            data=json.dumps({'username': 'u', 'password': 'p'}),
+            content_type='application/json')
+        self.assertTrue(mw._is_public_api_path(req.path))
+        with mock.patch('django_layuix.rbac.token_auth.token_authenticate',
+                        return_value=None):
+            resp = mw(req)
+        self.assertEqual(resp.status_code, 403)
+
+        from django.test import override_settings
+        with mock.patch('django_layuix.rbac.token_auth.token_authenticate',
+                        return_value=None), \
+             override_settings(LAYUIX_ALLOW_ORIGINLESS_PUBLIC_WRITES=True):
+            resp2 = mw(req)
+        self.assertIsNone(resp2)  # 放行：get_response 返回 None
 
     def test_auth_hardening_next_throttle_iat(self):
         """认证加固：next 开放重定向拦截、登录失败限流、iat 校验。"""
