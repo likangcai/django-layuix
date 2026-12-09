@@ -9,6 +9,16 @@
 
 ## [Unreleased]
 
+## [3.1.20] - 2026-12-04
+
+### 🔍 近20次提交联合审查修复
+- 🟠 **ARQ worker 启动失败** — dow 段非法 `*/0` 抛 ValueError 未被 try 捕获致 worker 崩溃；保存 API 复用实际解析器校验全段
+- 🟠 **SSH 通道死锁** — stdout/stderr 改双线程并发 drain，避免大 stderr 输出时远端与客户端互等
+- 🟠 **默认模板并发冲突** — `_clear_default_template` 与 create/update 包入同一事务，避免并发撞 default_key 唯一键
+- 🟡 **迁移误判** — 排除 system_version 等随版本变化的默认键，避免升级后 settings 显式配置失效
+- 🟡 **配置校验边界** — boolean 真值集合与 as_bool/前端对齐；JSON 空串允许清空；仅 value 变更时清 is_default 标记
+- 🟡 **静态资源版本** — 页面缓存参数与包版本同步升级到 `3.1.20`
+
 ## [3.1.19] - 2026-12-08
 
 ### 📄 配置模板改为单文件自包含

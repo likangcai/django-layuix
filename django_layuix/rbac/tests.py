@@ -5737,6 +5737,33 @@ class RuntimeGovernanceTests(TestCase):
         self.assertTrue(inspect.iscoroutinefunction(arq.run_scheduled_command))
         self.assertIn('sync_to_async', inspect.getsource(arq.run_scheduled_command))
 
+    def test_review_20_fixes(self):
+        """审查最近20次改动：cron边界、JSON空串、boolean真值、默认模板事务。"""
+        from unittest import mock
+        from django_layuix.integrations.arq import parse_cron_field, build_cron_jobs
+        from django_layuix.rbac.views import _validate_config_value
+
+        # cron */0 明确报错，不再让 worker 启动失败
+        with self.assertRaises(ValueError):
+            parse_cron_field('*/0', 0, 59)
+
+        class FakeRow:
+            def __init__(self, expr):
+                self.pk = 1
+                self.cron_expression = expr
+
+        fake_arq = mock.Mock()
+        fake_arq.cron.side_effect = lambda coroutine, **kw: kw
+        with mock.patch.dict('sys.modules', {'arq': fake_arq}):
+            jobs = build_cron_jobs([FakeRow('*/5 * * * */0')])
+        self.assertEqual(jobs, [])  # 非法表达式跳过，不影响其他任务
+
+        # JSON 空串允许清空
+        self.assertIsNone(_validate_config_value('json', ''))
+        # boolean 历史真值写法通过校验
+        for v in ('1', 'true', 'True', 'yes', 'on', '是', '启用', '0', 'false', '否'):
+            self.assertIsNone(_validate_config_value('boolean', v), v)
+
     def test_boolean_default_config_and_truthy_compat(self):
         """8种类型都有默认项；as_bool 兼容历史真值写法；注册开关可用。"""
         import json

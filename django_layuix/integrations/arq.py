@@ -82,13 +82,13 @@ def build_cron_jobs(rows):
         try:
             parsed_minute = parse_cron_field(minute, 0, 59)
             parsed_hour = parse_cron_field(hour, 0, 23)
+            # 标准 cron 星期：0/7=周日，1=周一 ... 6=周六
+            # arq 用 Python datetime.weekday()：0=周一 ... 6=周日
+            weekday = parse_cron_field(dow, 0, 7)
         except ValueError:
-            # 非法表达式跳过，避免退化为"每分钟"高频任务
+            # 任一段非法（含 */0）都跳过，避免 worker 启动失败或退化为高频任务
             continue
-        # 标准 cron 星期：0/7=周日，1=周一 ... 6=周六
-        # arq 用 Python datetime.weekday()：0=周一 ... 6=周日
-        # 映射公式：(standard + 6) % 7 —— 0→6(周日), 1→0(周一), ..., 6→5(周六), 7→6(周日)
-        weekday = parse_cron_field(dow, 0, 7)
+        # 映射公式：(standard + 6) % 7 —— 0→6(周日), 1→0(周一), ..., 7→6(周日)
         if isinstance(weekday, list):
             weekday = sorted({(value + 6) % 7 for value in weekday})
         elif weekday is not None:

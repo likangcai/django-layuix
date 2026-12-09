@@ -14,7 +14,9 @@ def mark_existing_overrides(apps, schema_editor):
     # 从代码里的默认值定义读取；迁移中避免依赖当前模型类
     from django_layuix.rbac.defaults import get_default_value
 
-    for row in SystemConfig.objects.all():
+    # system_version 的库默认值随版本变化，存量行必然"不等"，不能据此判定被改过
+    unstable_keys = {'system_version'}
+    for row in SystemConfig.objects.exclude(key__in=unstable_keys):
         default = get_default_value(row.key)
         if default is not None and str(row.value) != str(default):
             SystemConfig.objects.filter(pk=row.pk).update(is_default=False)

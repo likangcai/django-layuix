@@ -1305,17 +1305,20 @@ def message_template_create(request):
     default_values = raw_defaults if isinstance(raw_defaults, dict) else {}
     is_default = body.get('is_default') in (True, 1, '1', 'true')
     tenant_id = get_active_tenant_id(request=request, user=request.user)
-    if is_default:
-        _clear_default_template(template_type, tenant_id)
-    row = MessageTemplate.objects.create(
-        name=name, code=code, template_type=template_type,
-        subject=subject, content=content,
-        variables=_normalize_template_variables(body, content),
-        default_values=default_values, is_default=is_default,
-        sort=sort_value,
-        enabled=body.get('enabled', True) not in (False, 0, '0', 'false'),
-        tenant_id=tenant_id,
-    )
+    from django.db import transaction
+
+    with transaction.atomic():
+        if is_default:
+            _clear_default_template(template_type, tenant_id)
+        row = MessageTemplate.objects.create(
+            name=name, code=code, template_type=template_type,
+            subject=subject, content=content,
+            variables=_normalize_template_variables(body, content),
+            default_values=default_values, is_default=is_default,
+            sort=sort_value,
+            enabled=body.get('enabled', True) not in (False, 0, '0', 'false'),
+            tenant_id=tenant_id,
+        )
     return success_response(_message_template_payload(row), msg=_('创建成功'))
 
 
@@ -1364,8 +1367,6 @@ def message_template_update(request, pk):
         is_default = body['is_default'] in (True, 1, '1', 'true')
         row.is_default = is_default
         updated.append('is_default')
-        if is_default:
-            _clear_default_template(row.template_type, tenant_id, exclude_pk=row.pk)
     if 'enabled' in body:
         row.enabled = body['enabled'] not in (False, 0, '0', 'false')
         updated.append('enabled')
@@ -1380,7 +1381,13 @@ def message_template_update(request, pk):
             return error_response(_('排序必须是整数'), 400)
         updated.append('sort')
     if updated:
-        row.save(update_fields=set(updated) | {'update_time'})
+        # 清除旧默认与写入新默认必须在同一事务，否则并发创建会撞 default_key 唯一键
+        from django.db import transaction
+
+        with transaction.atomic():
+            if 'is_default' in updated and row.is_default:
+                _clear_default_template(row.template_type, tenant_id, exclude_pk=row.pk)
+            row.save(update_fields=set(updated) | {'update_time'})
     return success_response(_message_template_payload(row), msg=_('更新成功'))
 
 
@@ -3590,6 +3597,8 @@ def _validate_config_value(config_type, value):
 
     text = '' if value is None else str(value)
     if config_type == 'json':
+        if text.strip() == '':
+            return None  # 允许清空 JSON 配置
         try:
             _json.loads(text)
         except (ValueError, TypeError) as exc:
@@ -3600,8 +3609,12 @@ def _validate_config_value(config_type, value):
         except (ValueError, TypeError):
             return '整数类型配置值必须是数字'
     elif config_type == 'boolean':
-        if text.lower() not in ('0', '1', 'true', 'false'):
-            return '布尔类型配置值必须是 true/false 或 0/1'
+        # 与 defaults.as_bool / 前端 isConfigTruthy 保持同一真值集合
+        if text.strip().lower() not in (
+            '0', '1', 'true', 'false', 'yes', 'no', 'on', 'off',
+            'active', '是', '否', '启用', '禁用',
+        ):
+            return '布尔类型配置值必须是 true/false、0/1 或 是/否'
     elif config_type in ('url', 'image'):
         if text:
             parsed = urlparse(text)
@@ -3692,7 +3705,8 @@ def config_update(request, pk):
         config.description = body['description']
     if 'sort' in body:
         config.sort = _safe_int(body['sort'], 0)
-    config.is_default = False  # 后台更新即显式配置
+    if 'value' in body:
+        config.is_default = False  # 仅显式改值时清除库默认标记
     config.save()
     return success_response(msg=_('更新成功'))
 

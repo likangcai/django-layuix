@@ -363,10 +363,25 @@ def execute_on_server(server, command, user=None, batch_id='', timeout=30):
         client = server.get_ssh_client()
         stdin, stdout, stderr = client.exec_command(command, timeout=timeout)
         channel = stdout.channel
-        # 必须先读完 stdout/stderr 再取退出码：paramiko 文档明确警告
-        # recv_exit_status() 在输出未 drain 时会永久阻塞（大输出场景）。
-        output = stdout.read().decode('utf-8', errors='replace')
-        error = stderr.read().decode('utf-8', errors='replace')
+        # stdout/stderr 必须并发 drain：若先读尽 stdout 而远端正在写大量 stderr，
+        # 通道窗口填满后远端阻塞，客户端又等 recv_exit_status → 死锁。
+        import threading
+
+        chunks = {'out': b'', 'err': b''}
+
+        def _drain(stream, key):
+            try:
+                chunks[key] = stream.read()
+            except Exception:
+                chunks[key] = b''
+
+        t_out = threading.Thread(target=_drain, args=(stdout, 'out'), daemon=True)
+        t_err = threading.Thread(target=_drain, args=(stderr, 'err'), daemon=True)
+        t_out.start(); t_err.start()
+        t_out.join(timeout=timeout + 5)
+        t_err.join(timeout=timeout + 5)
+        output = chunks['out'].decode('utf-8', errors='replace')
+        error = chunks['err'].decode('utf-8', errors='replace')
         exit_code = channel.recv_exit_status()
         client.close()
     except Exception as exc:
@@ -763,8 +778,17 @@ def scheduled_command_save(request):
     if not has_permission(request.user, required, request):
         return error_response(_('无权限'), 403)
     cron_expression = str(body.get('cron_expression') or '').strip()
-    if len(cron_expression.split()) != 5:
+    parts = cron_expression.split()
+    if len(parts) != 5:
         return error_response(_('Cron 表达式必须为 5 段'), 400)
+    # 用与实际调度相同的解析器校验全段，避免非法值导致 worker 启动失败
+    try:
+        from django_layuix.integrations.arq import parse_cron_field
+        parse_cron_field(parts[0], 0, 59)
+        parse_cron_field(parts[1], 0, 23)
+        parse_cron_field(parts[4], 0, 7)
+    except ValueError as exc:
+        return error_response(_('Cron 表达式无效：%s') % exc, 400)
     command = str(body.get('command') or '').strip()
     if not command:
         return error_response(_('命令不能为空'), 400)
