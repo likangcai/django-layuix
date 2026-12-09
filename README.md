@@ -175,7 +175,7 @@ urlpatterns = [
 > - [ ] 已运行 `python manage.py init_menu`
 > - [ ] 重启服务器并清除浏览器缓存 (Ctrl+F5)
 
-> 💡 想直接体验角色继承、SSD、数据范围、ABAC 与前端 SDK，请先阅读：[新增功能快速上手示例](docs/archive/NEW_FEATURES_QUICKSTART.md)。
+> 💡 角色继承、SSD、数据范围与 ABAC 的说明见 [RBAC3 权限体系使用指南](docs/RBAC3_GUIDE.md)、[ABAC 表达式权限使用指南](docs/ABAC_GUIDE.md)，更多入口见 [文档索引](docs/DOCS_INDEX.md)。
 
 #### Step 3: 初始化数据库
 
@@ -246,7 +246,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '2.4.84',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.23',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -332,7 +332,7 @@ OPERATION_LOG = {
 
 1. **默认值**：`django_layuix/rbac/defaults.py` 中定义的初始值，由 `apps.py` 与 `init_menu` 共同引用
 2. **settings.py 配置**：开发者在项目中自定义的默认值
-3. **数据库配置**：通过后台界面动态修改的值（**最高优先级**）
+3. **数据库配置**：后台显式改过的值（`is_default=False`）优先；未修改、仍为库默认值（`is_default=True`）时由 settings 决定
 
 **工作流程：**
 - 用户登录时，系统首先从 `settings.LAYUI_CONFIG` 读取默认配置
@@ -364,7 +364,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 2.4.84） |
+| `system_version` | 版本号 | 包版本（当前 3.1.23） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -863,7 +863,7 @@ LAYUI_CONFIG = {
 }
 ```
 
-> **优先级**：系统配置（数据库） > settings.py > 默认值（`http://localhost:8897/`）。`/webssh/` 仅作为 Django 代理入口，不能配置为 WebSSH 目标地址。
+> **优先级**：后台显式修改的系统配置（`is_default=False`） > settings.py > 库默认值（`is_default=True`，`http://localhost:8897/`）。`/webssh/` 仅作为 Django 代理入口，不能配置为 WebSSH 目标地址。
 
 **自动填充连接信息：**
 
@@ -1133,7 +1133,7 @@ LAYUIX_SCOPE_TREE = {
 }
 ```
 
-详细说明见 [权限升级说明](docs/archive/PERMISSION_UPGRADE_1_4_1.md)。
+详细说明见 [RBAC3 权限体系使用指南](docs/RBAC3_GUIDE.md) 与 [ABAC 表达式权限使用指南](docs/ABAC_GUIDE.md)。
 
 ## 管理命令
 
@@ -1552,9 +1552,7 @@ django-layuix 内置深色/浅色双模式切换功能：
 - [菜单扩展指南](docs/MENU_EXTENSION_GUIDE.md) - 如何添加自定义应用菜单
 - [权限系统使用指南](docs/PERMISSION_SYSTEM_GUIDE.md) - RBAC 权限管理、字段说明、实战示例
 - [RBAC3 权限体系使用指南](docs/RBAC3_GUIDE.md) - 角色继承、SSD/DSD 约束、前置角色与后端强制鉴权
-- [新增功能快速上手示例](docs/archive/NEW_FEATURES_QUICKSTART.md) - 角色继承、SSD、Scope、组织节点、ABAC、SDK 的最小可运行示例
 - [权限示例应用](example/permission_demo/README.md) - 可复制的业务模型、API、菜单与 Layui 页面示例
-- [权限系统升级说明](docs/archive/PERMISSION_UPGRADE_1_4_1.md) - SoD 兼容契约、数据权限 Scope、ABAC 与组织节点
 - [前端权限 SDK 使用指南](docs/FRONTEND_SDK_GUIDE.md) - Vue/React 适配器、统一权限端点与 ABAC 调用
 - [ABAC 表达式权限使用指南](docs/ABAC_GUIDE.md) - 策略语法、行级/字段级过滤与调试示例
 - [前端组件与设计 Token 规范](docs/FRONTEND_COMPONENT_GUIDE.md) - 按钮、查询区、列表分页与弹窗统一规范

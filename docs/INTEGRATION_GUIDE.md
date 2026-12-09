@@ -1,6 +1,6 @@
 ﻿# 认证与权限桥接指南
 
-版本：v1.12　适用版本：django-layuix 3.1.22+
+版本：v1.12　适用版本：django-layuix 3.1.23+
 
 ## 1. 结论
 
@@ -259,7 +259,7 @@ export default router
 【处理】二选一，不要共存：
 
 1. **推荐**：采用 `django_layuix_rbac.UserProfile` 作为唯一用户模型，宿主业务表通过 `AUTH_USER_MODEL` 外键引用它；存量用户数据用数据迁移脚本导入（见下文）。
-2. 宿主必须保留自己的用户模型时：不要启用 `django_layuix.rbac`，只安装核心主题包（见 `INTEGRATION_DECISIONS.md` D-01）。
+2. 宿主必须保留自己的用户模型时：不要启用 `django_layuix.rbac`，只安装核心主题包。
 
 【事实】`OperationLog.user` 外键已设置 `related_name='+'`，不会在宿主项目产生 `operationlog_set` 反向访问器冲突。
 

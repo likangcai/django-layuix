@@ -28,7 +28,7 @@ LAYUI_CONFIG = {
 }
 ```
 
-**注意**：执行 `init_menu` 后，`sys_config` 会写入默认 4 项快捷链接（Django/Layui/GitHub/Gitee）；数据库配置优先于 settings。只有清空数据库中的 `home_quick_links` 且 settings 未配置时，首页才不显示快捷链接区域。
+**注意**：执行 `init_menu` 后，`sys_config` 会写入默认 4 项快捷链接（Django/Layui/GitHub/Gitee），并标记为库默认值（`is_default=True`）。后台显式改过的值（`is_default=False`）优先于 settings；库默认值则让 settings 的显式配置优先。只有数据库与 settings 都为空时，首页才不显示快捷链接区域。
 
 ## 🔗 支持的 URL 类型
 
@@ -54,7 +54,7 @@ LAYUI_CONFIG = {
 {'name': '修改密码', 'icon': 'layui-icon-password', 'url': 'javascript:openChangePassword();'}
 ```
 
-执行 JavaScript 代码，通常用于调用父窗口的函数。
+仅调用白名单中的无参具名函数（如 `openChangePassword()`），其他表达式会被拦截；通常用于调用父窗口的函数。
 
 ### 4. 外部链接
 
@@ -172,7 +172,7 @@ LAYUI_CONFIG = {
 1. **配置位置**：必须在 `settings.py` 的 `LAYUI_CONFIG` 字典中配置
 2. **格式要求**：每个链接必须包含 `name`、`icon`、`url` 三个字段
 3. **动态生效**：修改配置后需要重启 Django 服务才能生效
-4. **默认值**：`init_menu` 会写入 4 项默认链接；数据库优先于 settings
+4. **默认值**：`init_menu` 会写入 4 项默认链接；后台显式改过的值（`is_default=False`）优先，库默认值（`is_default=True`）让 settings 优先
 5. **权限控制**：快速链接不检查权限，建议只配置当前用户有权限访问的页面
 6. **图标必须存在**：确保使用的图标类名是有效的 Layui 图标
 7. **路径正确性**：内部路径必须以 `/` 开头
@@ -214,7 +214,7 @@ LAYUI_CONFIG = {
 - `dashboard.html` 从父窗口的 `window.LAYUI_CONFIG.home_quick_links` 读取配置
 - 动态生成快速链接 HTML
 - 智能处理不同类型的 URL：
-  - JavaScript 协议：直接执行代码
+  - JavaScript 协议：仅调用白名单中的无参具名函数，其他表达式被拦截
   - 外部链接（http/https）：在新窗口打开
   - 内部链接：在父窗口的 Tab 中打开
 
@@ -224,9 +224,9 @@ LAYUI_CONFIG = {
 |------|------|
 | `django_layuix/admin.py` | 自定义 AdminSite，传递配置到模板 |
 | `django_layuix/apps.py` | 应用配置，替换默认 admin.site |
-| `django_layuix/templates/admin/index.html` (第181行) | 主框架模板，传递配置到前端 |
-| `django_layuix/static/layui/pages/dashboard.html` (第364-430行) | 首页仪表盘，渲染快速链接 |
-| `example/myproject/settings.py` (第103行) | 配置示例 |
+| `django_layuix/templates/admin/index.html` | 主框架模板，传递配置到前端 |
+| `django_layuix/static/layui/pages/dashboard.html` | 首页仪表盘，渲染快速链接 |
+| `example/myproject/settings.py` | 配置示例 |
 | `README.md` (第183-249行) | 快速入门和详细说明 |
 
 ## 📚 更多资源

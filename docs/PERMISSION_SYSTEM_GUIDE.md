@@ -3,7 +3,7 @@
 ## 结论（TL;DR）
 【事实】权限内核统一走 `rbac/engine.py`，支持菜单、按钮权限码、角色继承与 SSD/DSD 约束。
 【判断】前端隐藏按钮只改善体验，真正安全边界是服务端 `has_permission()` / `api_permission_required`。
-【本期不做】多租户隔离；1.4.2 已支持 ABAC 字段/行级表达式权限、行级数据范围（Scope 层）、权限级互斥、策略可配与跨框架认证桥接。
+【版本边界】1.20.0 及以前 RBAC3 口径为“多租户隔离明确不做”；1.22.0+ 已提供租户/成员模型、租户上下文与切换接口，详见 [MULTI_TENANT_GUIDE.md](MULTI_TENANT_GUIDE.md)。1.4.2 已支持 ABAC 字段/行级表达式权限、行级数据范围（Scope 层）、权限级互斥、策略可配与跨框架认证桥接。
 
 ---
 
@@ -227,7 +227,8 @@ LAYUI_CONFIG = {
 'user:update'           # 用户-更新
 'role:assign'           # 角色-分配权限
 'server:connect'        # 服务器-连接测试
-'server:ssh'            # 服务器-SSH终端'ai_config:set_default' # AI配置-设为默认
+'server:ssh'            # 服务器-SSH终端
+'ai_config:set_default' # AI配置-设为默认
 'order:ship'            # 订单-发货
 'product:publish'       # 商品-发布
 'log:export'            # 日志-导出
@@ -304,57 +305,55 @@ LAYUI_CONFIG = {
 
 ### 4.2 系统配置优先级逻辑
 
-**配置加载顺序：**
+**配置优先级：**
 
-1. **默认值**：代码中定义的初始值（在 `init_menu` 命令中设置）
-2. **settings.py 配置**：开发者在项目中自定义的默认值
-3. **数据库配置**：通过后台界面动态修改的值（**最高优先级**）
+1. **后台显式改过的值**：`SystemConfig.is_default=False` 时，数据库值最高优先。
+2. **settings.py 配置**：数据库仍是库默认值（`is_default=True`）且 settings 显式配置时，settings 优先。
+3. **库默认值**：`init_menu` 写入的默认项且 settings 未显式配置（`is_default=True`）时，使用数据库默认值。
 
 **业务场景示例：**
 
 ```python
-# settings.py 中的默认配置
+# settings.py 中的显式配置
 LAYUI_CONFIG = {
     'home_quick_links': [
         {'name': '个人中心', 'icon': 'layui-icon-user', 'url': '/static/layui/pages/profile.html'},
     ],
 }
 
-# 数据库中 sys_config 表配置（通过后台界面修改）
-key: home_quick_links
+# sys_config 中 home_quick_links 仍是 is_default=True 的库默认值
 value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages/dashboard.html"}]'
 
-# 最终生效的是数据库中的配置（仪表盘链接）
+# 最终生效的是 settings 中的配置（个人中心链接）
+# 若后台显式改过该值（is_default=False），则数据库值优先，即使值被改回库默认值
 ```
 
 **实现原理：**
 
-在 [`admin.py`](../django_layuix/admin.py) 的 `LayuiAdminSite.each_context()` 方法中：
+在 [`admin.py`](../django_layuix/admin.py) 的 `LayuiAdminSite.each_context()` 方法中，逐项调用 `resolve_config_value()`：
 
 ```python
-# 1. 从 settings.py 读取默认配置
-layui_config = getattr(settings, 'LAYUI_CONFIG', {})
+# django_layuix/admin.py
+layui_config = dict(getattr(settings, 'LAYUI_CONFIG', {}))
+for cfg in SystemConfig.objects.all():
+    settings_value = layui_config.get(cfg.key)
+    effective = resolve_config_value(
+        settings_value, parsed if parsed is not None else raw, cfg.is_default,
+    )
+    layui_config[cfg.key] = effective
 
-# 2. 从数据库读取配置并覆盖
-try:
-    from .rbac.models import SystemConfig
-    db_configs = SystemConfig.objects.all()
-    for cfg in db_configs:
-        if cfg.config_type == 'text' and cfg.key in ('home_quick_links', 'home_stats_cards'):
-            import json
-            try:
-                layui_config[cfg.key] = json.loads(cfg.value)
-            except (json.JSONDecodeError, TypeError):
-                layui_config[cfg.key] = cfg.value
-        else:
-            layui_config[cfg.key] = cfg.value
-except Exception:
-    pass
+# rbac/defaults.py
+def resolve_config_value(settings_value, db_value, is_default=True):
+    if db_value is None:
+        return settings_value
+    if is_default and settings_value is not None and str(settings_value) != str(db_value):
+        return settings_value
+    return db_value
 ```
 
 **重要提示：**
-- 使用 `python manage.py init_menu --force` 会重置所有系统配置为代码中的默认值
-- 如需保留自定义配置，请避免使用 `--force` 参数，或直接在后台界面修改
+- 使用 `python manage.py init_menu --force` 会把系统配置重置为库默认值（`is_default=True`），此时 settings 显式值仍可优先
+- 如需保留后台显式修改，请避免使用 `--force` 参数
 
 ### 4.3 数据关系图
 
@@ -480,62 +479,45 @@ $(document).ready(function() {
 
 ### 6.1 当前权限实现方式
 
-django-layuix 当前的权限控制是**前端展示层**的权限控制：
+django-layuix 的服务端鉴权已在 `rbac/permissions.py` 中实现，并由 `rbac/urls.py` 统一挂载 RBAC API 路由：接口通过 `resolve_api_user()` 解析显式 Token 或 Session，再调用 `has_permission()` 完成强制校验（含角色继承与约束）；前端隐藏按钮只改善体验，不是安全边界。
 
 ```python
-# views.py - 返回用户权限列表
-def _get_user_permissions(user):
-    """Get user permission strings"""
-    from .models import Menu
-    
-    if user.is_superuser:
-        # 超级管理员拥有所有权限
-        perms = list(Menu.objects.filter(
-            status=True, 
-            permission__gt=''  # 只返回有权限标识的菜单
-        ).values_list('permission', flat=True))
-    else:
-        # 普通用户通过角色获取权限
-        perms = list(Menu.objects.filter(
-            status=True,
-            permission__gt='',
-            roles__users=user  # 通过角色关联
-        ).distinct().values_list('permission', flat=True))
-    
-    return perms
+# rbac/permissions.py - 已实现
+def resolve_api_user(request):
+    """统一解析 API 调用者；显式 Token 优先于 Session，避免身份混淆。"""
+    if _has_explicit_token(request):
+        user = token_authenticate(request)
+        if user is not None:
+            request.user = user
+        return user
+    user = getattr(request, 'user', None)
+    if user is not None and getattr(user, 'is_authenticated', False):
+        return user
+    return authenticate_request(request)
 ```
 
 ### 6.2 API 接口认证装饰器
 
 ```python
-# 登录验证（已实现）
-@api_login_required
-def some_api(request):
-    # 仅验证是否登录，未验证具体权限
-    pass
-
-# 如需添加权限验证，可以这样扩展：
-def api_permission_required(permission):
-    """权限验证装饰器"""
+# rbac/permissions.py - 已实现，未注册权限码默认拒绝
+def api_permission_required(permission_code):
+    """服务端强制权限校验：统一走 has_permission（含继承与约束）。"""
     def decorator(view_func):
         @wraps(view_func)
-        @api_login_required
         def wrapper(request, *args, **kwargs):
-            user = request.user
-            if user.is_superuser:
-                return view_func(request, *args, **kwargs)
-            
-            # 检查用户是否有指定权限
-            user_perms = _get_user_permissions(user)
-            if permission not in user_perms:
-                return JsonResponse({
-                    'code': 403, 
-                    'msg': f'缺少权限: {permission}'
-                }, status=403)
-            
+            user = resolve_api_user(request)
+            if user is None or not getattr(user, 'is_authenticated', False):
+                return JsonResponse({'code': 401, 'msg': '未登录'}, status=401)
+            request.user = user
+            if not has_permission(user, permission_code, request):
+                return JsonResponse({'code': 403, 'msg': '无权限'}, status=403)
             return view_func(request, *args, **kwargs)
         return wrapper
     return decorator
+
+# 按 HTTP 方法选择权限码
+def api_permission_by_method(mapping, default=None):
+    ...
 
 # 使用示例
 @api_permission_required('menu:delete')
@@ -548,8 +530,8 @@ def delete_menu(request):
 
 **请求：**
 ```
-GET /admin/api/rbac/user/info/
-Authorization: Bearer <session_id 或 token>
+GET /admin/api/rbac/userinfo/
+Authorization: Bearer <JWT access_token>
 ```
 
 **响应：**
@@ -863,19 +845,20 @@ for btn_name, parent_name, perm, sort in buttons:
 
 ### Q5: 如何实现数据级别的权限控制？
 
-当前 RBAC 系统是**功能级别**的权限控制（能否执行某个操作），不是**数据级别**的控制（只能看自己的数据）。
-
-如需数据级别控制，可以在后端 API 中添加过滤条件：
+当前 RBAC 负责**功能级别**权限（能否执行某个操作）；**数据级别**控制由 ABAC 与数据范围（Scope）层提供：`abac.py` 的 `apply_runtime_policies()` 统一执行行级 ABAC 与角色数据范围，`filter_fields()` 控制字段可见性。
 
 ```python
+from django_layuix.rbac.abac import apply_runtime_policies, filter_fields
+
 def product_list(request):
-    queryset = Product.objects.all()
-    
-    # 数据权限过滤
-    if not request.user.is_superuser:
-        # 普通用户只能看自己部门的数据
-        queryset = queryset.filter(department=request.user.department)
-    
+    queryset, decision = apply_runtime_policies(
+        Product.objects.all(), request, 'product', 'view'
+    )
+    if not decision.allowed:
+        return error_response('无权限', 403)
+
+    # 字段级策略返回的可见字段，可据此裁剪响应中的敏感字段
+    visible_fields = filter_fields(request.user, 'view', 'product', ['cost'])
     return success_response(list(queryset.values()))
 ```
 

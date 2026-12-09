@@ -4,7 +4,7 @@
 
 ## 1. 结论（TL;DR）
 
-【事实】`django_layuix`（主题/Admin 皮肤）与 `django_layuix.rbac`（权限与业务底座）是两个独立 App；`django_layuix.ops`（运维）依赖 rbac 的 `pagination`/`permissions`/`serializers`，AI 分析代码位于 ops 内部而非独立 App。
+【事实】`django_layuix`（主题/Admin 皮肤）与 `django_layuix.rbac`（权限与业务底座）是两个独立 App；`django_layuix.ops`（运维）依赖 rbac 的 `pagination`/`permissions`/`serializers`；AI 分析代码（2.4.98+）已拆为独立 App `django_layuix.ai`，`AIModelConfig` 模型由 ops re-export 保持兼容。
 【判断】**rbac 不应做成与 ops 平级的可选项**——ops 依赖 rbac，技术上不可能平级。更准确的模型是三级安装：主题-only / 核心 RBAC / 完整套件。当前代码已经支持这三级，缺口只是文档口径（README 仍把 rbac 标为"必需"）。
 【决策】不拆包、不改 App 结构、不新增 extras 之外的依赖分组；用本文档定义职责边界，并同步修正 README 功能对照表。
 
@@ -39,7 +39,7 @@
 |---|---|---|
 | 身份与认证 | `UserProfile`、`AuthToken`、`/login/`、`/token/*` | 用户模型、Bearer Token、刷新令牌 |
 | 权限体系 | `Role`、`Menu`、`AbacPolicy`、`ScopeNode`、`SoDConstraint` | RBAC1~4、ABAC、数据范围、职责分离 |
-| 系统配置 | `SystemConfig`、`/config/*` | 18 项默认配置、后台可编辑 |
+| 系统配置 | `SystemConfig`、`/config/*` | 19 项默认配置、后台可编辑 |
 | 操作日志 | `OperationLog`、`/log/*` | 自动中间件记录 |
 | 插件 | `PluginRegistry`、`PluginConfig`、`/plugins/*` | 注册、热加载、依赖声明 |
 | 多租户 | `Tenant`、`TenantMembership`、`/tenants/*` | 租户上下文与切换 |
@@ -50,7 +50,7 @@
 
 **依赖**：必须 `AUTH_USER_MODEL = 'django_layuix_rbac.UserProfile'`；必须执行 `migrate` 与 `init_menu`。
 
-**边界**：L2 是一个**内聚的权限与业务底座**——上述能力域共享 `UserProfile` 外键与权限判定，拆成多个可选 App 会导致 11 处 `AUTH_USER_MODEL` 外键与权限中间件无法工作（见 `INTEGRATION_DECISIONS.md` D-03 评估）。
+**边界**：L2 是一个**内聚的权限与业务底座**——上述能力域共享 `UserProfile` 外键与权限判定，拆成多个可选 App 会导致 11 处 `AUTH_USER_MODEL` 外键与权限中间件无法工作。
 
 ### L3 完整套件（`django_layuix.ops`）
 
@@ -60,9 +60,9 @@
 |---|---|---|---|
 | 服务器管理 | `ops/models.py:Server`、`ops/urls.py:/servers/*` | `paramiko>=2.0` | SSH 连接、远程命令、日志查看 |
 | Web SSH 终端 | `ops/views.py` + 前端页面 | `webssh>=1.6.0`（Python≥3.10） | 需运行 `wssh` 服务并配置 `webssh_url` |
-| AI 日志分析 | `ops/models.py:AIModelConfig`、`/ai/*` | `openai>=1.0`（Python≥3.10） | 多服务商配置、日志分析；未装 openai 时 API 返回明确提示 |
+| AI 日志分析 | `ai/models.py:AIModelConfig`、`/admin/api/ai/*` | `openai>=1.0`（Python≥3.10） | 独立 `django_layuix.ai` App；多服务商配置、日志分析，未装 openai 时 API 返回明确提示 |
 
-**关键事实**：`ai` extra **不是独立 App**——AI 代码在 `django_layuix.ops` 内，`pip install django-layuix[ai]` 只安装 `openai` 库，仍需 `INSTALLED_APPS` 包含 `django_layuix.ops` 才能使用。
+**关键事实**：`ai` extra 只安装 `openai` 库；AI 代码（2.4.98+）是独立 App `django_layuix.ai`，需把 `django_layuix.ai` 加入 `INSTALLED_APPS` 才能使用，无需启用 `ops`；`ops` 的 `AIModelConfig` re-export 仅保留兼容。
 
 **依赖**：L3 必须同时启用 L2（`ops` 从 rbac 导入权限与分页组件）。
 
@@ -72,7 +72,7 @@
 |---|---|---|---|
 | `pip install django-layuix` | 核心依赖（Django/httpx/cryptography/psutil/Pillow/openpyxl/tomli） | `django_layuix`（+可选 `rbac`） | 基础安装 |
 | `pip install django-layuix[ops]` | 上述 + paramiko + webssh | 还需 `django_layuix.ops` | 仅装库不启用 App 不会生效 |
-| `pip install django-layuix[ai]` | 上述 + openai | 还需 `django_layuix.ops` | AI 代码在 ops 内 |
+| `pip install django-layuix[ai]` | 上述 + openai | 还需 `django_layuix.ai` | 只装库不启用 App 不会生效；AI 已拆为独立 App |
 | `pip install django-layuix[all]` | 上述全部 | 按需启用 | 完整依赖 |
 
 【判断】extras 只控制**依赖库**，App 是否启用由 `INSTALLED_APPS` 控制。二者是正交的两层，不应合并成单一开关。
@@ -83,12 +83,12 @@
 - 【事实】`ops` 对 `rbac` 是硬依赖（直接 import），`rbac` 对 `ops` 是软依赖（try/except import urls）。依赖方向是单向的：ops → rbac → core。
 - 【判断】当前三级模型已经覆盖"只要皮肤"和"要完整 RBAC"两类主流需求；继续拆分 rbac 的收益低于维护成本。
 
-## 6. 待确认
+## 6. AI 拆分状态
 
-- 【待确认】是否未来把 AI 能力从 `ops` 拆成独立 `django_layuix.ai` App（让只要 AI 日志分析的用户不必启用服务器管理）。当前 AI 与 Server 模型同库且共享 `/ai/*` 路由，拆分需要数据迁移与新 App 骨架，属于 C 类重构，本版不做。
+- 【已落地】AI 能力已于 2.4.98 拆为独立 `django_layuix.ai` App：`[ai]` extra 只装库，启用 App 即可使用 AI 日志分析，无需启用 `ops`；物理表 `ops_ai_model_config` 保持不变、零数据迁移。
 
 ## 7. 相关文档
 
 - 主题-only 配置示例：`README.md` 快速开始
 - 用户模型边界与数据迁移：`INTEGRATION_GUIDE.md` 第 10 节
-- 集成决策状态：`INTEGRATION_DECISIONS.md`
+- 当前集成边界：`INTEGRATION_GUIDE.md`（历史决策记录已删除，可从 Git 历史恢复）

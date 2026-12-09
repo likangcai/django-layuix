@@ -188,7 +188,9 @@ POST /admin/api/rbac/abac-check/
 
 ## 8. 常见策略模板
 
-### 7.1 只看本人创建的数据
+内置模板见 `load_abac_templates()`（`rbac/data/abac_templates.json`）；以下为常见示例，实际管理页以内置模板为准。
+
+### 8.1 只看本人创建的数据
 
 ```text
 字段:     （留空）
@@ -196,7 +198,7 @@ POST /admin/api/rbac/abac-check/
 表达式:   resource.owner_id == user.id
 ```
 
-### 7.2 只在本部门查看
+### 8.2 只在本部门查看
 
 ```text
 字段:     （留空）
@@ -204,7 +206,7 @@ POST /admin/api/rbac/abac-check/
 表达式:   resource.department == user.department
 ```
 
-### 7.3 工作时间限制
+### 8.3 工作时间限制
 
 ```text
 字段:     （留空）
@@ -212,7 +214,7 @@ POST /admin/api/rbac/abac-check/
 表达式:   time.hour < 9 or time.hour >= 18
 ```
 
-### 7.4 敏感字段需要审批角色
+### 8.4 敏感字段需要审批角色
 
 ```text
 字段:     salary

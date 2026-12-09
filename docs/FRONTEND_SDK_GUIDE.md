@@ -37,7 +37,7 @@ GET /admin/api/rbac/frontend/permissions/
 }
 ```
 
-`abac_policies` 只返回策略元数据，不返回表达式；且仅超级管理员或拥有 `role:edit` 权限的用户会拿到非空列表，普通用户始终为空数组。
+`abac_policies` 只返回策略元数据，不返回表达式；且仅超级管理员或拥有 `abac:view` 权限的用户会拿到非空列表，普通用户始终为空数组。
 
 ## 2. 框架无关客户端
 

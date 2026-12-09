@@ -197,8 +197,6 @@ layui.use(['table', 'form', 'layer'], function(){
             where: getSearchParams(),
             height: LayuiUI.listHeight(),
             page: LayuiUI.standardPage(),
-                layout: ['count', 'prev', 'page', 'next', 'skip', 'limit']
-            },
             parseData: function(res) {
                 return {
                     "code": res.code === 200 ? 0 : res.code,

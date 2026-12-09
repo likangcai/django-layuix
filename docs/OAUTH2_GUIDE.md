@@ -44,7 +44,7 @@
 - 请求体：`application/x-www-form-urlencoded` 或 `application/json`。
 - HTTP Basic：`Authorization: Basic base64(client_id:client_secret)`，凭据需按 RFC 6749 做 URL 编码。
 
-公开客户端可不配置 `client_secret_hash`；服务端只校验 `client_id` 与 `client.status`，并要求使用 PKCE。认证失败返回标准 `invalid_client`，HTTP 401，并带 `WWW-Authenticate: Basic realm="oauth2"`。
+公开客户端可不配置 `client_secret_hash`；服务端只校验 `client_id` 与 `client.status`。应配置 PKCE；当前服务端未对公开客户端强制，缺少 `code_challenge` 时授权码流程可继续。认证失败返回标准 `invalid_client`，HTTP 401，并带 `WWW-Authenticate: Basic realm="oauth2"`。
 
 ### 1.2 客户端配置字段
 
@@ -350,9 +350,9 @@ curl -u 'device-app:secret' -X POST '.../oauth2/token/' \
 - [ ] 轮换后新 `kid` 立即生效，旧公钥仍在 JWKS，旧 `id_token` 仍可验证；私钥从不通过 API/JWKS 暴露。
 - [ ] `oidc:manage` 未授权用户访问 `oidc/settings/` 与 `oidc/keys/rotate/` 返回 403。
 
-## 11. 管理 API 与界面（作者：影子）
+## 11. 管理 API 与界面（作者：影子（Yingzi））
 
-管理端页面入口为「系统管理 → OAuth2 管理」，静态页面 `/static/layui/pages/oauth2-settings.html`；菜单前端路由 `/system/oauth2-settings` 由 `MENU_PATH_MAP` 与 SPA `menuPathMap` 同步映射。页面与全部管理 API 都要求 `oauth2:manage` 权限。
+管理端页面入口为「权限管理 → OAuth2 管理」，静态页面 `/static/layui/pages/oauth2-settings.html`；菜单前端路由 `/system/oauth2-settings` 由 `MENU_PATH_MAP` 与 SPA `menuPathMap` 同步映射。页面与全部管理 API 都要求 `oauth2:manage` 权限。
 
 【事实】管理 API 均使用 `{code, msg, data}` 包装，成功 `code` 为 200；写接口仍受后台 `AuthToken` 与同源 `Origin/Referer` 防护，未加入公开路径白名单。
 

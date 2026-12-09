@@ -1,6 +1,6 @@
 # permission_demo 可复制示例应用
 
-该目录是一个最小可复制的 Django App，演示 django-layuix 1.4.2 的：
+该目录是一个最小可复制的 Django App，演示当前版本（3.1.23）兼容的：
 
 - 数据范围过滤：`ScopedModelMixin.for_user()`
 - ABAC 行级过滤：`filter_queryset()`
@@ -103,4 +103,4 @@ GET /admin/api/permission-demo/orders/
 - `apps.py`：菜单与 API 路由自动注册
 - `management/commands/init_permission_demo_data.py`：示例订单数据
 
-详细示例说明见：[docs/archive/NEW_FEATURES_QUICKSTART.md](../../docs/archive/NEW_FEATURES_QUICKSTART.md)（历史文档，仅作演进参考）。
+详细能力说明见 [文档索引](../../docs/DOCS_INDEX.md) 与 [权限系统使用指南](../../docs/PERMISSION_SYSTEM_GUIDE.md)。

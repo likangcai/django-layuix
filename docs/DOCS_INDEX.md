@@ -2,12 +2,12 @@
 作者：影子（Yingzi）　版本：v2.20　日期：2026-12-08
 
 ## 1. 结论（TL;DR）
-【事实】当前项目版本为 3.1.22；判断功能是否已实现，以 `CHANGELOG.md`、本索引和对应专项指南为准。
+【事实】当前项目版本为 3.1.23；判断功能是否已实现，以 `CHANGELOG.md`、本索引和对应专项指南为准。
 【判断】1.11.0 路线图中的 M-00～M-05、S-01、S-02、S-04 均已落地；页面上看不到部分功能，不是代码缺失，而是旧库通过普通 `init_menu` 升级时未补注册新菜单与权限。1.11.13 已修复该初始化缺口。
 【处理】历史评审、旧版升级说明、过期快速上手与路线图文档已删除（可从 Git 历史恢复），不再作为当前能力依据。
 【建议】新增功能说明只更新专项指南与 `CHANGELOG.md`，不再复制大段历史评审内容。
 
-## 2. 当前权威文档（3.1.22）
+## 2. 当前权威文档（3.1.23）
 
 | 文档 | 状态 | 用途 |
 |---|---|---|
@@ -36,12 +36,10 @@
 | `THEME_SYSTEM_GUIDE.md` | 权威 | 浅色/深色/高对比度三套主题 |
 | `FRONTEND_MENU_GUIDE.md` | 权威 | 前后台菜单可见性 |
 | `INTEGRATION_GUIDE.md` | 权威 | 认证桥接、DRF/Ninja 适配器 |
-| `INTEGRATION_DECISIONS.md` | 权威 | 集成兼容性决策清单：迁移 replaces 修复、用户模型边界、待确认架构项 |
 | `INSTALLATION_TIERS.md` | 权威 | 三级安装模型（主题-only/核心 RBAC/完整套件）与各层职责边界 |
 | `CONFIG_REFERENCE.md` | 权威 | 全部配置项清单、默认值、来源与优先级规则 |
 | `../django_layuix/settings_templates/README.md` | 权威 | 分场景 settings 模板（主题/RBAC/ops/ai/all）使用说明 |
 | `CONFIG_PRIORITY_DESIGN.md` | 参考 | 配置优先级两方案对比（标记字段 vs 值比较）与推荐 |
-| `DATABASE_DESIGN_REVIEW.md` | 权威 | LayuixUser 中间表评估、34 表 schema 核查、索引优化与高成本改进建议 |
 | `OPS_AI_INTEGRATION.md` | 权威 | AI 独立 App、提示词/Skill/MCP、运维监控平台集成配置 |
 | `PLUGIN_GUIDE.md` | 权威 | 插件注册、菜单与 API 扩展 |
 | `AJAX_ADMIN_GUIDE.md` | 权威 | AJAX Admin 增强能力 |
@@ -79,7 +77,7 @@ M-03、M-05、S-01 的代码、页面和权限声明早已存在，但旧库执�
 
 当前开发库已执行普通 `init_menu`，上述菜单、权限和管理员授权均已确认存在。
 
-## 5. 当前边界（截至 3.1.22）
+## 5. 当前边界（截至 3.1.23）
 
 | 项 | 状态 | 说明 |
 |---|---|---|

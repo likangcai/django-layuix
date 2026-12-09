@@ -1,6 +1,6 @@
 ﻿# 消息推送管理指南
 
-作者：影子（Yingzi）　版本：v2.6　适用版本：django-layuix 3.1.22+
+作者：影子（Yingzi）　版本：v2.6　适用版本：django-layuix 3.1.23+
 
 ## 结论
 
@@ -104,8 +104,8 @@
 初始化默认模板：
 
 ```bash
-python manage.py init_menu          # 建库后首次执行，含 mail_config 与 3 个默认模板
-python manage.py init_message_templates   # 单独补建默认模板（幂等，--force 更新）
+python manage.py init_menu          # 建库后首次执行，init_menu 只含 mail_config，不创建默认模板
+python manage.py init_message_templates   # 单独创建默认模板（幂等，--force 更新）
 ```
 
 ## API

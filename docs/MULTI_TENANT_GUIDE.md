@@ -6,8 +6,8 @@
 
 ## 结论（TL;DR）
 
-【事实】1.20.0 的权限系统指南与 RBAC3 指南均注明“多租户隔离明确不做”；1.22.0+ 原待确认能力落地，提供 `Tenant` / `TenantMembership` 模型与 `/tenants/current/`、`/tenants/switch/` 两个接口。
-【事实】新增接口注册在 `/admin/api/rbac/` 前缀下，完整路径为 `/admin/api/rbac/tenants/current/` 与 `/admin/api/rbac/tenants/switch/`。
+【事实】1.20.0 的权限系统指南与 RBAC3 指南均注明“多租户隔离明确不做”；1.22.0+ 原待确认能力落地，提供 `Tenant` / `TenantMembership` 模型与租户列表、当前租户、切换和管理接口。
+【事实】新增接口注册在 `/admin/api/rbac/` 前缀下，完整路径包括 `/admin/api/rbac/tenants/`、`/admin/api/rbac/tenants/current/`、`/admin/api/rbac/tenants/switch/` 与 `/admin/api/rbac/tenants/manage/`。
 【判断】租户是数据隔离维度，不替代 RBAC 角色与权限：身份与权限仍走 `has_permission()`，业务查询必须额外带租户过滤。
 【本期不做】跨租户数据共享、租户级角色继承重写、按租户分库、租户自助注册。
 
@@ -22,28 +22,44 @@
 
 【判断】已有的 ABAC 行级策略与数据范围（见 `ABAC_GUIDE.md`）可与租户过滤叠加，但不能互相替代：ABAC 管“能不能看”，租户管“属于哪个租户”。
 
+【开关】多租户默认关闭；接入方需显式设置 `LAYUIX_ENABLE_MULTI_TENANT = True`。开关关闭时租户越权校验直接放行；开启后普通用户只能访问自己已加入且启用的租户，超级管理员具备全部启用租户的访问能力，`/tenants/switch/` 对越权 `tenant_id` 返回 403。
+
 ## 1. 模型口径（1.22.0+ 新增）
 
 以下为接入方需要知道的最小字段口径。模型类由 1.22.0+ 的 RBAC App 提供并完成迁移，业务项目不要重复建表。
 
 ```python
 class Tenant(models.Model):
-    name = models.CharField(max_length=128)
-    slug = models.SlugField(max_length=64, unique=True)
-    status = models.BooleanField(default=True)
-    created_at = models.DateTimeField(auto_now_add=True)
+    name = models.CharField(max_length=150, verbose_name='租户名称')
+    code = models.CharField(max_length=100, unique=True, verbose_name='租户编码')
+    description = models.TextField(blank=True, default='', verbose_name='说明')
+    status = models.BooleanField(default=True, verbose_name='状态')
+    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
+    update_time = models.DateTimeField(auto_now=True, verbose_name='更新时间')
+    deleted_at = models.DateTimeField(null=True, blank=True, verbose_name='删除时间')
 
 
 class TenantMembership(models.Model):
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
-    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE)
-    status = models.BooleanField(default=True)
-    is_default = models.BooleanField(default=False)
+    tenant = models.ForeignKey(
+        Tenant, on_delete=models.CASCADE,
+        related_name='memberships', verbose_name='租户',
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name='tenant_memberships', verbose_name='用户',
+    )
+    is_default = models.BooleanField(default=False, verbose_name='默认租户')
+    default_key = models.CharField(
+        max_length=120, null=True, blank=True, unique=True,
+        editable=False, verbose_name='默认租户唯一键',
+    )
+    status = models.BooleanField(default=True, verbose_name='状态')
+    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
 
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=['user', 'tenant'], name='uniq_tenant_membership'
+                fields=['tenant', 'user'], name='uk_tenant_membership_tenant_user'
             )
         ]
 ```
@@ -64,11 +80,9 @@ class TenantMembership(models.Model):
   "code": 200,
   "msg": "success",
   "data": {
-    "current": {"id": 1, "name": "示例租户", "slug": "demo"},
-    "tenants": [
-      {"id": 1, "name": "示例租户", "slug": "demo"},
-      {"id": 2, "name": "另一个租户", "slug": "other"}
-    ]
+    "enabled": true,
+    "tenant": {"id": 1, "name": "示例租户", "code": "demo", "description": "", "status": true},
+    "available": [1, 2]
   }
 }
 ```
@@ -87,7 +101,7 @@ curl -X POST -H "Authorization: Bearer $TOKEN" \
   'http://127.0.0.1:8000/admin/api/rbac/tenants/switch/'
 ```
 
-【安全】`tenant_id` 只能取当前用户已加入且 `status=True` 的租户；服务端必须重新校验成员关系，不能相信前端传来的租户快照。切换写请求同样受写接口 Token 规则约束。
+【安全】开启 `LAYUIX_ENABLE_MULTI_TENANT=True` 后，`tenant_id` 只能取当前用户已加入且 `status=True` 的租户（超级管理员可取全部启用租户）；服务端必须重新校验成员关系，不能相信前端传来的租户快照，越权返回 403。切换写请求同样受写接口 Token 规则约束。
 
 ## 3. 业务侧租户过滤最小示例
 
@@ -106,7 +120,7 @@ class TenantMiddleware:
         request.tenant_membership = None
         user = getattr(request, 'user', None)
         session = getattr(request, 'session', None)
-        tenant_id = session.get('current_tenant_id') if session is not None else None
+        tenant_id = session.get('layuix_active_tenant_id') if session is not None else None
 
         if tenant_id and user is not None and getattr(user, 'is_authenticated', False):
             membership = TenantMembership.objects.filter(
@@ -170,8 +184,8 @@ async function switchTenant(tenantId, token) {
 
 ## 5. 验收清单
 
-- [ ] 用户只能切换到自己已加入的有效租户；越权 `tenant_id` 返回 403。
+- [ ] 开启 `LAYUIX_ENABLE_MULTI_TENANT=True` 后，普通用户只能切换到自己已加入的有效租户；越权 `tenant_id` 返回 403。
 - [ ] 未选择租户时业务接口拒绝返回数据，而不是退化为全表查询。
 - [ ] 所有列表/详情/导出 SQL 均带租户条件，ABAC 行级策略仍独立生效。
 - [ ] 切换租户后 `/userinfo/` 与 `/current-user/routes/` 重新加载，无旧租户菜单残留。
-- [ ] 超级用户不自动获得租户成员关系；需要隔离时同样走 `TenantMembership`。
+- [ ] 开启多租户开关后，超级管理员具备全部启用租户的访问能力；普通用户仍通过 `TenantMembership` 限定可访问租户。

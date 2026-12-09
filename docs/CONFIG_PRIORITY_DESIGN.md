@@ -4,9 +4,9 @@
 
 ## 1. 问题背景
 
-【事实】`init_menu` 会把 `defaults.py` 的 18 项默认值写入 `sys_config` 表。早期实现是"DB 无条件覆盖 settings"，导致开发者在 `settings.py` 里的显式配置被库默认值覆盖。
+【事实】`init_menu` 会把 `defaults.py` 的 19 项默认值写入 `sys_config` 表。早期实现是"DB 无条件覆盖 settings"，导致开发者在 `settings.py` 里的显式配置被库默认值覆盖。
 
-【事实】当前实现（3.1.12）用"值比较"方案解决：`resolve_config_value(key, settings_value, db_value)`，若 `db_value == 库默认值` 且 settings 有不同显式值，则取 settings。
+【事实】历史方案（3.1.12–3.1.14）用"值比较"解决；当前实现（3.1.15+）为 `sys_config.is_default` 布尔标记，`resolve_config_value(settings_value, db_value, is_default=True)` 依据标记决定优先级（`django_layuix/rbac/defaults.py:137-152`）。
 
 ## 2. 方案 A：新增标记字段（is_overridden）
 
@@ -34,7 +34,7 @@ is_default = models.BooleanField(
 | 迁移 | ✅ 递增迁移 `AddField(default=True)`，前向兼容，无需数据清洗 |
 | 索引 | ❌ 不需要建索引——读取按 `key` 唯一键定位，标记字段不参与 WHERE/JOIN/ORDER BY；建索引违反"低基数列不建单列索引" |
 | 约束 | ✅ 无新约束需求 |
-| 存储成本 | 1 字节/行 × 18 行 ≈ 可忽略 |
+| 存储成本 | 1 字节/行 × 19 行 ≈ 可忽略 |
 | 审计字段 | ✅ 表已有 `create_time`/`update_time`，无需新增 |
 
 ### 优点
@@ -49,18 +49,18 @@ is_default = models.BooleanField(
 - 后台所有保存路径都要设 `is_default=False`（配置页 API 一处，风险可控）
 - 存量库升级时，已有行 `is_default=True`——若用户在后台改过值但升级前没有该字段，会被误判为"未改过"。**需要数据迁移探测**：把 `value != 库默认值` 的行设为 `False`
 
-## 3. 方案 B：值比较（当前实现）
+## 3. 方案 B：值比较（历史方案 3.1.12–3.1.14）
 
 ### 设计
 
+【事实】当前实现（3.1.15+）改用 `is_default` 标记，签名如下（`django_layuix/rbac/defaults.py:137-152`）：
+
 ```python
-def resolve_config_value(key, settings_value, db_value):
-    default = get_default_value(key)
+def resolve_config_value(settings_value, db_value, is_default=True):
     if db_value is None:
         return settings_value
-    if default is not None and str(db_value) == str(default):
-        if settings_value is not None and str(settings_value) != str(default):
-            return settings_value
+    if is_default and settings_value is not None and str(settings_value) != str(db_value):
+        return settings_value
     return db_value
 ```
 
@@ -107,10 +107,10 @@ def resolve_config_value(key, settings_value, db_value):
 
 ## 5. 建议
 
-【判断】**推荐方案 A（标记字段）**，理由：
+【判断】**方案 A（标记字段）已是当前实现（3.1.15+）**，理由：
 
 1. 问题根源是"状态信息缺失"——用显式状态字段表达，而不是从值反推状态，符合 design-db "用正确的数据模型表达业务语义"原则
-2. 迁移成本被高估了：只是 `AddField(default=True)`，无锁表风险（18 行配置表），存量探测也只需一次 `RunPython`
+2. 迁移成本被高估了：只是 `AddField(default=True)`，无锁表风险（19 行配置表），存量探测也只需一次 `RunPython`
 3. 方案 B 的 3 个缺陷（JSON、"改回默认值"、默认值变更）都是**真实可触发**的，不是理论问题
 4. 配置系统是基础设施，语义错误会持续产生难以排查的行为差异
 

@@ -4,8 +4,8 @@
 
 ## 打包说明
 
-- `sdist` 会包含 `scripts/*.py` 和 `docs/`，便于从源码包更新种子。
-- `wheel` 只包含 `django_layuix/rbac/data/*.json` 与 `*.gz`，不会把维护脚本安装到虚拟环境。
+- `sdist` 包含 `scripts/*.py` 与 `MANIFEST.in` 声明的文件；`docs/` 不在 sdist 中。
+- `wheel` 含包代码、静态资源、模板、locale、settings_templates 和种子数据，但不含 `scripts/`。
 - 已安装用户可使用管理命令加载种子：
 
 ```bash

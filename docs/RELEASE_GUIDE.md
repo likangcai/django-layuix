@@ -48,7 +48,7 @@ Tag 版本必须符合 `X.Y.Z` 格式（三段均为非负整数），且必须�
 
 | 阶段 | 内容 | 失败处理 |
 |---|---|---|
-| test | Python 3.8–3.14 安装依赖、Django check、`manage.py test django_layuix.rbac`（3.8/3.9 核心依赖 + Django 4.2，3.14 核心依赖 + Django 6.0/6.1，数量以 CI 输出为准） | 修复代码后重推 Tag |
+| test | Python 3.9–3.14 安装依赖、Django check、`manage.py test django_layuix.rbac`（3.9 核心依赖 + Django 4.2，3.14 核心依赖 + Django 6.0/6.1，数量以 CI 输出为准） | 修复代码后重推 Tag |
 | build | 校验 Tag 与版本号、构建 sdist/wheel、`twine check` | 修正版本号或打包配置 |
 | publish | 下载构建产物并发布到 PyPI | 检查 Token/OIDC 配置后重跑 job |
 

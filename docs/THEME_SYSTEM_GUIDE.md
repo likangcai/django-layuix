@@ -49,7 +49,7 @@ Django-Layuix 采用现代化的**深色/浅色/高对比度主题系统**，为
 
 安装 django-layuix 后，访问 `/admin/` 即可看到带有主题切换功能的后台界面。
 
-- **默认主题**: 深色模式（Dark）
+- **默认主题**: 浅色模式（Light）
 - **切换位置**: 页面右上角主题图标按钮
 - **切换顺序**: 浅色 → 深色 → 高对比度 → 浅色
 
@@ -58,8 +58,9 @@ Django-Layuix 采用现代化的**深色/浅色/高对比度主题系统**，为
 #### 方式一：在 Admin 后台设置
 
 访问 `/admin/django_layuix_rbac/userprofile/`，编辑用户记录，选择：
-- `默认深色` (Dark Mode)
 - `默认浅色` (Light Mode)
+- `默认深色` (Dark Mode)
+- `高对比度` (High Contrast)
 
 #### 方式二：代码设置
 
@@ -67,7 +68,7 @@ Django-Layuix 采用现代化的**深色/浅色/高对比度主题系统**，为
 from django_layuix.rbac.models import UserProfile
 
 user = UserProfile.objects.get(username='admin')
-user.theme = '默认深色'  # 或 '默认浅色'
+user.theme = '默认浅色'  # 或 '默认深色'、'高对比度'
 user.save()
 ```
 
@@ -83,6 +84,11 @@ putApi('/admin/api/rbac/profile/theme/', {theme: 'dark'}, function(res) {
 putApi('/admin/api/rbac/profile/theme/', {theme: 'light'}, function(res) {
     if (res.code === 200) console.log('主题已切换');
 });
+
+// 切换到高对比度模式
+putApi('/admin/api/rbac/profile/theme/', {theme: 'high-contrast'}, function(res) {
+    if (res.code === 200) console.log('主题已切换');
+});
 ```
 
 ---
@@ -91,7 +97,7 @@ putApi('/admin/api/rbac/profile/theme/', {theme: 'light'}, function(res) {
 
 ### 主题演进与当前状态
 
-> ⚠️ **当前版本（1.10.70+）**：系统内置浅色、深色、高对比度三套主题。v1.0.4 曾从 28 种预设主题简化为双模式，1.10.70 又新增高对比度独立主题。
+> ⚠️ **当前版本（3.1.23+）**：系统内置浅色、深色、高对比度三套主题，默认浅色。v1.0.4 曾从 28 种预设主题简化为双模式，1.10.70 又新增高对比度独立主题。
 
 | 特性 | 旧版（28主题） | v1.0.4 双模式 | 当前（三套主题） |
 |------|--------------|---------------|-------------------|
@@ -106,22 +112,24 @@ putApi('/admin/api/rbac/profile/theme/', {theme: 'light'}, function(res) {
 ```python
 # models.py - UserProfile 模型
 class UserProfile(AbstractUser):
+    THEME_CHOICES = [
+        ('默认浅色', '默认浅色'),
+        ('默认深色', '默认深色'),
+        ('高对比度', '高对比度'),
+    ]
     theme = models.CharField(
         max_length=20,
-        default='默认深色',
-        choices=[
-            ('默认深色', '默认深色'),  # 数据库存储值
-            ('默认浅色', '默认浅色'),   # 数据库存储值
-        ],
+        default='默认浅色',
+        choices=THEME_CHOICES,
         verbose_name='主题'
     )
 ```
 
 **注意**:
-- 数据库中存储的是**中文值**（'默认深色' / '默认浅色'）
+- 数据库中存储的是**中文值**（'默认浅色' / '默认深色' / '高对比度'）
 - API 接口同时支持新旧两种格式：
-  - 新格式: `'dark'` / `'light'`
-  - 旧格式: `'默认深色'` / `'默认浅色'`
+  - 新格式: `'light'` / `'dark'` / `'high-contrast'`
+  - 旧格式: `'默认浅色'` / `'默认深色'` / `'高对比度'`
 - 系统会自动转换，无需手动迁移数据
 
 ---
@@ -164,45 +172,48 @@ class UserProfile(AbstractUser):
 ```javascript
 // index.html - 主题初始化（页面加载时）
 (function() {
-    var theme = localStorage.getItem('theme') || 'dark';
-    document.documentElement.setAttribute('data-theme-mode', theme === 'dark' ? 'dark' : 'light');
+    var theme = localStorage.getItem('theme') || 'light';
+    if (['light', 'dark', 'high-contrast'].indexOf(theme) < 0) theme = 'light';
+    document.documentElement.setAttribute('data-theme-mode', theme);
 })();
 
 // API 返回用户信息后应用主题
 $.get('/admin/api/rbac/userinfo/', function(res) {
-    var rawTheme = res.data.theme || 'dark';
-    var themeAliasMap = {'默认深色': 'dark', '默认浅色': 'light'};
+    var rawTheme = res.data.theme || 'light';
+    var themeAliasMap = {
+        '默认浅色': 'light', '默认深色': 'dark', '高对比度': 'high-contrast'
+    };
     currentTheme = themeAliasMap[rawTheme] || rawTheme;
-    applyThemeMode(currentTheme === 'dark');
+    if (['light', 'dark', 'high-contrast'].indexOf(currentTheme) < 0) currentTheme = 'light';
+    applyThemeMode(currentTheme);
 });
 
-// 主题切换函数
-function applyThemeMode(isDark) {
-    currentTheme = isDark ? 'dark' : 'light';
-    document.documentElement.setAttribute('data-theme-mode', isDark ? 'dark' : 'light');
+// 主题切换函数：接收字符串模式，而非布尔值
+function applyThemeMode(mode) {
+    currentTheme = ['light', 'dark', 'high-contrast'].indexOf(mode) >= 0 ? mode : 'light';
+    document.documentElement.setAttribute('data-theme-mode', currentTheme);
     localStorage.setItem('theme', currentTheme);
-    
+
     // 更新图标
-    if (isDark) {
-        $('#themeIcon').removeClass('layui-icon-moon').addClass('layui-icon-light');
-    } else {
-        $('#themeIcon').removeClass('layui-icon-light').addClass('layui-icon-moon');
-    }
-    
+    var $icon = $('#themeIcon');
+    $icon.removeClass('layui-icon-moon layui-icon-light layui-icon-contrast');
+    $icon.addClass(currentTheme === 'light' ? 'layui-icon-moon'
+        : (currentTheme === 'dark' ? 'layui-icon-light' : 'layui-icon-contrast'));
+
     // 通知所有 iframe 子页面
     $('iframe[id^="iframe_"]').each(function() {
         this.contentWindow.postMessage({
-            type: 'themeChange',
-            themeMode: isDark ? 'dark' : 'light'
+            type: 'themeChange', themeMode: currentTheme, theme: currentTheme
         }, '*');
     });
 }
 
-// 点击切换按钮事件
+// 点击切换按钮事件：浅色 → 深色 → 高对比度 → 浅色
 $('#themeToggle').on('click', function() {
-    var isDark = currentTheme === 'dark';
-    applyThemeMode(!isDark);
-    putApi('/admin/api/rbac/profile/theme/', {theme: !isDark ? 'dark' : 'light'}, function(res) {
+    var modes = ['light', 'dark', 'high-contrast'];
+    var next = modes[(modes.indexOf(currentTheme) + 1) % modes.length];
+    applyThemeMode(next);
+    putApi('/admin/api/rbac/profile/theme/', {theme: next}, function(res) {
         if (res.code === 200) layer.msg('主题已切换', {icon: 1, time: 800});
     });
 });
@@ -217,7 +228,7 @@ GET /admin/api/rbac/userinfo/
 Response: {
     "code": 200,
     "data": {
-        "theme": "默认深色",  // 或 "默认浅色"
+        "theme": "默认浅色",  // 或 "默认深色"、"高对比度"
         ...
     }
 }
@@ -228,7 +239,7 @@ Response: {
 ```
 PUT /admin/api/rbac/profile/theme/
 Content-Type: application/json
-Body: {"theme": "dark"}  // 或 "light", "默认深色", "默认浅色"
+Body: {"theme": "light"}  // 或 "dark", "high-contrast", "默认浅色", "默认深色", "高对比度"
 
 Response: {
     "code": 200,
@@ -237,9 +248,9 @@ Response: {
 ```
 
 **兼容性说明**:
-- 支持 `'dark'` / `'light'` （新格式，推荐）
-- 支持 `'默认深色'` / `'默认浅色'` （旧格式，自动转换）
-- 支持空值或非法值（降级为深色模式）
+- 支持 `'light'` / `'dark'` / `'high-contrast'` （新格式，推荐）
+- 支持 `'默认浅色'` / `'默认深色'` / `'高对比度'` （旧格式，自动转换）
+- 空值降级为浅色模式，其他非法值降级为深色模式
 
 ### 4️⃣ 主题规范化函数
 
@@ -250,25 +261,24 @@ Response: {
 THEME_ALIAS_MAP = {
     'dark': '默认深色',
     'light': '默认浅色',
+    'high-contrast': '高对比度',
 }
 
-REVERSE_THEME_MAP = {
-    '默认深色': 'dark',
-    '默认浅色': 'light',
-}
+REVERSE_THEME_MAP = {v: k for k, v in THEME_ALIAS_MAP.items()}
 
 def normalize_theme(theme_value):
     """
     规范化主题值到标准格式
-    
+
     输入示例:
-    - 'dark' → '默认深色'
     - 'light' → '默认浅色'
-    - '默认深色' → '默认深色'
-    - None / '' / 'invalid' → '默认深色'（降级处理）
+    - 'dark' → '默认深色'
+    - 'high-contrast' → '高对比度'
+    - None / '' → '默认浅色'（空值降级为默认浅色）
+    - 'invalid' → '默认深色'（非法值降级为深色）
     """
     if not theme_value:
-        return '默认深色'
+        return '默认浅色'
     if theme_value in THEME_ALIAS_MAP:
         return THEME_ALIAS_MAP[theme_value]
     valid_names = get_theme_names()
@@ -279,16 +289,19 @@ def normalize_theme(theme_value):
 def get_display_theme(theme_value):
     """
     获取用于显示的主题标识（前端使用）
-    
-    输入: '默认深色' → 输出: 'dark'
+
     输入: '默认浅色' → 输出: 'light'
+    输入: '默认深色' → 输出: 'dark'
+    输入: '高对比度' → 输出: 'high-contrast'
     """
-    return REVERSE_THEME_MAP.get(theme_value, theme_value)
+    if theme_value in REVERSE_THEME_MAP:
+        return REVERSE_THEME_MAP[theme_value]
+    return theme_value
 
 def is_dark_mode(theme_value):
     """
     判断是否为深色模式
-    
+
     返回: True / False
     """
     normalized = normalize_theme(theme_value)
@@ -389,10 +402,10 @@ var themeFileMap = {
 
 ```javascript
 // 新：统一使用 theme 作为 key
-localStorage.getItem('theme')  // 值: 'dark' 或 'light'
+localStorage.getItem('theme')  // 值: 'light'、'dark' 或 'high-contrast'
 
 // 新：直接使用 data-theme-mode 属性
-document.documentElement.setAttribute('data-theme-mode', 'dark');
+document.documentElement.setAttribute('data-theme-mode', 'light');
 
 // 新：简单的切换按钮（无需选择器）
 <button id="themeToggle">
@@ -488,10 +501,8 @@ window.addEventListener('message', function(event) {
 // 也可主动获取父页面的主题
 if (window.parent && window.parent.getCurrentTheme) {
     var theme = window.parent.getCurrentTheme();
-    document.documentElement.setAttribute(
-        'data-theme-mode',
-        theme === 'dark' ? 'dark' : 'light'
-    );
+    if (['light', 'dark', 'high-contrast'].indexOf(theme) < 0) theme = 'light';
+    document.documentElement.setAttribute('data-theme-mode', theme);
 }
 ```
 
@@ -530,10 +541,9 @@ if (window.parent && window.parent.getCurrentTheme) {
 
 ### 功能测试
 
-- [ ] 默认显示深色模式
-- [ ] 点击切换按钮可切换到浅色模式
-- [ ] 再次点击可切回深色模式
-- [ ] 图标正确切换（☀️ ↔ 🌙）
+- [ ] 默认显示浅色模式
+- [ ] 点击切换按钮依次切换到深色、高对比度、浅色模式
+- [ ] 三种模式图标正确切换
 - [ ] 刷新页面后保持上次选择的主题
 - [ ] 登录后从数据库正确读取主题偏好
 - [ ] Header、Sidebar、Tabs、内容区全部同步变色
@@ -542,8 +552,8 @@ if (window.parent && window.parent.getCurrentTheme) {
 ### 兼容性测试
 
 - [ ] 旧版主题数据（如 'Element蓝'）能正常降级
-- [ ] API 同时接受新格式（'dark'）和旧格式（'默认深色'）
-- [ ] 空值或非法值能安全处理
+- [ ] API 同时接受新格式（'light' / 'dark' / 'high-contrast'）和旧格式（'默认浅色' / '默认深色' / '高对比度'）
+- [ ] 空值降级为浅色、非法值降级为深色，均能安全处理
 - [ ] Admin 后台（base.html）与主界面（index.html）一致
 
 ### 浏览器测试
@@ -559,7 +569,7 @@ if (window.parent && window.parent.getCurrentTheme) {
 
 | 特性 | django-simpleui | django-layuix (新版) |
 |------|----------------|---------------------|
-| **主题数量** | 10+种 | 2种（深色/浅色） |
+| **主题数量** | 10+种 | 3种（浅色/深色/高对比度） |
 | **切换方式** | 配置文件 | 用户级别，实时切换 |
 | **技术实现** | LESS预编译 | CSS变量（现代标准） |
 | **性能开销** | 多个CSS文件 | 零额外开销 |
@@ -586,8 +596,8 @@ if (window.parent && window.parent.getCurrentTheme) {
 
 确保主题切换按钮位置显眼且易于发现：
 - ✅ 放在 Header 右侧（与语言切换、用户菜单并列）
-- ✅ 使用直观的图标（☀️ / 🌙）
-- ✅ 添加 tooltip 提示（"切换深色/浅色模式"）
+- ✅ 使用直观的图标（☀️ / 🌙 / ◐）
+- ✅ 添加 tooltip 提示（"浅色/深色/高对比度"）
 
 ### 3. 尊重系统偏好（高级）
 
@@ -600,14 +610,14 @@ if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').match
     var theme = localStorage.getItem('theme');
     if (!theme) {
         localStorage.setItem('theme', 'dark');
-        applyThemeMode(true);
+        applyThemeMode('dark');
     }
 }
 
 // 监听系统主题变化
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
     if (!localStorage.getItem('theme')) {
-        applyThemeMode(e.matches);
+        applyThemeMode(e.matches ? 'dark' : 'light');
     }
 });
 ```

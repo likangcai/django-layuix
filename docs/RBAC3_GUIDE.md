@@ -5,7 +5,7 @@
 ## 结论（TL;DR）
 【事实】RBAC3 内核统一由 `rbac/engine.py` 计算继承、约束与有效权限。
 【判断】所有新能力均通过追加字段或端点提供，旧接口行为保持不变。
-【本期不做】多租户隔离；ABAC 行级/字段级表达式权限见 `ABAC_GUIDE.md`，数据范围层见 `PERMISSION_UPGRADE_1_4_1.md`。
+【版本边界】1.20.0 及以前口径为“多租户隔离明确不做”；1.22.0+ 已提供租户/成员模型与切换接口，详见 `MULTI_TENANT_GUIDE.md`。ABAC 行级/字段级表达式权限见 `ABAC_GUIDE.md`，数据范围层见 `PERMISSION_SYSTEM_GUIDE.md`。
 
 ---
 
@@ -29,10 +29,10 @@ python manage.py init_menu
 python manage.py collectstatic --noinput
 ```
 
-当前 RBAC 迁移已重建为单一 `0001_initial`；旧库需备份后重建，不可混用旧迁移记录。历史版本的 `0002_rbac3.py` 与 `0003_rbac4_extensions.py` 仅作演进记录；回滚示例：
+当前 RBAC 迁移为增量迁移链 `0001_initial` 至 `0012_add_allow_registration_config`（含 `0011_config_is_default`）；升级时直接执行 `migrate`，无需重建旧库。回滚时按目标迁移号执行，例如：
 
 ```bash
-python manage.py migrate django_layuix_rbac 0001
+python manage.py migrate django_layuix_rbac 0011
 ```
 
 > 回滚前请先清空互斥组、前置角色及角色继承关系，否则相关配置会被删除。

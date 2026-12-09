@@ -29,7 +29,7 @@ pip install django-layuix[ai]     # 只装 openai 依赖
 ### 2.2 兼容性
 
 - 【事实】物理表 `ops_ai_model_config` 未改名、未重建；已有 AI 配置原样保留
-- 【事实】2.4.100 起**不再保留 AI 旧接口兼容**：ops 的模型 re-export、视图 re-export、旧路由已全部移除；前端统一调用 `/admin/api/ai/*`
+- 【事实】3.0.0 起**不再保留 AI 旧接口兼容**：ops 的视图 re-export、旧路由已移除；`AIModelConfig` 模型 re-export 仍保留在 `ops/models.py`（向后兼容），前端统一调用 `/admin/api/ai/*`
 - 【事实】`ai_analyze_log` 已迁入 `django_layuix.ai.views`，路由为 `/admin/api/ai/analyze-log/`
 - 【迁移】`ai.0001_initial` 为 state-only 迁移（`SeparateDatabaseAndState`），不执行 DDL
 
@@ -113,11 +113,11 @@ python manage.py encrypt_ops_credentials
 ```
 
 【边界】密钥由部署方保管，丢失后已加密凭据无法恢复；项目不落盘密钥、不提供密钥找回。
-【待确认】密钥轮换方案（重新加密已有凭据）未实现，如需支持请单独提出。
+【已实现】密钥轮换（3.1.11+）：设置 `LAYUIX_OPS_FERNET_OLD_KEYS` 后执行 `python manage.py encrypt_ops_credentials --rotate`，覆盖 Server/Credential/MonitorPlatform 的 password/private_key/auth_token。
 
 ## 8. 参考项目对标
 
-详见 `OPS_PLATFORM_GAP_ANALYSIS.md`：逐一核对 AdminSet / Spug / OpsAnt / Orion / Rancher 的真实能力，并说明本项目"轻量 Admin 扩展"定位下哪些值得补、哪些不该搬入。
+【边界】本项目定位为轻量 Admin 扩展：监控平台只做配置跳转与连通性探测，不搬运 AdminSet / Spug / OpsAnt / Orion / Rancher 等项目的完整运维能力。
 
 ## 9. 批量执行、审计与 ARQ 定时任务（3.1.0+）
 

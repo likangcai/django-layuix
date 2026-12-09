@@ -8,9 +8,9 @@
 
 【事实】1.17.0 起 `ASYNC_TASK_EXAMPLES.md` 已给出 django-Q 的业务侧提交、进度回调与前端轮询示例；1.20.0 的监控页仍标注为 PoC。
 【事实】1.22.0+ 原待确认的 django-Q 监控页落地：采用“只读代理视图 + RBAC 权限码”接入，不把 django-q 变成 django-layuix 的运行时依赖。
-【事实】1.22.0+ 提供 `/admin/api/rbac/batch-tasks/`，统一暴露批量任务进度；进度字段继续沿用 `percent / status / done / error`。
+【事实】1.22.0+ 提供 `/admin/api/rbac/batch-tasks/`，统一暴露批量任务进度列表：权限 `batch:view`，响应 `data.list` / `data.total`，任务字段为 `task_key` / `name` / `status` / `total` / `completed` / `percent` / `message` / `update_time` / `tenant_id`。
 【判断】任务提交与进度查询复用 Web 侧的 `api_login_required`、`api_permission_required`；worker 必须重新加载用户并用 `has_permission()` 复核，不能信任请求方传来的权限快照。
-【本期不做】不把 django-q 加入核心依赖、不提供任务热插拔、不修改核心 `urls.py`。
+【本期不做】不把 django-q 加入核心依赖、不提供任务热插拔、未挂 django-q 自带管理视图；1.22.0+ 在 `rbac/urls.py` 新增通用批量任务接口。
 
 ---
 
@@ -159,23 +159,22 @@ def export_orders_q(job_id, context, total):
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/admin/api/rbac/batch-tasks/` | 当前用户可见的任务列表 |
-| GET | `/admin/api/rbac/batch-tasks/?task_id=<job_id>` | 单个任务进度 |
+| GET | `/admin/api/rbac/batch-tasks/` | 批量任务进度列表（分页） |
 
-【事实】响应沿用项目统一包装：`{"code": 200, "msg": "success", "data": ...}`；单任务 `data` 为 `{percent, status, done, error}`，与 `ASYNC_TASK_EXAMPLES.md` 的进度契约一致。
-【判断】接口只返回当前用户提交的任务；服务端仍需校验登录状态。如需细分权限，可绑定 `task:view`，并先完成权限码注册。
+【事实】响应沿用项目统一包装：`{"code": 200, "msg": "success", "data": ...}`；`data` 为 `{list, total, page, page_size}`，`list` 每项包含 `task_key` / `name` / `status` / `total` / `completed` / `percent` / `message` / `update_time` / `tenant_id`（`rbac/enterprise_views.py:1144-1163`）。
+【判断】接口要求 `batch:view` 权限；多租户模式下按租户过滤，服务端仍需校验登录状态。
 
 ```bash
-# 查询单个任务进度
+# 查询批量任务进度列表
 curl -H 'Authorization: Bearer <TOKEN>' \
-  'http://127.0.0.1:8000/admin/api/rbac/batch-tasks/?task_id=<job_id>'
+  'http://127.0.0.1:8000/admin/api/rbac/batch-tasks/?page=1&page_size=20'
 ```
 
 ```js
 // 前端轮询；batchProgress 是项目已有组件，见 FRONTEND_SDK_GUIDE.md
-function watchBatchTask(taskId, token) {
+function watchBatchTask(taskKey, token) {
   var progress = LayuiUI.batchProgress({
-    id: 'q-export-' + taskId,
+    id: 'q-export-' + taskKey,
     title: '批量导出',
     percent: 0,
     status: '准备中',
@@ -184,19 +183,20 @@ function watchBatchTask(taskId, token) {
   progress.start();
 
   var timer = setInterval(function () {
-    fetch('/admin/api/rbac/batch-tasks/?task_id=' + encodeURIComponent(taskId), {
+    fetch('/admin/api/rbac/batch-tasks/?page=1&page_size=100', {
       headers: {'Authorization': 'Bearer ' + token}
     }).then(function (res) { return res.json(); }).then(function (res) {
       if (!res || res.code !== 200 || !res.data) return;
-      var data = res.data;
-      progress.update({percent: data.percent || 0, status: data.status || '处理中'});
-      if (!data.done) return;
-      clearInterval(timer);
-      if (data.error) {
-        progress.finish({status: '失败：' + data.error, autoClose: false});
-      } else {
-        progress.finish({status: '导出完成'});
+      var rows = res.data.list || [];
+      var data = null;
+      for (var i = 0; i < rows.length; i++) {
+        if (rows[i].task_key === taskKey) { data = rows[i]; break; }
       }
+      if (!data) return;
+      progress.update({percent: data.percent || 0, status: data.message || '处理中'});
+      if (!data.total || data.completed < data.total) return;
+      clearInterval(timer);
+      progress.finish({status: data.message || '导出完成'});
     });
   }, 1000);
 }
@@ -249,6 +249,6 @@ urlpatterns += [
 
 - [ ] `python manage.py qcluster` 正常启动，任务入队后能写回 `percent / status / done / error`。
 - [ ] Worker 重新加载用户并调用 `has_permission()`；撤销权限后旧任务立即终止。
-- [ ] `/admin/api/rbac/batch-tasks/` 仅返回当前用户任务，响应为 `{code: 200, msg, data}`。
+- [ ] `/admin/api/rbac/batch-tasks/` 要求 `batch:view` 权限，响应为 `{code: 200, msg, data: {list, total}}`。
 - [ ] 监控代理返回 401/403 时不泄露 django-q 内部数据，且菜单权限码已注册并授权。
-- [ ] 核心依赖未新增 django-q，核心 `urls.py` 未改动。
+- [ ] 核心依赖未新增 django-q，未挂 django-q 自带管理视图；1.22.0+ 已在 `rbac/urls.py` 新增通用批量任务接口。

@@ -3934,14 +3934,8 @@ class RuntimeGovernanceTests(TestCase):
             encoding='utf-8'
         )
         self.assertIn('已纳入统一数据管理模块', dictionary)
-        audit = (root / 'docs/archive/PROJECT_AUDIT_2026_11_27.md').read_text(
-            encoding='utf-8'
-        )
-        self.assertIn('历史文档', audit)
-        release = (root / 'docs/archive/RELEASE_1_9_0_REVIEW.md').read_text(
-            encoding='utf-8'
-        )
-        self.assertIn('历史文档', release)
+        index = (root / 'docs/DOCS_INDEX.md').read_text(encoding='utf-8-sig')
+        self.assertIn('历史评审、旧版升级说明、过期快速上手与路线图文档已删除', index)
 
     def test_compatibility_dependencies_are_bounded(self):
         root = Path(__file__).resolve().parents[2]
@@ -6406,12 +6400,12 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn("name='OAuth2SigningKey'", incremental)
         self.assertIn("name='OAuth2DeviceCode'", incremental)
 
-    def test_docs_index_tracks_roadmap_and_archive(self):
+    def test_docs_index_tracks_archived_roadmap_status(self):
         root = Path(__file__).resolve().parents[2]
         index = (root / 'docs/DOCS_INDEX.md').read_text(encoding='utf-8-sig')
-        self.assertIn('## 4. 1.11.0 路线图落地状态', index)
-        self.assertIn('docs/archive/', index)
-        self.assertIn('archive/RELEASE_1_9_0_REVIEW.md', index)
+        self.assertIn('## 3. 历史归档', index)
+        self.assertIn('## 4. 历史路线图落地状态（已归档）', index)
+        self.assertIn('历史评审、旧版升级说明、过期路线图与快速上手文档已删除', index)
         self.assertIn('普通 `init_menu`', index)
         self.assertNotIn('【待确认】是否为任职历史增加批量导出', index)
         self.assertNotIn('【待确认】是否扩展到网格/小区级数据', index)
