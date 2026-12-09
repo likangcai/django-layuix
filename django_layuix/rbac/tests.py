@@ -9915,7 +9915,7 @@ class ReviewRegressionTests(TestCase):
 
 
 class ConfigurableLimitsTests(TestCase):
-    """3.1.34：原硬编码阈值可通过 settings 覆盖，默认值保持兼容。"""
+    """3.1.35：原硬编码阈值可通过 settings 覆盖，默认值保持兼容。"""
 
     def test_pagination_limits_follow_settings(self):
         from .pagination import paginate_list
@@ -9978,7 +9978,7 @@ class ConfigurableLimitsTests(TestCase):
 
 
 class HardeningRegressionTests(TestCase):
-    """3.1.34：fail-closed、错误回显与示例密钥加固。"""
+    """3.1.35：fail-closed、错误回显与示例密钥加固。"""
 
     def test_plugin_state_lookup_failure_hides_plugin_menus(self):
         from .engine import get_effective_permissions, visible_menu_queryset
@@ -10261,3 +10261,58 @@ class PluginDeepReviewTests(TestCase):
         menu.soft_delete()
         unregister_plugin_menus('soft-plugin')
         self.assertFalse(Menu.all_objects.filter(pk=menu.pk).exists())
+
+
+class I18nCompletenessTests(TestCase):
+    """国际化完整性：响应层翻译、语言白名单与英文目录覆盖。"""
+
+    def test_response_helpers_translate_chinese_source(self):
+        import json
+
+        from django.utils import translation
+
+        from .views import error_response, success_response
+
+        with translation.override('en'):
+            success = json.loads(success_response(msg='创建成功').content)
+            error = json.loads(error_response('无权限', 403).content)
+            self.assertEqual(success['msg'], 'Created')
+            self.assertEqual(error['msg'], 'Permission denied')
+
+    def test_set_language_rejects_unsupported_language(self):
+        user = get_user_model().objects.create_user(username='i18n-user', password='pass12345')
+        force_login_with_token(self.client, user)
+        response = self.client.post(
+            '/admin/api/rbac/set-language/',
+            {'language': 'zh-hant'}, content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_all_wrapped_chinese_messages_have_english_translation(self):
+        import ast
+
+        from django.utils import translation
+        from django.utils.translation import gettext
+
+        root = Path(__file__).resolve().parents[2] / 'django_layuix'
+        msgids = set()
+        for path in root.rglob('*.py'):
+            if 'migrations' in path.parts or path.name == 'tests.py':
+                continue
+            try:
+                tree = ast.parse(path.read_text(encoding='utf-8-sig'))
+            except Exception:
+                continue
+            for node in ast.walk(tree):
+                if (isinstance(node, ast.Call)
+                        and getattr(node.func, 'id', '') == '_'
+                        and node.args
+                        and isinstance(node.args[0], ast.Constant)
+                        and isinstance(node.args[0].value, str)
+                        and re.search(r'[\u4e00-\u9fff]', node.args[0].value)):
+                    msgids.add(node.args[0].value)
+
+        with translation.override('en'):
+            for msgid in sorted(msgids):
+                with self.subTest(msgid=msgid):
+                    self.assertNotEqual(gettext(msgid), msgid)

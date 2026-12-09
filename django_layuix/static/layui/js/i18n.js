@@ -65,6 +65,12 @@ var I18N = {
             'common.required': '请填写必填项',
             'common.holdCtrlToMultiSelect': '按住 Ctrl 键可多选',
             'common.submitting': '提交中...',
+            'common.adminTitle': '软件测试管理后台',
+            'monitor.title': '监控平台集成',
+            'opsAutomation.title': '运维自动化',
+            'plugin.title': '插件依赖',
+            'aiCapabilities.title': 'AI 能力配置',
+            'login.registerTitle': '用户注册',
 
             // 登录
             'login.title': '登录',
@@ -110,6 +116,7 @@ var I18N = {
 
             // 首页仪表盘
             'dashboard.welcome': '欢迎登录{0}，祝您工作愉快！',
+            'dashboard.statCardsHint': '统计卡片需启用 RBAC 模块；当前为主题-only 模式，仅显示系统环境监控。',
             'dashboard.systemUsers': '用户数量',
             'dashboard.systemRoles': '系统角色',
             'dashboard.menuCount': '菜单数量',
@@ -682,6 +689,8 @@ var I18N = {
             'token.expired': '已过期',
             'token.revoke': '撤销',
             'token.confirmRevoke': '确定撤销该令牌吗？',
+            'token.revokeCurrentHint': '撤销当前令牌会退出登录',
+            'token.confirmRevokeCurrent': '确定撤销当前令牌并退出登录吗？',
             'token.revokeSuccess': '令牌已撤销',
             'positionChange.title': '调岗审批',
             'positionChange.subtitle': '提交调岗申请并跟踪审批状态',
@@ -907,6 +916,8 @@ var I18N = {
 
             // 服务器管理
             'server.title': '服务器管理',
+            'server.batchExec': '批量执行',
+            'server.automation': '自动化/审计',
             'server.name': '服务器名称',
             'server.host': '主机地址',
             'server.port': 'SSH端口',
@@ -1480,6 +1491,12 @@ var I18N = {
             'common.required': 'Please fill in the required fields',
             'common.holdCtrlToMultiSelect': 'Hold Ctrl key for multiple selection',
             'common.submitting': 'Submitting...',
+            'common.adminTitle': 'Django Layuix Admin',
+            'monitor.title': 'Monitor Platforms',
+            'opsAutomation.title': 'Ops Automation',
+            'plugin.title': 'Plugin Dependencies',
+            'aiCapabilities.title': 'AI Capabilities',
+            'login.registerTitle': 'User Registration',
 
             // 登录
             'login.title': 'Login',
@@ -1525,6 +1542,7 @@ var I18N = {
 
             // 首页仪表盘
             'dashboard.welcome': 'Welcome to {0}, have a nice day!',
+            'dashboard.statCardsHint': 'Statistics cards require the RBAC module; theme-only mode shows system environment monitoring only.',
             'dashboard.systemUsers': 'User Count',
             'dashboard.systemRoles': 'System Roles',
             'dashboard.menuCount': 'Menu Count',
@@ -2095,6 +2113,8 @@ var I18N = {
             'token.expired': 'Expired',
             'token.revoke': 'Revoke',
             'token.confirmRevoke': 'Revoke this token?',
+            'token.revokeCurrentHint': 'Revoking the current token will sign you out',
+            'token.confirmRevokeCurrent': 'Revoke the current token and sign out?',
             'token.revokeSuccess': 'Token revoked',
             'positionChange.title': 'Position Changes',
             'positionChange.subtitle': 'Submit and track position change requests',
@@ -2320,6 +2340,8 @@ var I18N = {
 
             // 服务器管理
             'server.title': 'Server Management',
+            'server.batchExec': 'Batch Execute',
+            'server.automation': 'Automation / Audit',
             'server.name': 'Name',
             'server.host': 'Host',
             'server.port': 'SSH Port',
@@ -2860,6 +2882,7 @@ var I18N = {
      * @param {string} lang - 语言代码
      */
     setLang: function(lang) {
+        if (!this.messages[lang]) return;
         this.currentLang = lang;
         try { localStorage.setItem('lang', lang); } catch(e) {}
     },

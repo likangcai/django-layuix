@@ -52,6 +52,8 @@ layer.msg(t('common.success'));
 3. 选择语言：**简体中文** 或 **English**
 4. 点击 **保存** → 刷新页面
 
+也可直接点击顶部语言按钮（中/EN）一键切换；切换会同步所有 iframe 并刷新页面。
+
 > **默认语言**: 新用户默认 `zh-hans`（简体中文）
 
 ---
@@ -92,7 +94,7 @@ django_layuix/static/layui/js/i18n.js
 
 ```javascript
 // 在 JS 代码中获取翻译
-var msg = t('common.saveSuccess');
+var msg = t('common.updateSuccess');
 layer.msg(t('common.addSuccess'));
 
 // 带参数的翻译
@@ -142,7 +144,7 @@ var text = t('common.inputRequired', ['用户名']);
 #### Dashboard 仪表盘
 
 ```javascript
-'dashboard.welcome'          // 欢迎使用 {0}，祝您心情愉快！
+'dashboard.welcome'          // 欢迎登录{0}，祝您工作愉快！
 'dashboard.systemUsers'      // 用户数量 / User Count
 'dashboard.systemRoles'      // 系统角色 / System Roles
 'dashboard.menuCount'        // 菜单数量 / Menu Count
@@ -369,14 +371,14 @@ menu_name = menu.get_name_by_lang(user_lang)
 在 `i18n.js` 中添加翻译：
 
 ```javascript
-// 中文翻译（约第 80-350 行）
+// 中文翻译（'zh-hans' 字典）
 var translations = {
     'zh-hans': {
         // ... 现有翻译 ...
         'my.new.key': '我的新翻译',
     },
     
-    // 英文翻译（约第 460-730 行）
+    // 英文翻译（'en' 字典）
     'en': {
         // ... existing translations ...
         'my.new.key': 'My New Translation',
@@ -390,7 +392,7 @@ var translations = {
 
 ```bash
 # 查找未国际化的中文文本
-grep -r "[\u4e00-\u9fa5]" static/layui/pages/*.html
+grep -rnP '[\x{4e00}-\x{9fa5}]' django_layuix/static/layui/pages/
 ```
 
 确保所有中文文本都使用了以下之一：
@@ -541,7 +543,7 @@ t('user.greeting', [username]);
 
 > 【事实】当前版本**不支持繁体中文 `zh-hant`**，Menu 模型没有 `name_zh_hant` 字段；繁体中文已明确不做。
 - 【判断】日语仍未实现，需要同时设计数据库菜单字段与前端字典。
-- 【已实现】第三方插件可通过 `django_layuix.i18n_registry.register_plugin_messages()` 注册独立文案。
+- 【能力边界】第三方插件可通过 `django_layuix.i18n_registry.register_plugin_messages()` 注册独立文案；前端 `t()` 尚未自动加载插件文案，需插件自行注入。
 
 ### 已验证链路
 
@@ -560,7 +562,7 @@ t('user.greeting', [username]);
    - `/admin/api/rbac/userinfo/` 与 `/admin/api/rbac/menus/frontend/` 返回本地化名称。
 
 4. **语言切换**
-   - `POST /admin/api/rbac/set-language/` 同时更新用户 `language` 字段、Session `_language` 与 `django_language` Cookie。
+   - `POST /admin/api/rbac/set-language/` 同时更新用户 `language` 字段、Session `_language` 与 `settings.LANGUAGE_COOKIE_NAME` 指定的 Cookie（默认 `django_language`）。
    - Django 6 使用 Cookie，Django ≤5 兼容 Session。
    - 个人中心保存语言后通过 `postMessage` 通知父窗口及所有 iframe 同步。
 
@@ -574,10 +576,12 @@ python manage.py test django_layuix.rbac
 
 - `test_language_switch_writes_cookie_and_session`
 - `test_menu_name_localization`
-- `test_api_permission_decorator`
+- `I18nCoverageTests.test_template_keys_exist_in_both_languages`
+- `I18nCoverageTests.test_api_messages_translate_to_english`
+- `I18nCoverageTests.test_i18n_keys_are_paired_and_used`
 
 ---
 
-**最后更新**: 2026-11-23
-**版本**: v1.4.2+
+**最后更新**: 2026-12-09
+**版本**: 3.1.35+
 **维护者**: django-layuix 团队

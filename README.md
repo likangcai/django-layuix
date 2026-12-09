@@ -248,7 +248,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.34',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.35',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -366,7 +366,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.34） |
+| `system_version` | 版本号 | 包版本（当前 3.1.35） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -1471,7 +1471,7 @@ RBAC 模块提供以下 REST API（自动注册到 `/admin/api/rbac/`）：
 
 django-layuix 支持中英文双语，分两层实现：
 
-1. **后端（Django i18n）**：模板中使用 `{% trans %}` 标签，翻译文件位于 `django_layuix/locale/zh_Hans/LC_MESSAGES/django.po`
+1. **后端（Django i18n）**：模板中使用 `{% trans %}` 标签，API 文案使用 `gettext_lazy`/响应层统一翻译；翻译文件位于 `django_layuix/locale/zh_Hans/` 与 `django_layuix/locale/en/`
 2. **前端（JS i18n）**：子页面通过 `t('key')` 函数和 `data-i18n` 属性实现动态翻译，翻译字典位于 `static/layui/js/i18n.js`
 
 `LocaleMiddleware` 会自动注入，用户无需手动配置。
@@ -1482,7 +1482,7 @@ django-layuix 支持中英文双语，分两层实现：
 
 ### 浅色/深色/高对比度三套主题
 
-> **版本**: 3.1.34+ | **更新**: 2026-12-09
+> **版本**: 3.1.35+ | **更新**: 2026-12-09
 
 django-layuix 内置浅色、深色、高对比度三套主题切换功能：
 

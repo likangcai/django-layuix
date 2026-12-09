@@ -249,7 +249,8 @@
 
         window.addEventListener('message', function(event) {
             var data = event.data;
-            if (!data || data.type !== 'languageChange' || !data.lang) return;
+            if (!data || data.type !== 'languageChange') return;
+            if (data.lang !== 'zh-hans' && data.lang !== 'en') return;
             if (I18N.currentLang === data.lang) return;
             I18N.setLang(data.lang);
             updateLangUI(data.lang);
@@ -283,6 +284,13 @@
             if (res.code === 200) {
                 currentUser = res.data;
                 window.currentUser = currentUser;
+                // 账号语言偏好优先于本地缓存，避免新设备首次打开显示错误语言。
+                var serverLang = res.data.language;
+                if ((serverLang === 'zh-hans' || serverLang === 'en') && I18N.getLang() !== serverLang) {
+                    I18N.setLang(serverLang);
+                    updateLangUI(serverLang);
+                    window.LANG = serverLang;
+                }
                 var rawTheme = res.data.theme || 'light';
                 var themeAliasMap = {'默认深色': 'dark', '默认浅色': 'light', '高对比度': 'high-contrast'};
                 currentTheme = themeAliasMap[rawTheme] || rawTheme;

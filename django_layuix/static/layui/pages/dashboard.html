@@ -6,8 +6,8 @@
     <title>Dashboard</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.34">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.34">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.35">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.35">
     <script>
         function syncParentTheme() {
             var themeMode = 'dark';
@@ -236,8 +236,8 @@
     </div>
 
     <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=3.1.34"></script>
-    <script src="/static/layui/js/i18n.js?v=3.1.34"></script>
+    <script src="/static/layui/js/common.js?v=3.1.35"></script>
+    <script src="/static/layui/js/i18n.js?v=3.1.35"></script>
     <script>
         // 主题继承：从父窗口读取当前主题并应用
         (function() {
@@ -309,7 +309,7 @@
                             if (newPwd !== confirmPwd) { layer.msg(t('profile.password.diff'), {icon: 2}); return; }
                             
                             // 按钮点击动画：禁用按钮 + 显示加载状态
-                            $btn.prop('disabled', true).addClass('layui-btn-disabled').html('<i class="layui-icon layui-icon-loading-1 layui-anim layui-anim-rotate layui-anim-loop"></i> 提交中...');
+                            $btn.prop('disabled', true).addClass('layui-btn-disabled').html('<i class="layui-icon layui-icon-loading-1 layui-anim layui-anim-rotate layui-anim-loop"></i> ' + t('common.submitting'));
                             
                             putApi('/admin/api/rbac/profile/password/', {
                                 old_password: oldPwd, new_password: newPwd, confirm_password: confirmPwd
@@ -431,7 +431,7 @@
             };
             function applyDashboardMode() {
                 if (DASHBOARD_MODE.theme_only) {
-                    $('#statCards').html('<div style="padding:16px;color:var(--text-secondary);font-size:13px;">统计卡片需启用 RBAC 模块；当前为主题-only 模式，仅显示系统环境监控。</div>');
+                    $('#statCards').html('<div style="padding:16px;color:var(--text-secondary);font-size:13px;">' + t('dashboard.statCardsHint') + '</div>');
                 }
             }
             applyDashboardMode();

@@ -122,7 +122,9 @@ msgid "仅支持 JPG、PNG、GIF、WebP、ICO 格式"
 msgstr "Only JPG, PNG, GIF, WebP and ICO are supported"
 
 msgid "以下权限码已由内置目录管理，不能重复创建：%s"
-msgstr "The following permission codes are managed by the built-in catalog and cannot be created again: %s"
+msgstr ""
+"The following permission codes are managed by the built-in catalog and "
+"cannot be created again: %s"
 
 msgid "任职已结束"
 msgstr "Assignment ended"
@@ -215,7 +217,9 @@ msgid "字典编码格式不正确"
 msgstr "Invalid dictionary code format"
 
 msgid "字典编码需以小写字母开头，仅支持字母、数字、点、下划线和短横线"
-msgstr "Dictionary code must start with a lowercase letter and contain only letters, digits, dots, underscores and hyphens"
+msgstr ""
+"Dictionary code must start with a lowercase letter and contain only letters,"
+" digits, dots, underscores and hyphens"
 
 msgid "字典项不存在"
 msgstr "Dictionary item not found"
@@ -323,7 +327,9 @@ msgid "未配置 API Key，请在配置中填写有效的 API 密钥"
 msgstr "API key is not configured; provide a valid API key in settings"
 
 msgid "未配置模型名称，请填写正确的模型名称（如：gpt-4o-mini, qwen-turbo, deepseek-chat 等）"
-msgstr "Model name is not configured; provide a valid model name (for example gpt-4o-mini, qwen-turbo, deepseek-chat)"
+msgstr ""
+"Model name is not configured; provide a valid model name (for example "
+"gpt-4o-mini, qwen-turbo, deepseek-chat)"
 
 msgid "权限不存在"
 msgstr "Permission not found"
@@ -567,3 +573,309 @@ msgstr "Configuration key already exists"
 
 msgid "任职生效日期格式必须为 YYYY-MM-DD"
 msgstr "Effective date must be in YYYY-MM-DD format"
+
+msgid "Cron 表达式必须为 5 段"
+msgstr "Cron expression must have 5 fields"
+
+msgid "Cron 表达式无效：%s"
+msgstr "Invalid cron expression: %s"
+
+msgid "content 必须是 JSON 文本"
+msgstr "content must be JSON text"
+
+msgid "exclude_id 必须是整数"
+msgstr "exclude_id must be an integer"
+
+msgid "仅支持 .json 文件"
+msgstr "Only .json files are supported"
+
+msgid "任务不存在"
+msgstr "Task not found"
+
+msgid "凭据不存在"
+msgstr "Credential not found"
+
+msgid "切换渠道类型时必须重新填写配置"
+msgstr "Reconfigure when changing channel type"
+
+msgid "刷新令牌不能为空"
+msgstr "Refresh token is required"
+
+msgid "刷新令牌无效或已过期"
+msgstr "Refresh token is invalid or expired"
+
+msgid "单次最多操作 %s 条"
+msgstr "At most %s items can be processed at once"
+
+msgid "单次最多选择 %s 台服务器"
+msgstr "At most %s servers can be selected"
+
+msgid "发送完成"
+msgstr "Send completed"
+
+msgid "名称与标识不能为空"
+msgstr "Name and code are required"
+
+msgid "命令执行失败: %s"
+msgstr "Command execution failed: %s"
+
+msgid "审计记录不存在"
+msgstr "Audit record not found"
+
+msgid "导入成功"
+msgstr "Import completed"
+
+msgid "已撤销"
+msgstr "Revoked"
+
+msgid "已过期"
+msgstr "Expired"
+
+msgid "平台不存在"
+msgstr "Platform not found"
+
+msgid "平台名称与访问地址不能为空"
+msgstr "Platform name and URL are required"
+
+msgid "当前请求没有可用租户上下文"
+msgstr "No tenant context available for this request"
+
+msgid "所有渠道发送失败：%s"
+msgstr "All channels failed to send: %s"
+
+msgid "排序值必须为整数"
+msgstr "Sort value must be an integer"
+
+msgid "提示词不存在"
+msgstr "Prompt not found"
+
+msgid "有效"
+msgstr "Valid"
+
+msgid "服务器 ID 无效"
+msgstr "Invalid server ID"
+
+msgid "未配置健康检查路径"
+msgstr "Health check path not configured"
+
+msgid "模板 ID 无效"
+msgstr "Invalid template ID"
+
+msgid "模板不存在或未启用"
+msgstr "Template not found or disabled"
+
+msgid "模板名称、标题和内容均为必填"
+msgstr "Template name, subject and content are required"
+
+msgid "模板格式无效"
+msgstr "Invalid template format"
+
+msgid "模板编码已存在"
+msgstr "Template code already exists"
+
+msgid "没有可用的目标服务器"
+msgstr "No available target servers"
+
+msgid "测试失败"
+msgstr "Test failed"
+
+msgid "测试完成"
+msgstr "Test completed"
+
+msgid "消息内容不能为空"
+msgstr "Message content cannot be empty"
+
+msgid "消息推送测试"
+msgstr "Message push test"
+
+msgid "渠道 ID 无效"
+msgstr "Invalid channel ID"
+
+msgid "渠道不存在或未启用"
+msgstr "Channel not found or disabled"
+
+msgid "渠道名称或类型无效"
+msgstr "Invalid channel name or type"
+
+msgid "渠道测试"
+msgstr "Channel test"
+
+msgid "渠道类型无效"
+msgstr "Invalid channel type"
+
+msgid "渠道编码已存在"
+msgstr "Channel code already exists"
+
+msgid "登录失败次数过多，请 %d 秒后重试"
+msgstr "Too many login attempts; retry in %d seconds"
+
+msgid "端口无效"
+msgstr "Invalid port"
+
+msgid "系统通知"
+msgstr "System notification"
+
+msgid "缺少 content 字段"
+msgstr "Missing content field"
+
+msgid "缺少配置 ID"
+msgstr "Missing configuration ID"
+
+msgid "菜单 JSON 校验失败：%s"
+msgstr "Menu JSON validation failed: %s"
+
+msgid "菜单文件不是有效的 UTF-8 文本：%s"
+msgstr "Menu file is not valid UTF-8 text: %s"
+
+msgid "行数无效"
+msgstr "Invalid line count"
+
+msgid "请求体必须是包含 content 的 JSON 对象"
+msgstr "Request body must be a JSON object containing content"
+
+msgid "请选择目标服务器"
+msgstr "Select target servers"
+
+msgid "读取菜单文件失败：%s"
+msgstr "Failed to read menu file: %s"
+
+msgid "资源不存在"
+msgstr "Resource not found"
+
+msgid "超时时间无效"
+msgstr "Invalid timeout"
+
+msgid "这是一条来自 django-layuix 的测试消息。"
+msgstr "This is a test message from django-layuix."
+
+msgid "部分推送目标渠道不存在或未启用"
+msgstr "Some target channels do not exist or are disabled"
+
+msgid "部分渠道发送失败（%s/%s）"
+msgstr "Some channels failed to send (%s/%s)"
+
+msgid "公开客户端不能配置 client_secret"
+msgstr "Public clients cannot configure client_secret"
+
+msgid "批量删除完成"
+msgstr "Batch delete completed"
+
+msgid "is_public 必须是布尔值"
+msgstr "is_public must be boolean"
+
+msgid "公开客户端不能使用 client_credentials"
+msgstr "Public clients cannot use client_credentials"
+
+msgid "status 必须是布尔值"
+msgstr "status must be boolean"
+
+msgid "插件不存在"
+msgstr "Plugin not found"
+
+msgid "租户编码已存在"
+msgstr "Tenant code already exists"
+
+msgid "租户已切换"
+msgstr "Tenant switched"
+
+msgid "OIDC 签名密钥已轮换"
+msgstr "OIDC signing key rotated"
+
+msgid "OAuth2 客户端已创建"
+msgstr "OAuth2 client created"
+
+msgid "OAuth2 客户端已更新"
+msgstr "OAuth2 client updated"
+
+msgid "OAuth2 令牌已撤销"
+msgstr "OAuth2 token revoked"
+
+msgid "无权访问该租户"
+msgstr "No access to this tenant"
+
+msgid "租户不存在或已停用"
+msgstr "Tenant not found or disabled"
+
+msgid "租户编码和名称不能为空"
+msgstr "Tenant code and name are required"
+
+msgid "client_id 和名称不能为空"
+msgstr "client_id and name are required"
+
+msgid "client_id 或名称长度超限"
+msgstr "client_id or name exceeds length limit"
+
+msgid "机密客户端必须提供 client_secret"
+msgstr "Confidential clients must provide client_secret"
+
+msgid "Client ID 已存在"
+msgstr "Client ID already exists"
+
+msgid "客户端不存在"
+msgstr "Client not found"
+
+msgid "机密客户端必须配置 client_secret"
+msgstr "Confidential clients must configure client_secret"
+
+msgid "没有可更新的字段"
+msgstr "No fields to update"
+
+msgid "令牌不存在"
+msgstr "Token not found"
+
+msgid "主题已保存"
+msgstr "Theme saved"
+
+msgid "配置必须是 JSON 对象"
+msgstr "Configuration must be a JSON object"
+
+msgid "插件当前未启用，无需重载"
+msgstr "Plugin is not enabled; no reload needed"
+
+msgid "插件重载失败"
+msgstr "Plugin reload failed"
+
+msgid "任务标识不能为空"
+msgstr "Task key is required"
+
+msgid "任务标识、名称或消息不能包含 HTML 标签"
+msgstr "Task key, name or message cannot contain HTML tags"
+
+msgid "任务状态无效"
+msgstr "Invalid task status"
+
+msgid "任务数量与进度超出允许范围"
+msgstr "Task total or progress out of range"
+
+msgid "已完成数不能大于任务总数"
+msgstr "Completed count cannot exceed total"
+
+msgid "租户 ID 无效"
+msgstr "Invalid tenant ID"
+
+msgid "任务数量与进度必须为整数"
+msgstr "Task total and progress must be integers"
+
+msgid "当前请求没有可用租户"
+msgstr "No tenant available for this request"
+
+msgid "jti 前缀不唯一，请使用完整 jti"
+msgstr "jti prefix is not unique; use the full jti"
+
+msgid "按钮权限已创建"
+msgstr "Button permission created"
+
+msgid "登录成功"
+msgstr "Login successful"
+
+msgid "角色已删除"
+msgstr "Role deleted"
+
+msgid "切换成功"
+msgstr "Switched successfully"
+
+msgid "操作成功"
+msgstr "Operation successful"
+
+msgid "操作失败: %(error)s"
+msgstr "Operation failed: %(error)s"

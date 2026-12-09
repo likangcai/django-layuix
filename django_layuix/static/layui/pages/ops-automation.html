@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>运维自动化</title>
+<title>{{ t('opsAutomation.title') }} - {{ t('common.adminTitle') }}</title>
 <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
 <link rel="stylesheet" href="/static/layui/lib/layui.css">
-<link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.34">
-<link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.34">
+<link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.35">
+<link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.35">
 <script>
 (function(){var m='light';try{if(window.parent&&window.parent.document)m=window.parent.document.documentElement.getAttribute('data-theme-mode')||'light';}catch(e){}document.documentElement.setAttribute('data-theme-mode',m);})();
 window.addEventListener('message',function(e){if(e.data&&e.data.type==='themeChange')document.documentElement.setAttribute('data-theme-mode',e.data.themeMode);});
@@ -90,8 +90,9 @@ pre.result{margin:12px 0 0;padding:12px;background:var(--bg-secondary);border-ra
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.34"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.34"></script>
+<script src="/static/layui/js/common.js?v=3.1.35"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.35"></script>
+<script>if (typeof renderI18n === 'function') renderI18n();</script>
 <script>
 layui.use(['form','layer','jquery','table','element'],function(){
 var form=layui.form,layer=layui.layer,$=layui.jquery,table=layui.table;

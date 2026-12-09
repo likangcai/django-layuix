@@ -6,6 +6,7 @@
 # -----------------------------
 from functools import wraps
 from django.http import JsonResponse
+from django.utils.translation import gettext
 
 
 def _has_explicit_token(request):
@@ -62,10 +63,10 @@ def api_permission_required(permission_code):
         def wrapper(request, *args, **kwargs):
             user = resolve_api_user(request)
             if user is None or not getattr(user, 'is_authenticated', False):
-                return JsonResponse({'code': 401, 'msg': '未登录'}, status=401)
+                return JsonResponse({'code': 401, 'msg': gettext('未登录')}, status=401)
             request.user = user
             if not has_permission(user, permission_code, request):
-                return JsonResponse({'code': 403, 'msg': '无权限'}, status=403)
+                return JsonResponse({'code': 403, 'msg': gettext('无权限')}, status=403)
             return view_func(request, *args, **kwargs)
         return wrapper
     return decorator
@@ -78,12 +79,12 @@ def api_permission_by_method(mapping, default=None):
         def wrapper(request, *args, **kwargs):
             user = resolve_api_user(request)
             if user is None or not getattr(user, 'is_authenticated', False):
-                return JsonResponse({'code': 401, 'msg': '未登录'}, status=401)
+                return JsonResponse({'code': 401, 'msg': gettext('未登录')}, status=401)
             request.user = user
             method = 'GET' if request.method == 'HEAD' else request.method
             code = mapping.get(method) or default
             if not code or not has_permission(user, code, request):
-                return JsonResponse({'code': 403, 'msg': '无权限'}, status=403)
+                return JsonResponse({'code': 403, 'msg': gettext('无权限')}, status=403)
             return view_func(request, *args, **kwargs)
         return wrapper
     return decorator
@@ -95,7 +96,7 @@ def api_login_required(view_func):
     def wrapper(request, *args, **kwargs):
         user = resolve_api_user(request)
         if user is None or not getattr(user, 'is_authenticated', False):
-            return JsonResponse({'code': 401, 'msg': '未登录'}, status=401)
+            return JsonResponse({'code': 401, 'msg': gettext('未登录')}, status=401)
         request.user = user
         return view_func(request, *args, **kwargs)
     return wrapper

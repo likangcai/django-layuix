@@ -14,6 +14,7 @@ from datetime import datetime
 
 from django.conf import settings
 from django.http import JsonResponse
+from django.utils.translation import gettext
 
 
 def _get_django_version():
@@ -180,7 +181,7 @@ def system_info(request):
 def system_info_view(request):
     """GET /api/core/system-info/ - 系统监控信息（CPU/内存/磁盘/网络）。"""
     if not request.user.is_authenticated:
-        return JsonResponse({'code': 401, 'msg': '未登录'}, status=401)
+        return JsonResponse({'code': 401, 'msg': gettext('未登录')}, status=401)
     return JsonResponse({'code': 200, 'msg': 'success', 'data': system_info(request)})
 
 

@@ -16,6 +16,7 @@ Django-Layuix AJAX Admin Mixin
 
 import json
 import logging
+from django.utils.translation import gettext
 import traceback
 from django.contrib import admin
 from django.db.models import Q
@@ -161,7 +162,7 @@ class LayuiAjaxAdmin(admin.ModelAdmin):
                 # 无返回值,默认成功
                 return JsonResponse({
                     'status': 'success',
-                    'msg': '操作成功'
+                    'msg': gettext('操作成功')
                 })
             elif isinstance(result, HttpResponseRedirect):
                 # 重定向
@@ -191,7 +192,7 @@ class LayuiAjaxAdmin(admin.ModelAdmin):
             traceback.print_exc()
             return JsonResponse({
                 'status': 'error',
-                'msg': f'操作失败: {str(e)}'
+                'msg': gettext('操作失败: %(error)s') % {'error': str(e)}
             }, status=500)
     
     def get_layer_config(self, request):

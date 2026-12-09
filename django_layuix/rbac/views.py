@@ -5,6 +5,8 @@
 # @FileName  : views.py
 # -----------------------------
 """RBAC API 视图：用户信息、菜单数据、系统信息和个人资料管理。"""
+from django.utils.encoding import force_str
+from django.utils.translation import gettext
 from django.utils.translation import gettext_lazy as _
 import json
 import re
@@ -76,12 +78,18 @@ def parse_bool_value(value, default=None):
     return default
 
 
+def _response_message(msg):
+    """统一翻译响应文案：兼容直接写的中文文案与已用 _() 包裹的惰性对象。"""
+    text = force_str(msg)
+    return gettext(text) if text else text
+
+
 def success_response(data=None, msg='success'):
-    return JsonResponse({'code': 200, 'msg': msg, 'data': data})
+    return JsonResponse({'code': 200, 'msg': _response_message(msg), 'data': data})
 
 
 def error_response(msg='error', code=400):
-    return JsonResponse({'code': code, 'msg': msg}, status=code)
+    return JsonResponse({'code': code, 'msg': _response_message(msg)}, status=code)
 
 
 def _message_request_tenant_id(request):

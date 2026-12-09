@@ -7,6 +7,7 @@
 from django import forms
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
+from django.utils.translation import gettext_lazy as _
 from .models import (
     Menu, Role, RoleMutex, RolePrerequisite, PluginRegistry, SoDConstraint,
     AbacPolicy, ScopeNode, UserProfile, OperationLog, SystemConfig,
@@ -123,7 +124,7 @@ class AbacPolicyForm(forms.ModelForm):
         try:
             validate_expression(expression)
         except AbacError as exc:
-            raise forms.ValidationError('表达式无效：%s' % exc)
+            raise forms.ValidationError(_('表达式无效：%s') % exc)
         return expression
 
 
