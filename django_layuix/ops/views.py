@@ -440,7 +440,7 @@ def execute_on_server(server, command, user=None, batch_id='', timeout=None):
         batch_id=batch_id,
     )
     if failure is not None:
-        return None, error_response('命令执行失败: %s' % failure, 500)
+        return None, error_response(_('命令执行失败: %s') % failure, 500)
     return {
         'server_id': server.pk, 'server_name': server.name,
         'output': output, 'error': error, 'exit_code': exit_code,

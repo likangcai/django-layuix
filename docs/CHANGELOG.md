@@ -9,6 +9,15 @@
 
 ## [Unreleased]
 
+## [3.1.32] - 2026-12-09
+
+### 🧪 全量测试清零
+- 🔴 **示例工程补齐 AI App** — `example/myproject/settings.py` 的 `INSTALLED_APPS` 加入 `django_layuix.ai`；`django-layuix[all]` 只安装可选依赖，不代表 Django App 自动启用，AI 拆 App 后示例配置未同步是示例配置遗漏
+- 🟠 **陈旧测试断言更新** — AI API 改用 `/admin/api/ai/*` 新路由；系统配置数量改为 19；配置优先级改为 settings 优先于库默认值；无 Origin 登录改为默认拒绝、显式开关放行；DB 约束测试用 `bulk_create` 绕过 `save()` 归一化
+- 🟠 **Ninja/DRF 跳过消除** — 新增 `test` extra 并在 CI 安装 `djangorestframework` / `django-ninja`，补 Ninja 权限注册夹具，两个适配器测试不再跳过
+- 🟡 **i18n 修正** — `ops/views.py` 的命令执行失败提示改为 `gettext_lazy`
+- 🟡 **凭据夹具修正** — SSH 服务器详情测试显式注入临时 `LAYUIX_OPS_FERNET_KEY`
+
 ## [3.1.31] - 2026-12-09
 
 ### 🔧 Django 版本兼容性修复

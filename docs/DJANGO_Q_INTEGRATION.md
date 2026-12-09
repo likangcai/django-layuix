@@ -20,7 +20,7 @@
 |---|---|
 | 1.17.0～1.20.0 | 仅业务侧示例；django-Q 监控页为待 PoC，不写入正式能力清单 |
 | 1.22.0+ | 监控入口与 `/batch-tasks/` 进度接口落地；本指南为权威说明 |
-| 3.1.31+ | 批量写入派生 `tenant_key`、`QuerySet.update` 拒绝租户字段；`0015` 归一化去重取代 `0013` 保留策略 |
+| 3.1.32+ | 批量写入派生 `tenant_key`、`QuerySet.update` 拒绝租户字段；`0015` 归一化去重取代 `0013` 保留策略 |
 
 1.20.0 中 `ASYNC_TASK_EXAMPLES.md` 的 PoC 约束在该版本仍有效；升级到 1.22.0+ 后以本指南为准。
 
@@ -172,7 +172,7 @@ def export_orders_q(job_id, context, total):
 
 【事实】`BatchTask.objects.update()` 对 `tenant`、`tenant_id`、`tenant_key` 租户三字段显式拒绝并抛出 `ValueError`，提示改用 `save()` 或 `bulk_update()`；其他字段的 `update()` 不受影响。
 
-【事实】递增迁移 `0013_batch_task_scope_key` 新增 `tenant_key` 并按 `(tenant_key, task_key)` 回填去重（每组保留最新一条），以该二元唯一约束替代旧的单列租户唯一约束。3.1.31 起由递增迁移 `0015_batch_task_tenant_key_normalize` 取代该保留策略：先批量归一化全部 `tenant_key`，再对重复分组按 `status=success` 优先、`update_time` / `id` 降序排序，只保留第一条并删除其余，最后重建 `(tenant_key, task_key)` 唯一约束；升级时无需手工清理。
+【事实】递增迁移 `0013_batch_task_scope_key` 新增 `tenant_key` 并按 `(tenant_key, task_key)` 回填去重（每组保留最新一条），以该二元唯一约束替代旧的单列租户唯一约束。3.1.32 起由递增迁移 `0015_batch_task_tenant_key_normalize` 取代该保留策略：先批量归一化全部 `tenant_key`，再对重复分组按 `status=success` 优先、`update_time` / `id` 降序排序，只保留第一条并删除其余，最后重建 `(tenant_key, task_key)` 唯一约束；升级时无需手工清理。
 
 ```bash
 # 查询批量任务进度列表

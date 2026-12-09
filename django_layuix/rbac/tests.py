@@ -513,7 +513,9 @@ class Rbac4ExtensionTests(TestCase):
         request = RequestFactory().get('/', HTTP_AUTHORIZATION='Bearer ' + token)
         self.assertEqual(LayuiNinjaAuth().authenticate(request, token), self.user)
 
-        @ninja_permission_required('any:code')
+        Menu.objects.create(name='审计 Ninja 权限', permission='test:ninja', status=True)
+
+        @ninja_permission_required('test:ninja')
         def protected(request):
             return 'ok'
 
@@ -759,12 +761,13 @@ class Rbac142EnhancementTests(TestCase):
         rows = get_default_configs()
         keys = [row['key'] for row in rows]
         self.assertEqual(len(keys), len(set(keys)))
-        self.assertEqual(len(keys), 18)
+        self.assertEqual(len(keys), 19)
         for row in rows:
             self.assertTrue(all(field in row for field in ('value', 'description', 'config_type', 'sort')))
         for required in (
             'webssh_url', 'home_stats_cards', 'home_quick_links',
             'rbac_max_roles_per_user', 'rbac_prerequisite_strategy', 'rbac_dsd_strategy',
+            'allow_registration',
         ):
             self.assertIn(required, keys)
 
@@ -781,14 +784,22 @@ class Rbac142EnhancementTests(TestCase):
         from .models import SystemConfig
 
         SystemConfig.objects.create(
-            key='site_marker', value='db', description='test', config_type='string', sort=99
+            key='site_marker', value='db', description='test', config_type='string', sort=99,
+            is_default=True,
         )
+        request = RequestFactory().get('/admin/')
+        request.user = self.admin
         with override_settings(LAYUI_CONFIG={'site_marker': 'settings'}):
-            request = RequestFactory().get('/admin/')
-            request.user = self.admin
+            # 库默认值不覆盖 settings 中的显式配置
+            context = LayuiAdminSite().each_context(request)
+            self.assertEqual(context['layui_config']['site_marker'], 'settings')
+            self.assertEqual(settings.LAYUI_CONFIG['site_marker'], 'settings')
+
+        # 后台显式改过的值优先级最高
+        SystemConfig.objects.filter(key='site_marker').update(is_default=False)
+        with override_settings(LAYUI_CONFIG={'site_marker': 'settings'}):
             context = LayuiAdminSite().each_context(request)
             self.assertEqual(context['layui_config']['site_marker'], 'db')
-            self.assertEqual(settings.LAYUI_CONFIG['site_marker'], 'settings')
 
     def test_init_permission_demo_command_is_idempotent(self):
         from django.core.management import call_command
@@ -1160,12 +1171,23 @@ class RbacFinalAuditTests(TestCase):
         )
         self.assertEqual(blocked.status_code, 403)
 
-    def test_public_login_without_origin_is_allowed(self):
+    def test_public_login_without_origin_requires_explicit_opt_in(self):
+        from django.test import override_settings
+
         client = Client()
         client.defaults.pop('HTTP_ORIGIN', None)
-        response = client.post('/admin/api/rbac/login/', {
-            'username': self.user.username, 'password': 'pass12345',
-        }, content_type='application/json')
+        body = {'username': self.user.username, 'password': 'pass12345'}
+
+        # 默认拒绝无来源的写请求，避免 CSRF 绕过
+        self.assertEqual(
+            client.post('/admin/api/rbac/login/', body, content_type='application/json').status_code,
+            403,
+        )
+        # 显式允许非浏览器客户端后才放行
+        with override_settings(LAYUIX_ALLOW_ORIGINLESS_PUBLIC_WRITES=True):
+            response = client.post(
+                '/admin/api/rbac/login/', body, content_type='application/json'
+            )
         self.assertEqual(response.status_code, 200)
 
     def test_x_token_without_origin_is_allowed(self):
@@ -1373,7 +1395,7 @@ class RbacFinalAuditTests(TestCase):
         force_login_with_token(client, low)
         cases = [
             ('get', '/admin/api/ops/servers/'),
-            ('get', '/admin/api/ops/ai/config/list/'),
+            ('get', '/admin/api/ai/config/list/'),
             ('post', '/admin/api/ops/servers/1/exec/'),
         ]
         for method, url in cases:
@@ -1467,6 +1489,7 @@ class RbacFinalAuditTests(TestCase):
             (root / 'django_layuix/rbac/data_admin_views.py').read_text(encoding='utf-8'),
             (root / 'django_layuix/rbac/enterprise_views.py').read_text(encoding='utf-8'),
             (root / 'django_layuix/ops/views.py').read_text(encoding='utf-8'),
+            (root / 'django_layuix/ai/views.py').read_text(encoding='utf-8'),
         ]
         from .menu_permissions import MENU_VIEW_PERMISSIONS
 
@@ -2404,15 +2427,19 @@ class RbacFinalAuditTests(TestCase):
         self.assertEqual(invalid.status_code, 400)
 
     def test_server_detail_never_returns_credentials(self):
+        import os
+
+        from cryptography.fernet import Fernet
         from django.test import Client
 
         from django_layuix.ops.models import Server
 
-        server = Server.objects.create(
-            name='audit-secret-server', host='127.0.0.1', port=22,
-            username='root', auth_type='password', password='secret-password',
-            private_key='secret-key',
-        )
+        with mock.patch.dict(os.environ, {'LAYUIX_OPS_FERNET_KEY': Fernet.generate_key().decode()}):
+            server = Server.objects.create(
+                name='audit-secret-server', host='127.0.0.1', port=22,
+                username='root', auth_type='password', password='secret-password',
+                private_key='secret-key',
+            )
         client = Client()
         force_login_with_token(client, self.admin)
         response = client.get('/admin/api/ops/servers/%s/detail/' % server.pk)
@@ -2483,7 +2510,7 @@ class RbacFinalAuditTests(TestCase):
 
         for keyword in ('自定义', 'custom', 'agnes'):
             response = self.client.get(
-                '/admin/api/ops/ai/config/list/',
+                '/admin/api/ai/config/list/',
                 {'page': 1, 'page_size': 10, 'keyword': keyword},
             )
             self.assertEqual(response.status_code, 200)
@@ -3603,7 +3630,7 @@ class RuntimeGovernanceTests(TestCase):
             '/admin/api/rbac/positions/?page=1&page_size=1',
             '/admin/api/rbac/member-levels/?page=1&page_size=1',
             '/admin/api/rbac/configs/?page=1&page_size=1',
-            '/admin/api/ops/ai/config/list/?page=1&page_size=1',
+            '/admin/api/ai/config/list/?page=1&page_size=1',
         ]
         for url in endpoints:
             response = self.client.get(url)
@@ -5088,7 +5115,7 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('update_time', rows[0])
 
         response = self.client.get(
-            '/admin/api/ops/ai/config/list/?page=1&page_size=50&keyword=时间字段探测配置'
+            '/admin/api/ai/config/list/?page=1&page_size=50&keyword=时间字段探测配置'
         )
         self.assertEqual(response.status_code, 200)
         rows = response.json()['data']['list']
@@ -6682,26 +6709,38 @@ class RuntimeGovernanceTests(TestCase):
         from django.db import IntegrityError, transaction
         from .models import Menu, MessageTemplate, Tenant, TenantMembership
 
-        # 默认模板：同类型同租户第二个默认必须被 DB 拒绝
-        MessageTemplate.objects.create(
-            code='default-a', name='A', subject='s', content='c',
-            template_type='markdown', is_default=True,
-        )
+        # 默认模板：save() 会主动清掉旧默认，因此用 bulk_create 直接验证 DB 唯一键
+        MessageTemplate.objects.bulk_create([
+            MessageTemplate(
+                code='default-a', name='A', subject='s', content='c',
+                template_type='markdown', is_default=True, default_key='tpl:markdown:0',
+            ),
+        ])
         with self.assertRaises(IntegrityError):
             with transaction.atomic():
-                MessageTemplate.objects.create(
-                    code='default-b', name='B', subject='s', content='c',
-                    template_type='markdown', is_default=True,
-                )
+                MessageTemplate.objects.bulk_create([
+                    MessageTemplate(
+                        code='default-b', name='B', subject='s', content='c',
+                        template_type='markdown', is_default=True, default_key='tpl:markdown:0',
+                    ),
+                ])
 
-        # 默认租户：同用户第二个默认必须被 DB 拒绝
+        # 默认租户：同样绕过 save() 归一化，直接验证 default_key 唯一约束
         user = get_user_model().objects.create(username='constraint_user')
         tenant1 = Tenant.objects.create(name='T1', code='t1')
         tenant2 = Tenant.objects.create(name='T2', code='t2')
-        TenantMembership.objects.create(tenant=tenant1, user=user, is_default=True)
         with self.assertRaises(IntegrityError):
             with transaction.atomic():
-                TenantMembership.objects.create(tenant=tenant2, user=user, is_default=True)
+                TenantMembership.objects.bulk_create([
+                    TenantMembership(
+                        tenant=tenant1, user=user, is_default=True,
+                        default_key='tenant:%s' % user.pk,
+                    ),
+                    TenantMembership(
+                        tenant=tenant2, user=user, is_default=True,
+                        default_key='tenant:%s' % user.pk,
+                    ),
+                ])
 
         # 软删菜单释放 catalog_key
         menu = Menu.objects.create(name='Catalog', permission='test:catalog',
@@ -9876,7 +9915,7 @@ class ReviewRegressionTests(TestCase):
 
 
 class ConfigurableLimitsTests(TestCase):
-    """3.1.31：原硬编码阈值可通过 settings 覆盖，默认值保持兼容。"""
+    """3.1.32：原硬编码阈值可通过 settings 覆盖，默认值保持兼容。"""
 
     def test_pagination_limits_follow_settings(self):
         from .pagination import paginate_list
@@ -9939,7 +9978,7 @@ class ConfigurableLimitsTests(TestCase):
 
 
 class HardeningRegressionTests(TestCase):
-    """3.1.31：fail-closed、错误回显与示例密钥加固。"""
+    """3.1.32：fail-closed、错误回显与示例密钥加固。"""
 
     def test_plugin_state_lookup_failure_hides_plugin_menus(self):
         from .engine import get_effective_permissions, visible_menu_queryset
