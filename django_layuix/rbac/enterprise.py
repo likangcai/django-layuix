@@ -619,6 +619,10 @@ def create_oauth2_authorization_code(client, user, redirect_uri, scopes,
     """创建一次性授权码，默认有效期 10 分钟；OIDC nonce 与租户随授权码持久化。"""
     code = secrets.token_urlsafe(32)
     code_challenge_method = normalize_oauth2_pkce(code_challenge, code_challenge_method) or ''
+    try:
+        code_ttl = max(1, int(getattr(settings, 'OAUTH2_AUTH_CODE_EXPIRE_SECONDS', 600)))
+    except (TypeError, ValueError):
+        code_ttl = 600
     if multi_tenant_enabled():
         if not can_access_tenant(user, tenant_id):
             raise ValueError('invalid tenant context')
@@ -633,7 +637,7 @@ def create_oauth2_authorization_code(client, user, redirect_uri, scopes,
         code_challenge_method=code_challenge_method,
         nonce=str(nonce or ''),
         tenant_id=tenant_id,
-        expires_at=timezone.now() + timedelta(minutes=10),
+        expires_at=timezone.now() + timedelta(seconds=code_ttl),
     )
 
 

@@ -38,7 +38,7 @@ def resolve_issuer(request=None):
 
     OIDC 规范要求 issuer 为不含 fragment 的绝对 URL，discovery 文档与
     id_token 的 `iss` 必须完全一致。无请求时回退到配置的公网基址或
-    `http://localhost:8000`，仅供命令行与测试使用。
+    `LAYUIX_OIDC_FALLBACK_BASE_URL`（默认 `http://localhost:8000`），仅供命令行与测试使用。
     """
     configured = str(getattr(settings, 'LAYUI_OIDC_ISSUER', '') or '').strip()
     if configured:
@@ -48,7 +48,10 @@ def resolve_issuer(request=None):
     base_url = str(getattr(settings, 'LAYUI_PUBLIC_BASE_URL', '') or '').strip()
     if base_url:
         return '%s%s' % (base_url.rstrip('/'), DEFAULT_ISSUER)
-    return 'http://localhost:8000%s' % DEFAULT_ISSUER
+    fallback = str(getattr(
+        settings, 'LAYUIX_OIDC_FALLBACK_BASE_URL', 'http://localhost:8000'
+    ) or '').strip() or 'http://localhost:8000'
+    return '%s%s' % (fallback.rstrip('/'), DEFAULT_ISSUER)
 
 
 def discovery_url(issuer=None):

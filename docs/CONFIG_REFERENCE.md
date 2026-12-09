@@ -1,8 +1,8 @@
 ﻿# 配置项参考
 
-作者：影子（Yingzi）　版本：v1.0　日期：2026-12-08
+作者：影子（Yingzi）　版本：v1.1　日期：2026-12-09
 
-适用版本：django-layuix 3.1.28+
+适用版本：django-layuix 3.1.29+
 
 ## 1. 配置来源与优先级
 
@@ -70,6 +70,39 @@
 | `LAYUI_RBAC_MAX_ROLES_PER_USER` | `0` | `django_layuix\rbac\engine.py` | ✅ |
 | `LAYUI_RBAC_SEED_VILLAGES` | `False` | `django_layuix\rbac\management\commands\init_menu.py` | ✅ |
 | `LAYUI_VERSION` | `'2.13.9'` | `django_layuix\templatetags\layui_tags.py` | ✅ |
+
+### 3.1 可调阈值（3.1.29 新增，默认值与旧版本行为一致）
+
+| 配置项 | 默认值 | 用途 | 代码位置 |
+|---|---|---|---|
+| `LAYUIX_DEFAULT_PAGE_SIZE` | `10` | 统一分页默认条数 | `django_layuix\rbac\pagination.py` |
+| `LAYUIX_MAX_PAGE_SIZE` | `100` | 统一分页上限 | `django_layuix\rbac\pagination.py` |
+| `LAYUIX_ROLE_PAGE_SIZE_DEFAULT` | `20` | 角色列表默认条数 | `django_layuix\rbac\views.py` |
+| `LAYUIX_ROLE_PAGE_SIZE_MIN` | `10` | 角色列表最小条数 | `django_layuix\rbac\views.py` |
+| `LAYUIX_ROLE_PAGE_SIZE_MAX` | `200` | 角色列表最大条数 | `django_layuix\rbac\views.py` |
+| `LAYUIX_DATA_IMPORT_MAX_BYTES` | `5242880` | 数据导入文件字节上限 | `django_layuix\rbac\data_admin_views.py` |
+| `LAYUIX_DATA_IMPORT_MAX_ROWS` | `10000` | 数据导入行数上限 | `django_layuix\rbac\data_admin_views.py` |
+| `LAYUIX_DATA_BATCH_MAX_IDS` | `500` | 批量删除/改状态 ID 上限 | `django_layuix\rbac\data_admin_views.py` |
+| `LAYUIX_OPS_BATCH_MAX_SERVERS` | `100` | 批量命令目标服务器上限 | `django_layuix\ops\views.py` |
+| `LAYUIX_OPS_BATCH_MAX_WORKERS` | `10` | 批量 SSH 并发上限（硬上限 50） | `django_layuix\ops\views.py` |
+| `LAYUIX_OPS_SSH_TIMEOUT_SECONDS` | `30` | 命令执行默认超时 | `django_layuix\ops\views.py` |
+| `LAYUIX_OPS_SSH_TIMEOUT_MAX_SECONDS` | `300` | 命令执行超时上限 | `django_layuix\ops\views.py` |
+| `LAYUIX_OPS_SSH_CONNECT_TIMEOUT_SECONDS` | `10` | SSH 握手超时 | `django_layuix\ops\models.py` |
+| `LAYUIX_OPS_MONITOR_TIMEOUT_SECONDS` | `10` | 监控探测超时 | `django_layuix\ops\views.py` |
+| `LAYUIX_MESSAGE_MAX_CONNECTIONS` | `100` | 推送连接池上限（硬上限 1000） | `django_layuix\rbac\message_push.py` |
+| `LAYUIX_MESSAGE_KEEPALIVE_CONNECTIONS` | `20` | 推送长连接保留数（硬上限 200） | `django_layuix\rbac\message_push.py` |
+| `LAYUIX_MESSAGE_KEEPALIVE_EXPIRY_SECONDS` | `30` | 长连接保活秒数 | `django_layuix\rbac\message_push.py` |
+| `LAYUIX_MESSAGE_MAX_REDIRECTS` | `5` | 推送 redirect 上限（硬上限 10） | `django_layuix\rbac\message_push.py` |
+| `LAYUIX_MESSAGE_HTTP_TIMEOUT_SECONDS` | `10` | 推送 HTTP 默认超时 | `django_layuix\rbac\message_push.py` |
+| `LAYUIX_AI_LOG_MAX_CHARS` | `50000` | AI 日志分析截断长度 | `django_layuix\ai\views.py` |
+| `LAYUIX_AI_ANALYSIS_TEMPERATURE` | `0.3` | 日志分析采样温度 | `django_layuix\ai\views.py` |
+| `LAYUIX_AI_ANALYSIS_MAX_TOKENS` | `4000` | 日志分析最大输出 token | `django_layuix\ai\views.py` |
+| `LAYUIX_OIDC_FALLBACK_BASE_URL` | `'http://localhost:8000'` | 无 request 时的 issuer 基址 | `django_layuix\rbac\oidc.py` |
+| `LAYUIX_JWT_CLOCK_SKEW_SECONDS` | `60` | JWT `iat` 时钟偏差容忍 | `django_layuix\rbac\token_auth.py` |
+| `LAYUIX_STREAM_TICKET_TTL_SECONDS` | `60` | SSE 短期票据有效期 | `django_layuix\rbac\token_auth.py` |
+| `OAUTH2_AUTH_CODE_EXPIRE_SECONDS` | `600` | OAuth2 授权码有效期 | `django_layuix\rbac\enterprise.py` |
+
+【边界】SSH 知名端口 `22`、Fernet 密文前缀、RSA `e=65537`/`2048` 位、HTTP 状态码等属于协议/安全常量，不提供 settings 覆盖，避免破坏互操作或降低安全性。前端表格 `limits` 仍为固定列表，不应超过 `LAYUIX_MAX_PAGE_SIZE`。
 
 ## 4. 环境变量（密钥类）
 

@@ -1,6 +1,6 @@
 ﻿# 安装层级与职责边界
 
-作者：影子（Yingzi）　版本：v1.0　日期：2026-12-08
+作者：影子（Yingzi）　版本：v1.1　日期：2026-12-09
 
 ## 1. 结论（TL;DR）
 
@@ -23,7 +23,7 @@
 
 ### L1 主题-only（`django_layuix` 核心）
 
-**包含**：Admin 站点替换（`LayuiAdminSite`）、Layui 资源、深色/浅色主题、模板标签（`layui_config`、`layui_version` 等）、通用认证桥接（`integrations.auth`）、DRF/Ninja 可选适配器、**Dashboard 系统监控**（`/api/core/system-info/`，CPU/内存/磁盘/网络）。
+**包含**：Admin 站点替换（`LayuiAdminSite`）、Layui 资源、浅色/深色/高对比度三套主题、模板标签（`layui_config`、`layui_version` 等）、通用认证桥接（`integrations.auth`）、DRF/Ninja 可选适配器、**Dashboard 系统监控**（`/admin/api/core/system-info/`，CPU/内存/磁盘/网络）。
 
 【事实】Dashboard 在主题-only 下自动降级：通过父窗口 `LAYUI_CONFIG.theme_only` 判断，使用核心轻量 API，隐藏依赖 RBAC 表的用户/角色/菜单/日志统计卡片；不启用 SSE 轮询（改用 5 秒定时拉取）。
 

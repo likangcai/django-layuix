@@ -9869,3 +9869,66 @@ class ReviewRegressionTests(TestCase):
             'server_ids': ['abc'], 'command': 'echo ok',
         }, content_type='application/json')
         self.assertEqual(response.status_code, 400)
+
+
+class ConfigurableLimitsTests(TestCase):
+    """3.1.29：原硬编码阈值可通过 settings 覆盖，默认值保持兼容。"""
+
+    def test_pagination_limits_follow_settings(self):
+        from .pagination import paginate_list
+
+        with override_settings(LAYUIX_DEFAULT_PAGE_SIZE=2, LAYUIX_MAX_PAGE_SIZE=3):
+            result = paginate_list(list(range(10)), RequestFactory().get('/'))
+            self.assertEqual(result['page_size'], 2)
+            result = paginate_list(list(range(10)), RequestFactory().get('/?page_size=99'))
+            self.assertEqual(result['page_size'], 3)
+
+    def test_import_size_limit_follows_settings(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        from .data_admin_views import _uploaded_rows
+
+        with override_settings(LAYUIX_DATA_IMPORT_MAX_BYTES=8):
+            with self.assertRaises(ValueError):
+                _uploaded_rows(SimpleUploadedFile('a.csv', b'x' * 9, content_type='text/csv'))
+
+    def test_ops_batch_server_limit_follows_settings(self):
+        admin = get_user_model().objects.create_superuser(
+            'limit-admin', 'limit@example.com', 'pass12345'
+        )
+        force_login_with_token(self.client, admin)
+        with override_settings(LAYUIX_OPS_BATCH_MAX_SERVERS=1):
+            response = self.client.post('/admin/api/ops/batch-exec/', {
+                'server_ids': [1, 2], 'command': 'echo ok',
+            }, content_type='application/json')
+        self.assertEqual(response.status_code, 400)
+
+    def test_oidc_fallback_base_url_is_configurable(self):
+        from .oidc import DEFAULT_ISSUER, resolve_issuer
+
+        with override_settings(
+            LAYUI_OIDC_ISSUER='', LAYUI_PUBLIC_BASE_URL='',
+            LAYUIX_OIDC_FALLBACK_BASE_URL='https://issuer.example',
+        ):
+            self.assertEqual(
+                resolve_issuer(), 'https://issuer.example%s' % DEFAULT_ISSUER
+            )
+
+    def test_oauth2_auth_code_ttl_is_configurable(self):
+        from django.utils import timezone
+
+        from .enterprise import create_oauth2_authorization_code
+
+        redirect_uri = 'https://client.example/callback'
+        user = get_user_model().objects.create_user(username='ttl-user')
+        client = OAuth2Client.objects.create(
+            client_id='ttl-client', name='TTL 客户端',
+            client_secret_hash=hash_client_secret('ttl-secret'),
+            redirect_uris=[redirect_uri], grant_types=['authorization_code'],
+            scopes=['read'], status=True,
+        )
+        with override_settings(OAUTH2_AUTH_CODE_EXPIRE_SECONDS=60):
+            row = create_oauth2_authorization_code(client, user, redirect_uri, ['read'])
+        remaining = (row.expires_at - timezone.now()).total_seconds()
+        self.assertGreater(remaining, 50)
+        self.assertLessEqual(remaining, 60)

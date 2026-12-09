@@ -12,13 +12,22 @@ from django.views.decorators.csrf import csrf_exempt
 
 from django_layuix.rbac.permissions import has_permission
 from django_layuix.rbac.views import api_login_required, api_permission_required, get_request_body, success_response, error_response
-from django_layuix.rbac.pagination import paginate_list
+from django_layuix.rbac.pagination import get_int_setting, paginate_list
 
 def fmt_time(dt, format_str='%Y-%m-%d %H:%M:%S'):
     from django.utils.timezone import localtime
     if dt is None:
         return ''
     return localtime(dt).strftime(format_str)
+
+
+def _float_setting(name, default, minimum=0.0, maximum=2.0):
+    """读取浮点型配置，非法值回落到默认值并钳制范围。"""
+    try:
+        value = float(getattr(settings, name, default))
+    except (TypeError, ValueError):
+        value = default
+    return max(minimum, min(maximum, value))
 
 
 def _mask_key(api_key):
@@ -596,9 +605,10 @@ def ai_analyze_log(request):
     if not log_content:
         return error_response(_('日志内容不能为空'), 400)
 
-    # 限制日志内容长度
-    if len(log_content) > 50000:
-        log_content = log_content[-50000:]
+    # 限制日志内容长度，可按模型上下文窗口调整
+    max_chars = get_int_setting('LAYUIX_AI_LOG_MAX_CHARS', 50000, minimum=1000)
+    if len(log_content) > max_chars:
+        log_content = log_content[-max_chars:]
 
     # 获取 AI 配置（动态 JSON 文件优先于 settings.py）
     config = _get_default_ai_config()
@@ -629,8 +639,8 @@ def ai_analyze_log(request):
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
-            temperature=0.3,
-            max_tokens=4000,
+            temperature=_float_setting('LAYUIX_AI_ANALYSIS_TEMPERATURE', 0.3, maximum=1.0),
+            max_tokens=get_int_setting('LAYUIX_AI_ANALYSIS_MAX_TOKENS', 4000, minimum=1),
         )
         analysis = response.choices[0].message.content
 

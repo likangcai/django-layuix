@@ -1,8 +1,8 @@
 # 官方插件模板仓库约定
 
-作者：影子（Yingzi）　版本：v1.0　日期：2026-12-01
+作者：影子（Yingzi）　版本：v1.1　日期：2026-12-09
 
-适用版本：django-layuix 1.17.0+（原 1.12.0 候选池能力）
+适用版本：django-layuix 3.1.29+（manifest 示例最低版本同步为该版本）
 
 ## 结论（TL;DR）
 
@@ -69,8 +69,8 @@ django-layuix-plugin-template/
   "name": "插件模板",
   "version": "1.0.0",
   "description": "django-layuix 官方插件模板",
-  "min_layuix_version": "1.12.0",
-  "dependencies": ["django>=4.2", "django-layuix>=1.12.0"],
+  "min_layuix_version": "3.1.29",
+  "dependencies": ["django>=4.2", "django-layuix>=3.1.29"],
   "entry_point": "django_layuix_plugin_template.apps:TemplatePluginConfig",
   "api_prefix": "/admin/api/template/",
   "menu_path": "/template/home",

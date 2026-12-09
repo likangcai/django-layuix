@@ -24,7 +24,9 @@ from django.contrib.auth import update_session_auth_hash
 from django.utils.timezone import localtime
 from .enterprise import get_active_tenant_id, multi_tenant_enabled
 from .menu_declarative import parse_declarative_menus_content
-from .pagination import paginate_queryset
+from .pagination import (
+    get_default_page_size, get_int_setting, get_max_page_size, paginate_queryset,
+)
 from .permissions import (
     api_login_required, api_permission_by_method, api_permission_required,
     resolve_api_user,
@@ -2298,10 +2300,14 @@ def role_list(request):
         return success_response([_role_payload(role) for role in roles])
     try:
         page = int(page_raw)
-        page_size = int(request.GET.get('page_size') or 20)
+        page_size = int(request.GET.get('page_size') or get_int_setting(
+            'LAYUIX_ROLE_PAGE_SIZE_DEFAULT', 20
+        ))
     except (TypeError, ValueError):
         return error_response(_('分页参数必须是整数'), 400)
-    if page < 1 or page_size < 10 or page_size > 200:
+    if (page < 1
+            or page_size < get_int_setting('LAYUIX_ROLE_PAGE_SIZE_MIN', 10)
+            or page_size > get_int_setting('LAYUIX_ROLE_PAGE_SIZE_MAX', 200)):
         return error_response(_('分页参数超出范围'), 400)
     total = roles.count()
     start = (page - 1) * page_size
@@ -2695,11 +2701,11 @@ def user_list(request):
     except (ValueError, TypeError):
         page = 1
     try:
-        page_size = int(request.GET.get('page_size', 10))
+        page_size = int(request.GET.get('page_size', get_default_page_size()))
     except (ValueError, TypeError):
-        page_size = 10
+        page_size = get_default_page_size()
 
-    page_size = max(1, min(page_size, 100))
+    page_size = max(1, min(page_size, get_max_page_size()))
     offset = (page - 1) * page_size
     users = users[offset:offset + page_size]
 
@@ -3112,10 +3118,12 @@ def position_change_list(request):
             return error_response(_('状态值无效'), 400)
     try:
         page = max(1, int(request.GET.get('page', 1)))
-        page_size = max(1, min(100, int(request.GET.get('page_size', 20))))
+        page_size = max(1, min(get_max_page_size(), int(request.GET.get(
+            'page_size', get_int_setting('LAYUIX_DEFAULT_PAGE_SIZE', 20)
+        ))))
     except (TypeError, ValueError):
         page = 1
-        page_size = 20
+        page_size = get_int_setting('LAYUIX_DEFAULT_PAGE_SIZE', 20)
     total = queryset.count()
     rows = [
         _position_change_payload(item, request)
@@ -3541,8 +3549,8 @@ def log_list(request):
     # 分页
     total = logs.count()
     page = int(request.GET.get('page', 1))
-    page_size = int(request.GET.get('page_size', 10))
-    page_size = min(page_size, 100)
+    page_size = int(request.GET.get('page_size', get_default_page_size()))
+    page_size = max(1, min(page_size, get_max_page_size()))
     start = (page - 1) * page_size
     end = start + page_size
     logs = logs[start:end]

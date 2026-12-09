@@ -22,6 +22,7 @@ from django.utils import timezone
 
 from .enterprise import get_active_tenant_id
 from .models import AuthToken
+from .pagination import get_int_setting
 
 
 RESERVED_TOKEN_FIELDS = {
@@ -281,9 +282,10 @@ def _verify_standard_token(token, expected_use='access'):
     now = time.time()
     if 'exp' not in payload or payload['exp'] < now:
         return {'valid': False, 'error': 'Token expired'}
-    # iat 必须存在且不能来自未来（容忍 60 秒时钟偏差）
+    # iat 必须存在且不能来自未来；容忍的时钟偏差可配置
+    clock_skew = get_int_setting('LAYUIX_JWT_CLOCK_SKEW_SECONDS', 60, minimum=0, maximum=300)
     issued_at = payload.get('iat')
-    if not isinstance(issued_at, (int, float)) or issued_at > now + 60:
+    if not isinstance(issued_at, (int, float)) or issued_at > now + clock_skew:
         return {'valid': False, 'error': 'Invalid token issued-at'}
 
     User = get_user_model()
@@ -496,8 +498,11 @@ def cleanup_expired_tokens(batch_size=None, dry_run=False):
     return deleted
 
 
-def generate_stream_ticket(user, ttl=60):
+def generate_stream_ticket(user, ttl=None):
     """为 EventSource URL 签发短期票据，避免把 JWT 放入 URL。"""
+    ttl = ttl if ttl is not None else get_int_setting(
+        'LAYUIX_STREAM_TICKET_TTL_SECONDS', 60, maximum=3600
+    )
     ticket = secrets.token_hex(32)
     expires = int(time.time()) + max(1, int(ttl))
     _safe_cache_set('%sstream:%s' % (_cache_prefix(), ticket), {

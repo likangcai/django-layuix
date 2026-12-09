@@ -33,6 +33,16 @@ class MessagePushError(Exception):
     """消息推送配置或发送失败。"""
 
 
+def _int_setting(name, default, minimum=1, maximum=None):
+    """读取消息推送整数配置，非法值回落到默认值。"""
+    try:
+        value = int(getattr(settings, name, default))
+    except (TypeError, ValueError):
+        value = default
+    value = max(minimum, value)
+    return min(maximum, value) if maximum is not None else value
+
+
 def _resolve_safe_ip(url):
     """解析并校验 URL 的公网 IP，返回 (原始URL, host, port, 安全IP)。
 
@@ -155,9 +165,17 @@ def _encoded_header_names(value):
 # 注意：不启用 follow_redirects，重定向由 _http_post 手动逐跳校验 SSRF。
 _HTTP_CLIENT = httpx.Client(
     follow_redirects=False,
-    limits=httpx.Limits(max_connections=100, max_keepalive_connections=20, keepalive_expiry=30.0),
+    limits=httpx.Limits(
+        max_connections=_int_setting('LAYUIX_MESSAGE_MAX_CONNECTIONS', 100, maximum=1000),
+        max_keepalive_connections=_int_setting(
+            'LAYUIX_MESSAGE_KEEPALIVE_CONNECTIONS', 20, maximum=200
+        ),
+        keepalive_expiry=float(_int_setting(
+            'LAYUIX_MESSAGE_KEEPALIVE_EXPIRY_SECONDS', 30, minimum=1, maximum=600
+        )),
+    ),
 )
-MAX_REDIRECTS = 5
+MAX_REDIRECTS = _int_setting('LAYUIX_MESSAGE_MAX_REDIRECTS', 5, minimum=0, maximum=10)
 
 
 def _pinned_request_url(url):
@@ -174,12 +192,14 @@ def _pinned_request_url(url):
     return urllib.parse.urlunparse(parsed._replace(netloc=netloc)), host, port
 
 
-def _http_post(url, payload, headers=None, timeout=10):
+def _http_post(url, payload, headers=None, timeout=None):
     """发送 JSON POST，返回响应文本。
 
     使用共享 httpx 连接池，并把连接目标锁定到已校验的 IP，
     避免 DNS 重绑定绕过 SSRF 校验。重定向逐跳重新校验，杜绝跳转到内网。
     """
+    if timeout is None:
+        timeout = _int_setting('LAYUIX_MESSAGE_HTTP_TIMEOUT_SECONDS', 10, maximum=300)
     custom_headers = _parse_headers(headers)
     request_headers = {
         'User-Agent': 'django-layuix-message-push/1.0',
@@ -455,7 +475,7 @@ def _dingtalk_sign(secret):
 
 def _send_wecom(config, subject, content, template_type='markdown', at=None):
     payload = build_payload('wecom', subject, content, template_type, at=at)
-    response = _http_post(config['webhook'], payload, timeout=int(config.get('timeout') or 10))
+    response = _http_post(config['webhook'], payload, timeout=int(config.get('timeout') or _int_setting('LAYUIX_MESSAGE_HTTP_TIMEOUT_SECONDS', 10, maximum=300)))
     return {'response': response[:500]}
 
 
@@ -469,12 +489,12 @@ def _send_dingtalk(config, subject, content, template_type='markdown', at=None):
                 {'timestamp': timestamp, 'sign': sign},
             ),
         )
-    return {'response': _http_post(url, payload, timeout=int(config.get('timeout') or 10))[:500]}
+    return {'response': _http_post(url, payload, timeout=int(config.get('timeout') or _int_setting('LAYUIX_MESSAGE_HTTP_TIMEOUT_SECONDS', 10, maximum=300)))[:500]}
 
 
 def _send_feishu(config, subject, content, template_type='markdown', at=None):
     payload = build_payload('feishu', subject, content, template_type, at=at)
-    return {'response': _http_post(config['webhook'], payload, timeout=int(config.get('timeout') or 10))[:500]}
+    return {'response': _http_post(config['webhook'], payload, timeout=int(config.get('timeout') or _int_setting('LAYUIX_MESSAGE_HTTP_TIMEOUT_SECONDS', 10, maximum=300)))[:500]}
 
 
 def get_mail_config():
@@ -565,7 +585,7 @@ def _send_webhook(config, subject, content, template_type='markdown', at=None):
     headers = _parse_headers(config.get('headers'))
     url = config['url']
     result = {'response': _http_post(
-        url, payload, headers=headers, timeout=int(config.get('timeout') or 10),
+        url, payload, headers=headers, timeout=int(config.get('timeout') or _int_setting('LAYUIX_MESSAGE_HTTP_TIMEOUT_SECONDS', 10, maximum=300)),
     )[:500]}
     encoded = _encoded_header_names(config.get('headers'))
     if encoded:
@@ -587,7 +607,7 @@ def _send_api(config, subject, content, template_type='markdown', at=None):
         headers['Authorization'] = 'Bearer %s' % config['token']
     endpoint = config['endpoint']
     result = {'response': _http_post(
-        endpoint, payload, headers=headers, timeout=int(config.get('timeout') or 10),
+        endpoint, payload, headers=headers, timeout=int(config.get('timeout') or _int_setting('LAYUIX_MESSAGE_HTTP_TIMEOUT_SECONDS', 10, maximum=300)),
     )[:500]}
     encoded = _encoded_header_names(config.get('headers'))
     if encoded:

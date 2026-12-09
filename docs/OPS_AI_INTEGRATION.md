@@ -1,12 +1,12 @@
 ﻿# 运维监控与 AI 能力集成指南
 
-作者：影子（Yingzi）　版本：v1.8　日期：2026-12-08
+作者：影子（Yingzi）　版本：v1.9　日期：2026-12-09
 
 ## 1. 结论（TL;DR）
 
 【事实】2.4.98 起：AI 能力从 `django_layuix.ops` 拆为独立 `django_layuix.ai` App（`db_table` 保持 `ops_ai_model_config`，**零数据迁移**）；新增监控平台集成（11 类预置模板 + 连通性探测）；新增提示词/Skill/MCP 客户端配置。
 
-【判断】`ai` 可单独启用（只需 `openai` 依赖），无需 `ops`（paramiko/webssh）；`ops` 中 AI 相关 import 全部 re-export 保持向后兼容。
+【判断】`ai` 可单独启用（只需 `openai` 依赖），无需 `ops`（paramiko/webssh）；`ops` 仅保留 `AIModelConfig` 模型 re-export，AI 视图与旧路由已移除。
 
 ## 2. AI 独立 App
 
@@ -39,9 +39,9 @@ pip install django-layuix[ai]     # 只装 openai 依赖
 
 | 能力 | 模型 | API | 说明 |
 |---|---|---|---|
-| 提示词 | `PromptTemplate` | `/api/ai/prompts/` | 支持 `{{变量}}`，`/render/` 端点预览渲染结果 |
-| Skill | `SkillDefinition` | `/api/ai/skills/` | 技能提示词 + JSON 配置 + 启停 |
-| MCP 客户端 | `MCPServer` | `/api/ai/mcp-servers/` | STDIO 命令 / HTTP URL、请求头、环境变量、超时 |
+| 提示词 | `PromptTemplate` | `/admin/api/ai/prompts/` | 支持 `{{变量}}`，`/render/` 端点预览渲染结果 |
+| Skill | `SkillDefinition` | `/admin/api/ai/skills/` | 技能提示词 + JSON 配置 + 启停 |
+| MCP 客户端 | `MCPServer` | `/admin/api/ai/mcp-servers/` | STDIO 命令 / HTTP URL；列表不回传请求头与环境变量明文 |
 
 【事实】三类资源共用 CRUD 实现（`ai_resource_list/save/delete`），权限码沿用 `ai_config:view/edit/delete`。
 
@@ -130,14 +130,14 @@ python manage.py encrypt_ops_credentials
 
 【事实】`ops.SshOperationLog` 记录操作人、目标服务器、命令、退出码、输出摘要、耗时、成功标志与批次 ID。单机 `server_exec` 与批量执行均写审计。
 【边界】**为什么要截断**：SSH 输出可能极大（`cat` 大文件/日志 tail/`find /`），全量入库会撑爆审计表并拖慢列表查询，且输出中可能含密码/令牌回显——摘要存储降低泄露面。审计目标是"谁在何时执行了什么命令、结果如何"，不是完整输出归档。
-【配置】`LAYUIX_OPS_AUDIT_OUTPUT_LIMIT`（默认 2000 字符，`0` 表示不截断，需自行评估存储与合规风险）。列表 API 固定截 200 字符显示；详情 API `/api/ops/ssh-logs/<id>/` 返回存储的完整摘要。
+【配置】`LAYUIX_OPS_AUDIT_OUTPUT_LIMIT`（默认 2000 字符，`0` 表示不截断，需自行评估存储与合规风险）。列表 API 固定截 200 字符显示；详情 API `/admin/api/ops/ssh-logs/<id>/` 返回存储的完整摘要。
 【API】`GET /admin/api/ops/ssh-logs/`，支持 `server_id`/`success`/`batch_id` 过滤。
 【边界】只保存输出摘要不保存完整输出，避免日志表膨胀；危险命令黑名单在审计前拦截（被拦截命令不写入审计，因为未执行）。
 
 ### 9.3 批量命令执行
 
 【API】`POST /admin/api/ops/batch-exec/`，请求体 `{"server_ids":[1,2],"command":"uptime","timeout":30}`。
-【事实】ThreadPoolExecutor 并发上限 10；返回每服务器结果 + `batch_id` + 成功计数；所有结果均写审计，可用 batch_id 聚合。
+【事实】ThreadPoolExecutor 默认并发上限 10（`LAYUIX_OPS_BATCH_MAX_WORKERS`，硬上限 50），单次目标数上限 100（`LAYUIX_OPS_BATCH_MAX_SERVERS`）；返回每服务器结果 + `batch_id` + 成功计数；所有结果均写审计，可用 batch_id 聚合。
 
 ### 9.4 ARQ 定时任务
 

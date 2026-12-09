@@ -71,7 +71,7 @@ pip install django-layuix[ai]    # AI 日志分析或 AI 相关功能
 
 #### 主题-only 模式（仅替换 Admin 皮肤）
 
-如果你只需要替换 Django Admin 的外观（与 django-simpleui 同级），不需要 RBAC、菜单管理、数据管理、Dashboard 等能力，可以只启用核心 App，不启用 `django_layuix.rbac`：
+如果你只需要替换 Django Admin 的外观（与 django-simpleui 同级），不需要 RBAC、菜单管理、数据管理等能力，可以只启用核心 App，不启用 `django_layuix.rbac`：
 
 ```python
 INSTALLED_APPS = [
@@ -92,7 +92,7 @@ LAYUI_CONFIG = {
 ```
 
 【事实】`theme_only=True` 时，`LayuiAdminSite.each_context()` 与 `layui_config` 模板标签不会查询 `SystemConfig` 表，因此无需执行 `init_menu`、无需 `AUTH_USER_MODEL` 切换；Django 自带的用户/权限体系照常工作。
-【事实】主题-only **包含 Dashboard**：核心注入轻量 `/api/core/system-info/`（CPU/内存/磁盘/网络，仅依赖 psutil）；Dashboard 自动切换到该 API 并隐藏需 RBAC 的用户/角色统计卡片。
+【事实】主题-only **包含 Dashboard**：核心注入轻量 `/admin/api/core/system-info/`（CPU/内存/磁盘/网络，仅依赖 psutil）；Dashboard 自动切换到该 API 并隐藏需 RBAC 的用户/角色统计卡片。
 【边界】主题-only 模式下不提供 RBAC 菜单、访问令牌、消息推送、组织人事等页面。若后续需要这些能力，再加入 `django_layuix.rbac` 并按"标准配置"设置 `AUTH_USER_MODEL`。
 
 ### iframe 嵌入配置（显式开关）
@@ -209,9 +209,9 @@ python manage.py init_permission_demo
 | **按钮权限** | 33 个显式业务按钮 + 90 项真实权限目录项 | `init_menu` 显式创建 33 个业务按钮；`register_page_permissions` 仅注册实际鉴权码与页面权限码 |
 | **管理员角色** | `管理员` | 绑定所有菜单和按钮权限 |
 | **注册角色** | `注册用户` | 仅个人中心权限（前端注册用户默认绑定） |
-| **系统配置** | 18 个配置项 | 系统信息、Logo、登录背景、首页卡片/链接、WebSSH、RBAC 策略、邮箱配置等 |
+| **系统配置** | 19 个配置项 | 系统信息、Logo、登录背景、首页卡片/链接、WebSSH、RBAC 策略、邮箱配置、开放注册开关等 |
 
-> 统计口径：仅安装库并执行 `init_menu` 后，`Menu` 表 153 条；同时启用 `example/store` 与 `example/permission_demo` 时为 172 条。权限目录 92 条（2 个目录节点 + 90 个实际权限项）；显式业务按钮 33 个；系统配置 18 项。
+> 统计口径：仅安装库并执行 `init_menu` 后，`Menu` 表 153 条；同时启用 `example/store` 与 `example/permission_demo` 时为 172 条。权限目录 92 条（2 个目录节点 + 90 个实际权限项）；显式业务按钮 33 个；系统配置 19 项。
 
 #### Step 4: 创建管理员账号
 
@@ -248,7 +248,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.28',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.29',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -366,7 +366,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.28） |
+| `system_version` | 版本号 | 包版本（当前 3.1.29） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -383,6 +383,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | `rbac_prerequisite_strategy` | 前置角色策略 | auto_grant |
 | `rbac_dsd_strategy` | DSD 激活策略 | greedy |
 | `mail_config` | 邮箱推送配置（JSON） | 见下方示例 |
+| `allow_registration` | 是否开放前端注册 | `false` |
 
 **邮箱配置示例**（系统管理 → 系统配置 → `mail_config`，类型选 JSON）：
 
@@ -935,11 +936,11 @@ LAYUI_AI_BASE_URL = ''                # API 地址（OpenAI 可留空）
 
 | 能力 | 页面/API | 说明 |
 |------|---------|------|
-| SSH 凭据 | `/api/ops/credentials/` | 密码/私钥 Fernet 加密，可供多台服务器复用；掩码 `******` 表示不修改 |
-| 批量执行 | `POST /api/ops/batch-exec/` | 多主机并发（上限 10），body：`{"server_ids":[1,2],"command":"uptime","timeout":30}` |
-| 操作审计 | `/api/ops/ssh-logs/`、详情页 | 记录操作人/主机/命令/退出码/耗时/批次；列表截 200 字符显示，详情返回完整摘要 |
-| 定时任务 | `/api/ops/scheduled-commands/` | cron（5 段）+ 多主机；依赖外部 ARQ worker 执行 |
-| 监控平台 | `/api/ops/monitor/` | 11 类预置模板、连通性探测、一键跳转 |
+| SSH 凭据 | `/admin/api/ops/credentials/` | 密码/私钥 Fernet 加密，可供多台服务器复用；掩码 `******` 表示不修改 |
+| 批量执行 | `POST /admin/api/ops/batch-exec/` | 多主机并发（默认上限 10，可用 `LAYUIX_OPS_BATCH_MAX_WORKERS` 调整），body：`{"server_ids":[1,2],"command":"uptime","timeout":30}` |
+| 操作审计 | `/admin/api/ops/ssh-logs/`、详情页 | 记录操作人/主机/命令/退出码/耗时/批次；列表截 200 字符显示，详情返回完整摘要 |
+| 定时任务 | `/admin/api/ops/scheduled-commands/` | cron（5 段）+ 多主机；依赖外部 ARQ worker 执行 |
+| 监控平台 | `/admin/api/ops/monitor/list/` | 11 类预置模板、连通性探测、一键跳转 |
 
 配置：
 
@@ -947,6 +948,11 @@ LAYUI_AI_BASE_URL = ''                # API 地址（OpenAI 可留空）
 # settings.py
 LAYUIX_OPS_AUDIT_OUTPUT_LIMIT = 2000   # 审计输出摘要字符数，0 表示不截断
 LAYUIX_ARQ_REDIS_URL = 'redis://127.0.0.1:6379/0'
+LAYUIX_OPS_BATCH_MAX_SERVERS = 100     # 单次批量执行目标数
+LAYUIX_OPS_BATCH_MAX_WORKERS = 10      # 批量执行并发数（硬上限 50）
+LAYUIX_OPS_SSH_TIMEOUT_SECONDS = 30    # 命令执行默认超时
+LAYUIX_OPS_SSH_CONNECT_TIMEOUT_SECONDS = 10
+LAYUIX_OPS_MONITOR_TIMEOUT_SECONDS = 10
 ```
 
 生成加密密钥：
@@ -1474,11 +1480,11 @@ django-layuix 支持中英文双语，分两层实现：
 
 ## 主题系统
 
-### 深色/浅色模式切换
+### 浅色/深色/高对比度三套主题
 
-> **版本**: 1.4.2+ | **更新**: 2026-11-24
+> **版本**: 3.1.29+ | **更新**: 2026-12-09
 
-django-layuix 内置深色/浅色双模式切换功能：
+django-layuix 内置浅色、深色、高对比度三套主题切换功能：
 
 - **一键切换**：Header 右侧月亮/太阳图标按钮
 - **全局同步**：Header、Sidebar、Tab栏、内容区域全部统一切换
@@ -1496,6 +1502,8 @@ django-layuix 内置深色/浅色双模式切换功能：
 | Body 背景 | `#14161a` | `#f0f2f5` |
 | 主文字颜色 | `#e5eaf3` | `#1f2329` |
 
+高对比度主题使用独立 CSS 变量与样式文件，配色和切换方式详见 [THEME_SYSTEM_GUIDE.md](docs/THEME_SYSTEM_GUIDE.md)。
+
 详细文档见 [THEME_SYSTEM_GUIDE.md](docs/THEME_SYSTEM_GUIDE.md)
 
 ---
@@ -1505,7 +1513,7 @@ django-layuix 内置深色/浅色双模式切换功能：
 - **Python**：3.9–3.14（CI 实际验证 3.9–3.14；3.9/3.14 仅验证核心依赖）
 - **Django**：4.2–6.1，需按 Python 版本选择兼容组合
 - 推荐组合：Python 3.12/3.13 + Django 5.2/6.0/6.1；旧环境建议 Python 3.9 + Django 4.2 LTS；Python 3.14 建议 Django 6.0/6.1
-- 核心依赖：`Django>=4.2`、`psutil>=5.9.0`、`Pillow>=9.0.0`（头像 `ImageField` 需要）
+- 核心依赖：`Django>=4.2,<7`、`httpx>=0.27`、`cryptography>=42.0.0`、`psutil>=5.9.0`、`Pillow>=9.0.0`、`openpyxl>=3.1.0`（Python < 3.11 另需 `tomli>=2.0`）；完整清单见 `pyproject.toml`
 
 完整矩阵与兼容处理见 [COMPATIBILITY.md](docs/COMPATIBILITY.md)。
 
@@ -1566,7 +1574,7 @@ django-layuix 内置深色/浅色双模式切换功能：
 - [国际化 (i18n) 使用指南](docs/I18N_GUIDE.md) - 中英文双语切换与多语言开发
 
 ### 高级特性
-- [多主题系统使用指南](docs/THEME_SYSTEM_GUIDE.md) - 深色/浅色双模式切换与定制
+- [多主题系统使用指南](docs/THEME_SYSTEM_GUIDE.md) - 浅色/深色/高对比度三套主题切换与定制
 - [前台菜单可见性控制指南](docs/FRONTEND_MENU_GUIDE.md) - frontend_visible 前后台菜单独立控制
 
 ### 版本信息

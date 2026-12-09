@@ -15,7 +15,7 @@ from django.db.models import Q
 from django.views.decorators.csrf import csrf_exempt
 
 from .models import Department, JobLevel, MemberLevel, Position, PositionAssignment, Region
-from .pagination import paginate_queryset
+from .pagination import get_int_setting, paginate_queryset
 from .permissions import api_login_required, api_permission_required, has_permission
 from .serializers import field_whitelisted
 from .views import error_response, fmt_time, get_request_body, success_response
@@ -1171,8 +1171,9 @@ def _uploaded_rows(uploaded):
     import io
 
     raw = uploaded.read()
-    if len(raw) > 5 * 1024 * 1024:
-        raise ValueError('导入文件不能超过 5MB')
+    max_bytes = get_int_setting('LAYUIX_DATA_IMPORT_MAX_BYTES', 5 * 1024 * 1024)
+    if len(raw) > max_bytes:
+        raise ValueError('导入文件不能超过 %s 字节' % max_bytes)
     filename = str(getattr(uploaded, 'name', '') or '').lower()
     content_type = str(getattr(uploaded, 'content_type', '') or '').lower()
     if filename.endswith('.xlsx') or content_type.endswith(
@@ -1371,8 +1372,9 @@ def data_import(request):
         return error_response(_('请选择 CSV 或 Excel 文件'), 400)
     try:
         rows = _uploaded_rows(uploaded)
-        if len(rows) > 10000:
-            raise ValueError('单次最多导入 10000 行')
+        max_rows = get_int_setting('LAYUIX_DATA_IMPORT_MAX_ROWS', 10000)
+        if len(rows) > max_rows:
+            raise ValueError('单次最多导入 %s 行' % max_rows)
         result = _upsert_rows(resource, config, rows, mode)
     except ValueError as exc:
         return error_response(str(exc), 400)
@@ -1400,8 +1402,9 @@ def data_batch_delete(request):
         ids = {int(item) for item in raw_ids}
     except (TypeError, ValueError):
         return error_response(_('ID 必须是整数'), 400)
-    if len(ids) > 500:
-        return error_response(_('单次最多操作 500 条'), 400)
+    max_ids = get_int_setting('LAYUIX_DATA_BATCH_MAX_IDS', 500)
+    if len(ids) > max_ids:
+        return error_response(_('单次最多操作 %s 条') % max_ids, 400)
 
     from .abac import allowed_runtime_pks
 
@@ -1453,8 +1456,9 @@ def data_batch_status(request):
         ids = {int(item) for item in raw_ids}
     except (TypeError, ValueError):
         return error_response(_('ID 必须是整数'), 400)
-    if len(ids) > 500:
-        return error_response(_('单次最多操作 500 条'), 400)
+    max_ids = get_int_setting('LAYUIX_DATA_BATCH_MAX_IDS', 500)
+    if len(ids) > max_ids:
+        return error_response(_('单次最多操作 %s 条') % max_ids, 400)
     from .abac import allowed_runtime_pks
 
     target = _as_bool(body.get('status'), True)

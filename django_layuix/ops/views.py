@@ -15,7 +15,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from django.utils.timezone import localtime
 
-from django_layuix.rbac.pagination import paginate_list
+from django_layuix.rbac.pagination import get_int_setting, paginate_list
 from django_layuix.rbac.permissions import (
     api_login_required, api_permission_required, has_permission, resolve_api_user,
 )
@@ -59,10 +59,12 @@ def server_list(request):
     from .models import Server
     try:
         page = max(1, int(request.GET.get('page', 1)))
-        page_size = max(1, min(100, int(request.GET.get('page_size', 20))))
+        default_size = get_int_setting('LAYUIX_DEFAULT_PAGE_SIZE', 20)
+        page_size = max(1, min(get_int_setting('LAYUIX_MAX_PAGE_SIZE', 100),
+                               int(request.GET.get('page_size', default_size))))
     except (ValueError, TypeError):
         page = 1
-        page_size = 20
+        page_size = get_int_setting('LAYUIX_DEFAULT_PAGE_SIZE', 20)
 
     queryset = Server.objects.all()
     keyword = str(request.GET.get('keyword') or '').strip()
@@ -363,10 +365,12 @@ def check_command_safety(command):
     return None
 
 
-def execute_on_server(server, command, user=None, batch_id='', timeout=30):
+def execute_on_server(server, command, user=None, batch_id='', timeout=None):
     """在单台服务器执行命令并写审计日志。返回 (result_dict, error_response_or_None)。"""
     import time
     from .models import SshOperationLog
+
+    timeout = timeout or get_int_setting('LAYUIX_OPS_SSH_TIMEOUT_SECONDS', 30)
 
     started = time.monotonic()
     exit_code, output, error, failure = -1, '', '', None
@@ -583,7 +587,8 @@ def monitor_platform_check(request, pk):
         request_headers = dict(headers)
         request_headers['Host'] = host if port in (80, 443) else '%s:%s' % (host, port)
         extensions = {'sni_hostname': host} if pinned_url.startswith('https://') else None
-        with httpx.Client(timeout=10, follow_redirects=False) as client:
+        monitor_timeout = get_int_setting('LAYUIX_OPS_MONITOR_TIMEOUT_SECONDS', 10)
+        with httpx.Client(timeout=monitor_timeout, follow_redirects=False) as client:
             resp = client.get(pinned_url, headers=request_headers, extensions=extensions)
             ok = 200 <= resp.status_code < 300
             detail = 'HTTP %s' % resp.status_code
@@ -699,8 +704,9 @@ def batch_exec(request):
     command = str(body.get('command') or '').strip()
     if not isinstance(server_ids, list) or not server_ids:
         return error_response(_('请选择目标服务器'), 400)
-    if len(server_ids) > 100:
-        return error_response(_('单次最多选择 100 台服务器'), 400)
+    max_servers = get_int_setting('LAYUIX_OPS_BATCH_MAX_SERVERS', 100)
+    if len(server_ids) > max_servers:
+        return error_response(_('单次最多选择 %s 台服务器') % max_servers, 400)
     try:
         server_ids = [int(item) for item in server_ids]
     except (TypeError, ValueError):
@@ -710,8 +716,10 @@ def batch_exec(request):
     reason = check_command_safety(command)
     if reason:
         return error_response(_(reason), 403)
+    default_timeout = get_int_setting('LAYUIX_OPS_SSH_TIMEOUT_SECONDS', 30)
+    max_timeout = max(default_timeout, get_int_setting('LAYUIX_OPS_SSH_TIMEOUT_MAX_SECONDS', 300))
     try:
-        timeout = min(max(int(body.get('timeout') or 30), 1), 300)
+        timeout = min(max(int(body.get('timeout') or default_timeout), 1), max_timeout)
     except (TypeError, ValueError):
         return error_response(_('超时时间无效'), 400)
 
@@ -721,7 +729,8 @@ def batch_exec(request):
 
     batch_id = 'batch-' + uuid.uuid4().hex[:16]
     results = []
-    with ThreadPoolExecutor(max_workers=min(10, len(servers))) as pool:
+    max_workers = get_int_setting('LAYUIX_OPS_BATCH_MAX_WORKERS', 10, maximum=50)
+    with ThreadPoolExecutor(max_workers=min(max_workers, len(servers))) as pool:
         futures = {
             pool.submit(execute_on_server, srv, command,
                         getattr(request, 'user', None), batch_id, timeout): srv

@@ -136,6 +136,13 @@ class Server(models.Model):
         client = paramiko.SSHClient()
         client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
         try:
+            connect_timeout = int(getattr(
+                settings, 'LAYUIX_OPS_SSH_CONNECT_TIMEOUT_SECONDS', 10
+            ))
+            connect_timeout = max(1, connect_timeout)
+        except (TypeError, ValueError):
+            connect_timeout = 10
+        try:
             password, private_key = self.resolve_credentials()
             if self.auth_type == 'key' and private_key:
                 import io
@@ -156,7 +163,7 @@ class Server(models.Model):
                     port=self.port,
                     username=self.username,
                     pkey=pkey,
-                    timeout=10,
+                    timeout=connect_timeout,
                     allow_agent=False,
                     look_for_keys=False
                 )
@@ -166,7 +173,7 @@ class Server(models.Model):
                     port=self.port,
                     username=self.username,
                     password=password,
-                    timeout=10,
+                    timeout=connect_timeout,
                     allow_agent=False,
                     look_for_keys=False
                 )
