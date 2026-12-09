@@ -1,8 +1,8 @@
 ﻿# 配置项参考
 
-作者：影子（Yingzi）　版本：v1.2　日期：2026-12-09
+作者：影子（Yingzi）　版本：v1.3　日期：2026-12-09
 
-适用版本：django-layuix 3.1.36+
+适用版本：django-layuix 3.1.37+
 
 ## 1. 配置来源与优先级
 
@@ -41,10 +41,10 @@
 | `LAYUIX_API_ALLOWED_ORIGINS` | `None` | `django_layuix\rbac\middleware.py` | ✅ |
 | `LAYUIX_API_PREFIXES` | `['/admin/api/']` | `django_layuix\rbac\middleware.py` | ✅ |
 | `LAYUIX_DISABLE_API_ORIGIN_GUARD` | `False` | `django_layuix\rbac\middleware.py` | ✅ |
-| `LAYUIX_ENABLE_MULTI_TENANT` | `False` | `django_layuix\rbac\enterprise.py` | ❌ **待补** |
+| `LAYUIX_ENABLE_MULTI_TENANT` | `False` | `django_layuix\rbac\enterprise.py` | ✅ |
 | `LAYUIX_IFRAME_CROSS_ORIGIN` | `False` | `django_layuix\rbac\apps.py` | ✅ |
-| `LAYUIX_LOGIN_LOCK_SECONDS` | `300` | `django_layuix\rbac\views.py` | ❌ **待补** |
-| `LAYUIX_LOGIN_MAX_ATTEMPTS` | `5` | `django_layuix\rbac\views.py` | ❌ **待补** |
+| `LAYUIX_LOGIN_LOCK_SECONDS` | `300` | `django_layuix\rbac\views.py` | ✅ |
+| `LAYUIX_LOGIN_MAX_ATTEMPTS` | `5` | `django_layuix\rbac\views.py` | ✅ |
 | `LAYUIX_LOGIN_THROTTLE` | `True` | `django_layuix\rbac\views.py` | ✅ |
 | `LAYUIX_MESSAGE_ALLOWED_HOSTS` | `None` | `django_layuix\rbac\message_push.py` | ✅ |
 | `LAYUIX_OPS_AUDIT_OUTPUT_LIMIT` | `2000` | `django_layuix\ops\views.py` | ✅ |
@@ -66,14 +66,14 @@
 | `LAYUI_OIDC_ID_TOKEN_EXPIRE_SECONDS` | `3600` | `django_layuix\rbac\enterprise.py` | ✅ |
 | `LAYUI_OIDC_ISSUER` | `''` | `django_layuix\rbac\oidc.py` | ✅ |
 | `LAYUI_OIDC_KEY_DIR` | `None` | `django_layuix\rbac\oidc.py` | ✅ |
-| `LAYUI_PUBLIC_BASE_URL` | `''` | `django_layuix\rbac\oidc.py` | ❌ **待补** |
+| `LAYUI_PUBLIC_BASE_URL` | `''` | `django_layuix\rbac\oidc.py` | ✅ |
 | `LAYUI_RBAC_ALLOW_UNREGISTERED_PERMISSIONS` | `False` | `django_layuix\rbac\permission_registry.py` | ✅ |
 | `LAYUI_RBAC_AUTHENTICATORS` | `[]` | `django_layuix\integrations\auth.py` | ✅ |
 | `LAYUI_RBAC_MAX_ROLES_PER_USER` | `0` | `django_layuix\rbac\engine.py` | ✅ |
 | `LAYUI_RBAC_SEED_VILLAGES` | `False` | `django_layuix\rbac\management\commands\init_menu.py` | ✅ |
 | `LAYUI_VERSION` | `'2.13.9'` | `django_layuix\templatetags\layui_tags.py` | ✅ |
 
-### 3.1 可调阈值（3.1.36 新增，默认值与旧版本行为一致）
+### 3.1 可调阈值（3.1.37 新增，默认值与旧版本行为一致）
 
 | 配置项 | 默认值 | 用途 | 代码位置 |
 |---|---|---|---|
@@ -105,6 +105,36 @@
 | `OAUTH2_AUTH_CODE_EXPIRE_SECONDS` | `600` | OAuth2 授权码有效期 | `django_layuix\rbac\enterprise.py` |
 
 【边界】SSH 知名端口 `22`、Fernet 密文前缀、RSA `e=65537`/`2048` 位、HTTP 状态码等属于协议/安全常量，不提供 settings 覆盖，避免破坏互操作或降低安全性。前端表格 `limits` 仍为固定列表，不应超过 `LAYUIX_MAX_PAGE_SIZE`。
+
+### 3.2 多租户、登录限流与 OIDC 基址
+
+#### 多租户开关
+
+- `LAYUIX_ENABLE_MULTI_TENANT=False`（默认）：单租户模式。`get_active_tenant_id()` 不采信会话/令牌里的 `tenant_id`，只回退用户有效默认租户或最早租户；`can_access_tenant()` 直接放行，批量任务按 `tenant_key=''` 过滤。
+- `LAYUIX_ENABLE_MULTI_TENANT=True`：多租户模式。会话与令牌中的租户声明必须经 `can_access_tenant()` 复核；普通用户只能访问已加入且启用的租户，超级管理员可访问全部启用租户；越权返回 403。
+- 详见 `docs/MULTI_TENANT_GUIDE.md`。开启后请勿再依赖全局 `tenant_key=''` 数据视图。
+
+#### 登录失败限流
+
+| 配置项 | 默认值 | 行为 |
+|---|---|---|
+| `LAYUIX_LOGIN_THROTTLE` | `True` | 是否启用登录失败计数；关闭后不读写缓存 |
+| `LAYUIX_LOGIN_MAX_ATTEMPTS` | `5` | 同一 `IP + 用户名` 失败达到该值后返回 HTTP 429 |
+| `LAYUIX_LOGIN_LOCK_SECONDS` | `300` | 失败计数缓存的 TTL，也是 429 提示中的等待秒数 |
+
+【事实】计数 key 为 `login-fail:<client_ip>:<lowercase_username>` 的 SHA-256 摘要，前缀 `layui:`；登录成功后删除计数。缓存后端异常时降级为“不限流”，避免登录接口整体 500。
+【边界】默认只用 `REMOTE_ADDR` 识别 IP；反向代理/NAT 场景需显式打开 `LAYUIX_TRUST_X_FORWARDED_FOR=True`，此时取 `X-Forwarded-For` 首段。
+
+#### OIDC 公网基址
+
+`LAYUI_PUBLIC_BASE_URL` 用于**无 request 上下文**（命令行、后台任务）生成 OIDC issuer。解析优先级：
+
+1. `LAYUI_OIDC_ISSUER`：显式指定完整 issuer，最高优先级；
+2. `request`：Web 请求按当前 Host 生成绝对 URL；
+3. `LAYUI_PUBLIC_BASE_URL`：无 request 时使用该公网基址拼接 `DEFAULT_ISSUER`；
+4. `LAYUIX_OIDC_FALLBACK_BASE_URL`：上一项为空时使用，默认 `http://localhost:8000`，仅供本地/测试。
+
+【边界】该配置只影响无 request 的 issuer 生成；正常 Web 请求始终使用当前请求的绝对 URL，避免把 localhost 写入生产 id_token。
 
 ## 4. 环境变量（密钥类）
 

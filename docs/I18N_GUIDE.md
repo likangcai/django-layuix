@@ -583,5 +583,5 @@ python manage.py test django_layuix.rbac
 ---
 
 **最后更新**: 2026-12-09
-**版本**: 3.1.36+
+**版本**: 3.1.37+
 **维护者**: django-layuix 团队

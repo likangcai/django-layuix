@@ -53,7 +53,7 @@
 `OAuth2Client` 关键字段：
 
 - `status`：停用客户端一律拒绝。
-- `is_public`：显式公开标记（布尔，3.1.36+）。`true` 为公开客户端（如 SPA），无需 `client_secret`，授权码流程强制 PKCE；`false` 为机密客户端，必须配置并安全保存 `client_secret`。
+- `is_public`：显式公开标记（布尔，3.1.37+）。`true` 为公开客户端（如 SPA），无需 `client_secret`，授权码流程强制 PKCE；`false` 为机密客户端，必须配置并安全保存 `client_secret`。
 - `client_secret_hash`：仅机密客户端保存 `client_secret` 的 SHA-256 哈希，公开客户端为空；旧数据中空 hash 由迁移回填为 `is_public=true`，代码保留空 hash 兼容 fallback。
 - `grant_types`：允许 `authorization_code`、`implicit`、`client_credentials`、`password`、`refresh_token`、`urn:ietf:params:oauth:grant-type:device_code`，越界返回 `unauthorized_client` 或 `unsupported_response_type`。
 - `scopes`：请求 `scope` 必须是其子集，否则返回 `invalid_scope`。
@@ -285,7 +285,7 @@ curl -u 'device-app:secret' -X POST '.../oauth2/token/' \
 
 ### 6.4 OIDC discovery、JWKS 与 id_token
 
-【事实】`issuer` 默认按当前请求生成绝对 URL（路径为 `/admin/api/rbac/oidc`），可由 `settings.LAYUI_OIDC_ISSUER` 覆盖为绝对 URL；discovery 文档的 `issuer` 与 `id_token` 的 `iss` 使用同一解析结果，始终完全一致。
+【事实】`issuer` 默认按当前请求生成绝对 URL（路径为 `/admin/api/rbac/oidc`），可由 `settings.LAYUI_OIDC_ISSUER` 覆盖为绝对 URL；discovery 文档的 `issuer` 与 `id_token` 的 `iss` 使用同一解析结果，始终完全一致。无 request 的命令行/后台任务先使用 `LAYUI_PUBLIC_BASE_URL`，再回退 `LAYUIX_OIDC_FALLBACK_BASE_URL`（默认 `http://localhost:8000`）；生产环境应设置前者，避免把 localhost 写入 id_token。
 【事实】discovery 文档包含 `authorization_endpoint`、`token_endpoint`、`userinfo_endpoint`、`jwks_uri`、`revocation_endpoint`、`introspection_endpoint`、`device_authorization_endpoint`、`response_types_supported`、`grant_types_supported`、`subject_types_supported`、`id_token_signing_alg_values_supported`（仅 `RS256`）、`scopes_supported`（含 `openid` / `profile` / `email`）、`token_endpoint_auth_methods_supported`、`claims_supported` 与 `code_challenge_methods_supported`。
 【事实】仅当请求 `scope` 含 `openid` 时才签发 `id_token`；`access_token` / `refresh_token` 仍为 HS256，且 `token_use` 分别为 `oauth2_access` / `oauth2_refresh`，不会与 `id_token` 混用。
 

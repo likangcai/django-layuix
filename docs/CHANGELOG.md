@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [3.1.37] - 2026-12-09
+
+### 📝 配置文档补齐
+- 🟡 **CONFIG_REFERENCE 待补项清零** — 补齐 `LAYUIX_ENABLE_MULTI_TENANT`、登录限流三参数与 `LAYUI_PUBLIC_BASE_URL` 的状态与行为说明，表格不再保留“待补”
+- 🟡 **跨文档同步** — `OAUTH2_GUIDE` 补充无 request 场景的 issuer 解析优先级与生产配置建议
+
 ## [3.1.36] - 2026-12-09
 
 ### 📝 文档校正
