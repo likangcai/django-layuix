@@ -9,6 +9,14 @@
 
 ## [Unreleased]
 
+## [3.1.17] - 2026-12-08
+
+### 📐 配置模板改为官方结构
+- 🟠 **基于官方 startproject** — `settings_base.py` 保留官方完整结构（AUTH_PASSWORD_VALIDATORS / TEMPLATES / MAILERS / 官方注释），只在必要处插入 layui 配置，避免精简版误导
+- 🟡 **完整 LAYUI_CONFIG** — rbac/ops/ai/all 模板参考演示项目补齐 8 项展示配置与 Token/安全配置段；all 继承 rbac 完整配置不再覆盖
+- 🟡 **36 项取舍** — 常用展示项与 Token/安全项显式给出，高级项以注释或文档链接指向 CONFIG_REFERENCE
+- 🟡 **静态资源版本** — 页面缓存参数与包版本同步升级到 `3.1.17`
+
 ## [3.1.16] - 2026-12-08
 
 ### 📝 配置模板注释补全

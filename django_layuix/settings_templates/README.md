@@ -1,6 +1,6 @@
-# django-layuix 分场景配置模板
+﻿# django-layuix 分场景配置模板
 
-作者：影子（Yingzi）　版本：v1.0　日期：2026-12-08
+作者：影子（Yingzi）　版本：v1.1　日期：2026-12-08
 
 ## 快速开始
 
@@ -63,6 +63,12 @@ python manage.py runserver
 ### AI / 全部
 
 - `LAYUI_AI_API_KEY` 建议只从环境变量读，不要写进 settings 文件
+
+## 模板设计说明
+
+【事实】`settings_base.py` **保留官方 `django-admin startproject` 生成的完整结构**（BASE_DIR / SECRET_KEY / DEBUG / ALLOWED_HOSTS / INSTALLED_APPS / MIDDLEWARE / ROOT_URLCONF / TEMPLATES / WSGI_APPLICATION / DATABASES / AUTH_PASSWORD_VALIDATORS / 国际化 / STATIC_URL / MAILERS），只在必要处加入 django-layuix 的配置段落与注释——不是精简版，便于对照标准 Django 项目理解。
+
+【判断】36 个 `LAYUIX_*`/`LAYUI_*` 配置项没有全部写进模板：常用展示项（LAYUI_CONFIG 8 项）与 Token/安全项显式给出；高级项（iframe、代理信任、cron 等）以注释形式列出或指向 `docs/CONFIG_REFERENCE.md`。全部铺开会让模板臃肿，反而增加阅读负担。
 
 ## 注意事项
 

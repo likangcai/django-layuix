@@ -23,9 +23,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
 ]
 
-LAYUI_CONFIG = {
-    'system_name': 'My Admin',
-}
+# LAYUI_CONFIG 与 Token 配置继承 settings_rbac（完整演示配置），这里只补充运维/AI 特有项。
 
 # 审计与凭据
 LAYUIX_OPS_AUDIT_OUTPUT_LIMIT = 2000
