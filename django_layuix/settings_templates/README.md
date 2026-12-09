@@ -2,32 +2,27 @@
 
 作者：影子（Yingzi）　版本：v1.1　日期：2026-12-08
 
-## 快速开始
+## 快速开始（单文件，复制即用）
 
-复制本目录文件到你的 Django 项目（与 `manage.py` 同级的包内），选择对应场景：
+每个场景模板都是**完整独立的 settings.py**——打开对应场景文件，复制**全部内容**替换你项目的 settings.py，修改几处「必改」项即可运行。**不需要复制多个文件。**
 
-| 场景 | 模板 | 需要的包 | INSTALLED_APPS | 用户模型 |
-|---|---|---|---|---|
-| 主题-only | `settings_theme.py` | `django-layuix` | `django_layuix` | 用你项目自己的 |
-| 核心 RBAC | `settings_rbac.py` | `django-layuix` | + `rbac` | `UserProfile` |
-| 运维 | `settings_ops.py` | `django-layuix[ops]` | + `rbac` + `ops` | `UserProfile` |
-| AI | `settings_ai.py` | `django-layuix[ai]` | + `rbac` + `ai` | `UserProfile` |
-| 全部 | `settings_all.py` | `django-layuix[all]` | + `rbac` + `ops` + `ai` | `UserProfile` |
-
-**必须一起复制**：`settings_base.py` 和场景文件（场景文件 `from settings_base import *`；`settings_ops/ai/all` 还需要 `settings_rbac.py`）。
+| 场景 | 模板文件 | 安装 |
+|---|---|---|
+| 主题-only | `settings_theme.py` | `pip install django-layuix` |
+| 核心 RBAC | `settings_rbac.py` | `pip install django-layuix` |
+| 运维 | `settings_ops.py` | `pip install django-layuix[ops]` |
+| AI | `settings_ai.py` | `pip install django-layuix[ai]` |
+| 全部 | `settings_all.py` | `pip install django-layuix[all]` |
 
 ## 使用步骤
 
 ```bash
-# 1. 复制模板到你的项目（假设你的项目包叫 myproject）
-cp django_layuix/settings_templates/settings_base.py myproject/
-cp django_layuix/settings_templates/settings_rbac.py myproject/   # 按场景选
-cp django_layuix/settings_templates/settings_all.py myproject/
+# 1. 复制对应场景模板的全部内容，粘贴覆盖你项目的 settings.py
+#    例如选全部功能：用 settings_all.py 的内容替换 myproject/settings.py
 
-# 2. 修改「必改」项：SECRET_KEY / DATABASES / ALLOWED_HOSTS / ROOT_URLCONF
+# 2. 修改「必改」项：SECRET_KEY / DATABASES / ALLOWED_HOSTS / ROOT_URLCONF / WSGI_APPLICATION
 
-# 3. 指定 settings 并初始化
-export DJANGO_SETTINGS_MODULE=myproject.settings_all
+# 3. 启动（rbac/ops/ai/all 场景需要 migrate + init_menu）
 python manage.py migrate
 python manage.py init_menu          # 仅 rbac/ops/ai/all 场景需要
 python manage.py createsuperuser
@@ -66,7 +61,7 @@ python manage.py runserver
 
 ## 模板设计说明
 
-【事实】`settings_base.py` **保留官方 `django-admin startproject` 生成的完整结构**（BASE_DIR / SECRET_KEY / DEBUG / ALLOWED_HOSTS / INSTALLED_APPS / MIDDLEWARE / ROOT_URLCONF / TEMPLATES / WSGI_APPLICATION / DATABASES / AUTH_PASSWORD_VALIDATORS / 国际化 / STATIC_URL / MAILERS），只在必要处加入 django-layuix 的配置段落与注释——不是精简版，便于对照标准 Django 项目理解。
+【事实】**每个场景模板都保留官方 `django-admin startproject` 生成的完整结构**（BASE_DIR / SECRET_KEY / DEBUG / ALLOWED_HOSTS / INSTALLED_APPS / MIDDLEWARE / ROOT_URLCONF / TEMPLATES / WSGI_APPLICATION / DATABASES / AUTH_PASSWORD_VALIDATORS / 国际化 / STATIC_URL / MAILERS），只在必要处加入 django-layuix 的配置段落与注释——不是精简版，便于对照标准 Django 项目理解。
 
 【判断】36 个 `LAYUIX_*`/`LAYUI_*` 配置项没有全部写进模板：常用展示项（LAYUI_CONFIG 8 项）与 Token/安全项显式给出；高级项（iframe、代理信任、cron 等）以注释形式列出或指向 `docs/CONFIG_REFERENCE.md`。全部铺开会让模板臃肿，反而增加阅读负担。
 

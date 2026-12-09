@@ -9,6 +9,14 @@
 
 ## [Unreleased]
 
+## [3.1.19] - 2026-12-08
+
+### 📄 配置模板改为单文件自包含
+- 🟠 **单文件复制** — 5 个场景模板（theme/rbac/ops/ai/all）各自完整，复制一个文件替换 settings.py 即可；删除 `settings_base.py` 及多文件复制步骤
+- 🟡 **补全继承项** — ops/ai/all 模板补齐 `AUTH_USER_MODEL` 与完整 LAYUI_CONFIG（此前靠继承 rbac，扁平化后丢失导致 E304）
+- 🟡 **模板自包含测试** — 断言无 `from settings_ import *` 依赖，非主题场景必须有 UserProfile
+- 🟡 **静态资源版本** — 页面缓存参数与包版本同步升级到 `3.1.19`
+
 ## [3.1.18] - 2026-12-08
 
 ### ✅ Boolean 配置类型统一

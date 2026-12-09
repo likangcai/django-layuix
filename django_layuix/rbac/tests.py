@@ -5845,6 +5845,11 @@ class RuntimeGovernanceTests(TestCase):
                                 and str(elt.value).startswith('django_layuix')
                             }
             self.assertEqual(found, apps, filename)
+            # 单文件自包含：不得依赖其它模板
+            self.assertNotIn('from settings_', src, filename)
+            # 非主题场景必须定义 UserProfile，否则与 auth.User 冲突 E304
+            if filename != 'settings_theme.py':
+                self.assertIn("AUTH_USER_MODEL = 'django_layuix_rbac.UserProfile'", src, filename)
 
     def test_config_priority_default_vs_explicit(self):
         """配置优先级：DB 默认值不覆盖 settings 显式值；后台改过的值仍优先。"""
