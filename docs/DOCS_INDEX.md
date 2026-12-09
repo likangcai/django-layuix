@@ -39,6 +39,7 @@
 | `INTEGRATION_DECISIONS.md` | 权威 | 集成兼容性决策清单：迁移 replaces 修复、用户模型边界、待确认架构项 |
 | `INSTALLATION_TIERS.md` | 权威 | 三级安装模型（主题-only/核心 RBAC/完整套件）与各层职责边界 |
 | `CONFIG_REFERENCE.md` | 权威 | 全部配置项清单、默认值、来源与优先级规则 |
+| `CONFIG_PRIORITY_DESIGN.md` | 参考 | 配置优先级两方案对比（标记字段 vs 值比较）与推荐 |
 | `DATABASE_DESIGN_REVIEW.md` | 权威 | LayuixUser 中间表评估、34 表 schema 核查、索引优化与高成本改进建议 |
 | `OPS_AI_INTEGRATION.md` | 权威 | AI 独立 App、提示词/Skill/MCP、运维监控平台集成配置 |
 | `PLUGIN_GUIDE.md` | 权威 | 插件注册、菜单与 API 扩展 |
