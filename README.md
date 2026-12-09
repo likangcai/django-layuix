@@ -93,7 +93,7 @@ LAYUI_CONFIG = {
 
 【事实】`theme_only=True` 时，`LayuiAdminSite.each_context()` 与 `layui_config` 模板标签不会查询 `SystemConfig` 表，因此无需执行 `init_menu`、无需 `AUTH_USER_MODEL` 切换；Django 自带的用户/权限体系照常工作。
 【事实】主题-only **包含 Dashboard**：核心注入轻量 `/admin/api/core/system-info/`（CPU/内存/磁盘/网络，仅依赖 psutil）；Dashboard 自动切换到该 API 并隐藏需 RBAC 的用户/角色统计卡片。
-【边界】主题-only 模式下不提供 RBAC 菜单、访问令牌、消息推送、组织人事等页面。若后续需要这些能力，再加入 `django_layuix.rbac` 并按"标准配置"设置 `AUTH_USER_MODEL`。
+【边界】主题-only 模式下不提供 RBAC 菜单、系统管理/主题编辑器、访问令牌、消息推送、组织人事等页面；仅支持内置主题切换（localStorage）与系统监控 Dashboard。若后续需要这些能力，再加入 `django_layuix.rbac` 并按"标准配置"设置 `AUTH_USER_MODEL`。
 
 ### iframe 嵌入配置（显式开关）
 
@@ -248,7 +248,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.35',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.36',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -366,7 +366,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.35） |
+| `system_version` | 版本号 | 包版本（当前 3.1.36） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -1482,7 +1482,7 @@ django-layuix 支持中英文双语，分两层实现：
 
 ### 浅色/深色/高对比度三套主题
 
-> **版本**: 3.1.35+ | **更新**: 2026-12-09
+> **版本**: 3.1.36+ | **更新**: 2026-12-09
 
 django-layuix 内置浅色、深色、高对比度三套主题切换功能：
 

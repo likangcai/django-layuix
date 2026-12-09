@@ -44,7 +44,8 @@ python manage.py runserver
 
 - `LAYUI_CONFIG.theme_only = True`（关键）
 - 不需要 `AUTH_USER_MODEL`、`migrate init_menu`
-- 公共能力：仪表盘（系统监控）+ 系统管理 → 主题编辑器
+- 公共能力：仪表盘（系统监控）+ 内置浅色/深色/高对比度切换（仅前端 localStorage，不写数据库）
+- 主题编辑器、系统配置等“系统管理”页面依赖 `django_layuix.rbac` 的菜单与 `theme:*` 权限，主题-only 模式下不可用
 
 ### 运维 / 全部
 
