@@ -314,7 +314,7 @@ def server_log(request, pk):
         return error_response(_('服务器不存在'), 404)
 
     body = get_request_body(request)
-    log_path = body.get('log_path', '/var/log/syslog').strip()
+    log_path = str(body.get('log_path', '/var/log/syslog') or '').strip()
     lines = int(body.get('lines', 100))
 
     # 安全校验：验证日志路径
@@ -359,6 +359,7 @@ def execute_on_server(server, command, user=None, batch_id='', timeout=30):
 
     started = time.monotonic()
     exit_code, output, error, failure = -1, '', '', None
+    client = None
     try:
         client = server.get_ssh_client()
         stdin, stdout, stderr = client.exec_command(command, timeout=timeout)
@@ -378,14 +379,24 @@ def execute_on_server(server, command, user=None, batch_id='', timeout=30):
         t_out = threading.Thread(target=_drain, args=(stdout, 'out'), daemon=True)
         t_err = threading.Thread(target=_drain, args=(stderr, 'err'), daemon=True)
         t_out.start(); t_err.start()
-        t_out.join(timeout=timeout + 5)
-        t_err.join(timeout=timeout + 5)
+        deadline = time.monotonic() + timeout + 5
+        t_out.join(timeout=max(0, deadline - time.monotonic()))
+        t_err.join(timeout=max(0, deadline - time.monotonic()))
+        # recv_exit_status 无原生超时；用 channel 的剩余等待时间兜底
+        if not channel.exit_status_ready():
+            channel.settimeout(max(1, int(deadline - time.monotonic())))
         output = chunks['out'].decode('utf-8', errors='replace')
         error = chunks['err'].decode('utf-8', errors='replace')
         exit_code = channel.recv_exit_status()
-        client.close()
     except Exception as exc:
         failure = str(exc)[:500]
+    finally:
+        # 异常路径也必须关闭连接，避免批量执行/定时任务泄漏 fd
+        if client is not None:
+            try:
+                client.close()
+            except Exception:
+                pass
 
     from django.conf import settings
 

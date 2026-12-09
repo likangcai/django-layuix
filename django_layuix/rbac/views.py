@@ -1338,6 +1338,7 @@ def message_template_update(request, pk):
     row = queryset.first()
     if not row:
         return error_response(_('记录不存在'), 404)
+    clear_target_type = None  # 类型切换时需清除的旧默认目标
     body = get_request_body(request)
     updated = []
     for field in ('name', 'subject', 'content'):
@@ -1352,8 +1353,8 @@ def message_template_update(request, pk):
         if template_type not in dict(MessageTemplate.TEMPLATE_TYPE_CHOICES):
             return error_response(_('模板格式无效'), 400)
         if template_type != row.template_type and row.is_default:
-            # 换类型后仍是默认：需保证新类型下同租户只有一个默认
-            _clear_default_template(template_type, row.tenant_id, exclude_pk=row.pk)
+            # 换类型后仍是默认：记下新类型，在最终事务内原子清除
+            clear_target_type = template_type
         row.template_type = template_type
         updated.append('template_type')
     if 'variables' in body or 'content' in body:
@@ -1387,6 +1388,8 @@ def message_template_update(request, pk):
         with transaction.atomic():
             if 'is_default' in updated and row.is_default:
                 _clear_default_template(row.template_type, tenant_id, exclude_pk=row.pk)
+            if clear_target_type:
+                _clear_default_template(clear_target_type, row.tenant_id, exclude_pk=row.pk)
             row.save(update_fields=set(updated) | {'update_time'})
     return success_response(_message_template_payload(row), msg=_('更新成功'))
 
@@ -1633,9 +1636,9 @@ def register(request):
     User = _get_user_model()
     body = get_request_body(request)
 
-    username = body.get('username', '').strip()
+    username = str(body.get('username', '') or '').strip()
     password = body.get('password', '')
-    email = body.get('email', '').strip()
+    email = str(body.get('email', '') or '').strip()
 
     if not username:
         return error_response(_('用户名不能为空'), 400)
@@ -1680,7 +1683,7 @@ def api_login(request):
     import hashlib
 
     body = get_request_body(request)
-    username = body.get('username', '').strip()
+    username = str(body.get('username', '') or '').strip()
     password = body.get('password', '')
     next_url = body.get('next') or '/admin/'
     # 防止开放重定向：next 必须是本站相对路径或显式允许的主机
@@ -2165,7 +2168,7 @@ def menu_create(request):
     from .models import Menu
 
     body = get_request_body(request)
-    name = body.get('name', '').strip()
+    name = str(body.get('name', '') or '').strip()
     if not name:
         return error_response(_('菜单名称不能为空'), 400)
 
@@ -2474,8 +2477,8 @@ def role_create(request):
     from .models import Role, Menu
 
     body = get_request_body(request)
-    name = body.get('name', '').strip()
-    code = body.get('code', '').strip()
+    name = str(body.get('name', '') or '').strip()
+    code = str(body.get('code', '') or '').strip()
     if not name:
         return error_response(_('角色名称不能为空'), 400)
     if not code:
@@ -3192,7 +3195,7 @@ def user_create(request):
     User = _get_user_model()
     body = get_request_body(request)
 
-    username = body.get('username', '').strip()
+    username = str(body.get('username', '') or '').strip()
     password = body.get('password', '')
     if not username:
         return error_response(_('用户名不能为空'), 400)
@@ -3637,7 +3640,7 @@ def config_create(request):
     from .models import SystemConfig
 
     body = get_request_body(request)
-    key = body.get('key', '').strip()
+    key = str(body.get('key', '') or '').strip()
     if not key:
         return error_response(_('配置键不能为空'), 400)
     if SystemConfig.objects.filter(key=key).exists():

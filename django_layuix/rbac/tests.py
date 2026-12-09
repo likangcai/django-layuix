@@ -5737,6 +5737,38 @@ class RuntimeGovernanceTests(TestCase):
         self.assertTrue(inspect.iscoroutinefunction(arq.run_scheduled_command))
         self.assertIn('sync_to_async', inspect.getsource(arq.run_scheduled_command))
 
+    def test_review_current_fixes(self):
+        """审查当前代码：非法cron抛错、非字符串输入不500、模板文档一致。"""
+        import json
+        from unittest import mock
+        from django.test import RequestFactory
+        from django_layuix.integrations.arq import parse_cron_field, build_cron_jobs
+        from django_layuix.rbac.views import config_create
+
+        # 非法段抛错，build_cron_jobs 跳过而非退化为每分钟
+        for bad in ('bad', '1-abc', '5-2'):
+            with self.assertRaises(ValueError):
+                parse_cron_field(bad)
+
+        class FakeRow:
+            def __init__(self):
+                self.pk = 1
+                self.cron_expression = 'bad * * * *'
+
+        fake_arq = mock.Mock()
+        fake_arq.cron.side_effect = lambda coroutine, **kw: kw
+        with mock.patch.dict('sys.modules', {'arq': fake_arq}):
+            self.assertEqual(build_cron_jobs([FakeRow()]), [])
+
+        # 非字符串 key 不再 500（str() 转换后校验）
+        req = RequestFactory().post('/create/',
+            data=json.dumps({'key': 123, 'value': 'x', 'config_type': 'string'}),
+            content_type='application/json')
+        req.user = self.admin
+        resp = config_create(req)
+        self.assertNotEqual(resp.status_code, 500)
+        self.assertEqual(resp.status_code, 200)  # str(123)='123' 合法键
+
     def test_review_20_fixes(self):
         """审查最近20次改动：cron边界、JSON空串、boolean真值、默认模板事务。"""
         from unittest import mock
@@ -6178,7 +6210,8 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(parse_cron_field('*/5'), [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55])
         self.assertEqual(parse_cron_field('1-3'), [1, 2, 3])
         self.assertEqual(parse_cron_field('1,3,5'), [1, 3, 5])
-        self.assertEqual(parse_cron_field('invalid'), None)
+        with self.assertRaises(ValueError):
+            parse_cron_field('invalid')
         self.assertEqual(parse_cron_field('99', 0, 23), 23)
 
     def test_ops_automation_models_and_time_fields(self):

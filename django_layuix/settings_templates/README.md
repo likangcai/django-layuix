@@ -20,7 +20,7 @@
 # 1. 复制对应场景模板的全部内容，粘贴覆盖你项目的 settings.py
 #    例如选全部功能：用 settings_all.py 的内容替换 myproject/settings.py
 
-# 2. 修改「必改」项：SECRET_KEY / DATABASES / ALLOWED_HOSTS / ROOT_URLCONF / WSGI_APPLICATION
+# 2. 修改「必改」项：SECRET_KEY / ALLOWED_HOSTS / ROOT_URLCONF / WSGI_APPLICATION
 
 # 3. 启动（rbac/ops/ai/all 场景需要 migrate + init_menu）
 python manage.py migrate
@@ -33,10 +33,9 @@ python manage.py runserver
 
 每个模板顶部「必改」项：
 
-- `SECRET_KEY` — 生产必须替换（模板已支持环境变量 `DJANGO_SECRET_KEY`）
-- `DATABASES` — 默认 SQLite；生产改 MySQL/PostgreSQL
+- `SECRET_KEY` — 生产必须替换；模板给出占位符，建议改为 `os.environ['DJANGO_SECRET_KEY']`
 - `ALLOWED_HOSTS` — 你的域名
-- `ROOT_URLCONF` — 默认 `myproject.urls`，改成你的项目包名
+- `ROOT_URLCONF` / `WSGI_APPLICATION` — 官方默认 `djangoproject.urls` / `djangoproject.wsgi.application`，改成你的项目包名
 
 ## 各场景特有配置
 

@@ -48,14 +48,14 @@ def parse_cron_field(value, min_value=0, max_value=59):
         elif '-' in base:
             begin, finish = base.split('-', 1)
             if not begin.isdigit() or not finish.isdigit():
-                continue
+                raise ValueError('非法 cron 区间：%s' % value)
             start, end = int(begin), int(finish)
         elif base.isdigit():
             start = end = int(base)
         else:
-            continue
+            raise ValueError('非法 cron 字段：%s' % value)
         if start > end:
-            continue
+            raise ValueError('非法 cron 区间（起大于止）：%s' % value)
         values.update(range(clamp(start), clamp(end) + 1, step))
 
     if not values:

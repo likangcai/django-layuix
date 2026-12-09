@@ -13,7 +13,7 @@
 用 MultiFernet 实现平滑轮换：新密钥写、所有密钥读。轮换流程：
 1. 生成新密钥，设为 LAYUIX_OPS_FERNET_KEY；
 2. 把旧密钥加入 LAYUIX_OPS_FERNET_OLD_KEYS；
-3. 执行 `python manage.py rotate_ops_credentials` 把存量密文重加密；
+3. 执行 `python manage.py encrypt_ops_credentials --rotate` 把存量密文重加密；
 4. 确认无遗漏后从 OLD_KEYS 移除旧密钥。
 
 未配置任何密钥时明确报错，不做静默降级——避免"看似加密实则明文"。
