@@ -9,6 +9,7 @@ Django settings for example project using django-layuix
 展示 django-layuix 完整功能的示例配置
 """
 import os
+import secrets
 import sys
 from pathlib import Path
 
@@ -40,11 +41,16 @@ if django_layuix_src not in sys.path:
 
 import django_layuix
 
-SECRET_KEY = 'django-insecure-example-key-for-development-only'
+# 示例工程未设置 DJANGO_SECRET_KEY 时生成进程内临时密钥；生产环境必须显式设置。
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY') or secrets.token_urlsafe(32)
 
-DEBUG = True
+DEBUG = os.environ.get('DJANGO_DEBUG', '0') == '1'
 
-ALLOWED_HOSTS = ['*']
+ALLOWED_HOSTS = [
+    host.strip() for host in os.environ.get(
+        'DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1,testserver'
+    ).split(',') if host.strip()
+]
 
 # ============================================================
 # ① INSTALLED_APPS：django_layuix 必须在 django.contrib.admin 之前
@@ -209,7 +215,7 @@ LAYUI_CONFIG = {
 # ============================================================
 TOKEN_EXPIRE_SECONDS = 24 * 60 * 60
 LAYUI_JWT_ISSUER = 'django-layuix'
-LAYUIX_ALLOW_LEGACY_TOKEN = True
+LAYUIX_ALLOW_LEGACY_TOKEN = os.environ.get('LAYUIX_ALLOW_LEGACY_TOKEN', '0') == '1'
 LAYUIX_TOKEN_CACHE_PREFIX = 'layuix:auth:'
 # 后台 API 写请求必须使用 Authorization: Bearer 或 X-Token，登录/注册除外
 LAYUIX_REQUIRE_TOKEN_FOR_WRITES = True

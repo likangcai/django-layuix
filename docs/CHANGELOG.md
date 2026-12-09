@@ -9,6 +9,15 @@
 
 ## [Unreleased]
 
+## [3.1.30] - 2026-12-09
+
+### 🔒 遗留审查建议收口
+- 🔴 **插件状态读取失败 fail-closed** — `PluginRegistry` 查询异常时只保留核心菜单与权限，不再把停用插件重新暴露给用户
+- 🔴 **数据范围注册表失败 fail-closed** — `rbac_scope_fields` 读取或 JSON 解析失败时返回空结果集，不再静默丢掉自定义绑定导致越权
+- 🟠 **第三方错误正文不再回显** — 消息推送 HTTP 失败只保留状态码，未知异常仅回显类型并写服务端日志，响应体不进入 API 或 `MessageSendLog.error`
+- 🟠 **配置模板不再内置占位密钥** — 5 份模板改为 `DJANGO_SECRET_KEY` 必填、`DEBUG` 默认关闭、`ALLOWED_HOSTS` 由环境变量提供；示例工程不再写死开发密钥，legacy token 默认关闭
+- 🟡 **示例与文档同步** — `example/.env.example`、模板 README、`CONFIG_REFERENCE`、`TOKEN_AUTH_GUIDE`、`MESSAGE_PUSH_GUIDE` 与 README 同步更新；新增 5 项回归测试
+
 ## [3.1.29] - 2026-12-09
 
 ### ⚙️ 硬编码配置化与文档治理

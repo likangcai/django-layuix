@@ -5,7 +5,7 @@ django-layuix 配置模板：全部功能（all）
 【用法】复制本文件的全部内容替换你项目的 settings.py，修改「必改」项即可运行。
 RBAC + ops + AI + 消息推送。依赖：pip install django-layuix[all]
 
-【必改】SECRET_KEY / ALLOWED_HOSTS / ROOT_URLCONF / WSGI_APPLICATION
+【必改】ROOT_URLCONF / WSGI_APPLICATION；密钥与域名通过环境变量提供
 （本文件以 django-admin startproject 官方配置为基准，只在必要处做最小改动。）
 """
 
@@ -19,14 +19,21 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-# 必改：替换为你的密钥，建议 SECRET_KEY = os.environ['DJANGO_SECRET_KEY']
-SECRET_KEY = 'django-insecure-CHANGE-ME-IN-PRODUCTION'
+# 必填：生产必须设置 DJANGO_SECRET_KEY；占位密钥不再静默可用。
+from django.core.exceptions import ImproperlyConfigured
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', '')
+if not SECRET_KEY:
+    raise ImproperlyConfigured('请设置 DJANGO_SECRET_KEY 环境变量')
 
-ALLOWED_HOSTS = []
+# 默认关闭调试；通过 DJANGO_DEBUG=1 显式开启。
+DEBUG = os.environ.get('DJANGO_DEBUG', '0') == '1'
+
+# 逗号分隔的域名列表；未配置时为空列表。
+ALLOWED_HOSTS = [
+    host.strip() for host in os.environ.get('DJANGO_ALLOWED_HOSTS', '').split(',')
+    if host.strip()
+]
 
 
 # Application definition

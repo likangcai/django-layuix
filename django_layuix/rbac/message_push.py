@@ -9,6 +9,7 @@ import hashlib
 import hmac
 import ipaddress
 import json
+import logging
 import re
 import socket
 import time
@@ -18,6 +19,8 @@ from base64 import b64encode
 import httpx
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
+
+logger = logging.getLogger(__name__)
 
 REQUIRED_CONFIG = {
     'wecom': ('webhook',),
@@ -254,8 +257,11 @@ def _http_post(url, payload, headers=None, timeout=None):
         try:
             response.raise_for_status()
         except httpx.HTTPStatusError as exc:
-            text = exc.response.text if exc.response is not None else ''
-            raise MessagePushError('HTTP %s: %s' % (exc.response.status_code, text[:300])) from exc
+            # 第三方响应体可能含令牌/PII，绝不进入异常、接口响应或发送日志。
+            status = exc.response.status_code if exc.response is not None else 'unknown'
+            host = urllib.parse.urlparse(current_url).hostname or ''
+            logger.warning('Message push HTTP error: status=%s host=%s', status, host)
+            raise MessagePushError('HTTP %s' % status) from exc
         return response.text
     raise MessagePushError('重定向次数超过 %s 次' % MAX_REDIRECTS)
 
@@ -635,6 +641,7 @@ def send_message(channel, subject, content, template_type='markdown',
     本函数始终真实投递，不提供预览模式。
     """
     started = time.time()
+    request_id = _request_id(channel.channel_type)
     try:
         config = validate_config(channel.channel_type, channel.config)
         if recipients_override and channel.channel_type == 'email':
@@ -654,15 +661,28 @@ def send_message(channel, subject, content, template_type='markdown',
         return {
             'ok': True,
             'status': 'success',
-            'request_id': _request_id(channel.channel_type),
+            'request_id': request_id,
             'cost_ms': int((time.time() - started) * 1000),
             'detail': detail,
         }
     except Exception as exc:
+        if isinstance(exc, MessagePushError):
+            error = str(exc)[:200]
+            logger.warning(
+                'Message push failed: channel=%s request_id=%s error=%s',
+                channel.channel_type, request_id, error,
+            )
+        else:
+            # 未知异常可能携带 URL/凭据等敏感细节，只回显类型并把堆栈留在服务端日志。
+            logger.exception(
+                'Message push failed: channel=%s request_id=%s',
+                channel.channel_type, request_id,
+            )
+            error = '%s（详情见服务端日志）' % type(exc).__name__
         return {
             'ok': False,
             'status': 'failed',
-            'request_id': _request_id(channel.channel_type),
+            'request_id': request_id,
             'cost_ms': int((time.time() - started) * 1000),
-            'error': str(exc)[:500],
+            'error': error,
         }

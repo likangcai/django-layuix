@@ -1,8 +1,8 @@
 ﻿# 配置项参考
 
-作者：影子（Yingzi）　版本：v1.1　日期：2026-12-09
+作者：影子（Yingzi）　版本：v1.2　日期：2026-12-09
 
-适用版本：django-layuix 3.1.29+
+适用版本：django-layuix 3.1.30+
 
 ## 1. 配置来源与优先级
 
@@ -29,6 +29,8 @@
 ## 2. 系统配置表（19 项，后台可改）
 
 默认值定义在 `django_layuix/rbac/defaults.py:get_default_configs()`，其中 `allow_registration` 为唯一的 boolean 类型项（`as_bool()` 兼容 `1/true/True/yes/on/是/启用` 等历史写法），由 `init_menu` 写入 `sys_config`，后台「系统管理 → 系统配置」可改，改后实时生效。
+
+【边界】`rbac_scope_fields` 注册表读取或 JSON 解析失败时，`apply_scope_filter()` 返回空结果集而不是放行；插件注册表读取失败时只保留核心菜单与权限，插件能力临时不可用。两者均通过服务端日志记录原因。
 
 ## 3. settings.py 行为配置（需重启）
 
@@ -71,7 +73,7 @@
 | `LAYUI_RBAC_SEED_VILLAGES` | `False` | `django_layuix\rbac\management\commands\init_menu.py` | ✅ |
 | `LAYUI_VERSION` | `'2.13.9'` | `django_layuix\templatetags\layui_tags.py` | ✅ |
 
-### 3.1 可调阈值（3.1.29 新增，默认值与旧版本行为一致）
+### 3.1 可调阈值（3.1.30 新增，默认值与旧版本行为一致）
 
 | 配置项 | 默认值 | 用途 | 代码位置 |
 |---|---|---|---|
@@ -108,8 +110,14 @@
 
 | 环境变量 | 用途 | 代码位置 |
 |---|---|---|
+| `DJANGO_SECRET_KEY` | Django 密钥；配置模板未设置时拒绝启动 | `django_layuix\settings_templates\settings_*.py` |
+| `DJANGO_DEBUG` | `1` 开启调试，默认 `0` | `django_layuix\settings_templates\settings_*.py` |
+| `DJANGO_ALLOWED_HOSTS` | 逗号分隔的允许域名 | `django_layuix\settings_templates\settings_*.py` |
+| `LAYUIX_ALLOW_LEGACY_TOKEN` | 示例/模板默认 `0`，库级兼容默认仍为 `True` | `example\myproject\settings.py` |
 | `LAYUIX_OPS_FERNET_KEY` | 凭据加密密钥 | `django_layuix\ops\crypto.py` |
 | `LAYUIX_OPS_FERNET_OLD_KEYS` | 凭据加密密钥 | `django_layuix\ops\crypto.py` |
+
+【事实】`example/.env.example` 已列出 `DJANGO_SECRET_KEY` / `DJANGO_DEBUG` / `DJANGO_ALLOWED_HOSTS` / `LAYUIX_ALLOW_LEGACY_TOKEN`；示例工程未设置 `DJANGO_SECRET_KEY` 时只生成进程内临时密钥，不能用于生产。
 
 【事实】`LAYUIX_OPS_FERNET_KEY` 为主密钥（加密），`LAYUIX_OPS_FERNET_OLD_KEYS` 为历史密钥（仅解密，逗号分隔），详见 `docs/OPS_AI_INTEGRATION.md`。
 

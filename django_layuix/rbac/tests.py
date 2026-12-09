@@ -1186,6 +1186,7 @@ class RbacFinalAuditTests(TestCase):
         import json
         import time
         from django.conf import settings
+        from django.test import override_settings
 
         from .token_auth import revoke_token, verify_token
 
@@ -1202,9 +1203,10 @@ class RbacFinalAuditTests(TestCase):
         ).encode()).hexdigest()
         token = payload_b64 + '.' + signature
 
-        self.assertTrue(verify_token(token)['valid'])
-        self.assertEqual(revoke_token(token, reason='test_legacy'), 1)
-        self.assertFalse(verify_token(token)['valid'])
+        with override_settings(LAYUIX_ALLOW_LEGACY_TOKEN=True):
+            self.assertTrue(verify_token(token)['valid'])
+            self.assertEqual(revoke_token(token, reason='test_legacy'), 1)
+            self.assertFalse(verify_token(token)['valid'])
 
     def test_explicit_english_language_is_preserved(self):
         from django.conf import settings
@@ -2856,7 +2858,7 @@ class MessageFormatTests(TestCase):
         self.assertEqual(headers['User-Agent'], 'django-layuix-message-push/1.0')
         self.assertEqual(headers['X-Custom'], 'v')
 
-        # HTTP 错误应转成 MessagePushError 且保留响应体
+        # HTTP 错误只保留状态码，第三方响应体不得进入异常
         from .message_push import MessagePushError
         err_response = mock.Mock()
         err_response.status_code = 403
@@ -2872,7 +2874,7 @@ class MessageFormatTests(TestCase):
             with self.assertRaises(MessagePushError) as ctx:
                 _http_post('https://example.com/hook', {})
         self.assertIn('403', str(ctx.exception))
-        self.assertIn('blocked by cdn', str(ctx.exception))
+        self.assertNotIn('blocked by cdn', str(ctx.exception))
 
     def test_merge_masked_config_restores_string_headers_secrets(self):
         import json
@@ -6239,9 +6241,11 @@ class RuntimeGovernanceTests(TestCase):
                     len([ln for ln in src.splitlines() if ln.startswith(key + ' = ')]),
                     1, '%s 在 %s 中重复定义' % (key, filename),
                 )
-            # 与官方 startproject 参考文件一致的基础项
+            # 模板基础项：密钥/调试/域名改为环境变量驱动，其余沿用官方结构
             for official in (
-                "DEBUG = True", "ALLOWED_HOSTS = []",
+                "os.environ.get('DJANGO_SECRET_KEY'",
+                "DEBUG = os.environ.get('DJANGO_DEBUG', '0') == '1'",
+                "os.environ.get('DJANGO_ALLOWED_HOSTS'",
                 "AUTH_PASSWORD_VALIDATORS = [", "MAILERS = {",
             ):
                 self.assertIn(official, src, filename)
@@ -9872,7 +9876,7 @@ class ReviewRegressionTests(TestCase):
 
 
 class ConfigurableLimitsTests(TestCase):
-    """3.1.29：原硬编码阈值可通过 settings 覆盖，默认值保持兼容。"""
+    """3.1.30：原硬编码阈值可通过 settings 覆盖，默认值保持兼容。"""
 
     def test_pagination_limits_follow_settings(self):
         from .pagination import paginate_list
@@ -9932,3 +9936,77 @@ class ConfigurableLimitsTests(TestCase):
         remaining = (row.expires_at - timezone.now()).total_seconds()
         self.assertGreater(remaining, 50)
         self.assertLessEqual(remaining, 60)
+
+
+class HardeningRegressionTests(TestCase):
+    """3.1.30：fail-closed、错误回显与示例密钥加固。"""
+
+    def test_plugin_state_lookup_failure_hides_plugin_menus(self):
+        from .engine import get_effective_permissions, visible_menu_queryset
+        from .models import Menu, PluginRegistry
+
+        admin = get_user_model().objects.create_superuser(
+            'plugin-admin', 'plugin@example.com', 'pass12345'
+        )
+        Menu.objects.create(
+            name='核心菜单', menu_type=2, permission='core:view', plugin_key=''
+        )
+        Menu.objects.create(
+            name='插件菜单', menu_type=2, permission='plugin:view', plugin_key='demo'
+        )
+        with mock.patch.object(PluginRegistry.objects, 'filter',
+                               side_effect=RuntimeError('db unavailable')):
+            permissions = get_effective_permissions(admin)
+            keys = [row.plugin_key for row in visible_menu_queryset(admin)]
+
+        self.assertIn('core:view', permissions)
+        self.assertNotIn('plugin:view', permissions)
+        self.assertNotIn('demo', keys)
+
+    def test_scope_config_failure_denies_scoped_resources(self):
+        from .models import Role, SystemConfig
+        from .scopes import apply_scope_filter
+
+        user = get_user_model().objects.create_user(username='scope-fail-user')
+        role = Role.objects.create(
+            name='范围角色', code='scope_fail', scope_node='dept'
+        )
+        user.roles.add(role)
+        with mock.patch.object(SystemConfig.objects, 'filter',
+                               side_effect=RuntimeError('db unavailable')):
+            result = apply_scope_filter(
+                get_user_model().objects.all(), user, 'rbac.User'
+            )
+        self.assertEqual(result.count(), 0)
+
+    def test_push_error_never_returns_third_party_body(self):
+        from .message_push import ADAPTERS, send_message
+
+        channel = mock.Mock()
+        channel.channel_type = 'webhook'
+        channel.config = {'url': 'https://example.com/hook'}
+        failing_adapter = mock.Mock(side_effect=RuntimeError('token=SECRET123 leaked'))
+        with mock.patch.dict(ADAPTERS, {'webhook': failing_adapter}):
+            result = send_message(channel, '标题', '正文')
+
+        self.assertFalse(result['ok'])
+        self.assertNotIn('SECRET123', result['error'])
+        self.assertIn('RuntimeError', result['error'])
+
+    def test_example_settings_have_no_embedded_secret_or_legacy_token(self):
+        source = (Path(__file__).resolve().parents[2] / 'example/myproject/settings.py').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertNotIn('django-insecure-example-key-for-development-only', source)
+        self.assertIn("secrets.token_urlsafe(32)", source)
+        self.assertIn("os.environ.get('LAYUIX_ALLOW_LEGACY_TOKEN'", source)
+
+    def test_config_templates_require_secret_key_environment(self):
+        template_dir = Path(__file__).resolve().parents[1] / 'settings_templates'
+        for name in ('settings_theme.py', 'settings_rbac.py', 'settings_ops.py',
+                     'settings_ai.py', 'settings_all.py'):
+            source = (template_dir / name).read_text(encoding='utf-8-sig')
+            with self.subTest(template=name):
+                self.assertIn("os.environ.get('DJANGO_SECRET_KEY'", source)
+                self.assertIn('raise ImproperlyConfigured', source)
+                self.assertIn("os.environ.get('DJANGO_DEBUG'", source)

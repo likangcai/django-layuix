@@ -1,6 +1,6 @@
 ﻿# 消息推送管理指南
 
-作者：影子（Yingzi）　版本：v2.7　适用版本：django-layuix 3.1.29+
+作者：影子（Yingzi）　版本：v2.7　适用版本：django-layuix 3.1.30+
 
 ## 结论
 
@@ -94,6 +94,8 @@
 【事实】消息推送始终真实投递，**不提供预览模式**（`dry_run` 已移除）。如需验证配置，用渠道"测试"按钮会真实发送一条测试消息。
 
 【安全】API 返回渠道配置时对 `token`、`secret`、`password`、`api_key`、`access_key`、`webhook`、`url`、`endpoint`、`authorization`、`cookie` 等字段脱敏为 `******`；`headers` 明文展示便于排查，但内部 `Authorization`/`Cookie`/`Token`/`Secret` 值仍脱敏。保存时若值仍为 `******`，服务端保留原值。外发 URL 仅允许 http/https，并拒绝私网、回环、链路本地（含 `169.254.169.254`）、IPv4-mapped IPv6（如 `::ffff:127.0.0.1`）、多播、未指定与保留地址；可通过 `LAYUIX_MESSAGE_ALLOWED_HOSTS` 设置主机白名单。
+
+【边界】第三方响应正文不会进入异常、API 响应或 `MessageSendLog.error`；失败只返回安全错误类别（如 `HTTP 500`）与 `request_id`，未知异常的堆栈仅写服务端日志。
 
 ## 消息模板
 

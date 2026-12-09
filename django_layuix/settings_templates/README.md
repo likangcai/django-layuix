@@ -1,6 +1,6 @@
 ﻿# django-layuix 分场景配置模板
 
-作者：影子（Yingzi）　版本：v1.1　日期：2026-12-08
+作者：影子（Yingzi）　版本：v1.2　日期：2026-12-09
 
 ## 快速开始（单文件，复制即用）
 
@@ -20,7 +20,7 @@
 # 1. 复制对应场景模板的全部内容，粘贴覆盖你项目的 settings.py
 #    例如选全部功能：用 settings_all.py 的内容替换 myproject/settings.py
 
-# 2. 修改「必改」项：SECRET_KEY / ALLOWED_HOSTS / ROOT_URLCONF / WSGI_APPLICATION
+# 2. 设置环境变量 DJANGO_SECRET_KEY / DJANGO_ALLOWED_HOSTS，并修改 ROOT_URLCONF / WSGI_APPLICATION
 
 # 3. 启动（rbac/ops/ai/all 场景需要 migrate + init_menu）
 python manage.py migrate
@@ -31,10 +31,11 @@ python manage.py runserver
 
 ## 修改清单（最小）
 
-每个模板顶部「必改」项：
+每个模板的安全项：
 
-- `SECRET_KEY` — 生产必须替换；模板给出占位符，建议改为 `os.environ['DJANGO_SECRET_KEY']`
-- `ALLOWED_HOSTS` — 你的域名
+- `DJANGO_SECRET_KEY` — 必填环境变量；未设置时模板直接抛出 `ImproperlyConfigured`，不再接受占位密钥
+- `DJANGO_ALLOWED_HOSTS` — 逗号分隔的域名列表
+- `DJANGO_DEBUG` — 默认 `0`；仅本地调试时设为 `1`
 - `ROOT_URLCONF` / `WSGI_APPLICATION` — 官方默认 `djangoproject.urls` / `djangoproject.wsgi.application`，改成你的项目包名
 
 ## 各场景特有配置
@@ -60,7 +61,7 @@ python manage.py runserver
 
 ## 模板设计说明
 
-【事实】**每个场景模板都以 `django-admin startproject` 官方配置为基准，逐字保留其结构与注释，只在必要处做最小改动**（INSTALLED_APPS / MIDDLEWARE / 末尾追加 layui 配置），每个配置项在单文件内只定义一次，无重复覆盖（BASE_DIR / SECRET_KEY / DEBUG / ALLOWED_HOSTS / INSTALLED_APPS / MIDDLEWARE / ROOT_URLCONF / TEMPLATES / WSGI_APPLICATION / DATABASES / AUTH_PASSWORD_VALIDATORS / 国际化 / STATIC_URL / MAILERS），只在必要处加入 django-layuix 的配置段落与注释——不是精简版，便于对照标准 Django 项目理解。
+【事实】**每个场景模板以 `django-admin startproject` 官方配置为基准，保留其结构**（INSTALLED_APPS / MIDDLEWARE / 末尾追加 layui 配置），每个配置项在单文件内只定义一次，无重复覆盖；其中 `SECRET_KEY` / `DEBUG` / `ALLOWED_HOSTS` 改为环境变量驱动，避免使用占位密钥或默认开启调试。
 
 【判断】36 个 `LAYUIX_*`/`LAYUI_*` 配置项没有全部写进模板：常用展示项（LAYUI_CONFIG 8 项）与 Token/安全项显式给出；高级项（iframe、代理信任、cron 等）以注释形式列出或指向 `docs/CONFIG_REFERENCE.md`。全部铺开会让模板臃肿，反而增加阅读负担。
 
@@ -68,5 +69,5 @@ python manage.py runserver
 
 - 【事实】模板**不含演示数据 app**（store/permission_demo），与仓库根目录的 `example/myproject/settings.py` 不同——那个是开发用完整示例
 - 【事实】模板不含任何真实密钥、数据库口令
-- 【判断】生产环境建议用环境变量管理密钥，模板已预留 `os.environ.get` 读取方式
+- 【判断】生产环境必须通过 `DJANGO_SECRET_KEY` 提供密钥；模板已通过 `os.environ.get` 读取，凭据加密密钥仍走 `LAYUIX_OPS_FERNET_KEY`
 - 完整配置项见 `docs/CONFIG_REFERENCE.md`；配置优先级见其第 1.1 节

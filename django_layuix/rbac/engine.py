@@ -177,7 +177,7 @@ def is_full_access(user):
 
 
 def _disabled_plugin_keys():
-    """生效状态为停用的插件键。"""
+    """生效状态为停用的插件键；读取失败时返回 None 表示状态未知。"""
     from .models import PluginRegistry
 
     try:
@@ -185,21 +185,25 @@ def _disabled_plugin_keys():
             is_active=False
         ).exclude(key='permission_catalog').values_list('key', flat=True))
     except Exception:
-        logger.exception('Failed to read disabled plugin keys')
-        return set()
+        logger.exception('Failed to read disabled plugin keys; plugin menus are hidden')
+        return None
+
+
+def _plugin_menu_queryset(queryset, disabled):
+    """按插件启停状态收敛菜单/权限；状态未知时只保留核心（无 plugin_key）项。"""
+    if disabled is None:
+        return queryset.filter(plugin_key='')
+    return queryset.exclude(plugin_key__in=disabled)
 
 
 def get_effective_permissions(user):
     """由生效角色授予的权限码（包含继承权限）。"""
     _, Menu, *_ = _models()
     disabled = _disabled_plugin_keys()
-    if is_full_access(user):
-        return set(Menu.objects.filter(
-            status=True, permission__gt=''
-        ).exclude(plugin_key__in=disabled).values_list('permission', flat=True))
-    return set(Menu.objects.filter(
-        status=True, permission__gt='', roles__id__in=get_effective_role_ids(user)
-    ).exclude(plugin_key__in=disabled).values_list('permission', flat=True).distinct())
+    queryset = Menu.objects.filter(status=True, permission__gt='')
+    if not is_full_access(user):
+        queryset = queryset.filter(roles__id__in=get_effective_role_ids(user))
+    return set(_plugin_menu_queryset(queryset, disabled).values_list('permission', flat=True).distinct())
 
 
 def visible_menu_queryset(user, scope='backend'):
@@ -207,12 +211,17 @@ def visible_menu_queryset(user, scope='backend'):
     _, Menu, *_ = _models()
     visibility_field = 'frontend_visible' if scope == 'frontend' else 'backend_visible'
     filters = {'status': True, 'visible': True, visibility_field: True}
-    hidden_plugin_keys = set(_disabled_plugin_keys()) | {'permission_catalog'}
-    if is_full_access(user):
-        return Menu.objects.filter(**filters).exclude(plugin_key__in=hidden_plugin_keys)
-    return Menu.objects.filter(
-        **filters, roles__id__in=get_effective_role_ids(user)
-    ).exclude(plugin_key__in=hidden_plugin_keys).distinct()
+    disabled = _disabled_plugin_keys()
+    queryset = Menu.objects.filter(**filters)
+    if not is_full_access(user):
+        queryset = queryset.filter(roles__id__in=get_effective_role_ids(user))
+    if disabled is None:
+        # 插件状态未知时 fail-closed：仅核心菜单可见，系统管理仍可进入。
+        queryset = queryset.filter(plugin_key='')
+    else:
+        hidden_plugin_keys = set(disabled) | {'permission_catalog'}
+        queryset = queryset.exclude(plugin_key__in=hidden_plugin_keys)
+    return queryset.distinct()
 
 
 def get_max_roles_per_user():

@@ -5,8 +5,16 @@
 # @FileName  : scopes.py
 # -----------------------------
 """1.4.1 可选数据范围层。除非业务模型显式声明 ``SCOPE_FIELD`` 且角色配置了 ``scope_node``，否则不会过滤任何数据库查询。"""
+import logging
+
 from django.conf import settings
 from django.db import models
+
+logger = logging.getLogger(__name__)
+
+
+class ScopeConfigError(Exception):
+    """数据范围字段注册表读取/解析失败。"""
 
 
 def get_scope_hierarchy():
@@ -141,8 +149,10 @@ def get_scope_fields():
             stored = json.loads(row.value or '{}')
             if isinstance(stored, dict):
                 fields.update({str(key): str(value) for key, value in stored.items() if value})
-    except Exception:
-        pass
+    except Exception as exc:
+        # 配置损坏或查询失败时不能静默丢掉自定义绑定，否则资源会退回“不过滤”。
+        logger.exception('Failed to load scope field registry')
+        raise ScopeConfigError('数据范围字段配置读取失败') from exc
     return fields
 
 
@@ -164,7 +174,11 @@ def apply_scope_filter(queryset, user, resource=None):
         return queryset.none()
 
     key = resource_key(resource or getattr(queryset, 'model', None))
-    scope_field = get_scope_fields().get(key, '')
+    try:
+        scope_field = get_scope_fields().get(key, '')
+    except ScopeConfigError:
+        # 注册表不可信时拒绝所有带范围用户的查询，避免跨资源越权。
+        return queryset.none()
     if not scope_field:
         scope_field = getattr(getattr(queryset, 'model', None), 'SCOPE_FIELD', '')
     if not scope_field:

@@ -152,7 +152,7 @@ Token 模式不需要 `CORS_ALLOW_CREDENTIALS=True`；若同时保留 Session，
 ```python
 TOKEN_EXPIRE_SECONDS = 86400
 LAYUI_JWT_ISSUER = 'django-layuix'
-LAYUIX_ALLOW_LEGACY_TOKEN = True
+LAYUIX_ALLOW_LEGACY_TOKEN = False  # 示例/模板默认关闭；不设置时库级兼容默认仍为 True
 LAYUIX_TOKEN_CACHE_PREFIX = 'layuix:auth:'
 LAYUIX_API_PREFIXES = ['/admin/api/']
 LAYUIX_PUBLIC_API_PATHS = ['/admin/api/rbac/login/', '/admin/api/rbac/register/']

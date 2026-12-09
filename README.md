@@ -248,7 +248,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.29',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.30',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -366,7 +366,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.29） |
+| `system_version` | 版本号 | 包版本（当前 3.1.30） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -420,7 +420,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | `LAYUIX_API_PREFIXES` | 应用来源防护的管理 API 路径前缀 | `['/admin/api/']` |
 | `TOKEN_EXPIRE_SECONDS` | Token 有效期（秒） | 86400 |
 | `LAYUI_JWT_ISSUER` | JWT `iss` 声明 | `django-layuix` |
-| `LAYUIX_ALLOW_LEGACY_TOKEN` | 是否兼容升级前两段式 Token | True |
+| `LAYUIX_ALLOW_LEGACY_TOKEN` | 是否兼容升级前两段式 Token | True（库级兼容）；示例与配置模板显式设为 False |
 | `LAYUIX_TOKEN_CACHE_PREFIX` | Token 状态缓存键前缀 | `layuix:auth:` |
 | `LAYUI_ALLOW_QUERY_TOKEN` | 是否允许普通 API 通过 `?token=` 传 Token（不推荐） | False |
 | `LAYUIX_SCOPE_HIERARCHY` | 数据作用域层级 | `[]` |
@@ -1482,7 +1482,7 @@ django-layuix 支持中英文双语，分两层实现：
 
 ### 浅色/深色/高对比度三套主题
 
-> **版本**: 3.1.29+ | **更新**: 2026-12-09
+> **版本**: 3.1.30+ | **更新**: 2026-12-09
 
 django-layuix 内置浅色、深色、高对比度三套主题切换功能：
 
