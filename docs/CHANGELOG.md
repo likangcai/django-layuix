@@ -9,12 +9,23 @@
 
 ## [Unreleased]
 
+## [3.1.26] - 2026-12-09
+
+### 🔍 租户链路与复查修复
+- 🔴 **授权租户在授权时固定** — 授权码与设备码在授权/确认时记录 `tenant_id`，兑换与轮询沿用该声明；OAuth2 refresh 沿用原令牌租户声明，多租户无租户上下文的授权码请求返回 `invalid_request`，租户不可访问时拒绝兑换
+- 🟠 **RBAC 刷新租户不漂移** — `rotate_refresh_token()` 沿用原刷新令牌的 `tenant_id`；`tenant_id` 加入保留字段，`extra_data` 不能覆盖；资源所有者被禁用时 refresh 返回 `invalid_grant`
+- 🟠 **`get_active_tenant_id()` 加固** — 单租户模式不采信会话/令牌租户，仅回退有效成员租户；多租户下仅接受当前用户可访问且已认证的租户声明，再回退有效成员租户
+- 🟠 **单租户批量任务列表过滤** — `GET /batch-tasks/` 按 `tenant_key=''` 过滤，避免多租户任务混入单租户列表
+- 🟡 **示例 `.env` 加载器与名称校验** — `example/myproject/settings.py` 轻量加载 `example/.env`（不覆盖已有进程环境变量）；非 SQLite 引擎必须提供 `LAYUIX_DB_NAME`，否则启动时报 `ImproperlyConfigured`
+- 🟡 **ABAC 命中日志深拷贝** — `get_abac_hit_log()` 逐条深拷贝，调用方修改嵌套对象不会污染内部日志
+- 🟡 **消息模板默认清除作用域修正** — 更新默认模板时按模板自身 `tenant_id` 清除旧默认标记，避免跨租户误清除
+
 ## [3.1.25] - 2026-12-09
 
 ### 🔧 本轮修复
 - 🟠 **示例工程数据库配置改为环境变量驱动、移除明文数据库口令** — 数据库连接信息不再硬编码在示例 settings 中，口令只通过环境变量提供
 - 🟡 **新增 `example/.env.example` 占位** — 给出 `LAYUIX_DB_*` 变量清单与占位值，避免提交真实凭据
-- 🟡 **删除注释掉的旧 `DATABASES` 块** — 清理示例配置中的历史残留，避免误用旧连接参数
+- 🟡 **将 `DATABASES` 块改为环境变量驱动** — 示例连接参数改由 `LAYUIX_DB_*` 环境变量提供，不再保留旧连接参数
 - 🟡 **`system_version` 改为读取 `django_layuix.__version__`** — 示例侧边栏版本随包版本自动同步，不再手写固定版本
 - 🟠 **恢复 SQLite 默认以避免 CI/示例零依赖运行受阻** — 未设置数据库环境变量时直接使用 SQLite，示例无需额外服务即可运行
 

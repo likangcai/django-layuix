@@ -1409,7 +1409,7 @@ def message_template_update(request, pk):
 
         with transaction.atomic():
             if 'is_default' in updated and row.is_default:
-                _clear_default_template(row.template_type, tenant_id, exclude_pk=row.pk)
+                _clear_default_template(row.template_type, row.tenant_id, exclude_pk=row.pk)
             if clear_target_type:
                 _clear_default_template(clear_target_type, row.tenant_id, exclude_pk=row.pk)
             row.save(update_fields=set(updated) | {'update_time'})

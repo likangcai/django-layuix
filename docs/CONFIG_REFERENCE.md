@@ -80,6 +80,8 @@
 
 【事实】示例默认 SQLite；MySQL 通过 `LAYUIX_DB_*` 环境变量配置，参见 `example/.env.example`。
 
+【事实】`example/myproject/settings.py` 会自动轻量加载 `example/.env`（不引入新依赖，也不覆盖已存在的进程环境变量）；`LAYUIX_DB_NAME` 仅非 SQLite 引擎使用，非 SQLite 必须提供该变量，否则启动时抛出 `ImproperlyConfigured`；SQLite 库名固定为 `db.sqlite3`。
+
 ## 5. 配置建议
 
 - 【判断】展示类配置优先用后台「系统配置」，改后无需重启；需要版本化管理的（如系统名）可在 settings.py 配置，3.1.12 起不会被库默认值覆盖。

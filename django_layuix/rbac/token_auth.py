@@ -26,10 +26,11 @@ from .models import AuthToken
 
 RESERVED_TOKEN_FIELDS = {
     'user_id', 'username', 'exp', 'iat', 'active_roles',
-    'jti', 'sub', 'iss',
+    'jti', 'sub', 'iss', 'tenant_id',
 }
 DEFAULT_ISSUER = 'django-layuix'
 RESERVED_TOKEN_FIELDS.add('token_use')
+_UNSET_TENANT = object()
 
 
 def _token_expire_seconds():
@@ -146,7 +147,8 @@ def _issue_signed_token(user, payload):
     return '%s.%s.%s' % (header_b64, payload_b64, _b64url_encode(signature))
 
 
-def generate_token_pair(user, extra_data=None, active_roles=None, request=None):
+def generate_token_pair(user, extra_data=None, active_roles=None, request=None,
+                        tenant_id=_UNSET_TENANT):
     """签发 access/refresh 令牌对，并持久化刷新令牌状态。"""
     issued = int(time.time())
     ttl = _token_expire_seconds()
@@ -156,7 +158,9 @@ def generate_token_pair(user, extra_data=None, active_roles=None, request=None):
     jti = secrets.token_hex(32)
     refresh_jti = secrets.token_hex(32)
     roles = _active_roles_payload(user, active_roles)
-    tenant_id = get_active_tenant_id(request=request, user=user)
+    if tenant_id is _UNSET_TENANT:
+        tenant_id = get_active_tenant_id(request=request, user=user)
+    tenant_id = int(tenant_id) if tenant_id else None
 
     payload = {
         'sub': str(user.id),
@@ -398,6 +402,7 @@ def rotate_refresh_token(refresh_token, request=None):
             roles = payload.get('active_roles')
             pair = generate_token_pair(
                 user, active_roles=roles, request=request,
+                tenant_id=payload.get('tenant_id'),
             )
     except Exception as exc:
         return {'valid': False, 'error': 'Refresh token rotation failed: %s' % exc}

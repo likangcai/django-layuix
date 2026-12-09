@@ -257,10 +257,23 @@ def oauth2_authorize(request):
         )
 
     nonce = oauth2_param(params, 'nonce')
+    tenant_id = get_active_tenant_id(request=request, user=request.user)
     if response_type == 'code':
-        row = create_oauth2_authorization_code(
-            client, request.user, redirect_uri, scopes, challenge, method, nonce=nonce
-        )
+        if multi_tenant_enabled() and not tenant_id:
+            return _oauth2_error(
+                'invalid_request', 'No tenant context',
+                redirect_uri=redirect_uri, state=state, fragment=use_fragment,
+            )
+        try:
+            row = create_oauth2_authorization_code(
+                client, request.user, redirect_uri, scopes, challenge, method,
+                nonce=nonce, tenant_id=tenant_id,
+            )
+        except ValueError:
+            return _oauth2_error(
+                'invalid_request', 'No tenant context',
+                redirect_uri=redirect_uri, state=state, fragment=use_fragment,
+            )
         payload = {'code': row.code, 'redirect_uri': redirect_uri}
         if state:
             payload['state'] = state
@@ -268,7 +281,6 @@ def oauth2_authorize(request):
             return _oauth2_redirect(redirect_uri, payload)
         return _oauth2_json(payload)
 
-    tenant_id = get_active_tenant_id(request=request, user=request.user)
     if response_type == 'id_token':
         callback_params = {
             'id_token': issue_oidc_id_token(
@@ -317,10 +329,12 @@ def oauth2_token(request):
         )
         if not row:
             return _oauth2_error('invalid_grant', error_description)
+        if multi_tenant_enabled() and (not row.tenant_id or not can_access_tenant(row.user, row.tenant_id)):
+            return _oauth2_error('invalid_grant', 'Tenant no longer accessible')
+        tenant_id = row.tenant_id
         result = issue_oauth2_token_pair(
             client, user=row.user, scopes=row.scopes,
-            tenant_id=get_active_tenant_id(user=row.user),
-            grant_type=grant_type,
+            tenant_id=tenant_id, grant_type=grant_type,
         )
         if has_openid_scope(row.scopes):
             code_value = oauth2_param(body, 'code')
@@ -328,8 +342,7 @@ def oauth2_token(request):
                 client, user=row.user, scopes=row.scopes, nonce=row.nonce,
                 access_token=result['access_token'], code=code_value,
                 auth_time=row.create_time or timezone.now(),
-                tenant_id=get_active_tenant_id(user=row.user),
-                issuer=oidc.resolve_issuer(request),
+                tenant_id=tenant_id, issuer=oidc.resolve_issuer(request),
             )
         return _oauth2_json(result)
 
@@ -364,6 +377,11 @@ def oauth2_token(request):
             )
             if not record:
                 return _oauth2_error('invalid_grant', 'Invalid refresh token')
+            if record.user_id and not getattr(record.user, 'is_active', False):
+                return _oauth2_error('invalid_grant', 'Resource owner disabled')
+            tenant_id = payload.get('tenant_id') if multi_tenant_enabled() else None
+            if multi_tenant_enabled() and (not tenant_id or not can_access_tenant(record.user, tenant_id)):
+                return _oauth2_error('invalid_grant', 'Tenant no longer accessible')
             scopes = normalize_oauth2_scope(
                 oauth2_param(body, 'scope') or ' '.join(record.scopes or [])
             )
@@ -378,7 +396,7 @@ def oauth2_token(request):
                 return _oauth2_error('invalid_grant', 'Invalid refresh token')
             result = issue_oauth2_token_pair(
                 client, user=record.user, scopes=scopes,
-                tenant_id=get_active_tenant_id(user=record.user),
+                tenant_id=tenant_id,
                 family_id=payload.get('family_id'), grant_type=grant_type,
             )
             return _oauth2_json(result)
@@ -389,9 +407,11 @@ def oauth2_token(request):
         )
         if not row:
             return _oauth2_error(error_description, error_description)
+        if multi_tenant_enabled() and (not row.tenant_id or not can_access_tenant(row.user, row.tenant_id)):
+            return _oauth2_error('invalid_grant', 'Tenant no longer accessible')
         result = issue_oauth2_token_pair(
             client, user=row.user, scopes=row.scopes,
-            tenant_id=get_active_tenant_id(user=row.user), grant_type=grant_type,
+            tenant_id=row.tenant_id, grant_type=grant_type,
         )
         return _oauth2_json(result)
 
@@ -508,7 +528,8 @@ def oauth2_device_confirm(request):
     action = oauth2_param(body, 'action') or 'approve'
     approved = action.lower() not in ('deny', 'denied', 'reject', 'rejects')
     row, error_description = confirm_oauth2_device_code(
-        oauth2_param(body, 'user_code'), request.user, approved=approved
+        oauth2_param(body, 'user_code'), request.user, approved=approved,
+        tenant_id=get_active_tenant_id(request=request, user=request.user),
     )
     if not row:
         return _oauth2_error(error_description, error_description)
@@ -1160,8 +1181,11 @@ def batch_task_list(request):
         return error_response('Method not allowed', 405)
     queryset = BatchTask.objects.all()
     tenant_id = _batch_task_tenant_id(request)
-    if multi_tenant_enabled():
-        queryset = queryset.filter(tenant_id=tenant_id) if tenant_id else queryset.none()
+    if multi_tenant_enabled() and not tenant_id:
+        queryset = queryset.none()
+    else:
+        scope_key = ('t:%s' % tenant_id) if tenant_id else ''
+        queryset = queryset.filter(tenant_key=scope_key)
     status = request.GET.get('status')
     if status:
         queryset = queryset.filter(status=status)
@@ -1207,14 +1231,15 @@ def batch_task_update(request):
         'message': message, 'owner': request.user,
     }
     scope_key = ''
+    lookup = {'task_key': task_key, 'tenant_id__isnull': True}
     if multi_tenant_enabled():
         tenant_id = _batch_task_tenant_id(request)
         if not tenant_id:
             return error_response('当前请求没有可用租户', 403)
         scope_key = 't:%s' % tenant_id
         defaults['tenant_id'] = tenant_id
+        lookup = {'task_key': task_key, 'tenant_id': tenant_id}
     defaults['tenant_key'] = scope_key
-    lookup = {'task_key': task_key, 'tenant_key': scope_key}
     row, _created = BatchTask.objects.update_or_create(defaults=defaults, **lookup)
     return success_response({
         'task_key': row.task_key, 'status': row.status,

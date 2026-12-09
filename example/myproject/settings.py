@@ -14,6 +14,24 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+
+def _load_local_dotenv(path):
+    """轻量加载 example/.env；不引入新依赖，也不覆盖已存在的进程环境变量。"""
+    if not path.is_file():
+        return
+    for raw_line in path.read_text(encoding='utf-8-sig').splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith('#') or '=' not in line:
+            continue
+        key, value = line.split('=', 1)
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
+_load_local_dotenv(BASE_DIR / '.env')
+
 # 开发模式：将 django-layuix 源码目录添加到 Python 路径
 # 这样 example 项目会优先使用本地的 django-layuix 源码，而不是 pip 安装的包
 django_layuix_src = str(BASE_DIR.parent)  # 指向 django_layuix 项目根目录
@@ -46,8 +64,6 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
 ]
-
-AUTH_USER_MODEL = 'django_layuix_rbac.UserProfile'
 
 # ============================================================
 # ② 中间件：不要加 XFrameOptionsMiddleware（否则 iframe 子页面无法加载）
@@ -92,8 +108,15 @@ DATABASES = {
 if 'sqlite3' in DB_ENGINE:
     DATABASES['default']['NAME'] = BASE_DIR / 'db.sqlite3'
 else:
+    db_name = os.environ.get('LAYUIX_DB_NAME', '').strip()
+    if not db_name:
+        from django.core.exceptions import ImproperlyConfigured
+
+        raise ImproperlyConfigured(
+            'LAYUIX_DB_NAME is required when LAYUIX_DB_ENGINE is not SQLite'
+        )
     DATABASES['default'].update({
-        'NAME': os.environ.get('LAYUIX_DB_NAME', ''),
+        'NAME': db_name,
         'USER': os.environ.get('LAYUIX_DB_USER', ''),
         'PASSWORD': os.environ.get('LAYUIX_DB_PASSWORD', ''),
         'HOST': os.environ.get('LAYUIX_DB_HOST', '127.0.0.1'),

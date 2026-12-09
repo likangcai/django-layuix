@@ -11,6 +11,7 @@
 【事实】所有 OAuth2 专用端点均返回 RFC 标准顶层字段与标准 `error` / `error_description`，不再套项目内部 `{code, msg, data}`。
 【判断】OAuth2 access token 与项目自带 `AuthToken` 是两套凭证，`token_use` 严格隔离；默认不能用 OAuth2 token 调用既有 RBAC API。
 【事实】OpenID Connect 已实现：discovery、JWKS、RS256 `id_token` 与 RSA 密钥轮换；`access_token` / `refresh_token` 继续保持 HS256 与 `token_use` 隔离。
+【事实】授权码与设备码在授权/确认时记录租户；授权码兑换、设备轮询与 refresh 均沿用原租户声明，不随当前会话租户漂移。用户被禁用后 refresh 被拒绝；多租户开启且无租户上下文时，授权码请求被拒绝。
 【本期不做】动态客户端注册、租户级 OAuth2 客户端隔离。
 【边界】不存在 `/oauth/token` 路径；OIDC discovery 与 JWKS 位于 `/admin/api/rbac/oidc/` 前缀下。
 
@@ -150,6 +151,8 @@ curl -X POST 'http://127.0.0.1:8000/admin/api/rbac/oauth2/token/' \
 
 【判断】机密客户端应在服务端保存 `client_secret`；SPA 等公开客户端只使用 PKCE，不分发 `client_secret`，且授权码流程必须携带 `code_challenge`，兑换时 challenge 缺失或校验失败返回 `invalid_grant`。
 
+【事实】多租户开启时，授权码在 authorize 时记录当前用户已校验的租户 `tenant_id`；无租户上下文时 authorize 返回 `invalid_request`（`error_description: No tenant context`），不签发授权码。兑换时使用该授权码记录的租户，若该租户已不可访问则返回 `invalid_grant`；单租户下授权码租户为空。
+
 ### 2.4 读取用户信息
 
 ```bash
@@ -210,6 +213,8 @@ curl -u 'demo-spa:secret' -X POST '.../oauth2/token/' \
 
 【事实】refresh token 必须验签并校验客户端、状态与有效期；成功后轮换新旧令牌。可通过 `scope` 缩小权限，但不得超出原授权范围。
 
+【事实】refresh 沿用原令牌中的 `tenant_id`，不重新读取当前会话租户；原租户不可访问时返回 `invalid_grant`。用户被禁用后 refresh 同样被拒绝，返回 `invalid_grant`（`error_description: Resource owner disabled`）。
+
 ## 5. 令牌自省与撤销
 
 ### 5.1 introspect
@@ -263,6 +268,8 @@ curl -u 'device-app:secret' -X POST '.../oauth2/device_authorize/' \
 ### 6.2 用户确认
 
 用户在浏览器登录后台后向 `/oauth2/device/confirm/` POST `user_code` 与 `action`（`approve` / `deny`）。确认成功后设备端再次轮询 token。
+
+【事实】设备码在用户确认时记录当前租户；多租户开启且确认用户无可访问租户时，设备确认返回 `invalid_request`。设备端轮询与后续 refresh 沿用该租户声明，不读取设备端自身的租户上下文。
 
 ### 6.3 设备端轮询
 
@@ -320,7 +327,9 @@ curl -u 'device-app:secret' -X POST '.../oauth2/token/' \
 | `response_type` 非法或客户端无对应 grant | `unsupported_response_type` |
 | `scope` 超出客户端范围 | `invalid_scope` |
 | 客户端不允许该 grant | `unauthorized_client` |
-| 授权码重放、过期、PKCE 失败（含公开客户端兑换时无 challenge）、refresh 验签失败 | `invalid_grant` |
+| 授权码重放、过期、PKCE 失败（含公开客户端兑换时无 challenge）、refresh 验签失败、原租户不可访问 | `invalid_grant` |
+| 多租户开启且授权码请求无租户上下文 / 设备确认无可访问租户 | `invalid_request` |
+| 用户被禁用后的 refresh | `invalid_grant` |
 | 未知 grant_type | `unsupported_grant_type` |
 | `userinfo` 缺少/无效 Bearer token | `invalid_token`（401，带 `WWW-Authenticate`） |
 | 设备未确认 / 轮询过快 / 过期 / 拒绝 | `authorization_pending` / `slow_down` / `expired_token` / `access_denied` |
@@ -330,7 +339,7 @@ curl -u 'device-app:secret' -X POST '.../oauth2/token/' \
 ## 9. 明确不做的边界
 
 - 不做动态客户端注册；客户端由管理端写入 `OAuth2Client`。
-- 不做租户级 OAuth2 客户端隔离；多租户仅作为可选 `tenant_id` 声明写入令牌。
+- 不做租户级 OAuth2 客户端隔离；多租户仅作为可选 `tenant_id` 声明写入令牌，且该声明在授权时固定、后续沿用。
 - 不做 OIDC 动态密钥发布/删除；轮换只新增密钥并保留旧公钥用于验签。
 
 ## 10. 验收清单
@@ -341,6 +350,9 @@ curl -u 'device-app:secret' -X POST '.../oauth2/token/' \
 - [ ] 授权码 + PKCE S256、plain PKCE 全流程可用；授权码一次性，PKCE 失败无法换 token；公开客户端缺少 `code_challenge` 时 authorize 返回 `invalid_request`、兑换时无 challenge 返回 `invalid_grant`，机密客户端维持原状。
 - [ ] `client_credentials`、`password`、`refresh_token`、`device_code` 均能换 token，且校验客户端 `grant_types`。
 - [ ] refresh token 验签通过才允许轮换；篡改签名返回 `invalid_grant`。
+- [ ] 多租户开启且无租户上下文时，授权码 authorize 请求返回 `invalid_request`，不签发授权码。
+- [ ] 授权码与设备码在授权/确认时记录租户，兑换、轮询与 refresh 沿用原租户声明；原租户不可访问时返回 `invalid_grant`。
+- [ ] 用户被禁用后 refresh 返回 `invalid_grant`。
 - [ ] `introspect` 对有效/撤销令牌分别返回标准字段与 `{"active": false}`。
 - [ ] `revoke` 客户端认证成功后返回 200 空响应体；撤销 refresh 后同族 access 立即失效。
 - [ ] 设备码从 `authorization_pending` 经确认后成功换 token，并支持 `slow_down` / `expired_token` / `access_denied`。

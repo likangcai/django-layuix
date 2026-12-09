@@ -53,15 +53,20 @@ def multi_tenant_enabled():
 
 
 def get_active_tenant_id(request=None, user=None):
-    """获取当前租户 ID：会话/令牌声明先校验访问权限，再回退用户默认租户。"""
+    """获取当前租户 ID：仅多租户模式返回租户，且所有候选都必须通过成员校验。"""
     active_user = user if user is not None else (
         getattr(request, 'user', None) if request is not None else None
     )
-    if request is not None:
-        candidates = []
-        if hasattr(request, 'session'):
-            candidates.append(request.session.get(TENANT_SESSION_KEY))
-        candidates.append(getattr(active_user, '_layui_tenant_id', None))
+    if active_user is None or not getattr(active_user, 'is_authenticated', False):
+        return None
+
+    if multi_tenant_enabled():
+        session_tenant = None
+        if request is not None and hasattr(request, 'session'):
+            owner = getattr(request, 'user', None)
+            if owner is None or getattr(owner, 'pk', None) == getattr(active_user, 'pk', None):
+                session_tenant = request.session.get(TENANT_SESSION_KEY)
+        candidates = (session_tenant, getattr(active_user, '_layui_tenant_id', None))
         for candidate in candidates:
             if not candidate:
                 continue
@@ -69,20 +74,18 @@ def get_active_tenant_id(request=None, user=None):
                 tenant_id = int(candidate)
             except (TypeError, ValueError):
                 continue
-            if active_user is None or can_access_tenant(active_user, tenant_id):
+            if can_access_tenant(active_user, tenant_id):
                 return tenant_id
-    if active_user is not None and getattr(active_user, 'is_authenticated', False):
-        membership = TenantMembership.objects.filter(
-            user=active_user, status=True, tenant__status=True, is_default=True
-        ).select_related('tenant').first()
-        if membership:
-            return membership.tenant_id
-        membership = TenantMembership.objects.filter(
-            user=active_user, status=True, tenant__status=True
-        ).select_related('tenant').order_by('id').first()
-        if membership:
-            return membership.tenant_id
-    return None
+
+    membership = TenantMembership.objects.filter(
+        user=active_user, status=True, tenant__status=True, is_default=True
+    ).select_related('tenant').first()
+    if membership:
+        return membership.tenant_id
+    membership = TenantMembership.objects.filter(
+        user=active_user, status=True, tenant__status=True
+    ).select_related('tenant').order_by('id').first()
+    return membership.tenant_id if membership else None
 
 
 def get_active_tenant(request=None, user=None):
@@ -603,10 +606,16 @@ def revoke_oauth2_token(token, client=None, token_type_hint=None):
 
 def create_oauth2_authorization_code(client, user, redirect_uri, scopes,
                                      code_challenge='', code_challenge_method='',
-                                     nonce=''):
-    """创建一次性授权码，默认有效期 10 分钟；OIDC nonce 随授权码持久化。"""
+                                     nonce='', tenant_id=None):
+    """创建一次性授权码，默认有效期 10 分钟；OIDC nonce 与租户随授权码持久化。"""
     code = secrets.token_urlsafe(32)
     code_challenge_method = normalize_oauth2_pkce(code_challenge, code_challenge_method) or ''
+    if multi_tenant_enabled():
+        if not can_access_tenant(user, tenant_id):
+            raise ValueError('invalid tenant context')
+        tenant_id = int(tenant_id)
+    else:
+        tenant_id = None
     return OAuth2AuthorizationCode.objects.create(
         code=code, client=client, user=user,
         redirect_uri=redirect_uri,
@@ -614,6 +623,7 @@ def create_oauth2_authorization_code(client, user, redirect_uri, scopes,
         code_challenge=str(code_challenge or ''),
         code_challenge_method=code_challenge_method,
         nonce=str(nonce or ''),
+        tenant_id=tenant_id,
         expires_at=timezone.now() + timedelta(minutes=10),
     )
 
@@ -674,7 +684,7 @@ def create_oauth2_device_code(client, scopes, verification_uri, interval=5, expi
     raise ValueError('无法生成唯一设备码')
 
 
-def confirm_oauth2_device_code(user_code, user, approved=True):
+def confirm_oauth2_device_code(user_code, user, approved=True, tenant_id=None):
     """登录用户确认或拒绝设备授权，返回 (row, 错误描述)。"""
     with transaction.atomic():
         row = OAuth2DeviceCode.objects.select_for_update().filter(
@@ -686,14 +696,21 @@ def confirm_oauth2_device_code(user_code, user, approved=True):
             row.status = OAuth2DeviceCode.STATUS_EXPIRED
             row.save(update_fields=['status', 'update_time'])
             return None, 'expired_token'
+        if approved and multi_tenant_enabled():
+            if not can_access_tenant(user, tenant_id):
+                return None, 'invalid_request'
+            tenant_id = int(tenant_id)
+        else:
+            tenant_id = None
         row.user = user
+        row.tenant_id = tenant_id
         row.status = (
             OAuth2DeviceCode.STATUS_APPROVED if approved
             else OAuth2DeviceCode.STATUS_DENIED
         )
         if not approved:
             row.used_at = timezone.now()
-        row.save(update_fields=['user', 'status', 'used_at', 'update_time'])
+        row.save(update_fields=['user', 'tenant_id', 'status', 'used_at', 'update_time'])
         return row, None
 
 

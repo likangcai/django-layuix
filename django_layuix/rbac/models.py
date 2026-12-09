@@ -891,6 +891,10 @@ class OAuth2AuthorizationCode(models.Model):
         max_length=255, blank=True, default='', verbose_name='OIDC nonce',
         help_text='OIDC 授权请求中的 nonce，原样写入 id_token',
     )
+    tenant_id = models.BigIntegerField(
+        null=True, blank=True, verbose_name='授权时租户',
+        help_text='授权请求发生时用户选择的租户；兑换时沿用，避免租户漂移',
+    )
     expires_at = models.DateTimeField(verbose_name='过期时间', help_text='授权码过期时间，默认签发后 10 分钟')
     used_at = models.DateTimeField(
         null=True, blank=True, verbose_name='使用时间', help_text='授权码被消费的时间，非空表示已使用',
@@ -1023,6 +1027,10 @@ class OAuth2DeviceCode(models.Model):
     scopes = models.JSONField(
         default=list, blank=True, verbose_name='权限范围', help_text='设备授权请求的 scope 列表',
     )
+    tenant_id = models.BigIntegerField(
+        null=True, blank=True, verbose_name='授权时租户',
+        help_text='用户确认设备授权时选择的租户；轮询时沿用，避免租户漂移',
+    )
     status = models.CharField(
         max_length=20, default=STATUS_PENDING, verbose_name='状态',
         help_text='状态：pending/approved/denied/used/expired',
@@ -1118,8 +1126,12 @@ class BatchTask(models.Model):
 
     def save(self, *args, **kwargs):
         self.tenant_key = ('t:%s' % self.tenant_id) if self.tenant_id else ''
-        if kwargs.get('update_fields') is not None:
-            kwargs['update_fields'] = set(kwargs['update_fields']) | {'tenant_key'}
+        update_fields = kwargs.get('update_fields')
+        if update_fields is not None:
+            fields = set(update_fields)
+            if fields:
+                fields.add('tenant_key')
+            kwargs['update_fields'] = fields
         return super().save(*args, **kwargs)
 
     def __str__(self):

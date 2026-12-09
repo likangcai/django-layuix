@@ -1,6 +1,6 @@
 ﻿# -*- coding: utf-8 -*-
 # -----------------------------
-# @Author    : 影子
+# @Author    : 影子（Yingzi）
 # @Date      : 2026-11-26 22:19
 # @FileName  : tests.py
 # -----------------------------
@@ -3154,6 +3154,19 @@ class SsrfGuardTests(SimpleTestCase):
                 with self.assertRaises(MessagePushError):
                     _validate_webhook_url(url)
 
+    def test_multicast_unspecified_and_reserved_addresses_are_rejected(self):
+        """组播、未指定与保留地址必须被真实校验拒绝。"""
+        from .message_push import MessagePushError, _validate_webhook_url
+
+        for url in (
+            'http://224.0.0.1/hook',
+            'http://0.0.0.0/hook',
+            'http://240.0.0.1/hook',
+        ):
+            with self.subTest(url=url):
+                with self.assertRaises(MessagePushError):
+                    _validate_webhook_url(url)
+
     def test_private_dns_answer_is_rejected(self):
         import socket
         from .message_push import MessagePushError, _validate_webhook_url
@@ -3238,6 +3251,25 @@ class AbacHitLogTests(SimpleTestCase):
         self.assertEqual(get_abac_hit_log()[0]['expression'], 'flag_0')
         self.assertEqual(clear_abac_hit_log(), 3)
         self.assertEqual(get_abac_hit_log(), [])
+
+    def test_nested_hit_log_context_and_matched_rules_are_deep_copied(self):
+        """修改返回值的嵌套结构不得污染内部命中日志。"""
+        from .abac import ABAC_HIT_LOG, get_abac_hit_log, record_abac_hit
+
+        record_abac_hit(
+            'resource.owner_id == user.id',
+            context={'user': {'id': 7}, 'resource': {'owner_id': 7}},
+            allowed=True, reason='match', matched_rules=['rule-owner'],
+        )
+        snapshot = get_abac_hit_log()
+        snapshot[0]['context']['user']['id'] = 999
+        snapshot[0]['context_summary']['resource']['owner_id'] = 999
+        snapshot[0]['matched_rules'].append('injected')
+
+        internal = ABAC_HIT_LOG[0]
+        self.assertEqual(internal['context']['user']['id'], 7)
+        self.assertEqual(internal['context_summary']['resource']['owner_id'], 7)
+        self.assertEqual(internal['matched_rules'], ['rule-owner'])
 
 
 class I18nCoverageTests(SimpleTestCase):
@@ -8845,3 +8877,394 @@ class MenuOrderProtectionTests(TestCase):
 
         menu.refresh_from_db()
         self.assertNotEqual(menu.sort, 99, '--force 应重置为标准排序')
+
+
+class TenantSecurityRegressionTests(TestCase):
+    """租户上下文固化回归：解析、OAuth2/设备码、刷新、令牌与批量任务。"""
+
+    REDIRECT_URI = 'https://client.example/callback'
+    AUTHORIZE_URL = '/admin/api/rbac/oauth2/authorize/'
+    TOKEN_URL = '/admin/api/rbac/oauth2/token/'
+    TENANT_SWITCH_URL = '/admin/api/rbac/tenants/switch/'
+    DEVICE_AUTHORIZE_URL = '/admin/api/rbac/oauth2/device_authorize/'
+    DEVICE_CONFIRM_URL = '/admin/api/rbac/oauth2/device/confirm/'
+    DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code'
+
+    def setUp(self):
+        from .models import OAuth2Client, Tenant, TenantMembership
+
+        User = get_user_model()
+        self.user = User.objects.create_user(
+            username='tenant-reg-user', password='pass12345',
+        )
+        self.other = User.objects.create_user(
+            username='tenant-reg-other', password='pass12345',
+        )
+        self.admin = User.objects.create_superuser(
+            username='tenant-reg-admin', password='pass12345',
+            email='tenant-reg-admin@example.com',
+        )
+        self.tenant_a = Tenant.objects.create(name='租户A', code='reg-tenant-a', status=True)
+        self.tenant_b = Tenant.objects.create(name='租户B', code='reg-tenant-b', status=True)
+        self.member_a = TenantMembership.objects.create(
+            tenant=self.tenant_a, user=self.user, status=True,
+        )
+        self.member_b = TenantMembership.objects.create(
+            tenant=self.tenant_b, user=self.user, is_default=True, status=True,
+        )
+        TenantMembership.objects.create(
+            tenant=self.tenant_a, user=self.other, status=True,
+        )
+        self.oauth_client = OAuth2Client.objects.create(
+            client_id='tenant-reg-client',
+            client_secret_hash=hash_client_secret('client-secret'),
+            name='tenant-reg-client',
+            redirect_uris=[self.REDIRECT_URI],
+            grant_types=['authorization_code', 'refresh_token', self.DEVICE_GRANT],
+            scopes=['openid', 'profile', 'read'],
+        )
+
+        # id_token 使用临时密钥目录，测试不得污染仓库文件。
+        import tempfile
+        key_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(key_dir.cleanup)
+        key_override = override_settings(LAYUI_OIDC_KEY_DIR=key_dir.name)
+        key_override.enable()
+        self.addCleanup(key_override.disable)
+
+    @staticmethod
+    def _jwt_payload(token):
+        import json
+
+        payload_segment = token.split('.')[1]
+        payload_segment += '=' * (-len(payload_segment) % 4)
+        return json.loads(base64.urlsafe_b64decode(payload_segment).decode('utf-8'))
+
+    def _switch_tenant(self, tenant):
+        response = self.client.post(self.TENANT_SWITCH_URL, {
+            'tenant_id': tenant.pk,
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 200, response.content[:200])
+
+    def _authorize_code(self, scopes='openid read'):
+        response = self.client.get(self.AUTHORIZE_URL, {
+            'response_type': 'code',
+            'client_id': self.oauth_client.client_id,
+            'redirect_uri': self.REDIRECT_URI,
+            'scope': scopes,
+            'state': 'tenant-reg-state',
+        })
+        self.assertEqual(response.status_code, 302, response.content[:200])
+        query = parse_qs(urlparse(response['Location']).query)
+        self.assertIn('code', query, query)
+        return query['code'][0]
+
+    def _exchange_code(self, code):
+        return self._post_token(
+            grant_type='authorization_code', code=code,
+            redirect_uri=self.REDIRECT_URI,
+            client_id=self.oauth_client.client_id,
+            client_secret='client-secret',
+        )
+
+    def _post_token(self, **params):
+        return self.client.post(self.TOKEN_URL, params, content_type='application/json')
+
+    @override_settings(LAYUIX_ENABLE_MULTI_TENANT=False)
+    def test_get_active_tenant_id_single_tenant_ignores_session_and_token_tenant(self):
+        from .enterprise import TENANT_SESSION_KEY, get_active_tenant_id
+
+        request = RequestFactory().get('/')
+        request.user = self.user
+        request.session = {TENANT_SESSION_KEY: self.tenant_a.pk}
+        self.user._layui_tenant_id = self.tenant_a.pk
+        # 单租户模式不采信会话/令牌租户，但仍回退到用户默认成员关系 B。
+        self.assertEqual(get_active_tenant_id(request=request), self.tenant_b.pk)
+        self.assertEqual(get_active_tenant_id(request=request, user=self.user), self.tenant_b.pk)
+
+    @override_settings(LAYUIX_ENABLE_MULTI_TENANT=True)
+    def test_get_active_tenant_id_rejects_unauthenticated_user(self):
+        from django.contrib.auth.models import AnonymousUser
+
+        from .enterprise import TENANT_SESSION_KEY, get_active_tenant_id
+
+        request = RequestFactory().get('/')
+        request.user = AnonymousUser()
+        request.session = {TENANT_SESSION_KEY: self.tenant_a.pk}
+        self.assertIsNone(get_active_tenant_id(request=request))
+
+    @override_settings(LAYUIX_ENABLE_MULTI_TENANT=True)
+    def test_get_active_tenant_id_ignores_mismatched_session_and_invalid_token_tenant(self):
+        from .enterprise import TENANT_SESSION_KEY, get_active_tenant_id
+
+        request = RequestFactory().get('/')
+        request.user = self.other
+        request.session = {TENANT_SESSION_KEY: self.tenant_a.pk}
+        # 显式 user 与 session owner 不一致：A 会话不得被采用，回退到默认 B。
+        self.assertEqual(
+            get_active_tenant_id(request=request, user=self.user), self.tenant_b.pk
+        )
+
+        outsider = get_user_model().objects.create_user(
+            username='tenant-reg-outsider', password='pass12345',
+        )
+        outsider._layui_tenant_id = self.tenant_a.pk
+        self.assertIsNone(get_active_tenant_id(user=outsider))
+
+    @override_settings(LAYUIX_ENABLE_MULTI_TENANT=True)
+    def test_get_active_tenant_id_falls_back_to_default_membership(self):
+        from .enterprise import get_active_tenant_id
+
+        request = RequestFactory().get('/')
+        request.user = self.user
+        request.session = {}
+        self.assertEqual(
+            get_active_tenant_id(request=request, user=self.user), self.tenant_b.pk
+        )
+
+    @override_settings(LAYUIX_ENABLE_MULTI_TENANT=True)
+    def test_authorization_code_locks_tenant_and_rejects_lost_membership(self):
+        from .models import OAuth2AuthorizationCode, TenantMembership
+
+        force_login_with_token(self.client, self.user)
+        self._switch_tenant(self.tenant_a)
+        code = self._authorize_code()
+        row = OAuth2AuthorizationCode.objects.get(code=code)
+        self.assertEqual(row.tenant_id, self.tenant_a.pk)
+
+        # 兑换前切到 B；授权码仍应沿用授权时的 A。
+        self._switch_tenant(self.tenant_b)
+        token = self._exchange_code(code)
+        self.assertEqual(token.status_code, 200, token.content[:200])
+        self.assertEqual(
+            self._jwt_payload(token.json()['access_token'])['tenant_id'], self.tenant_a.pk
+        )
+        self.assertEqual(
+            self._jwt_payload(token.json()['id_token'])['tenant_id'], self.tenant_a.pk
+        )
+
+        self._switch_tenant(self.tenant_a)
+        second_code = self._authorize_code()
+        TenantMembership.objects.filter(pk=self.member_a.pk).update(status=False)
+        denied = self._exchange_code(second_code)
+        self.assertEqual(denied.status_code, 400)
+        self.assertEqual(denied.json()['error'], 'invalid_grant')
+
+    @override_settings(LAYUIX_ENABLE_MULTI_TENANT=True)
+    def test_device_code_locks_tenant_and_rejects_lost_membership(self):
+        from .models import OAuth2DeviceCode, TenantMembership
+
+        force_login_with_token(self.client, self.user)
+        self._switch_tenant(self.tenant_a)
+
+        authorization = self.client.post(self.DEVICE_AUTHORIZE_URL, {
+            'client_id': self.oauth_client.client_id,
+            'client_secret': 'client-secret',
+            'scope': 'read', 'interval': 0,
+        }, content_type='application/json')
+        self.assertEqual(authorization.status_code, 200, authorization.content[:200])
+        payload = authorization.json()
+        confirm = self.client.post(self.DEVICE_CONFIRM_URL, {
+            'user_code': payload['user_code'], 'action': 'approve',
+        }, content_type='application/json')
+        self.assertEqual(confirm.status_code, 200, confirm.content[:200])
+        row = OAuth2DeviceCode.objects.get(user_code=payload['user_code'])
+        self.assertEqual(row.tenant_id, self.tenant_a.pk)
+
+        token = self._post_token(
+            grant_type=self.DEVICE_GRANT,
+            client_id=self.oauth_client.client_id,
+            client_secret='client-secret',
+            device_code=payload['device_code'],
+        )
+        self.assertEqual(token.status_code, 200, token.content[:200])
+        self.assertEqual(
+            self._jwt_payload(token.json()['access_token'])['tenant_id'], self.tenant_a.pk
+        )
+
+        second_authorization = self.client.post(self.DEVICE_AUTHORIZE_URL, {
+            'client_id': self.oauth_client.client_id,
+            'client_secret': 'client-secret',
+            'scope': 'read', 'interval': 0,
+        }, content_type='application/json')
+        self.assertEqual(second_authorization.status_code, 200)
+        second_payload = second_authorization.json()
+        second_confirm = self.client.post(self.DEVICE_CONFIRM_URL, {
+            'user_code': second_payload['user_code'], 'action': 'approve',
+        }, content_type='application/json')
+        self.assertEqual(second_confirm.status_code, 200, second_confirm.content[:200])
+        TenantMembership.objects.filter(pk=self.member_a.pk).update(status=False)
+        denied = self._post_token(
+            grant_type=self.DEVICE_GRANT,
+            client_id=self.oauth_client.client_id,
+            client_secret='client-secret',
+            device_code=second_payload['device_code'],
+        )
+        self.assertEqual(denied.status_code, 400)
+        self.assertEqual(denied.json()['error'], 'invalid_grant')
+
+    @override_settings(LAYUIX_ENABLE_MULTI_TENANT=True)
+    def test_oauth2_refresh_keeps_original_tenant_and_rejects_disabled_user(self):
+        force_login_with_token(self.client, self.user)
+        self._switch_tenant(self.tenant_a)
+        code = self._authorize_code()
+        first = self._exchange_code(code)
+        self.assertEqual(first.status_code, 200, first.content[:200])
+        refresh_token = first.json()['refresh_token']
+        self.assertEqual(
+            self._jwt_payload(refresh_token)['tenant_id'], self.tenant_a.pk
+        )
+
+        # 默认租户改为 A 后刷新仍沿用 refresh token 声明的 A。
+        self.member_b.is_default = False
+        self.member_b.save(update_fields=['is_default'])
+        self.member_a.is_default = True
+        self.member_a.save(update_fields=['is_default'])
+        rotated = self._post_token(
+            grant_type='refresh_token',
+            client_id=self.oauth_client.client_id,
+            client_secret='client-secret',
+            refresh_token=refresh_token,
+        )
+        self.assertEqual(rotated.status_code, 200, rotated.content[:200])
+        self.assertEqual(
+            self._jwt_payload(rotated.json()['access_token'])['tenant_id'], self.tenant_a.pk
+        )
+        self.assertEqual(
+            self._jwt_payload(rotated.json()['refresh_token'])['tenant_id'], self.tenant_a.pk
+        )
+
+        self.user.is_active = False
+        self.user.save(update_fields=['is_active'])
+        denied = self._post_token(
+            grant_type='refresh_token',
+            client_id=self.oauth_client.client_id,
+            client_secret='client-secret',
+            refresh_token=rotated.json()['refresh_token'],
+        )
+        self.assertEqual(denied.status_code, 400)
+        self.assertEqual(denied.json()['error'], 'invalid_grant')
+
+    @override_settings(LAYUIX_ENABLE_MULTI_TENANT=True)
+    def test_rbac_rotate_refresh_token_uses_payload_tenant_and_reserved_extra_data(self):
+        from .enterprise import TENANT_SESSION_KEY
+        from .token_auth import generate_token_pair, rotate_refresh_token
+
+        pair = generate_token_pair(
+            self.user, tenant_id=self.tenant_a.pk,
+            extra_data={'tenant_id': self.tenant_b.pk},
+        )
+        self.assertEqual(
+            self._jwt_payload(pair['access_token'])['tenant_id'], self.tenant_a.pk
+        )
+        request = RequestFactory().get('/')
+        request.user = self.user
+        request.session = {TENANT_SESSION_KEY: self.tenant_b.pk}
+        rotated = rotate_refresh_token(pair['refresh_token'], request=request)
+        self.assertTrue(rotated['valid'], rotated)
+        self.assertEqual(
+            self._jwt_payload(rotated['access_token'])['tenant_id'], self.tenant_a.pk
+        )
+        self.assertEqual(
+            self._jwt_payload(rotated['refresh_token'])['tenant_id'], self.tenant_a.pk
+        )
+
+    @override_settings(LAYUIX_ENABLE_MULTI_TENANT=False)
+    def test_batch_task_list_single_tenant_hides_legacy_tenant_rows(self):
+        from .models import BatchTask
+
+        force_login_with_token(self.client, self.admin)
+        BatchTask.objects.create(task_key='global-task', name='全局任务', tenant_key='')
+        BatchTask.objects.create(
+            task_key='legacy-task', name='残留租户任务', tenant=self.tenant_a,
+        )
+        response = self.client.get('/admin/api/rbac/batch-tasks/')
+        self.assertEqual(response.status_code, 200)
+        keys = [row['task_key'] for row in response.json()['data']['list']]
+        self.assertIn('global-task', keys)
+        self.assertNotIn('legacy-task', keys)
+
+    @override_settings(LAYUIX_ENABLE_MULTI_TENANT=True)
+    def test_batch_task_list_without_tenant_is_empty(self):
+        from .models import BatchTask
+
+        BatchTask.objects.create(
+            task_key='orphan-task', name='无租户任务', tenant_key='',
+        )
+        force_login_with_token(self.client, self.admin)
+        response = self.client.get('/admin/api/rbac/batch-tasks/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['data']['list'], [])
+
+    @override_settings(LAYUIX_ENABLE_MULTI_TENANT=True)
+    def test_batch_task_update_lookup_uses_tenant_id_not_tenant_key(self):
+        from .models import BatchTask, TenantMembership
+
+        TenantMembership.objects.create(
+            tenant=self.tenant_a, user=self.admin, status=True,
+        )
+        TenantMembership.objects.create(
+            tenant=self.tenant_b, user=self.admin, is_default=True, status=True,
+        )
+        force_login_with_token(self.client, self.admin)
+        row = BatchTask.objects.create(
+            task_key='ambiguous-task', name='A原始', tenant=self.tenant_a,
+        )
+        BatchTask.objects.filter(pk=row.pk).update(tenant_key='stale-key')
+
+        self._switch_tenant(self.tenant_b)
+        created = self.client.post('/admin/api/rbac/batch-tasks/update/', {
+            'task_key': 'ambiguous-task', 'name': 'B任务', 'status': 'running',
+        }, content_type='application/json')
+        self.assertEqual(created.status_code, 200, created.content[:200])
+        row.refresh_from_db()
+        self.assertEqual(row.name, 'A原始')
+        self.assertEqual(row.tenant_key, 'stale-key')
+        b_row = BatchTask.objects.get(task_key='ambiguous-task', tenant_id=self.tenant_b.pk)
+        self.assertEqual(b_row.name, 'B任务')
+        self.assertEqual(b_row.tenant_key, 't:%s' % self.tenant_b.pk)
+
+        self._switch_tenant(self.tenant_a)
+        updated = self.client.post('/admin/api/rbac/batch-tasks/update/', {
+            'task_key': 'ambiguous-task', 'name': 'A更新', 'status': 'success',
+        }, content_type='application/json')
+        self.assertEqual(updated.status_code, 200, updated.content[:200])
+        row.refresh_from_db()
+        self.assertEqual(row.name, 'A更新')
+        self.assertEqual(row.tenant_key, 't:%s' % self.tenant_a.pk)
+        b_row.refresh_from_db()
+        self.assertEqual(b_row.name, 'B任务')
+
+    @override_settings(LAYUIX_ENABLE_MULTI_TENANT=False)
+    def test_batch_task_save_with_empty_update_fields_is_noop(self):
+        from .models import BatchTask
+
+        row = BatchTask.objects.create(task_key='noop-task', name='内存值', tenant_key='')
+        BatchTask.objects.filter(pk=row.pk).update(name='数据库值')
+        row.name = '内存值'
+        row.save(update_fields=set())
+        row.refresh_from_db()
+        self.assertEqual(row.name, '数据库值')
+
+
+class DotenvLoaderTests(SimpleTestCase):
+
+    def test_load_local_dotenv_sets_new_key_without_overwriting_existing(self):
+        import os
+        import tempfile
+        from pathlib import Path
+
+        from myproject import settings as example_settings
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            env_path = Path(temp_dir) / '.env'
+            env_path.write_text(
+                '# 注释\n\nNEW_KEY = "new value"\nEXISTING_KEY=should-not-win\nNO_EQUALS\n',
+                encoding='utf-8',
+            )
+            with mock.patch.dict(os.environ, {'EXISTING_KEY': 'original'}, clear=True):
+                example_settings._load_local_dotenv(env_path)
+                self.assertEqual(os.environ['NEW_KEY'], 'new value')
+                self.assertEqual(os.environ['EXISTING_KEY'], 'original')
+                self.assertNotIn('NO_EQUALS', os.environ)
+            self.assertNotIn('NEW_KEY', os.environ)
