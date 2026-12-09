@@ -9915,7 +9915,7 @@ class ReviewRegressionTests(TestCase):
 
 
 class ConfigurableLimitsTests(TestCase):
-    """3.1.33：原硬编码阈值可通过 settings 覆盖，默认值保持兼容。"""
+    """3.1.34：原硬编码阈值可通过 settings 覆盖，默认值保持兼容。"""
 
     def test_pagination_limits_follow_settings(self):
         from .pagination import paginate_list
@@ -9978,7 +9978,7 @@ class ConfigurableLimitsTests(TestCase):
 
 
 class HardeningRegressionTests(TestCase):
-    """3.1.33：fail-closed、错误回显与示例密钥加固。"""
+    """3.1.34：fail-closed、错误回显与示例密钥加固。"""
 
     def test_plugin_state_lookup_failure_hides_plugin_menus(self):
         from .engine import get_effective_permissions, visible_menu_queryset
@@ -10159,3 +10159,105 @@ class PluginDesignRegressionTests(TestCase):
         _, error = full_unload_plugin('cleanup-demo')
         self.assertIsNone(error)
         self.assertFalse(PluginConfig.objects.filter(plugin_key='cleanup-demo').exists())
+
+
+class PluginDeepReviewTests(TestCase):
+    """第二轮插件审查回归：恢复、环检测、回滚与配置回写。"""
+
+    def setUp(self):
+        self.admin = get_user_model().objects.create_superuser(
+            'plugin-deep-admin', 'plugin-deep@example.com', 'pass12345'
+        )
+        force_login_with_token(self.client, self.admin)
+
+    def test_recover_pending_plugin_completes_install(self):
+        from . import plugins as registry
+        from .models import PluginRegistry
+
+        PluginRegistry.objects.create(
+            key='recover-demo', name='待恢复插件', source='installed',
+            module_path='demo.apps', install_status='pending_restart',
+            validation_error='apps not ready', is_active=False, desired_active=True,
+        )
+        instance = mock.Mock()
+        instance.get_plugin_metadata.return_value = {'version': '1.0.0', 'dependencies': ''}
+        instance.plugin_urls = []
+        with mock.patch('django_layuix.rbac.plugin_loader.load_plugin_code'), \
+             mock.patch('django_layuix.rbac.plugin_loader.get_plugin_meta', return_value={
+                 'plugin_version': '1.0.0', 'code_loaded_at': None,
+             }), \
+             mock.patch.object(registry, '_plugin_instance', return_value=instance), \
+             mock.patch.object(registry, 'validate_plugin_metadata', return_value=[]), \
+             mock.patch.object(registry, '_dependency_cycle_errors', return_value=[]), \
+             mock.patch.object(registry, 'register_plugin_menus'):
+            result = registry.recover_pending_plugin('recover-demo')
+
+        self.assertTrue(result['recovered'])
+        row = PluginRegistry.objects.get(key='recover-demo')
+        self.assertEqual(row.install_status, 'installed')
+        self.assertTrue(row.is_active)
+        self.assertEqual(row.validation_error, '')
+
+    def test_register_plugin_detects_dependency_cycle(self):
+        from . import plugins as registry
+        from .models import PluginRegistry
+
+        registry.register_plugin(
+            'cycle-a', 'A', dependencies=['plugin:cycle-b'], source='entry_point'
+        )
+        registry.register_plugin(
+            'cycle-b', 'B', dependencies=['plugin:cycle-a'], source='entry_point'
+        )
+        row = PluginRegistry.objects.get(key='cycle-b')
+        self.assertIn('环', row.validation_error)
+
+    def test_masked_config_round_trip_preserves_secret(self):
+        from .models import PluginConfig
+
+        url = '/admin/api/rbac/plugins/mask-roundtrip/config/'
+        self.client.post(url, {'config': {'token': 'SECRET_A'}}, content_type='application/json')
+        masked = self.client.get(url).json()['data']['config']
+        self.assertEqual(masked['token'], '******')
+        self.client.post(url, {'config': masked}, content_type='application/json')
+        self.assertEqual(PluginConfig.objects.get(plugin_key='mask-roundtrip').config['token'], 'SECRET_A')
+
+    def test_config_save_without_enabled_keeps_previous_state(self):
+        from .models import PluginConfig
+
+        PluginConfig.objects.create(plugin_key='keep-disabled', config={}, enabled=False)
+        self.client.post(
+            '/admin/api/rbac/plugins/keep-disabled/config/',
+            {'config': {'foo': 'bar'}}, content_type='application/json',
+        )
+        self.assertFalse(PluginConfig.objects.get(plugin_key='keep-disabled').enabled)
+
+    def test_menu_rollback_restores_claimed_menu(self):
+        from .plugins import _restore_menus, _snapshot_menus
+
+        existing = Menu.objects.create(name='已存在菜单', menu_type=2, plugin_key='')
+        snapshot = _snapshot_menus()
+        Menu.objects.filter(pk=existing.pk).update(plugin_key='claimed')
+        created = Menu.objects.create(name='本次新建菜单', menu_type=2, plugin_key='claimed')
+        _restore_menus(snapshot)
+        existing.refresh_from_db()
+        self.assertEqual(existing.plugin_key, '')
+        self.assertFalse(Menu.objects.filter(pk=created.pk).exists())
+
+    def test_plugin_permission_cannot_shadow_builtin_code(self):
+        from .permission_registry import permission_catalog
+        from .plugins import register_plugin_menus
+
+        builtin_code = permission_catalog()[0]
+        instance = mock.Mock()
+        instance.plugin_menus = []
+        instance.plugin_buttons = [('冲突按钮', '父菜单', builtin_code, 1)]
+        with self.assertRaises(ValueError):
+            register_plugin_menus('conflict-plugin', instance)
+
+    def test_unregister_menus_removes_soft_deleted_rows(self):
+        from .menu_registry import unregister_plugin_menus
+
+        menu = Menu.objects.create(name='软删插件菜单', menu_type=2, plugin_key='soft-plugin')
+        menu.soft_delete()
+        unregister_plugin_menus('soft-plugin')
+        self.assertFalse(Menu.all_objects.filter(pk=menu.pk).exists())

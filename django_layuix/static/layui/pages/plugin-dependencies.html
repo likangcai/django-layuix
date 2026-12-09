@@ -7,8 +7,8 @@
     <title>插件依赖</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.33">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.33">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.34">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.34">
     <script>
         function syncParentTheme() {
             var themeMode = 'light';
@@ -121,7 +121,7 @@
 </div>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.33"></script>
+<script src="/static/layui/js/common.js?v=3.1.34"></script>
 <script>
 (function () {
     'use strict';
@@ -442,7 +442,7 @@
             }).then(function (res) {
                 button.disabled = false;
                 var data = res.data || {};
-                showResult('安装完成', (res.msg || '安装完成')
+                showResult(data.install_status === 'pending_restart' ? '已登记待生效' : '安装完成', (res.msg || '安装完成')
                     + '\n安装状态：' + statusLabel(data.install_status)
                     + '\n已装版本：' + (data.installed_version || '-')
                     + '\n代码加载：' + (data.code_loaded ? '是' : '否')

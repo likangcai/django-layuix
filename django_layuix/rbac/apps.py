@@ -4,8 +4,11 @@
 # @Date      : 2026-11-26 22:19
 # @FileName  : apps.py
 # -----------------------------
+import logging
 import os
 from django.apps import AppConfig
+
+logger = logging.getLogger(__name__)
 
 from .defaults import get_default_configs
 
@@ -44,6 +47,18 @@ class RbacConfig(AppConfig):
 
         repair_permission_menu_names()
         repair_permission_paths()
+        try:
+            from .plugins import recover_pending_plugins
+            for result in recover_pending_plugins():
+                if result.get('recovered'):
+                    logger.info('Recovered pending plugin %s', result['key'])
+                else:
+                    logger.warning(
+                        'Pending plugin %s not recovered: %s',
+                        result.get('key'), result.get('reason'),
+                    )
+        except Exception:
+            logger.exception('Failed to recover pending plugins')
 
     def _ensure_base_app_registered(self):
         """确保 INSTALLED_APPS 中包含 django_layuix，以加载模板标签和静态文件。"""

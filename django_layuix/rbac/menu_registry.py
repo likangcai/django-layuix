@@ -333,22 +333,8 @@ def unregister_plugin_menus(plugin_key):
         return
     from django_layuix.rbac.models import Menu
 
-    roots = list(Menu.objects.filter(plugin_key=plugin_key))
-    ids = {menu.id for menu in roots}
-    frontier = list(roots)
-    max_depth = 32
-    for _ in range(max_depth):
-        if not frontier:
-            break
-        # 只递归删除本插件拥有的后代，避免误删其他插件或内置子菜单。
-        children = list(Menu.objects.filter(
-            parent__in=frontier, plugin_key=plugin_key
-        ).exclude(id__in=ids))
-        if not children:
-            break
-        ids.update(child.id for child in children)
-        frontier = children
-    Menu.objects.filter(id__in=ids).delete()
+    # 直接按归属删除，包含软删行；其他插件/内置菜单即使挂在本插件菜单下也不受影响。
+    Menu.all_objects.filter(plugin_key=plugin_key).delete()
 
 
 def unregister_menus(menu_names):

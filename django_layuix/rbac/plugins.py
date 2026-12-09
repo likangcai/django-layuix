@@ -313,7 +313,6 @@ def register_plugin(key, name, version='1.0.0', description='',
         }
     if validation_error:
         errors.append(validation_error)
-    error_text = '\n'.join(errors)
 
     existing = None
     db_error = False
@@ -322,6 +321,13 @@ def register_plugin(key, name, version='1.0.0', description='',
     except Exception:
         logger.exception('Failed to read plugin metadata for %s', key)
         db_error = True
+    if dependencies and not db_error:
+        try:
+            errors.extend(_dependency_cycle_errors(key, dependencies))
+        except Exception:
+            logger.exception('Failed to detect dependency cycle for plugin %s', key)
+    error_text = '\n'.join(errors)
+
     previous_active = bool(getattr(existing, 'is_active', False))
     desired_active = (
         bool(getattr(existing, 'desired_active', True)) if existing else bool(is_active)
@@ -475,6 +481,15 @@ def register_plugin_menus(key, plugin_instance):
     buttons = list(getattr(plugin_instance, 'plugin_buttons', ()) or ())
     if not menus and not buttons:
         return
+    from .permission_registry import permission_catalog
+
+    builtin_codes = set(permission_catalog())
+    conflicts = sorted({
+        str(item[2]) for item in buttons
+        if len(item) >= 3 and item[2] and str(item[2]) in builtin_codes
+    })
+    if conflicts:
+        raise ValueError('插件权限码与内置权限冲突：%s' % ', '.join(conflicts))
     from .menu_registry import register_menus
     register_menus(
         menus_data=menus, buttons_data=buttons,
@@ -737,9 +752,102 @@ def _register_pending_plugin(key, module_path, error_text):
         'menus_registered': 0,
         'requires_restart': True,
         'install_status': INSTALL_STATUS_PENDING_RESTART,
-        'message': '插件包含 Django 模型或 INSTALLED_APPS 变更，请执行迁移并重启服务后生效。',
+        'message': '插件已登记，待执行迁移并重启服务后加载；当前尚未生效。',
     })
     return data
+
+
+def recover_pending_plugin(key):
+    """重启/迁移后恢复一个待重启插件：重新加载代码、注册菜单/URL 并转正状态。"""
+    from .plugin_loader import get_plugin_meta, load_plugin_code
+
+    try:
+        record = _db().filter(key=key).first()
+    except Exception:
+        logger.exception('Failed to read pending plugin %s', key)
+        return {'key': key, 'recovered': False, 'reason': '读取注册行失败'}
+    if (record is None or getattr(record, 'install_status', '') != INSTALL_STATUS_PENDING_RESTART
+            or not getattr(record, 'module_path', '')):
+        return {'key': key, 'recovered': False, 'reason': '无可恢复的待重启记录'}
+
+    try:
+        load_plugin_code(key, record.module_path)
+    except Exception as exc:
+        logger.exception('Failed to recover pending plugin %s', key)
+        _db().filter(key=key).update(
+            validation_error=str(exc), install_status=INSTALL_STATUS_FAILED,
+        )
+        return {'key': key, 'recovered': False, 'reason': str(exc)}
+
+    instance = _plugin_instance(key)
+    if instance is None:
+        return {'key': key, 'recovered': False, 'reason': '无法实例化插件配置类'}
+    metadata = instance.get_plugin_metadata()
+    metadata.pop('min_layuix_version', None)
+    errors = validate_plugin_metadata(metadata)
+    errors.extend(_dependency_cycle_errors(key, metadata.get('dependencies') or ()))
+    if errors:
+        _db().filter(key=key).update(
+            validation_error='\n'.join(errors), install_status=INSTALL_STATUS_FAILED,
+        )
+        return {'key': key, 'recovered': False, 'reason': '\n'.join(errors)}
+
+    plugin_urls = list(getattr(instance, 'plugin_urls', ()) or ())
+    if plugin_urls:
+        register_plugin_urls(key, plugin_urls)
+    register_plugin_menus(key, instance)
+    meta = get_plugin_meta(key)
+    _db().filter(key=key).update(
+        validation_error='', requires_restart=False, install_status=INSTALL_STATUS_INSTALLED,
+        is_active=True, desired_active=True,
+        installed_version=meta.get('plugin_version') or metadata.get('version', '1.0.0'),
+        code_loaded_at=meta.get('code_loaded_at'),
+    )
+    if key in _PLUGINS:
+        _PLUGINS[key].update({
+            'validation_error': '', 'requires_restart': False,
+            'install_status': INSTALL_STATUS_INSTALLED, 'is_active': True,
+            'desired_active': True,
+        })
+    return {'key': key, 'recovered': True, 'menus_registered': _count_plugin_menus(key)}
+
+
+def recover_pending_plugins():
+    """恢复全部待重启插件；供 post_migrate 调用。"""
+    try:
+        keys = list(_db().filter(
+            install_status=INSTALL_STATUS_PENDING_RESTART, module_path__gt=''
+        ).values_list('key', flat=True))
+    except Exception:
+        logger.exception('Failed to list pending plugins for recovery')
+        return []
+    return [recover_pending_plugin(key) for key in keys]
+
+
+def _snapshot_menus():
+    """记录安装前全部菜单归属，供失败回滚时区分新建与被认领。"""
+    from .models import Menu
+    try:
+        return dict(Menu.all_objects.values_list('id', 'plugin_key'))
+    except Exception:
+        logger.exception('Failed to snapshot menus for plugin rollback')
+        return {}
+
+
+def _restore_menus(snapshot):
+    """只删除本次新建菜单，并把被认领的既有菜单恢复原归属。"""
+    if snapshot is None:
+        return
+    from .models import Menu
+    try:
+        current_ids = set(Menu.all_objects.values_list('id', flat=True))
+        created_ids = current_ids - set(snapshot)
+        if created_ids:
+            Menu.all_objects.filter(id__in=created_ids).delete()
+        for menu_id, owner in snapshot.items():
+            Menu.all_objects.filter(id=menu_id).exclude(plugin_key=owner).update(plugin_key=owner)
+    except Exception:
+        logger.exception('Failed to restore menus after plugin rollback')
 
 
 def install_plugin(key, module_path, package=None):
@@ -771,6 +879,7 @@ def install_plugin(key, module_path, package=None):
 
     urls_registered = False
     record_written = False
+    menu_snapshot = _snapshot_menus()
     try:
         instance = _plugin_instance(key)
         if instance is None:
@@ -821,11 +930,7 @@ def install_plugin(key, module_path, package=None):
                 pass
         if urls_registered:
             unregister_plugin_urls(key)
-        try:
-            from .menu_registry import unregister_plugin_menus
-            unregister_plugin_menus(key)
-        except Exception:
-            pass
+        _restore_menus(menu_snapshot)
         unload_plugin_code(key)
         _PLUGINS.pop(key, None)
         return None, '插件注册失败：%s' % exc

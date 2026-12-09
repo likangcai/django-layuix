@@ -3879,12 +3879,19 @@ def plugin_manifest(request):
     from .models import Menu
     from .plugins import list_plugins
 
+    from collections import defaultdict
+
     result = []
-    for plugin in list_plugins():
+    plugins = list_plugins()
+    grouped_menus = defaultdict(list)
+    for menu in Menu.objects.filter(
+        plugin_key__in=[plugin['key'] for plugin in plugins],
+        status=True, visible=True,
+    ).order_by('plugin_key', 'sort', 'id'):
+        grouped_menus[menu.plugin_key].append(menu)
+    for plugin in plugins:
         key = plugin['key']
-        rows = Menu.objects.filter(
-            plugin_key=key, status=True, visible=True
-        ).order_by('sort', 'id')
+        rows = grouped_menus.get(key, [])
         items = [{
             'id': menu.id,
             'parent_id': menu.parent_id,

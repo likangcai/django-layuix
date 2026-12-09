@@ -1002,13 +1002,21 @@ def plugin_config_save(request, plugin_key):
     config = body.get('config')
     if not isinstance(config, dict):
         return error_response('配置必须是 JSON 对象', 400)
+    existing = PluginConfig.objects.filter(plugin_key=plugin_key).first()
+    # 前端回传的 ****** 是脱敏占位符，不能覆盖数据库中的真实凭据。
+    from .views import _merge_masked_config
+    merged_config = _merge_masked_config(existing.config if existing else {}, config)
+    if 'enabled' in body:
+        enabled = body.get('enabled') not in (False, 0, '0', 'false')
+    else:
+        enabled = bool(getattr(existing, 'enabled', True))
     row, _created = PluginConfig.objects.update_or_create(
         plugin_key=plugin_key,
-        defaults={
-            'config': config,
-            'enabled': body.get('enabled', True) not in (False, 0, '0', 'false'),
-        },
+        defaults={'config': merged_config, 'enabled': enabled},
     )
+    if 'enabled' in body and PluginRegistry.objects.filter(key=plugin_key).exists():
+        from .plugins import set_plugin_active
+        set_plugin_active(plugin_key, enabled)
     return success_response({
         'plugin_key': row.plugin_key,
         'config': _mask_plugin_config(row.config),
@@ -1170,7 +1178,10 @@ def plugin_install(request):
     data, error = install_plugin(key, module_path, package=package)
     if error:
         return error_response(error, 400)
-    return success_response(data, msg='插件安装完成')
+    pending = data.get('install_status') == 'pending_restart'
+    return success_response(
+        data, msg='插件已登记，待迁移/重启后生效' if pending else '插件安装完成'
+    )
 
 
 @csrf_exempt
