@@ -3139,6 +3139,107 @@ class MessageFormatTests(TestCase):
         self.assertTrue(sign_value.endswith('='), 'base64 填充丢失')
 
 
+class SsrfGuardTests(SimpleTestCase):
+    """SSRF 防护真实校验：不 mock 校验函数，仅替换 DNS 与 HTTP 传输边界。"""
+
+    def test_literal_internal_addresses_are_rejected(self):
+        from .message_push import MessagePushError, _validate_webhook_url
+
+        for url in (
+            'http://127.0.0.1/hook',
+            'http://169.254.169.254/latest/meta-data/',
+            'http://[::ffff:127.0.0.1]/hook',
+        ):
+            with self.subTest(url=url):
+                with self.assertRaises(MessagePushError):
+                    _validate_webhook_url(url)
+
+    def test_private_dns_answer_is_rejected(self):
+        import socket
+        from .message_push import MessagePushError, _validate_webhook_url
+
+        private_answer = [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('10.0.0.8', 80))]
+        with mock.patch(
+            'django_layuix.rbac.message_push.socket.getaddrinfo',
+            return_value=private_answer,
+        ):
+            with self.assertRaises(MessagePushError):
+                _validate_webhook_url('http://public.example/hook')
+
+    def test_pinned_url_uses_validated_public_ip(self):
+        import socket
+        from .message_push import _pinned_request_url
+
+        public_answer = [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', 80))]
+        with mock.patch(
+            'django_layuix.rbac.message_push.socket.getaddrinfo',
+            return_value=public_answer,
+        ):
+            pinned_url, host, port = _pinned_request_url('http://public.example/hook')
+        self.assertEqual(pinned_url, 'http://93.184.216.34/hook')
+        self.assertEqual(host, 'public.example')
+        self.assertEqual(port, 80)
+
+    def test_redirect_to_internal_host_is_rejected_with_real_validation(self):
+        import socket
+        from .message_push import MessagePushError, _http_post
+
+        def fake_getaddrinfo(host, port):
+            address = '10.0.0.5' if host == 'internal.example' else '93.184.216.34'
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, '', (address, port or 80))]
+
+        redirect = mock.Mock()
+        redirect.status_code = 302
+        redirect.headers = {'Location': 'http://internal.example/admin'}
+        with mock.patch(
+            'django_layuix.rbac.message_push.socket.getaddrinfo',
+            side_effect=fake_getaddrinfo,
+        ), mock.patch('django_layuix.rbac.message_push._HTTP_CLIENT') as client:
+            client.request.return_value = redirect
+            with self.assertRaises(MessagePushError):
+                _http_post('http://public.example/hook', {})
+        self.assertEqual(client.request.call_count, 1)
+
+
+class AbacHitLogTests(SimpleTestCase):
+    """ABAC 内存命中日志容量与副本隔离。"""
+
+    def setUp(self):
+        from .abac import clear_abac_hit_log
+
+        clear_abac_hit_log()
+        self.addCleanup(clear_abac_hit_log)
+
+    def test_hit_log_is_bounded_and_keeps_latest(self):
+        from .abac import (
+            ABAC_HIT_LOG, ABAC_HIT_LOG_MAXLEN, get_abac_hit_log, record_abac_hit,
+        )
+
+        total = ABAC_HIT_LOG_MAXLEN + 50
+        for index in range(total):
+            record_abac_hit('resource.id == %s' % index)
+
+        hits = get_abac_hit_log()
+        self.assertEqual(len(hits), ABAC_HIT_LOG_MAXLEN)
+        self.assertEqual(ABAC_HIT_LOG.maxlen, ABAC_HIT_LOG_MAXLEN)
+        self.assertEqual(hits[-1]['expression'], 'resource.id == %s' % (total - 1))
+        self.assertEqual(hits[0]['expression'], 'resource.id == 50')
+
+    def test_clear_returns_count_and_get_returns_independent_copy(self):
+        from .abac import clear_abac_hit_log, get_abac_hit_log, record_abac_hit
+
+        for index in range(3):
+            record_abac_hit('flag_%s' % index)
+
+        snapshot = get_abac_hit_log()
+        snapshot[0]['expression'] = 'mutated'
+        snapshot.pop()
+        self.assertEqual(len(get_abac_hit_log()), 3)
+        self.assertEqual(get_abac_hit_log()[0]['expression'], 'flag_0')
+        self.assertEqual(clear_abac_hit_log(), 3)
+        self.assertEqual(get_abac_hit_log(), [])
+
+
 class I18nCoverageTests(SimpleTestCase):
 
     def test_layui_switch_text_is_translated(self):
@@ -3462,6 +3563,9 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(created.status_code, 200)
         self.assertEqual(BatchTask.objects.count(), 1)
         self.assertEqual(BatchTask.objects.first().tenant_id, tenant_a.pk)
+        self.assertEqual(
+            BatchTask.objects.get(tenant_id=tenant_a.pk).tenant_key, 't:%s' % tenant_a.pk,
+        )
 
         listed = self.client.get('/admin/api/rbac/batch-tasks/').json()['data']['list']
         self.assertEqual(len(listed), 1)
@@ -3483,6 +3587,104 @@ class RuntimeGovernanceTests(TestCase):
             set(BatchTask.objects.values_list('tenant_id', flat=True)),
             {tenant_a.pk, tenant_b.pk},
         )
+        self.assertEqual(
+            set(BatchTask.objects.values_list('tenant_key', flat=True)),
+            {'t:%s' % tenant_a.pk, 't:%s' % tenant_b.pk},
+        )
+        self.assertEqual(BatchTask.objects.get(tenant_id=tenant_b.pk).name, 'B任务')
+
+    def _grant_message_view(self, user):
+        """给普通用户授予 message:view，复用 RBAC 的菜单-角色授权链路。"""
+        menu = Menu.objects.create(
+            name='消息查看', menu_type=2, status=True, permission='message:view',
+        )
+        role = Role.objects.create(name='消息查看角色', code='message_viewer')
+        role.menus.add(menu)
+        user.roles.add(role)
+        return role
+
+    @override_settings(LAYUIX_ENABLE_MULTI_TENANT=True)
+    def test_message_channels_require_active_tenant_membership(self):
+        from .enterprise import TENANT_SESSION_KEY, get_active_tenant_id
+        from .models import MessageChannel, Tenant, TenantMembership
+
+        tenant = Tenant.objects.create(name='隔离租户', code='isolated-tenant', status=True)
+        MessageChannel.objects.create(
+            name='租户私有渠道', code='isolation_channel', tenant=tenant,
+            channel_type='webhook', config={'url': 'https://example.com/hook'}, enabled=True,
+        )
+        User = get_user_model()
+        user = User.objects.create_user(username='tenantless', password='pass12345')
+        self._grant_message_view(user)
+        self.assertTrue(has_permission(user, 'message:view'))
+        self.assertIsNone(get_active_tenant_id(user=user))
+        self.assertEqual(TenantMembership.objects.filter(user=user).count(), 0)
+
+        # 会话与令牌声明中的 tenant_id 都先经 can_access_tenant 校验。
+        user._layui_tenant_id = tenant.pk
+        request = RequestFactory().get('/')
+        request.user = user
+        request.session = {TENANT_SESSION_KEY: tenant.pk}
+        self.assertIsNone(get_active_tenant_id(request=request, user=user))
+
+        force_login_with_token(self.client, user)
+        response = self.client.get('/admin/api/rbac/message/channels/')
+        self.assertEqual(response.status_code, 403)
+        self.assertNotIn('isolation_channel', response.content.decode('utf-8'))
+
+        # 会话伪造 tenant_id 也必须经 can_access_tenant 校验，不允许越权读取。
+        session = self.client.session
+        session['layuix_active_tenant_id'] = tenant.pk
+        session.save()
+        response = self.client.get('/admin/api/rbac/message/channels/')
+        self.assertEqual(response.status_code, 403)
+        self.assertNotIn('租户私有渠道', response.content.decode('utf-8'))
+
+    @override_settings(LAYUIX_ENABLE_MULTI_TENANT=False)
+    def test_message_channels_allow_global_channel_in_single_tenant_mode(self):
+        from .models import MessageChannel
+
+        MessageChannel.objects.create(
+            name='全局渠道', code='global_channel', tenant=None,
+            channel_type='webhook', config={'url': 'https://example.com/hook'}, enabled=True,
+        )
+        User = get_user_model()
+        user = User.objects.create_user(username='single_tenant_viewer', password='pass12345')
+        self._grant_message_view(user)
+        force_login_with_token(self.client, user)
+
+        response = self.client.get('/admin/api/rbac/message/channels/')
+        self.assertEqual(response.status_code, 200)
+        codes = [row['code'] for row in response.json()['data']['list']]
+        self.assertIn('global_channel', codes)
+
+    def test_batch_task_update_upserts_by_scope_key_in_single_tenant_mode(self):
+        from django.db import IntegrityError, transaction
+        from .models import BatchTask
+
+        url = '/admin/api/rbac/batch-tasks/update/'
+        first = self.client.post(url, {
+            'task_key': 'upsert-key', 'name': '第一次', 'status': 'running',
+            'total': 10, 'completed': 1,
+        }, content_type='application/json')
+        self.assertEqual(first.status_code, 200)
+        second = self.client.post(url, {
+            'task_key': 'upsert-key', 'name': '第二次', 'status': 'success',
+            'total': 10, 'completed': 10,
+        }, content_type='application/json')
+        self.assertEqual(second.status_code, 200)
+
+        self.assertEqual(BatchTask.objects.count(), 1)
+        row = BatchTask.objects.get(task_key='upsert-key')
+        self.assertEqual(row.tenant_key, '')
+        self.assertEqual(row.name, '第二次')
+        self.assertEqual(row.status, 'success')
+        self.assertEqual(row.percent, 100)
+
+        # 绕过视图 upsert 后，唯一约束仍在数据库层拒绝同一租户内的重复 task_key。
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                BatchTask.objects.create(task_key='upsert-key', name='重复写入')
 
     @override_settings(LAYUI_CONFIG={'webssh_url': 'http://localhost:8897/'})
     def test_webssh_proxy_does_not_redirect_to_itself(self):
@@ -5534,6 +5736,7 @@ class RuntimeGovernanceTests(TestCase):
         }, content_type='application/json')
         self.assertEqual(debug.status_code, 200)
         self.assertTrue(debug.json()['data']['result']['allowed'])
+        self.assertLessEqual(len(debug.json()['data']['hits']), 20)
 
         routes = self.client.get('/admin/api/rbac/current-user/routes/')
         self.assertEqual(routes.status_code, 200)
@@ -6670,6 +6873,122 @@ class OAuth2CompleteServerTests(TestCase):
         )
         self.assertEqual(replay.status_code, 400)
         self.assertEqual(replay.json()['error'], 'invalid_grant')
+
+    def test_public_client_requires_pkce_for_authorization_code(self):
+        """公开客户端授权码必须带 PKCE；S256/plain 合法挑战可正常换取令牌。"""
+        from . import enterprise
+        from .models import OAuth2AuthorizationCode
+
+        public_client = self._create_client(
+            'public-spa', ['authorization_code'], ['read'], secret='',
+        )
+        self.assertTrue(enterprise.is_public_oauth2_client(public_client))
+        self.client.force_login(self.user)
+
+        missing = self.client.get(self.AUTHORIZE_URL, {
+            'response_type': 'code', 'client_id': public_client.client_id,
+            'redirect_uri': self.REDIRECT_URI, 'scope': 'read',
+        })
+        # 有可信 redirect_uri 时 OAuth2 错误走 302 回调，无回调时按 JSON 400 返回。
+        if missing.status_code == 302:
+            error = parse_qs(urlparse(missing['Location']).query)['error']
+        else:
+            self.assertEqual(missing.status_code, 400)
+            error = [missing.json()['error']]
+        self.assertEqual(error, ['invalid_request'])
+        self.assertEqual(OAuth2AuthorizationCode.objects.filter(client=public_client).count(), 0)
+
+        # 即便绕过授权端点直接落库无挑战授权码，兑换时也必须拒绝且不得标记为已用。
+        code_row = enterprise.create_oauth2_authorization_code(
+            public_client, self.user, self.REDIRECT_URI, ['read'],
+        )
+        missing_pkce_token = self._post_token(
+            grant_type='authorization_code', code=code_row.code,
+            redirect_uri=self.REDIRECT_URI, client_id=public_client.client_id,
+        )
+        self.assertEqual(missing_pkce_token.status_code, 400)
+        self.assertEqual(missing_pkce_token.json()['error'], 'invalid_grant')
+        code_row.refresh_from_db()
+        self.assertIsNone(code_row.used_at)
+
+        verifier = 'public-verifier-' + 'x' * 32
+        for method, challenge in (
+            ('S256', self._pkce_s256(verifier)),
+            ('plain', verifier),
+        ):
+            with self.subTest(method=method):
+                authorize = self.client.get(self.AUTHORIZE_URL, {
+                    'response_type': 'code', 'client_id': public_client.client_id,
+                    'redirect_uri': self.REDIRECT_URI, 'scope': 'read',
+                    'code_challenge': challenge, 'code_challenge_method': method,
+                })
+                self.assertEqual(authorize.status_code, 302)
+                query = parse_qs(urlparse(authorize['Location']).query)
+                token = self._post_token(
+                    grant_type='authorization_code', code=query['code'][0],
+                    redirect_uri=self.REDIRECT_URI, client_id=public_client.client_id,
+                    code_verifier=verifier,
+                )
+                self.assertEqual(token.status_code, 200, token.content[:200])
+                self.assertTrue(token.json()['access_token'])
+
+    def test_confidential_client_authorization_code_without_pkce_still_succeeds(self):
+        """机密客户端不强制 PKCE，旧授权码流程保持可用。"""
+        self.client.force_login(self.user)
+        authorize = self.client.get(self.AUTHORIZE_URL, {
+            'response_type': 'code', 'client_id': self.oauth_client.client_id,
+            'redirect_uri': self.REDIRECT_URI, 'scope': 'read',
+        })
+        self.assertEqual(authorize.status_code, 302)
+        query = parse_qs(urlparse(authorize['Location']).query)
+        token = self._post_token(
+            grant_type='authorization_code', code=query['code'][0],
+            redirect_uri=self.REDIRECT_URI, client_id=self.oauth_client.client_id,
+            client_secret='client-secret',
+        )
+        self.assertEqual(token.status_code, 200, token.content[:200])
+        self.assertTrue(token.json()['access_token'])
+
+    def test_refresh_rejects_revoked_record_before_issuing_new_token(self):
+        """顺序化竞态：旧 refresh 记录已撤销时 CAS 拒绝，签发前即返回 invalid_grant。"""
+        from django.db import transaction
+        from django_layuix.rbac import enterprise, enterprise_views
+        from .models import OAuth2Token
+
+        first = self._post_token(
+            grant_type='password', client_id=self.oauth_client.client_id,
+            client_secret='client-secret', username=self.user.username,
+            password='pass12345', scope='read',
+        )
+        self.assertEqual(first.status_code, 200)
+        refresh_token = first.json()['refresh_token']
+        with transaction.atomic():
+            record, payload = enterprise.resolve_oauth2_refresh_token(
+                refresh_token, client=self.oauth_client,
+            )
+        self.assertIsNotNone(record)
+
+        rotated = self._post_token(
+            grant_type='refresh_token', client_id=self.oauth_client.client_id,
+            client_secret='client-secret', refresh_token=refresh_token,
+        )
+        self.assertEqual(rotated.status_code, 200)
+        record.refresh_from_db()
+        self.assertIsNotNone(record.revoked_at)
+        count_before = OAuth2Token.objects.count()
+
+        # 模拟并发请求已通过校验但拿到的是被前一请求撤销的旧记录。
+        with mock.patch.object(
+            enterprise_views, 'resolve_oauth2_refresh_token',
+            return_value=(record, payload),
+        ):
+            replay = self._post_token(
+                grant_type='refresh_token', client_id=self.oauth_client.client_id,
+                client_secret='client-secret', refresh_token=refresh_token,
+            )
+        self.assertEqual(replay.status_code, 400)
+        self.assertEqual(replay.json()['error'], 'invalid_grant')
+        self.assertEqual(OAuth2Token.objects.count(), count_before)
 
     def test_introspect_active_and_inactive(self):
         """RFC 7662 自省：有效令牌返回标准字段，撤销后只返回 active=false。"""

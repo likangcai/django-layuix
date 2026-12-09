@@ -1,6 +1,6 @@
 ﻿# 消息推送管理指南
 
-作者：影子（Yingzi）　版本：v2.6　适用版本：django-layuix 3.1.23+
+作者：影子（Yingzi）　版本：v2.7　适用版本：django-layuix 3.1.24+
 
 ## 结论
 
@@ -49,9 +49,11 @@
 - 对外 API 的 `token` 是**目标接口要求的鉴权令牌**，发送时自动加请求头 `Authorization: Bearer <token>`
 - **请求头与 JSON 正文在表单中左右并排显式输入**
 - 请求体：留空 `body_json` 时使用标准消息体 `{"subject":"...","content":"...","source":"django-layuix","timestamp":123}`；填写 `body_json` 后完全替代标准消息体，支持 `{{变量}}`，中文正文 UTF-8 正常传输
-- HTTP 客户端统一使用 `httpx` 共享连接池（重定向跟随、gzip、超时控制）
-- **SSRF 防护**：外发前解析并校验公网 IP，连接时锁定该 IP（HTTP `Host` / HTTPS `SNI` 保留原域名），防止 DNS 重绑定绕过校验；重定向默认关闭，若目标返回 3xx 会逐跳重新校验协议与内网 IP（最多 5 跳），跨域时剥离鉴权头，且禁止 HTTPS→HTTP 降级
+- HTTP 客户端统一使用 `httpx` 共享连接池（重定向默认关闭、gzip、超时控制）；3xx 重定向由 `_http_post` 逐跳手动校验，不启用客户端自动跟随
+- **SSRF 防护**：外发前由 `_resolve_safe_ip` 解析并校验公网 IP，连接时锁定该 IP（HTTP `Host` / HTTPS `SNI` 保留原域名），防止 DNS 重绑定绕过校验。明确拒绝私网、回环、链路本地（含 `169.254.169.254`）、IPv4-mapped IPv6（如 `::ffff:127.0.0.1`）、多播、未指定与保留地址。若目标返回 3xx，由 `_http_post` 逐跳重新校验协议与内网 IP（最多 5 跳），跨域时剥离鉴权头，且禁止 HTTPS→HTTP 降级
 - **Headers 编码**：键必须 ASCII；中文等值自动 URL 编码（RFC 3986），接收方需 URL decode 才能还原原文；如需原样中文请放入消息正文
+
+【测试】新增真实调用 `_resolve_safe_ip`（经 `_validate_webhook_url`）的回归测试，直接断言私网、回环、链路本地（含 `169.254.169.254`）、IPv4-mapped IPv6（如 `::ffff:127.0.0.1`）、多播/未指定/保留地址均被拒绝；不再只 mock 判定函数。重定向链与主机白名单仍使用 mock 网络行为的单测。
 
 **Webhook 自定义请求体示例**（渠道配置 → 左侧请求头、右侧 JSON 正文）：
 
@@ -91,7 +93,7 @@
 
 【事实】消息推送始终真实投递，**不提供预览模式**（`dry_run` 已移除）。如需验证配置，用渠道"测试"按钮会真实发送一条测试消息。
 
-【安全】API 返回渠道配置时对 `token`、`secret`、`password`、`api_key`、`access_key`、`webhook`、`url`、`endpoint`、`authorization`、`cookie` 等字段脱敏为 `******`；`headers` 明文展示便于排查，但内部 `Authorization`/`Cookie`/`Token`/`Secret` 值仍脱敏。保存时若值仍为 `******`，服务端保留原值。外发 URL 仅允许 http/https，并拒绝私网、回环、链路本地与保留地址；可通过 `LAYUIX_MESSAGE_ALLOWED_HOSTS` 设置主机白名单。
+【安全】API 返回渠道配置时对 `token`、`secret`、`password`、`api_key`、`access_key`、`webhook`、`url`、`endpoint`、`authorization`、`cookie` 等字段脱敏为 `******`；`headers` 明文展示便于排查，但内部 `Authorization`/`Cookie`/`Token`/`Secret` 值仍脱敏。保存时若值仍为 `******`，服务端保留原值。外发 URL 仅允许 http/https，并拒绝私网、回环、链路本地（含 `169.254.169.254`）、IPv4-mapped IPv6（如 `::ffff:127.0.0.1`）、多播、未指定与保留地址；可通过 `LAYUIX_MESSAGE_ALLOWED_HOSTS` 设置主机白名单。
 
 ## 消息模板
 

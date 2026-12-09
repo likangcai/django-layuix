@@ -160,9 +160,14 @@ def export_orders_q(job_id, context, total):
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/admin/api/rbac/batch-tasks/` | 批量任务进度列表（分页） |
+| POST | `/admin/api/rbac/batch-tasks/update/` | 创建或更新（upsert）批量任务进度，需 `batch:edit` |
 
 【事实】响应沿用项目统一包装：`{"code": 200, "msg": "success", "data": ...}`；`data` 为 `{list, total, page, page_size}`，`list` 每项包含 `task_key` / `name` / `status` / `total` / `completed` / `percent` / `message` / `update_time` / `tenant_id`（`rbac/enterprise_views.py:1144-1163`）。
 【判断】接口要求 `batch:view` 权限；多租户模式下按租户过滤，服务端仍需校验登录状态。
+
+【事实】`POST /admin/api/rbac/batch-tasks/update/` 采用 upsert 语义，唯一键为 `(tenant_key, task_key)`：单租户模式 `tenant_key=''`，同一 `task_key` 重复提交为幂等更新；多租户模式 `tenant_key='t:<tenant_id>'`，不同租户的同名 `task_key` 可共存。该写接口要求 `batch:edit` 权限，多租户开启且无可用租户时返回 403。
+
+【事实】递增迁移 `0013_batch_task_scope_key` 新增 `tenant_key` 并按 `(tenant_key, task_key)` 回填去重（每组保留最新一条），以该二元唯一约束替代旧的单列租户唯一约束；升级时无需手工清理。
 
 ```bash
 # 查询批量任务进度列表
@@ -250,5 +255,6 @@ urlpatterns += [
 - [ ] `python manage.py qcluster` 正常启动，任务入队后能写回 `percent / status / done / error`。
 - [ ] Worker 重新加载用户并调用 `has_permission()`；撤销权限后旧任务立即终止。
 - [ ] `/admin/api/rbac/batch-tasks/` 要求 `batch:view` 权限，响应为 `{code: 200, msg, data: {list, total}}`。
+- [ ] `POST /batch-tasks/update/` 按 `(tenant_key, task_key)` upsert：单租户 `tenant_key=''` 同 `task_key` 幂等，多租户 `t:<tenant_id>` 可共存；0013 迁移完成回填去重。
 - [ ] 监控代理返回 401/403 时不泄露 django-q 内部数据，且菜单权限码已注册并授权。
 - [ ] 核心依赖未新增 django-q，未挂 django-q 自带管理视图；1.22.0+ 已在 `rbac/urls.py` 新增通用批量任务接口。

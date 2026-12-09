@@ -8,6 +8,7 @@
 import json
 import os
 import re
+from collections import deque
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -412,8 +413,9 @@ def expression_to_q(expression, model=None):
     return _QueryParser(_tokenize(text), model=model).parse()
 
 
-# 内存命中日志，仅用于模拟与诊断，不写数据库
-ABAC_HIT_LOG = []
+# 内存命中日志，仅用于模拟与诊断，不写数据库；最多保留最近 N 条防止无界增长
+ABAC_HIT_LOG_MAXLEN = 200
+ABAC_HIT_LOG = deque(maxlen=ABAC_HIT_LOG_MAXLEN)
 
 
 def record_abac_hit(expression, context=None, allowed=False, reason='', decision='permit', matched_rules=None):
@@ -437,7 +439,7 @@ def record_abac_hit(expression, context=None, allowed=False, reason='', decision
 def clear_abac_hit_log():
     """清空内存命中日志，返回清除的记录条数。"""
     count = len(ABAC_HIT_LOG)
-    del ABAC_HIT_LOG[:]
+    ABAC_HIT_LOG.clear()
     return count
 
 

@@ -22,7 +22,7 @@ from django.views.decorators.http import require_http_methods
 from django.conf import settings
 from django.contrib.auth import update_session_auth_hash
 from django.utils.timezone import localtime
-from .enterprise import get_active_tenant_id
+from .enterprise import get_active_tenant_id, multi_tenant_enabled
 from .menu_declarative import parse_declarative_menus_content
 from .pagination import paginate_queryset
 from .permissions import (
@@ -78,6 +78,14 @@ def success_response(data=None, msg='success'):
 
 def error_response(msg='error', code=400):
     return JsonResponse({'code': code, 'msg': msg}, status=code)
+
+
+def _message_request_tenant_id(request):
+    """消息类接口必须持有明确租户上下文；单租户模式仍允许全局数据。"""
+    tenant_id = get_active_tenant_id(request=request, user=request.user)
+    if multi_tenant_enabled() and not tenant_id:
+        return None, error_response(_('当前请求没有可用租户上下文'), 403)
+    return tenant_id, None
 
 
 def _guard_runtime_queryset(request, queryset, resource, action='view'):
@@ -1049,7 +1057,9 @@ def message_channel_list(request):
     from .models import MessageChannel
 
     queryset = MessageChannel.objects.select_related('template').all().order_by('sort', 'id')
-    tenant_id = get_active_tenant_id(request=request, user=request.user)
+    tenant_id, denied = _message_request_tenant_id(request)
+    if denied:
+        return denied
     if tenant_id:
         queryset = queryset.filter(tenant_id=tenant_id)
     keyword = str(request.GET.get('keyword') or '').strip()
@@ -1093,7 +1103,9 @@ def message_channel_create(request):
         return error_response(str(exc), 400)
     except (TypeError, ValueError):
         return error_response(_('排序必须是整数'), 400)
-    tenant_id = get_active_tenant_id(request=request, user=request.user)
+    tenant_id, denied = _message_request_tenant_id(request)
+    if denied:
+        return denied
     try:
         template = _resolve_template(body.get('template_id'), tenant_id)
     except ValueError as exc:
@@ -1119,7 +1131,9 @@ def message_channel_update(request, pk):
     from .message_push import MessagePushError, validate_config
 
     queryset = MessageChannel.objects.filter(pk=pk)
-    tenant_id = get_active_tenant_id(request=request, user=request.user)
+    tenant_id, denied = _message_request_tenant_id(request)
+    if denied:
+        return denied
     if tenant_id:
         queryset = queryset.filter(tenant_id=tenant_id)
     row = queryset.first()
@@ -1178,7 +1192,9 @@ def message_channel_delete(request, pk):
     from .models import MessageChannel
 
     queryset = MessageChannel.objects.filter(pk=pk)
-    tenant_id = get_active_tenant_id(request=request, user=request.user)
+    tenant_id, denied = _message_request_tenant_id(request)
+    if denied:
+        return denied
     if tenant_id:
         queryset = queryset.filter(tenant_id=tenant_id)
     row = queryset.first()
@@ -1263,7 +1279,9 @@ def message_template_list(request):
     from .models import MessageTemplate
 
     queryset = MessageTemplate.objects.all().order_by('sort', 'id')
-    tenant_id = get_active_tenant_id(request=request, user=request.user)
+    tenant_id, denied = _message_request_tenant_id(request)
+    if denied:
+        return denied
     if tenant_id:
         queryset = queryset.filter(tenant_id=tenant_id)
     keyword = str(request.GET.get('keyword') or '').strip()
@@ -1304,7 +1322,9 @@ def message_template_create(request):
     raw_defaults = body.get('default_values')
     default_values = raw_defaults if isinstance(raw_defaults, dict) else {}
     is_default = body.get('is_default') in (True, 1, '1', 'true')
-    tenant_id = get_active_tenant_id(request=request, user=request.user)
+    tenant_id, denied = _message_request_tenant_id(request)
+    if denied:
+        return denied
     from django.db import transaction
 
     with transaction.atomic():
@@ -1332,7 +1352,9 @@ def message_template_update(request, pk):
     from .models import MessageTemplate
 
     queryset = MessageTemplate.objects.filter(pk=pk)
-    tenant_id = get_active_tenant_id(request=request, user=request.user)
+    tenant_id, denied = _message_request_tenant_id(request)
+    if denied:
+        return denied
     if tenant_id:
         queryset = queryset.filter(tenant_id=tenant_id)
     row = queryset.first()
@@ -1404,7 +1426,9 @@ def message_template_delete(request, pk):
     from .models import MessageTemplate
 
     queryset = MessageTemplate.objects.filter(pk=pk)
-    tenant_id = get_active_tenant_id(request=request, user=request.user)
+    tenant_id, denied = _message_request_tenant_id(request)
+    if denied:
+        return denied
     if tenant_id:
         queryset = queryset.filter(tenant_id=tenant_id)
     row = queryset.first()
@@ -1425,7 +1449,9 @@ def message_channel_test(request, pk):
     from .message_push import send_message
 
     queryset = MessageChannel.objects.filter(pk=pk)
-    tenant_id = get_active_tenant_id(request=request, user=request.user)
+    tenant_id, denied = _message_request_tenant_id(request)
+    if denied:
+        return denied
     if tenant_id:
         queryset = queryset.filter(tenant_id=tenant_id)
     row = queryset.first()
@@ -1465,7 +1491,9 @@ def message_send(request):
     channel_id = body.get('channel_id')
     channel_code = str(body.get('channel_code') or '').strip()
     raw_ids = body.get('channel_ids')
-    tenant_id = get_active_tenant_id(request=request, user=request.user)
+    tenant_id, denied = _message_request_tenant_id(request)
+    if denied:
+        return denied
     queryset = MessageChannel.objects.filter(enabled=True)
     if tenant_id:
         queryset = queryset.filter(tenant_id=tenant_id)
@@ -1564,7 +1592,9 @@ def message_log_list(request):
     from .models import MessageSendLog
 
     queryset = MessageSendLog.objects.select_related('channel', 'template').all().order_by('-id')
-    tenant_id = get_active_tenant_id(request=request, user=request.user)
+    tenant_id, denied = _message_request_tenant_id(request)
+    if denied:
+        return denied
     if tenant_id:
         queryset = queryset.filter(tenant_id=tenant_id)
     channel_type = request.GET.get('channel_type')

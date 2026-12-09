@@ -1084,6 +1084,10 @@ class BatchTask(models.Model):
         'Tenant', null=True, blank=True, on_delete=models.CASCADE,
         related_name='batch_tasks', verbose_name='租户',
     )
+    tenant_key = models.CharField(
+        max_length=120, default='', editable=False, verbose_name='租户唯一键',
+        help_text='单租户为空串，多租户为 t:<tenant_id>；与 task_key 组成唯一约束',
+    )
     name = models.CharField(max_length=200, verbose_name='任务名称')
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending', verbose_name='状态')
     total = models.PositiveIntegerField(default=0, verbose_name='总数')
@@ -1108,9 +1112,15 @@ class BatchTask(models.Model):
         ]
         constraints = [
             models.UniqueConstraint(
-                fields=['tenant', 'task_key'], name='uniq_batch_task_tenant_key'
+                fields=['tenant_key', 'task_key'], name='uniq_batch_task_scope_key'
             ),
         ]
+
+    def save(self, *args, **kwargs):
+        self.tenant_key = ('t:%s' % self.tenant_id) if self.tenant_id else ''
+        if kwargs.get('update_fields') is not None:
+            kwargs['update_fields'] = set(kwargs['update_fields']) | {'tenant_key'}
+        return super().save(*args, **kwargs)
 
     def __str__(self):
         return self.name

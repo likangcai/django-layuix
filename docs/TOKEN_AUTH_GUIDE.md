@@ -40,7 +40,7 @@ Token 为三段式标准 JWT：
 base64url(header).base64url(payload).base64url(HMAC-SHA256)
 ```
 
-access token 的 payload 包含 `sub / user_id / username / iat / exp / jti / token_use=access / iss`，以及可选 `active_roles`。`TOKEN_EXPIRE_SECONDS` 控制有效期，默认 24 小时；`iss` 由 `LAYUI_JWT_ISSUER` 配置。refresh token 使用独立 `jti`，payload 中 `token_use=refresh`，不能作为 access token 使用。
+access token 的 payload 包含 `sub / user_id / username / iat / exp / jti / token_use=access / iss`，以及可选 `active_roles`；多租户开启且有可用租户时还会写入可选 `tenant_id` 声明。【事实】多租户开启且用户无可用租户时不再回退首租户，令牌不含 `tenant_id`。`TOKEN_EXPIRE_SECONDS` 控制有效期，默认 24 小时；`iss` 由 `LAYUI_JWT_ISSUER` 配置。refresh token 使用独立 `jti`，payload 中 `token_use=refresh`，不能作为 access token 使用。
 
 每次签发都会在 `sys_auth_token` 写入 `jti`、签发/过期时间和来源信息，并同步写入 Django cache。配置为 Redis 后，多实例共享撤销状态。撤销操作先验签并绑定当前用户，防止伪造 `jti` 吊销他人 Token；旧版两段式 Token 的撤销指纹同样落库。退出登录撤销当前 Token；修改密码、管理员重置密码、禁用用户会撤销该用户全部 Token。
 

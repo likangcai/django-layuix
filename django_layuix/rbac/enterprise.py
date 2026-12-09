@@ -53,28 +53,35 @@ def multi_tenant_enabled():
 
 
 def get_active_tenant_id(request=None, user=None):
-    """获取当前租户 ID：会话/令牌声明/用户默认租户依次回退。"""
+    """获取当前租户 ID：会话/令牌声明先校验访问权限，再回退用户默认租户。"""
+    active_user = user if user is not None else (
+        getattr(request, 'user', None) if request is not None else None
+    )
     if request is not None:
-        tenant_id = request.session.get(TENANT_SESSION_KEY) if hasattr(request, 'session') else None
-        if tenant_id:
-            return int(tenant_id)
-        tenant_id = getattr(request.user, '_layui_tenant_id', None) if hasattr(request, 'user') else None
-        if tenant_id:
-            return int(tenant_id)
-    if user is not None:
+        candidates = []
+        if hasattr(request, 'session'):
+            candidates.append(request.session.get(TENANT_SESSION_KEY))
+        candidates.append(getattr(active_user, '_layui_tenant_id', None))
+        for candidate in candidates:
+            if not candidate:
+                continue
+            try:
+                tenant_id = int(candidate)
+            except (TypeError, ValueError):
+                continue
+            if active_user is None or can_access_tenant(active_user, tenant_id):
+                return tenant_id
+    if active_user is not None and getattr(active_user, 'is_authenticated', False):
         membership = TenantMembership.objects.filter(
-            user=user, status=True, is_default=True
+            user=active_user, status=True, tenant__status=True, is_default=True
         ).select_related('tenant').first()
         if membership:
             return membership.tenant_id
         membership = TenantMembership.objects.filter(
-            user=user, status=True
+            user=active_user, status=True, tenant__status=True
         ).select_related('tenant').order_by('id').first()
         if membership:
             return membership.tenant_id
-    if multi_tenant_enabled():
-        tenant = Tenant.objects.filter(status=True).order_by('id').first()
-        return tenant.pk if tenant else None
     return None
 
 
@@ -125,6 +132,11 @@ def verify_client_secret(client, secret):
     if not client.client_secret_hash:
         return True
     return hmac.compare_digest(client.client_secret_hash, hash_client_secret(secret))
+
+
+def is_public_oauth2_client(client):
+    """公开客户端以空 client_secret_hash 标识，只能使用 PKCE 证明持有者。"""
+    return bool(client is not None and not client.client_secret_hash)
 
 
 def oauth2_param(body, key, default=''):
@@ -470,7 +482,7 @@ def resolve_oauth2_refresh_token(token, client=None):
     )
     if not verified:
         return None, None
-    record = OAuth2Token.objects.filter(
+    record = OAuth2Token.objects.select_for_update().filter(
         refresh_jti=verified.get('jti'), client=client, revoked_at__isnull=True
     ).first()
     if not record or not record.refresh_expires_at or record.refresh_expires_at < timezone.now():
@@ -617,6 +629,8 @@ def consume_oauth2_authorization_code(code, client, redirect_uri, code_verifier=
         if row.expires_at < timezone.now():
             return None, 'invalid_grant'
         if row.redirect_uri != str(redirect_uri or ''):
+            return None, 'invalid_grant'
+        if is_public_oauth2_client(client) and not row.code_challenge:
             return None, 'invalid_grant'
         if not verify_oauth2_pkce(
             row.code_challenge, row.code_challenge_method, code_verifier

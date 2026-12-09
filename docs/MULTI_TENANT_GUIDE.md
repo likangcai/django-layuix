@@ -24,6 +24,8 @@
 
 【开关】多租户默认关闭；接入方需显式设置 `LAYUIX_ENABLE_MULTI_TENANT = True`。开关关闭时租户越权校验直接放行；开启后普通用户只能访问自己已加入且启用的租户，超级管理员具备全部启用租户的访问能力，`/tenants/switch/` 对越权 `tenant_id` 返回 403。
 
+【事实】`get_active_tenant_id()` 不再回退全库首个租户：会话或令牌中的 `tenant_id` 必须先经 `can_access_tenant()` 校验，无成员或无权限时返回 `None`。超级管理员虽有全部租户访问能力，但仍需通过 `/tenants/switch/` 明确选择租户，不会自动取首租户。
+
 ## 1. 模型口径（1.22.0+ 新增）
 
 以下为接入方需要知道的最小字段口径。模型类由 1.22.0+ 的 RBAC App 提供并完成迁移，业务项目不要重复建表。
@@ -64,7 +66,7 @@ class TenantMembership(models.Model):
         ]
 ```
 
-【事实】一个用户通过 `TenantMembership` 关联多个租户；切换租户只改变会话中的当前租户，不改变用户的角色或权限码。
+【事实】一个用户通过 `TenantMembership` 关联多个租户；切换租户只改变会话中的当前租户，不改变用户的角色或权限码。`get_active_tenant_id()` 只会在该用户有效的 `TenantMembership`（优先 `is_default`，否则最早一条）中选择，不再回退全库首个租户；session/token 声明的 `tenant_id` 必须先通过 `can_access_tenant()` 校验，无成员或无权限返回 `None`。
 
 ## 2. 接口（1.22.0+ 新增）
 
@@ -182,10 +184,18 @@ async function switchTenant(tenantId, token) {
 
 `/current-user/routes/` 是 1.22.0+ 新增的 SPA 路由接口，详见 `INTEGRATION_GUIDE.md` 第 8 节。
 
-## 5. 验收清单
+## 5. 消息类接口的租户上下文
+
+【事实】多租户开启时，消息渠道、模板、发送与发送记录（日志）接口必须先取得明确的租户上下文；无可用租户上下文时统一返回 403，不再退化为全表查询。涉及 `GET/POST /admin/api/rbac/message/channels/`、`/admin/api/rbac/message/templates/`、`POST /admin/api/rbac/message/send/` 与 `GET /admin/api/rbac/message/logs/` 等接口（详见 `MESSAGE_PUSH_GUIDE.md`）。
+
+【事实】租户上下文来自会话或令牌声明，但必须先经 `can_access_tenant()` 校验；`get_active_tenant_id()` 不再回退全库首个租户，无成员或无权限返回 `None`。超级管理员虽有全部租户访问能力，仍需通过 `/tenants/switch/` 明确选择租户，不会自动取首租户。
+
+## 6. 验收清单
 
 - [ ] 开启 `LAYUIX_ENABLE_MULTI_TENANT=True` 后，普通用户只能切换到自己已加入的有效租户；越权 `tenant_id` 返回 403。
+- [ ] `get_active_tenant_id()` 对 session/token 中的 `tenant_id` 先经 `can_access_tenant()` 校验；无成员或无权限返回 `None`，不回退全库首个租户。
 - [ ] 未选择租户时业务接口拒绝返回数据，而不是退化为全表查询。
+- [ ] 消息渠道/模板/发送/日志接口在多租户开启且无租户上下文时返回 403，不再退化全表。
 - [ ] 所有列表/详情/导出 SQL 均带租户条件，ABAC 行级策略仍独立生效。
 - [ ] 切换租户后 `/userinfo/` 与 `/current-user/routes/` 重新加载，无旧租户菜单残留。
-- [ ] 开启多租户开关后，超级管理员具备全部启用租户的访问能力；普通用户仍通过 `TenantMembership` 限定可访问租户。
+- [ ] 开启多租户开关后，超级管理员具备全部启用租户的访问能力；普通用户仍通过 `TenantMembership` 限定可访问租户；超管不会自动取首租户，仍需显式切换。

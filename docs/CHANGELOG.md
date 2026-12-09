@@ -9,6 +9,16 @@
 
 ## [Unreleased]
 
+## [3.1.24] - 2026-12-09
+
+### 🔐 六项安全修复（文档口径同步）
+- 🔴 **租户回退删除与消息接口 403** — `get_active_tenant_id()` 不再回退全库首个租户；会话/令牌中的 `tenant_id` 先经 `can_access_tenant()` 校验，无成员或无权限返回 `None`；消息渠道/模板/发送/日志接口在多租户开启且无租户上下文时返回 403，不再退化全表；超级管理员仍需通过切换接口显式选择租户
+- 🔴 **公开客户端强制 PKCE** — `client_secret_hash` 为空的公开客户端授权码流程必须带 `code_challenge`，否则 authorize 返回 `invalid_request`；兑换时无 challenge 返回 `invalid_grant`；机密客户端维持原状
+- 🟠 **refresh 原子轮换** — 刷新令牌轮换改为数据库条件原子更新，避免并发重放导致同一 refresh token 被多次兑换
+- 🟠 **BatchTask tenant_key 唯一键与递增迁移** — `POST /batch-tasks/update/` 按 `(tenant_key, task_key)` upsert：单租户 `tenant_key=''` 同 `task_key` 幂等，多租户 `t:<tenant_id>` 可共存；新增 `0013` 迁移回填去重
+- 🟠 **SSRF 真实回归测试** — 新增真实调用 `_resolve_safe_ip`（经 `_validate_webhook_url`）的回归测试，覆盖私网、回环、链路本地（`169.254.169.254`）、IPv4-mapped IPv6（`::ffff:127.0.0.1`）、多播/未指定/保留地址的拒绝，不再只 mock 判定函数
+- 🟡 **ABAC 日志有界** — `ABAC_HIT_LOG_MAXLEN=200` 有上限环形缓冲，避免内存命中日志无界增长；`/admin/api/rbac/abac/debug/` 仍只返回最近 20 条
+
 ## [3.1.23] - 2026-12-09
 
 ### 📄 文档一致性、依赖修正与版本同步

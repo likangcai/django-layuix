@@ -8,6 +8,7 @@
 import hashlib
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
+from django.db import transaction
 from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
@@ -23,8 +24,8 @@ from .enterprise import (
     consume_oauth2_authorization_code, create_oauth2_authorization_code,
     create_oauth2_device_code, get_active_tenant, get_active_tenant_id,
     hash_client_secret,
-    introspect_oauth2_token, issue_oauth2_token_pair, multi_tenant_enabled,
-    has_openid_scope, issue_oidc_id_token,
+    introspect_oauth2_token, is_public_oauth2_client, issue_oauth2_token_pair,
+    multi_tenant_enabled, has_openid_scope, issue_oidc_id_token,
     normalize_oauth2_pkce, normalize_oauth2_response_type,
     normalize_oauth2_scope, oauth2_param,
     poll_oauth2_device_code, resolve_oauth2_access_token,
@@ -34,7 +35,7 @@ from .enterprise import (
 )
 from . import oidc
 from .models import (
-    BatchTask, OAuth2Client, PluginConfig, PluginRegistry,
+    BatchTask, OAuth2Client, OAuth2Token, PluginConfig, PluginRegistry,
     Tenant, TenantMembership,
 )
 from .views import (
@@ -249,6 +250,11 @@ def oauth2_authorize(request):
             'invalid_request', 'Unsupported PKCE method',
             redirect_uri=redirect_uri, state=state, fragment=use_fragment,
         )
+    if response_type == 'code' and is_public_oauth2_client(client) and not challenge:
+        return _oauth2_error(
+            'invalid_request', 'code_challenge required for public client',
+            redirect_uri=redirect_uri, state=state, fragment=use_fragment,
+        )
 
     nonce = oauth2_param(params, 'nonce')
     if response_type == 'code':
@@ -352,26 +358,30 @@ def oauth2_token(request):
         return _oauth2_json(result)
 
     if grant_type == OAUTH2_GRANT_REFRESH_TOKEN:
-        record, payload = resolve_oauth2_refresh_token(
-            oauth2_param(body, 'refresh_token'), client=client
-        )
-        if not record:
-            return _oauth2_error('invalid_grant', 'Invalid refresh token')
-        scopes = normalize_oauth2_scope(
-            oauth2_param(body, 'scope') or ' '.join(record.scopes or [])
-        )
-        if not validate_oauth2_scope(client, scopes) or not all(
-            scope in (record.scopes or []) for scope in scopes
-        ):
-            return _oauth2_error('invalid_scope', 'Requested scope exceeds original grant')
-        result = issue_oauth2_token_pair(
-            client, user=record.user, scopes=scopes,
-            tenant_id=get_active_tenant_id(user=record.user),
-            family_id=payload.get('family_id'), grant_type=grant_type,
-        )
-        record.revoked_at = timezone.now()
-        record.save(update_fields=['revoked_at'])
-        return _oauth2_json(result)
+        with transaction.atomic():
+            record, payload = resolve_oauth2_refresh_token(
+                oauth2_param(body, 'refresh_token'), client=client
+            )
+            if not record:
+                return _oauth2_error('invalid_grant', 'Invalid refresh token')
+            scopes = normalize_oauth2_scope(
+                oauth2_param(body, 'scope') or ' '.join(record.scopes or [])
+            )
+            if not validate_oauth2_scope(client, scopes) or not all(
+                scope in (record.scopes or []) for scope in scopes
+            ):
+                return _oauth2_error('invalid_scope', 'Requested scope exceeds original grant')
+            revoked = OAuth2Token.objects.filter(
+                pk=record.pk, revoked_at__isnull=True
+            ).update(revoked_at=timezone.now())
+            if revoked != 1:
+                return _oauth2_error('invalid_grant', 'Invalid refresh token')
+            result = issue_oauth2_token_pair(
+                client, user=record.user, scopes=scopes,
+                tenant_id=get_active_tenant_id(user=record.user),
+                family_id=payload.get('family_id'), grant_type=grant_type,
+            )
+            return _oauth2_json(result)
 
     if grant_type == OAUTH2_GRANT_DEVICE_CODE:
         row, error_description = poll_oauth2_device_code(
@@ -1196,13 +1206,15 @@ def batch_task_update(request):
         'completed': completed, 'percent': percent,
         'message': message, 'owner': request.user,
     }
-    lookup = {'task_key': task_key, 'tenant_id__isnull': True}
+    scope_key = ''
     if multi_tenant_enabled():
         tenant_id = _batch_task_tenant_id(request)
         if not tenant_id:
             return error_response('当前请求没有可用租户', 403)
-        lookup = {'task_key': task_key, 'tenant_id': tenant_id}
+        scope_key = 't:%s' % tenant_id
         defaults['tenant_id'] = tenant_id
+    defaults['tenant_key'] = scope_key
+    lookup = {'task_key': task_key, 'tenant_key': scope_key}
     row, _created = BatchTask.objects.update_or_create(defaults=defaults, **lookup)
     return success_response({
         'task_key': row.task_key, 'status': row.status,

@@ -7,6 +7,7 @@
 ## 结论（TL;DR）
 
 【事实】本项目提供完整 OAuth2 服务端能力：授权码（含 PKCE）、隐式授权、客户端凭证、密码凭证、刷新令牌、令牌自省、令牌撤销与 RFC 8628 设备码流程。
+【事实】公开客户端（`client_secret_hash` 为空）授权码流程强制 PKCE：缺少 `code_challenge` 返回 `invalid_request`，兑换时无 challenge 返回 `invalid_grant`；机密客户端维持原状。
 【事实】所有 OAuth2 专用端点均返回 RFC 标准顶层字段与标准 `error` / `error_description`，不再套项目内部 `{code, msg, data}`。
 【判断】OAuth2 access token 与项目自带 `AuthToken` 是两套凭证，`token_use` 严格隔离；默认不能用 OAuth2 token 调用既有 RBAC API。
 【事实】OpenID Connect 已实现：discovery、JWKS、RS256 `id_token` 与 RSA 密钥轮换；`access_token` / `refresh_token` 继续保持 HS256 与 `token_use` 隔离。
@@ -44,13 +45,14 @@
 - 请求体：`application/x-www-form-urlencoded` 或 `application/json`。
 - HTTP Basic：`Authorization: Basic base64(client_id:client_secret)`，凭据需按 RFC 6749 做 URL 编码。
 
-公开客户端可不配置 `client_secret_hash`；服务端只校验 `client_id` 与 `client.status`。应配置 PKCE；当前服务端未对公开客户端强制，缺少 `code_challenge` 时授权码流程可继续。认证失败返回标准 `invalid_client`，HTTP 401，并带 `WWW-Authenticate: Basic realm="oauth2"`。
+公开客户端以 `client_secret_hash` 为空标识；服务端只校验 `client_id` 与 `client.status`。公开客户端的授权码流程**必须**携带 `code_challenge`：缺少时授权端点返回 `invalid_request`，兑换授权码时若该授权码没有关联 challenge 则返回 `invalid_grant`；机密客户端维持原状，仍以 `client_secret` 认证。认证失败返回标准 `invalid_client`，HTTP 401，并带 `WWW-Authenticate: Basic realm="oauth2"`。
 
 ### 1.2 客户端配置字段
 
 `OAuth2Client` 关键字段：
 
 - `status`：停用客户端一律拒绝。
+- `client_secret_hash`：留空表示公开客户端（如 SPA），授权码流程强制 PKCE；机密客户端必须配置并安全保存 `client_secret`。
 - `grant_types`：允许 `authorization_code`、`implicit`、`client_credentials`、`password`、`refresh_token`、`urn:ietf:params:oauth:grant-type:device_code`，越界返回 `unauthorized_client` 或 `unsupported_response_type`。
 - `scopes`：请求 `scope` 必须是其子集，否则返回 `invalid_scope`。
 - `redirect_uris`：精确白名单，未注册或空值均拒绝。
@@ -119,7 +121,7 @@ function readCallback() {
 }
 ```
 
-【安全】客户端必须比对 `state` 后才能使用 `code`；授权码一次性且短期有效，`redirect_uri` 必须与注册值精确匹配。PKCE 支持 `plain` 与 `S256`，空方法按 RFC 默认 `plain`，其他方法返回 `invalid_request`。
+【安全】客户端必须比对 `state` 后才能使用 `code`；授权码一次性且短期有效，`redirect_uri` 必须与注册值精确匹配。PKCE 支持 `plain` 与 `S256`，空方法按 RFC 默认 `plain`，其他方法返回 `invalid_request`。公开客户端（`client_secret_hash` 为空）的授权码请求必须带 `code_challenge`，缺少即返回 `invalid_request`；机密客户端维持原状。
 
 ### 2.3 后端换取 token
 
@@ -146,7 +148,7 @@ curl -X POST 'http://127.0.0.1:8000/admin/api/rbac/oauth2/token/' \
 }
 ```
 
-【判断】机密客户端应在服务端保存 `client_secret`；SPA 等公开客户端只使用 PKCE，不分发 `client_secret`。
+【判断】机密客户端应在服务端保存 `client_secret`；SPA 等公开客户端只使用 PKCE，不分发 `client_secret`，且授权码流程必须携带 `code_challenge`，兑换时 challenge 缺失或校验失败返回 `invalid_grant`。
 
 ### 2.4 读取用户信息
 
@@ -314,11 +316,11 @@ curl -u 'device-app:secret' -X POST '.../oauth2/token/' \
 | 场景 | 标准 error |
 |---|---|
 | 客户端认证失败 | `invalid_client`（401，带 `WWW-Authenticate`） |
-| `redirect_uri` 未注册 / PKCE 方法非法 | `invalid_request` |
+| `redirect_uri` 未注册 / PKCE 方法非法 / 公开客户端授权码流程缺少 `code_challenge` | `invalid_request` |
 | `response_type` 非法或客户端无对应 grant | `unsupported_response_type` |
 | `scope` 超出客户端范围 | `invalid_scope` |
 | 客户端不允许该 grant | `unauthorized_client` |
-| 授权码重放、过期、PKCE 失败、refresh 验签失败 | `invalid_grant` |
+| 授权码重放、过期、PKCE 失败（含公开客户端兑换时无 challenge）、refresh 验签失败 | `invalid_grant` |
 | 未知 grant_type | `unsupported_grant_type` |
 | `userinfo` 缺少/无效 Bearer token | `invalid_token`（401，带 `WWW-Authenticate`） |
 | 设备未确认 / 轮询过快 / 过期 / 拒绝 | `authorization_pending` / `slow_down` / `expired_token` / `access_denied` |
@@ -336,7 +338,7 @@ curl -u 'device-app:secret' -X POST '.../oauth2/token/' \
 - [ ] 端点路径均以 `/admin/api/rbac/oauth2/` 开头，包含 authorize/token/userinfo/introspect/revoke/device_authorize/device/confirm。
 - [ ] 未登录访问 `authorize` 与 `device/confirm` 不会绕过 RBAC 登录流程。
 - [ ] GET `authorize` 授权码模式 302 回传 `code` 与 `state`，隐式模式使用 fragment 回传 `access_token`。
-- [ ] 授权码 + PKCE S256、plain PKCE 全流程可用；授权码一次性，PKCE 失败无法换 token。
+- [ ] 授权码 + PKCE S256、plain PKCE 全流程可用；授权码一次性，PKCE 失败无法换 token；公开客户端缺少 `code_challenge` 时 authorize 返回 `invalid_request`、兑换时无 challenge 返回 `invalid_grant`，机密客户端维持原状。
 - [ ] `client_credentials`、`password`、`refresh_token`、`device_code` 均能换 token，且校验客户端 `grant_types`。
 - [ ] refresh token 验签通过才允许轮换；篡改签名返回 `invalid_grant`。
 - [ ] `introspect` 对有效/撤销令牌分别返回标准字段与 `{"active": false}`。

@@ -1,13 +1,13 @@
 ﻿# 文档索引与有效性说明
-作者：影子（Yingzi）　版本：v2.20　日期：2026-12-08
+作者：影子（Yingzi）　版本：v2.21　日期：2026-12-09
 
 ## 1. 结论（TL;DR）
-【事实】当前项目版本为 3.1.23；判断功能是否已实现，以 `CHANGELOG.md`、本索引和对应专项指南为准。
+【事实】当前项目版本为 3.1.24；判断功能是否已实现，以 `CHANGELOG.md`、本索引和对应专项指南为准。
 【判断】1.11.0 路线图中的 M-00～M-05、S-01、S-02、S-04 均已落地；页面上看不到部分功能，不是代码缺失，而是旧库通过普通 `init_menu` 升级时未补注册新菜单与权限。1.11.13 已修复该初始化缺口。
 【处理】历史评审、旧版升级说明、过期快速上手与路线图文档已删除（可从 Git 历史恢复），不再作为当前能力依据。
 【建议】新增功能说明只更新专项指南与 `CHANGELOG.md`，不再复制大段历史评审内容。
 
-## 2. 当前权威文档（3.1.23）
+## 2. 当前权威文档（3.1.24）
 
 | 文档 | 状态 | 用途 |
 |---|---|---|
@@ -15,7 +15,7 @@
 | `TOKEN_AUTH_GUIDE.md` | 权威 | Token 认证、设备维度、写接口强制 Token、过期清理 |
 | `PERMISSION_SYSTEM_GUIDE.md` | 权威 | RBAC 权限总体能力与边界 |
 | `RBAC3_GUIDE.md` | 权威 | 角色继承、SSD/DSD、约束与强制鉴权 |
-| `ABAC_GUIDE.md` | 权威 | ABAC 表达式、行级/字段级过滤 |
+| `ABAC_GUIDE.md` | 权威 | ABAC 表达式、行级/字段级过滤、命中日志有界（200）与调试接口 |
 | `DATA_MANAGEMENT_GUIDE.md` | 权威 | 字典、部门、岗位、地区、会员等级、职级 |
 | `DATA_DICTIONARY_GUIDE.md` | 权威 | 数据字典与字段口径 |
 | `MENU_EXTENSION_GUIDE.md` | 权威 | 菜单扩展与前后台可见性 |
@@ -23,11 +23,11 @@
 | `ASYNC_TASK_EXAMPLES.md` | 权威 | Celery / django-Q 集成与批量进度反馈示例 |
 | `SPA_ROUTE_GENERATION.md` | 权威 | Vue Router 动态路由生成示例 |
 | `PLUGIN_TEMPLATE_REPOSITORY.md` | 权威 | 官方插件模板仓库约定 |
-| `MULTI_TENANT_GUIDE.md` | 权威 | 多租户模型、上下文与隔离边界 |
-| `OAUTH2_GUIDE.md` | 权威 | OAuth2 + OIDC 服务端接入与流程（discovery/JWKS/id_token/RS256） |
-| `DJANGO_Q_INTEGRATION.md` | 权威 | django-Q 任务与监控页集成；批量任务页为卡片网格列表（见 CHANGELOG 2.4.84） |
+| `MULTI_TENANT_GUIDE.md` | 权威 | 多租户模型、上下文与隔离边界（无首租户回退、消息接口无租户上下文 403） |
+| `OAUTH2_GUIDE.md` | 权威 | OAuth2 + OIDC 服务端接入与流程（公开客户端强制 PKCE、discovery/JWKS/id_token/RS256） |
+| `DJANGO_Q_INTEGRATION.md` | 权威 | django-Q 任务与监控页集成；批量任务页为卡片网格列表，`/batch-tasks/update/` 按 `(tenant_key, task_key)` upsert（见 CHANGELOG 2.4.84、3.1.24） |
 | `CHANNELS_PERMISSION_GUIDE.md` | 权威 | Channels 握手鉴权与权限复核 |
-| `MESSAGE_PUSH_GUIDE.md` | 权威 | 消息推送渠道配置（请求头/JSON 正文左右输入）、`body_json` 示例、API 与发送记录 |
+| `MESSAGE_PUSH_GUIDE.md` | 权威 | 消息推送渠道配置（请求头/JSON 正文左右输入）、`body_json` 示例、SSRF/重定向防护、API 与发送记录 |
 | `FRONTEND_COMPONENT_GUIDE.md` | 权威 | 设计 token、公共表格/弹窗、虚拟表格与分页 |
 | `I18N_GUIDE.md` | 权威 | 中英文前端字典、API 文案英文化 |
 | `RELEASE_GUIDE.md` | 权威 | Tag 触发测试、构建与 PyPI 发布 |
@@ -77,7 +77,7 @@ M-03、M-05、S-01 的代码、页面和权限声明早已存在，但旧库执�
 
 当前开发库已执行普通 `init_menu`，上述菜单、权限和管理员授权均已确认存在。
 
-## 5. 当前边界（截至 3.1.23）
+## 5. 当前边界（截至 3.1.24）
 
 | 项 | 状态 | 说明 |
 |---|---|---|
