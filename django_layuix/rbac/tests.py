@@ -9915,7 +9915,7 @@ class ReviewRegressionTests(TestCase):
 
 
 class ConfigurableLimitsTests(TestCase):
-    """3.1.32：原硬编码阈值可通过 settings 覆盖，默认值保持兼容。"""
+    """3.1.33：原硬编码阈值可通过 settings 覆盖，默认值保持兼容。"""
 
     def test_pagination_limits_follow_settings(self):
         from .pagination import paginate_list
@@ -9978,7 +9978,7 @@ class ConfigurableLimitsTests(TestCase):
 
 
 class HardeningRegressionTests(TestCase):
-    """3.1.32：fail-closed、错误回显与示例密钥加固。"""
+    """3.1.33：fail-closed、错误回显与示例密钥加固。"""
 
     def test_plugin_state_lookup_failure_hides_plugin_menus(self):
         from .engine import get_effective_permissions, visible_menu_queryset
@@ -10049,3 +10049,113 @@ class HardeningRegressionTests(TestCase):
                 self.assertIn("os.environ.get('DJANGO_SECRET_KEY'", source)
                 self.assertIn('raise ImproperlyConfigured', source)
                 self.assertIn("os.environ.get('DJANGO_DEBUG'", source)
+
+
+class PluginDesignRegressionTests(TestCase):
+    """插件功能与数据库设计审查回归。"""
+
+    def setUp(self):
+        self.admin = get_user_model().objects.create_superuser(
+            'plugin-design-admin', 'plugin-design@example.com', 'pass12345'
+        )
+        force_login_with_token(self.client, self.admin)
+
+    def test_version_comparison_never_raises_type_error(self):
+        from .plugins import _compare_versions, _version_tuple
+
+        self.assertEqual(_version_tuple('1.0rc1'), (1, 0, 0, 1))
+        self.assertTrue(_compare_versions('1.0.0', '1.0rc1', '>='))
+        self.assertFalse(_compare_versions('1.0rc1', '1.0.0', '>='))
+
+    def test_plugin_dependency_validation_checks_registry(self):
+        from .plugins import validate_plugin_dependencies
+
+        self.assertTrue(any(
+            '缺少插件依赖' in error
+            for error in validate_plugin_dependencies(['plugin:missing>=1.0'])
+        ))
+        dependency = PluginRegistry.objects.create(
+            key='dep-plugin', name='依赖插件', is_active=False, installed_version='2.0.0'
+        )
+        self.assertTrue(any(
+            '未启用' in error
+            for error in validate_plugin_dependencies(['plugin:dep-plugin>=1.0'])
+        ))
+        PluginRegistry.objects.filter(pk=dependency.pk).update(is_active=True)
+        self.assertEqual(validate_plugin_dependencies(['plugin:dep-plugin>=1.0']), [])
+
+    def test_enable_plugin_rejects_unmet_dependency(self):
+        PluginRegistry.objects.create(
+            key='disabled-dep', name='停用依赖', is_active=False, installed_version='1.0.0'
+        )
+        PluginRegistry.objects.create(
+            key='dependent-plugin', name='依赖方', is_active=False, desired_active=False,
+            dependencies='plugin:disabled-dep>=1.0',
+        )
+        response = self.client.post(
+            '/admin/api/rbac/plugins/dependent-plugin/enable/',
+            {}, content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(PluginRegistry.objects.get(key='dependent-plugin').is_active)
+
+    def test_reload_disabled_plugin_does_not_enable_it(self):
+        PluginRegistry.objects.create(
+            key='disabled-legacy', name='旧式插件', is_active=False, desired_active=False
+        )
+        response = self.client.post(
+            '/admin/api/rbac/plugins/disabled-legacy/reload/',
+            {}, content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(PluginRegistry.objects.get(key='disabled-legacy').is_active)
+
+    def test_orphan_plugin_menu_is_hidden(self):
+        from .engine import visible_menu_queryset
+
+        Menu.objects.create(
+            name='孤儿插件菜单', menu_type=2, plugin_key='gone-plugin',
+            status=True, visible=True, backend_visible=True,
+        )
+        keys = [row.plugin_key for row in visible_menu_queryset(self.admin)]
+        self.assertNotIn('gone-plugin', keys)
+
+    def test_unregister_menus_keeps_foreign_child(self):
+        from .menu_registry import unregister_plugin_menus
+
+        parent = Menu.objects.create(name='插件父菜单', menu_type=1, plugin_key='owner-a')
+        child = Menu.objects.create(
+            name='其他插件子菜单', menu_type=2, plugin_key='owner-b', parent=parent
+        )
+        unregister_plugin_menus('owner-a')
+        self.assertFalse(Menu.objects.filter(pk=parent.pk).exists())
+        self.assertTrue(Menu.objects.filter(pk=child.pk).exists())
+
+    def test_reregister_menus_preserves_admin_disabled_state(self):
+        from .menu_registry import register_menus
+
+        data = [('保留状态菜单', 'layui-icon-app', '/keep-state', 2, 1, None)]
+        register_menus(menus_data=data, plugin_key='state-plugin')
+        menu = Menu.objects.get(name='保留状态菜单')
+        menu.status = False
+        menu.save(update_fields=['status'])
+        register_menus(menus_data=data, plugin_key='state-plugin')
+        menu.refresh_from_db()
+        self.assertFalse(menu.status)
+
+    def test_plugin_config_response_masks_token(self):
+        response = self.client.post('/admin/api/rbac/plugins/token-demo/config/', {
+            'config': {'token': 'PLUGIN_SECRET_123'},
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn('PLUGIN_SECRET_123', response.content.decode())
+
+    def test_full_unload_deletes_plugin_config(self):
+        from .models import PluginConfig
+        from .plugins import full_unload_plugin
+
+        PluginRegistry.objects.create(key='cleanup-demo', name='待清理插件')
+        PluginConfig.objects.create(plugin_key='cleanup-demo', config={'token': 'x'})
+        _, error = full_unload_plugin('cleanup-demo')
+        self.assertIsNone(error)
+        self.assertFalse(PluginConfig.objects.filter(plugin_key='cleanup-demo').exists())

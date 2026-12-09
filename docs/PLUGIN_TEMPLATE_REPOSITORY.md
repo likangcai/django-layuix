@@ -1,14 +1,14 @@
 # 官方插件模板仓库约定
 
-作者：影子（Yingzi）　版本：v1.1　日期：2026-12-09
+作者：影子（Yingzi）　版本：v1.2　日期：2026-12-09
 
-适用版本：django-layuix 3.1.32+（manifest 示例最低版本同步为该版本）
+适用版本：django-layuix 3.1.33+（manifest 示例最低版本同步为该版本）
 
 ## 结论（TL;DR）
 
 【事实】当前核心通过 `PluginConfig.get_plugin_metadata()` 读取插件元数据，通过 `entry_points` 或 `INSTALLED_APPS` 发现插件；核心没有内置 `manifest.json` 加载器，但已提供独立的 i18n 注册 API。
 【判断】官方模板仓库应以 `manifest.json` 作为唯一约定源，`apps.py` 读取它并映射到 `PluginConfig`，避免元数据在 Python、TOML、文档三处漂移。
-【本期不做】不在核心新增 manifest 解析；核心已提供 `install_plugin` 管理命令与安装 API（`POST /admin/api/rbac/plugins/install/`，见 `PLUGIN_GUIDE.md` 第 9.3 节）；i18n 注册接口见 `django_layuix.i18n_registry.register_plugin_messages()`。
+【本期不做】不在核心新增 manifest 解析；核心已提供 `install_plugin` 管理命令与安装 API（`POST /admin/api/rbac/plugins/install/`，见 `PLUGIN_GUIDE.md` 第 9.1 节）；i18n 注册接口见 `django_layuix.i18n_registry.register_plugin_messages()`。
 【待确认】是否由官方仓库提供 Cookiecutter 脚手架与发布流水线模板。
 
 ---
@@ -57,7 +57,7 @@ django-layuix-plugin-template/
 - 包名统一使用 `django_layuix_plugin_*` 前缀，Python 模块名用下划线。
 - 插件静态资源放在 `static/<app_label>/` 下，不直接写入核心 `static/layui/`。
 - 插件带模型或迁移时必须加入 `INSTALLED_APPS`；仅发布 API/菜单时可用 entry point 发现。
-- 权限码统一使用 `<plugin_key>:<action>`，且必须在菜单/按钮声明中注册，否则 `has_permission` 按未注册权限拒绝。
+- 权限码统一使用 `<plugin_key>:<action>`，且必须在菜单/按钮声明中注册；默认 `has_permission` 对未注册权限一律拒绝，仅当 `LAYUI_RBAC_ALLOW_UNREGISTERED_PERMISSIONS=True`（默认 `False`）时放行。
 
 ---
 
@@ -69,8 +69,8 @@ django-layuix-plugin-template/
   "name": "插件模板",
   "version": "1.0.0",
   "description": "django-layuix 官方插件模板",
-  "min_layuix_version": "3.1.32",
-  "dependencies": ["django>=4.2", "django-layuix>=3.1.32"],
+  "min_layuix_version": "3.1.33",
+  "dependencies": ["django>=4.2", "django-layuix>=3.1.33"],
   "entry_point": "django_layuix_plugin_template.apps:TemplatePluginConfig",
   "api_prefix": "/admin/api/template/",
   "menu_path": "/template/home",

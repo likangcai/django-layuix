@@ -7,8 +7,8 @@
     <title>插件依赖</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.32">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.32">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.33">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.33">
     <script>
         function syncParentTheme() {
             var themeMode = 'light';
@@ -112,7 +112,7 @@
             </div>
             <div class="plugin-install-actions">
                 <button type="button" class="layui-btn layui-btn-sm" id="installSubmit">安装并热加载</button>
-                <span class="muted">可选 pip 包会用当前 Python 解释器安装，失败时自动回滚。</span>
+                <span class="muted">可选 pip 包会用当前 Python 解释器安装；失败时回滚注册状态、菜单与代码缓存，pip 包本身需手动清理。</span>
             </div>
         </div>
         <div class="plugin-grid" id="pluginGrid"></div>
@@ -121,7 +121,7 @@
 </div>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.32"></script>
+<script src="/static/layui/js/common.js?v=3.1.33"></script>
 <script>
 (function () {
     'use strict';
@@ -220,7 +220,7 @@
     }
 
     function statusLabel(value) {
-        if (value === 'installed') return '已安装（代码已加载）';
+        if (value === 'installed') return '已安装（安装时代码已加载）';
         if (value === 'pending_restart') return '待迁移/重启';
         if (value === 'failed') return '安装失败';
         if (value === 'registered') return '已注册';

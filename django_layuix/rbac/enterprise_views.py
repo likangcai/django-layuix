@@ -956,6 +956,22 @@ def custom_theme(request):
 
 # ==================== 插件工具链 ====================
 
+_PLUGIN_SECRET_TOKENS = ('token', 'secret', 'password', 'api_key', 'apikey',
+                         'access_key', 'authorization')
+
+
+def _mask_plugin_config(config):
+    """展示插件配置时遮蔽凭据字段，避免读取/保存响应回显明文。"""
+    if not isinstance(config, dict):
+        return {}
+    masked = dict(config)
+    for key, value in masked.items():
+        lowered = str(key).lower()
+        if value and any(token in lowered for token in _PLUGIN_SECRET_TOKENS):
+            masked[key] = '******'
+    return masked
+
+
 @csrf_exempt
 @api_login_required
 @api_permission_required('plugin:view')
@@ -966,10 +982,9 @@ def plugin_config_get(request, plugin_key):
     row = PluginConfig.objects.filter(plugin_key=plugin_key).first()
     if not row:
         return success_response({'plugin_key': plugin_key, 'config': {}, 'enabled': True})
-    from .views import _merge_masked_config
     return success_response({
         'plugin_key': row.plugin_key,
-        'config': _merge_masked_config(row.config, {'token': '******'} if row.config.get('token') else {}),
+        'config': _mask_plugin_config(row.config),
         'enabled': row.enabled,
     })
 
@@ -995,7 +1010,9 @@ def plugin_config_save(request, plugin_key):
         },
     )
     return success_response({
-        'plugin_key': row.plugin_key, 'config': row.config, 'enabled': row.enabled,
+        'plugin_key': row.plugin_key,
+        'config': _mask_plugin_config(row.config),
+        'enabled': row.enabled,
     })
 
 
@@ -1004,7 +1021,7 @@ def _plugin_set_active(request, plugin_key, active):
         return error_response('Method not allowed', 405)
     from .plugins import (
         RESERVED_PLUGIN_KEYS, find_dependents,
-        list_all_plugins, set_plugin_active,
+        list_all_plugins, set_plugin_active, validate_plugin_dependencies,
     )
 
     action = '启用' if active else '停用'
@@ -1015,6 +1032,12 @@ def _plugin_set_active(request, plugin_key, active):
         return error_response('插件不存在', 404)
     if active and row.validation_error:
         return error_response('插件校验未通过，无法启用：%s' % row.validation_error, 400)
+    if active:
+        dependency_errors = validate_plugin_dependencies(
+            str(row.dependencies or '').splitlines()
+        )
+        if dependency_errors:
+            return error_response('依赖未满足，无法启用：%s' % '；'.join(dependency_errors), 400)
     if not active:
         active_keys = {
             item.get('key') for item in list_all_plugins() if item.get('is_active')
@@ -1069,18 +1092,40 @@ def plugin_reload(request, plugin_key):
     if request.method != 'POST':
         return error_response('Method not allowed', 405)
     from .plugin_loader import is_code_loaded, reload_plugin_code
-    from .plugins import set_plugin_active
+    from .plugins import (
+        get_plugin_instance, register_plugin_menus, register_plugin_urls, set_plugin_active,
+    )
 
     if is_code_loaded(plugin_key):
         try:
             reload_plugin_code(plugin_key)
         except Exception as exc:
             return error_response('插件代码重载失败：%s' % exc, 400)
+        # 新类可能声明了新的菜单与 URL，重载后必须重新注册
+        instance = get_plugin_instance(plugin_key)
+        if instance is not None:
+            plugin_urls = list(getattr(instance, 'plugin_urls', ()) or ())
+            if plugin_urls:
+                register_plugin_urls(plugin_key, plugin_urls)
+            register_plugin_menus(plugin_key, instance)
+        PluginRegistry.objects.filter(key=plugin_key).update(
+            code_loaded_at=timezone.now(), requires_restart=False,
+            install_status='installed',
+        )
         return success_response({
             'plugin_key': plugin_key, 'reloaded': True,
             'code_reloaded': True, 'requires_restart': False,
         })
 
+    row = PluginRegistry.objects.filter(key=plugin_key).first()
+    if row is None:
+        return error_response('插件不存在', 404)
+    if not row.is_active:
+        return success_response({
+            'plugin_key': plugin_key, 'reloaded': False,
+            'code_reloaded': False, 'requires_restart': bool(row.requires_restart),
+            'changed': False,
+        }, msg='插件当前未启用，无需重载')
     set_plugin_active(plugin_key, False)
     ok = set_plugin_active(plugin_key, True)
     if not ok:

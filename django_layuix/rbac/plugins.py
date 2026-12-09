@@ -68,11 +68,47 @@ def _persisted_fields():
     return [field for field in _FIELDS if field == 'key' or _supports_field(field)]
 
 
+_VERSION_NUM_RE = re.compile(r'^\s*[vV]?(\d+(?:\.\d+)*)')
+_VERSION_STAGES = {
+    'dev': -3, 'alpha': -2, 'a': -2, 'beta': -1, 'b': -1,
+    'rc': 0, 'pre': 0, 'c': 0, 'post': 2, 'rev': 2, 'r': 2,
+}
+
+
 def _version_tuple(value):
-    if not value:
-        return ()
-    parts = re.split(r'[^\d]+', str(value))
-    return tuple(int(part) if part.isdigit() else part for part in parts if part != '')
+    """返回可安全比较的版本元组，兼容 1.0 / 1.0.0rc1 / 1.0.post1。"""
+    text = str(value or '').strip()
+    match = _VERSION_NUM_RE.match(text)
+    if not match:
+        return (0, 0, 0, 0, 0)
+    numbers = tuple(int(part) for part in match.group(1).split('.'))
+    suffix = text[match.end():].strip().lower()
+    stage, stage_no = 1, 0
+    if suffix:
+        pre = re.search(r'(dev|alpha|a|beta|b|rc|pre|c)(\d*)', suffix)
+        post = re.search(r'(post|rev|r)(\d*)', suffix)
+        if pre:
+            stage, stage_no = _VERSION_STAGES[pre.group(1)], int(pre.group(2) or 0)
+        elif post:
+            stage, stage_no = _VERSION_STAGES[post.group(1)], int(post.group(2) or 0)
+    return numbers + (stage, stage_no)
+
+
+def _compare_versions(current, expected, operator):
+    def normalize(version):
+        numbers, tail = version[:-2], version[-2:]
+        return numbers + (0,) * max(0, 3 - len(numbers)) + tail
+
+    left, right = normalize(_version_tuple(current)), normalize(_version_tuple(expected))
+    if operator == '>=':
+        return left >= right
+    if operator == '>':
+        return left > right
+    if operator == '<=':
+        return left <= right
+    if operator == '<':
+        return left < right
+    return left == right
 
 
 def _installed_version(package):
@@ -101,23 +137,51 @@ def _satisfies(spec):
         return False
     if not operator or not expected:
         return True
-    current_tuple = _version_tuple(current)
-    expected_tuple = _version_tuple(expected)
-    if operator == '>=':
-        return current_tuple >= expected_tuple
-    if operator == '>':
-        return current_tuple > expected_tuple
-    if operator == '<=':
-        return current_tuple <= expected_tuple
-    if operator == '<':
-        return current_tuple < expected_tuple
-    return current_tuple == expected_tuple
+    return _compare_versions(current, expected, operator)
 
 
 def _as_lines(value):
     if isinstance(value, (list, tuple, set)):
         return '\n'.join(str(item) for item in value)
     return str(value or '')
+
+
+def _is_explicit_plugin_spec(spec):
+    text = str(spec or '').strip().lower()
+    return text.startswith('plugin:') or text.startswith('@plugin:')
+
+
+def validate_plugin_dependencies(dependencies):
+    """校验 plugin:<key> 依赖存在、已启用且版本满足；包依赖仍交给 _satisfies。"""
+    errors = []
+    for spec in dependencies or ():
+        text = str(spec).strip()
+        key = _dependency_key(text)
+        if not key:
+            continue
+        explicit = _is_explicit_plugin_spec(text)
+        try:
+            row = _db().filter(key=key).first()
+        except Exception:
+            logger.exception('Failed to validate plugin dependency %s', text)
+            continue
+        if not explicit and row is None:
+            # 未带 plugin: 前缀且未注册时按 pip 包依赖处理
+            if not _satisfies(text):
+                errors.append('缺少依赖：%s' % text)
+            continue
+        if row is None:
+            errors.append('缺少插件依赖：%s' % text)
+            continue
+        if not getattr(row, 'is_active', False):
+            errors.append('依赖插件未启用：%s' % key)
+            continue
+        match = re.search(r'(>=|==|<=|>|<)\s*([0-9][0-9A-Za-z.\-]*)', text)
+        if match:
+            installed = getattr(row, 'installed_version', '') or getattr(row, 'version', '')
+            if installed and not _compare_versions(installed, match.group(2), match.group(1)):
+                errors.append('依赖插件版本不满足：%s（已安装 %s）' % (text, installed))
+    return errors
 
 
 def validate_plugin_metadata(metadata):
@@ -127,8 +191,14 @@ def validate_plugin_metadata(metadata):
     if minimum and not _satisfies('django-layuix>=%s' % minimum):
         errors.append('django-layuix 版本低于插件要求的 %s' % minimum)
 
-    for spec in metadata.get('dependencies') or ():
-        if not _satisfies(spec):
+    dependencies = list(metadata.get('dependencies') or ())
+    errors.extend(validate_plugin_dependencies(dependencies))
+    for spec in dependencies:
+        if _is_explicit_plugin_spec(spec):
+            continue
+        if not _satisfies(spec) and not _dependency_key(spec) in {
+            item.get('key') for item in list_all_plugins()
+        }:
             errors.append('缺少依赖：%s' % spec)
     return errors
 
@@ -163,6 +233,11 @@ def set_plugin_module_path(key, module_path):
 def get_plugin_module_path(key):
     """返回插件代码所在的模块路径。"""
     return _PLUGIN_MODULE_PATHS.get(key, '')
+
+
+def get_plugin_instance(key):
+    """返回当前已注册插件类的实例；未加载代码时返回 None。"""
+    return _plugin_instance(key)
 
 
 def _plugin_instance(key):
@@ -379,6 +454,14 @@ def set_plugin_active(key, active):
     if key in _PLUGINS:
         _PLUGINS[key]['is_active'] = active
         _PLUGINS[key]['desired_active'] = active
+    if active:
+        # 停用状态下重启的插件不会注册菜单；重新启用时补注册，避免菜单永久缺失。
+        instance = _plugin_instance(key)
+        if instance is not None:
+            try:
+                register_plugin_menus(key, instance)
+            except Exception:
+                logger.exception('Failed to register menus when enabling plugin %s', key)
     _call_hook(key, 'on_enable' if active else 'on_disable')
     return True
 
@@ -446,7 +529,8 @@ def list_plugins():
             if row['is_active']:
                 merged[row['key']] = dict(row)
     except Exception:
-        pass
+        logger.exception('Failed to list persisted plugins')
+        raise
 
     for key, value in _PLUGINS.items():
         if key not in persisted_keys and value.get('is_active', True):
@@ -462,7 +546,8 @@ def list_all_plugins():
         for row in _db().order_by('key').values(*_persisted_fields()):
             result[row['key']] = dict(row)
     except Exception:
-        pass
+        logger.exception('Failed to list all persisted plugins')
+        raise
 
     for key, value in _PLUGINS.items():
         if key not in result:
@@ -520,7 +605,8 @@ def _dependency_key(value):
     text = str(value or '').strip()
     for prefix in ('@plugin:', 'plugin:'):
         if text.lower().startswith(prefix):
-            return text[len(prefix):].strip().split()[0] if text[len(prefix):].strip() else ''
+            remainder = text[len(prefix):].strip()
+            return re.split(r'[<>=!~\[\s,;]', remainder, 1)[0].strip() if remainder else ''
     return re.split(r'[<>=!~\[\s,;]', text, 1)[0].strip()
 
 
@@ -780,6 +866,13 @@ def full_unload_plugin(key):
     unregister_plugin_urls(key)
     if not unregister_plugin(key, call_disable=False):
         return None, '插件注册行删除失败'
+
+    # 配置属于插件生命周期，卸载时一并删除，避免残留敏感值与跨安装周期串扰。
+    try:
+        from .models import PluginConfig
+        PluginConfig.objects.filter(plugin_key=key).delete()
+    except Exception:
+        logger.exception('Failed to clean config for unloaded plugin %s', key)
 
     return {
         'plugin_key': key,

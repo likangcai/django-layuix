@@ -121,6 +121,10 @@ class Menu(models.Model):
             models.Index(fields=['permission'], name='idx_menu_permission'),
             models.Index(fields=['deleted_at', 'menu_type', 'status', 'visible'], name='idx_menu_del_type_status'),
             models.Index(fields=['status', 'permission'], name='idx_menu_status_permission'),
+            models.Index(
+                fields=['plugin_key', 'status', 'visible', 'sort', 'id'],
+                name='idx_menu_plugin_status_sort',
+            ),
         ]
 
     def __str__(self):
@@ -405,6 +409,21 @@ class PluginRegistry(models.Model):
         verbose_name = '插件注册'
         verbose_name_plural = verbose_name
         ordering = ['key']
+        indexes = [
+            models.Index(fields=['is_active', 'key'], name='idx_plugin_registry_active_key'),
+        ]
+        constraints = [
+            models.CheckConstraint(**{
+                _CHECK_CONSTRAINT_CONDITION_KWARG: Q(
+                    install_status__in=['registered', 'installed', 'pending_restart', 'failed']
+                ),
+                'name': 'ck_plugin_install_status',
+            }),
+            models.CheckConstraint(**{
+                _CHECK_CONSTRAINT_CONDITION_KWARG: Q(source__in=['app', 'entry_point', 'installed']),
+                'name': 'ck_plugin_source',
+            }),
+        ]
 
     def __str__(self):
         return self.name

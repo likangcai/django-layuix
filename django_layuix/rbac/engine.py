@@ -181,9 +181,17 @@ def _disabled_plugin_keys():
     from .models import PluginRegistry
 
     try:
-        return set(PluginRegistry.objects.filter(
+        from .models import Menu
+
+        disabled = set(PluginRegistry.objects.filter(
             is_active=False
         ).exclude(key='permission_catalog').values_list('key', flat=True))
+        registered = set(PluginRegistry.objects.values_list('key', flat=True))
+        # 菜单仍引用但注册表已不存在的插件视为失效，避免卸载残留继续放行。
+        orphaned = set(Menu.objects.exclude(plugin_key='').exclude(
+            plugin_key='permission_catalog'
+        ).values_list('plugin_key', flat=True).distinct()) - registered
+        return disabled | orphaned
     except Exception:
         logger.exception('Failed to read disabled plugin keys; plugin menus are hidden')
         return None

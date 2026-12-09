@@ -128,6 +128,12 @@ def load_plugin_code(key, module_path):
         raise ValueError('key 与 module_path 不能为空')
 
     with _LOCK:
+        # 同一 key 换 module_path 时先清理旧模块，避免旧类残留在 sys.modules。
+        old_path = _MODULE_PATHS.get(key)
+        if old_path and old_path != module_path:
+            _purge_modules(old_path)
+            _LOADED_MODULES.pop(key, None)
+            _PLUGIN_META.pop(key, None)
         before_modules = set(sys.modules)
         try:
             module, cls, class_source = _import_plugin_class(module_path)

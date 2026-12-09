@@ -248,7 +248,10 @@ def register_menus(menus_data, buttons_data=None, skip_existing=False, plugin_ke
                            name, menu.plugin_key, plugin_key)
         elif not is_new and (not skip_existing or owned_by_plugin):
             changed = False
+            # 管理员在后台改过的启用/显示状态属于运行时状态，重新注册不得覆盖。
             for field, value in defaults.items():
+                if field in ('status', 'visible'):
+                    continue
                 if getattr(menu, field) != value:
                     setattr(menu, field, value)
                     changed = True
@@ -306,6 +309,8 @@ def register_menus(menus_data, buttons_data=None, skip_existing=False, plugin_ke
             elif not is_new and (not skip_existing or owned_by_plugin):
                 changed = False
                 for field, value in defaults.items():
+                    if field in ('status', 'visible'):
+                        continue
                     if getattr(btn, field) != value:
                         setattr(btn, field, value)
                         changed = True
@@ -335,7 +340,10 @@ def unregister_plugin_menus(plugin_key):
     for _ in range(max_depth):
         if not frontier:
             break
-        children = list(Menu.objects.filter(parent__in=frontier).exclude(id__in=ids))
+        # 只递归删除本插件拥有的后代，避免误删其他插件或内置子菜单。
+        children = list(Menu.objects.filter(
+            parent__in=frontier, plugin_key=plugin_key
+        ).exclude(id__in=ids))
         if not children:
             break
         ids.update(child.id for child in children)

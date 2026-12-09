@@ -248,7 +248,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.32',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.33',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -366,7 +366,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.32） |
+| `system_version` | 版本号 | 包版本（当前 3.1.33） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -1387,7 +1387,7 @@ python manage.py menu_dry_run --file example/menus.json --plugin-key myapp --jso
 ```
 
 - `--file`：必填，菜单声明文件路径。
-- `--plugin-key`：声明文件附带 i18n 文案时使用。
+- `--plugin-key`：插件标识，仅用于 dry-run 摘要展示，不执行注册。
 - `--json`：输出机器可读 JSON。
 
 #### 示例项目命令
@@ -1482,7 +1482,7 @@ django-layuix 支持中英文双语，分两层实现：
 
 ### 浅色/深色/高对比度三套主题
 
-> **版本**: 3.1.32+ | **更新**: 2026-12-09
+> **版本**: 3.1.33+ | **更新**: 2026-12-09
 
 django-layuix 内置浅色、深色、高对比度三套主题切换功能：
 
@@ -1568,7 +1568,7 @@ django-layuix 内置浅色、深色、高对比度三套主题切换功能：
 - [前端组件与设计 Token 规范](docs/FRONTEND_COMPONENT_GUIDE.md) - 按钮、查询区、列表分页与弹窗统一规范
 - [纯跨域 Token 认证指南](docs/TOKEN_AUTH_GUIDE.md) - Bearer Token 接入与分离前端对接
 - [认证与权限桥接指南](docs/INTEGRATION_GUIDE.md) - 通用认证桥接、DRF 适配器与前后端分离接入
-- [插件化扩展契约](docs/PLUGIN_GUIDE.md) - 插件注册、菜单与 API 扩展
+- [插件化扩展契约](docs/PLUGIN_GUIDE.md) - 插件注册、菜单/API、热插拔与依赖治理
 - [发布流程说明](docs/RELEASE_GUIDE.md) - Tag 触发测试、构建与 PyPI 自动发布
 - [AJAX Admin 使用指南](docs/AJAX_ADMIN_GUIDE.md) - AJAX 增强功能
 - [国际化 (i18n) 使用指南](docs/I18N_GUIDE.md) - 中英文双语切换与多语言开发
