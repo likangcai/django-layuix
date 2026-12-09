@@ -37,6 +37,20 @@
 
 ---
 
+## 快速开始（推荐：分场景配置模板）
+
+不熟悉本项目？直接复制对应场景的 settings 模板，改几处「必改」项即可运行：
+
+| 场景 | 模板 | 安装 |
+|---|---|---|
+| 只要 Admin 皮肤 | `django_layuix/settings_templates/settings_theme.py` | `pip install django-layuix` |
+| 核心权限体系 | `.../settings_rbac.py` | `pip install django-layuix` |
+| 运维管理 | `.../settings_ops.py` | `pip install django-layuix[ops]` |
+| AI 能力 | `.../settings_ai.py` | `pip install django-layuix[ai]` |
+| 全部功能 | `.../settings_all.py` | `pip install django-layuix[all]` |
+
+模板位于安装后的包内 `django_layuix/settings_templates/`，详细说明见该目录 `README.md`。下面的「标准配置」章节是手动配置参考。
+
 ## 快速开始
 
 ### 1. 安装

@@ -5737,6 +5737,39 @@ class RuntimeGovernanceTests(TestCase):
         self.assertTrue(inspect.iscoroutinefunction(arq.run_scheduled_command))
         self.assertIn('sync_to_async', inspect.getsource(arq.run_scheduled_command))
 
+    def test_settings_templates_exist_and_scoped(self):
+        """分场景 settings 模板存在且场景 App 组合正确。"""
+        import ast
+        from pathlib import Path as _Path
+
+        root = _Path(__file__).resolve().parents[2]
+        tpl_dir = root / 'django_layuix' / 'settings_templates'
+        self.assertTrue((tpl_dir / 'README.md').exists())
+        expected = {
+            'settings_theme.py': {'django_layuix'},
+            'settings_rbac.py': {'django_layuix', 'django_layuix.rbac'},
+            'settings_ops.py': {'django_layuix', 'django_layuix.rbac', 'django_layuix.ops'},
+            'settings_ai.py': {'django_layuix', 'django_layuix.rbac', 'django_layuix.ai'},
+            'settings_all.py': {'django_layuix', 'django_layuix.rbac',
+                                'django_layuix.ops', 'django_layuix.ai'},
+        }
+        for filename, apps in expected.items():
+            path = tpl_dir / filename
+            self.assertTrue(path.exists(), filename)
+            src = path.read_text(encoding='utf-8')
+            tree = ast.parse(src)
+            found = set()
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Assign):
+                    for target in node.targets:
+                        if isinstance(target, ast.Name) and target.id == 'INSTALLED_APPS':
+                            found = {
+                                elt.value for elt in node.value.elts
+                                if isinstance(elt, ast.Constant)
+                                and str(elt.value).startswith('django_layuix')
+                            }
+            self.assertEqual(found, apps, filename)
+
     def test_config_priority_default_vs_explicit(self):
         """配置优先级：DB 默认值不覆盖 settings 显式值；后台改过的值仍优先。"""
         from django.core.management import call_command
