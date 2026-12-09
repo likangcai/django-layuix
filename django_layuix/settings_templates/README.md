@@ -61,7 +61,7 @@ python manage.py runserver
 
 ## 模板设计说明
 
-【事实】**每个场景模板都保留官方 `django-admin startproject` 生成的完整结构**（BASE_DIR / SECRET_KEY / DEBUG / ALLOWED_HOSTS / INSTALLED_APPS / MIDDLEWARE / ROOT_URLCONF / TEMPLATES / WSGI_APPLICATION / DATABASES / AUTH_PASSWORD_VALIDATORS / 国际化 / STATIC_URL / MAILERS），只在必要处加入 django-layuix 的配置段落与注释——不是精简版，便于对照标准 Django 项目理解。
+【事实】**每个场景模板都以 `django-admin startproject` 官方配置为基准，逐字保留其结构与注释，只在必要处做最小改动**（INSTALLED_APPS / MIDDLEWARE / 末尾追加 layui 配置），每个配置项在单文件内只定义一次，无重复覆盖（BASE_DIR / SECRET_KEY / DEBUG / ALLOWED_HOSTS / INSTALLED_APPS / MIDDLEWARE / ROOT_URLCONF / TEMPLATES / WSGI_APPLICATION / DATABASES / AUTH_PASSWORD_VALIDATORS / 国际化 / STATIC_URL / MAILERS），只在必要处加入 django-layuix 的配置段落与注释——不是精简版，便于对照标准 Django 项目理解。
 
 【判断】36 个 `LAYUIX_*`/`LAYUI_*` 配置项没有全部写进模板：常用展示项（LAYUI_CONFIG 8 项）与 Token/安全项显式给出；高级项（iframe、代理信任、cron 等）以注释形式列出或指向 `docs/CONFIG_REFERENCE.md`。全部铺开会让模板臃肿，反而增加阅读负担。
 

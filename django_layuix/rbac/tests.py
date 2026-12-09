@@ -5874,6 +5874,18 @@ class RuntimeGovernanceTests(TestCase):
             self.assertEqual(found, apps, filename)
             # 单文件自包含：不得依赖其它模板
             self.assertNotIn('from settings_', src, filename)
+            # 单文件内每个关键配置只定义一次，不能有重复覆盖
+            for key in ('LAYUI_CONFIG', 'INSTALLED_APPS', 'MIDDLEWARE', 'SECRET_KEY'):
+                self.assertEqual(
+                    len([ln for ln in src.splitlines() if ln.startswith(key + ' = ')]),
+                    1, '%s 在 %s 中重复定义' % (key, filename),
+                )
+            # 与官方 startproject 参考文件一致的基础项
+            for official in (
+                "DEBUG = True", "ALLOWED_HOSTS = []",
+                "AUTH_PASSWORD_VALIDATORS = [", "MAILERS = {",
+            ):
+                self.assertIn(official, src, filename)
             # 非主题场景必须定义 UserProfile，否则与 auth.User 冲突 E304
             if filename != 'settings_theme.py':
                 self.assertIn("AUTH_USER_MODEL = 'django_layuix_rbac.UserProfile'", src, filename)

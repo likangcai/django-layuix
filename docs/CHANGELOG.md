@@ -9,6 +9,15 @@
 
 ## [Unreleased]
 
+## [3.1.21] - 2026-12-04
+
+### 📄 配置模板消除重复并对齐官方基准
+- 🟠 **消除内部重复** — 5 个模板以官方 settings.py 为基准重新生成，LAYUI_CONFIG/INSTALLED_APPS/MIDDLEWARE/SECRET_KEY 每文件只定义一次，无覆盖式重复
+- 🟡 **官方结构一致** — 逐字保留官方 DEBUG/ALLOWED_HOSTS/ROOT_URLCONF/LANGUAGE_CODE/TIME_ZONE/STATIC_URL/MAILERS/AUTH_PASSWORD_VALIDATORS，只在必要处最小改动
+- 🟡 **密钥占位** — SECRET_KEY 改为明确占位符并提示用环境变量
+- 🟡 **测试固化** — 断言单文件无重复赋值、官方基础项存在
+- 🟡 **静态资源版本** — 页面缓存参数与包版本同步升级到 `3.1.21`
+
 ## [3.1.20] - 2026-12-04
 
 ### 🔍 近20次提交联合审查修复
