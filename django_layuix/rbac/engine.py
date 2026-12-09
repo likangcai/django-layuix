@@ -132,7 +132,17 @@ def get_active_role_ids(user):
         if any(len(effective & {r.id for r in g.roles.all()}) > 1 for g in groups):
             continue
         selected.add(role_id)
-    return selected or {min(assigned)}
+    if selected:
+        return selected
+    # 所有角色都因 DSD 冲突被跳过时，不能无条件回退到 min(assigned)：
+    # 该角色继承的父角色可能仍与互斥组冲突，从而绕过动态职责分离。
+    for role_id in sorted(assigned):
+        effective = expand_role_ids({role_id})
+        if not any(
+            len(effective & {r.id for r in g.roles.all()}) > 1 for g in groups
+        ):
+            return {role_id}
+    return set()
 
 
 def store_active_roles(request, role_ids):

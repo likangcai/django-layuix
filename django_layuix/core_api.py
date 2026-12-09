@@ -21,6 +21,30 @@ def _get_django_version():
     return django.get_version()
 
 
+def _get_db_info():
+    """读取数据库连接信息；主题-only 模式不依赖 rbac 模型。"""
+    from django.db import connections
+
+    connection = connections['default']
+    info = {
+        'engine': connection.settings_dict.get('ENGINE', ''),
+        'vendor': connection.vendor,
+    }
+    try:
+        with connection.cursor() as cursor:
+            if connection.vendor == 'sqlite':
+                cursor.execute('SELECT sqlite_version()')
+            elif connection.vendor == 'mysql':
+                cursor.execute('SELECT VERSION()')
+            else:
+                cursor.execute('SELECT version()')
+            row = cursor.fetchone()
+            info['version'] = row[0] if row else ''
+    except Exception:
+        info['version'] = ''
+    return info
+
+
 def _bytes_to_human(n):
     for unit in ('B', 'KB', 'MB', 'GB', 'TB'):
         if abs(n) < 1024:

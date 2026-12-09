@@ -110,20 +110,20 @@ class _Parser:
         return self.parse_comparison(skip)
 
     def parse_comparison(self, skip=False):
-        left = self.parse_primary()
+        left = self.parse_primary(skip)
         kind, value = self.peek()
         if kind == 'op' and value in _COMPARISONS:
             self.consume()
-            right = self.parse_primary()
+            right = self.parse_primary(skip)
             if skip:
                 return False
             return _compare(left, value, right, self.context, self.validate)
         return False if skip else bool(left)
 
-    def parse_primary(self):
+    def parse_primary(self, skip=False):
         kind, value = self.consume()
         if kind == 'punct' and value == '(':
-            result = self.parse_or()
+            result = self.parse_or(skip)
             if self.consume() != ('punct', ')'):
                 raise AbacError('表达式缺少右括号')
             return result
@@ -192,9 +192,10 @@ def _compare(left, operator, right, context, validate=False):
                 return str(left) not in right
             return left not in right
         if operator == 'contains':
-            if hasattr(right, '__contains__'):
-                return left in right
-            return str(left) in str(right)
+            # 语义与 `'值' in 容器` 一致：左侧是容器，右侧是待查找值。
+            if hasattr(left, '__contains__'):
+                return right in left
+            return str(right) in str(left)
     except TypeError as exc:
         raise AbacError('表达式类型不兼容：%s' % exc)
     return False
@@ -513,7 +514,20 @@ def user_context(user):
     if not user or not getattr(user, 'is_authenticated', False):
         return {}
     roles = getattr(user, 'roles', None)
-    role_rows = list(roles.all()) if roles is not None else []
+    role_rows = []
+    if roles is not None:
+        queryset = roles.all()
+        # 与 engine.get_effective_permissions 保持一致：停用角色和 DSD 未激活角色
+        # 不应进入 ABAC 上下文，否则会凭已失效角色放行字段或行数据。
+        try:
+            from .engine import get_active_role_ids
+            queryset = queryset.filter(id__in=get_active_role_ids(user))
+        except Exception:
+            pass
+        try:
+            role_rows = list(queryset.filter(status=True))
+        except Exception:
+            role_rows = list(queryset)
     context = {
         'id': getattr(user, 'pk', None),
         'username': getattr(user, 'username', ''),

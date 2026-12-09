@@ -60,12 +60,27 @@ def get_user_scope_nodes(user):
     roles = getattr(user, 'roles', None)
     if roles is None:
         return None
-    configured = list(roles.filter(scope_node__gt='').values_list('scope_node', 'scope_depth'))
+    configured = list(roles.filter(scope_node__gt='').values_list(
+        'id', 'scope_node', 'scope_depth', 'status'
+    ))
     if not configured:
         return None
 
+    # 数据范围只取当前会话生效的角色：停用角色或 DSD 未激活角色不得放宽行过滤。
+    try:
+        from .engine import get_active_role_ids
+        active_ids = get_active_role_ids(user)
+    except Exception:
+        active_ids = None
+    effective = [
+        (node, depth) for role_id, node, depth, status in configured
+        if status and (active_ids is None or role_id in active_ids)
+    ]
+    if not effective:
+        return set()
+
     nodes = set()
-    for node, depth in configured:
+    for node, depth in effective:
         nodes.update(visible_scope_nodes(node, depth))
     return nodes
 

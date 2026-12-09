@@ -110,11 +110,14 @@ def server_create(request):
         return error_response('Method not allowed', 405)
     from .models import Server
     body = get_request_body(request)
+    port = _parse_port(body.get('port', 22))
+    if port is None:
+        return error_response(_('端口无效'), 400)
 
     server = Server.objects.create(
         name=body.get('name', ''),
         host=body.get('host', ''),
-        port=int(body.get('port', 22)),
+        port=port,
         username=body.get('username', ''),
         auth_type=body.get('auth_type', 'password'),
         password=body.get('password', ''),
@@ -139,11 +142,14 @@ def server_update(request, pk):
         return error_response(_('服务器不存在'), 404)
 
     body = get_request_body(request)
-    for field in ['name', 'host', 'port', 'username', 'auth_type', 'description', 'is_active']:
+    if 'port' in body:
+        port = _parse_port(body['port'])
+        if port is None:
+            return error_response(_('端口无效'), 400)
+        server.port = port
+    for field in ['name', 'host', 'username', 'auth_type', 'description', 'is_active']:
         if field in body:
-            if field == 'port':
-                setattr(server, field, int(body[field]))
-            elif field == 'is_active':
+            if field == 'is_active':
                 setattr(server, field, body[field] is True or body[field] == 'on')
             else:
                 setattr(server, field, body[field])
@@ -315,7 +321,12 @@ def server_log(request, pk):
 
     body = get_request_body(request)
     log_path = str(body.get('log_path', '/var/log/syslog') or '').strip()
-    lines = int(body.get('lines', 100))
+    try:
+        lines = int(body.get('lines', 100))
+    except (TypeError, ValueError):
+        return error_response(_('行数无效'), 400)
+    if not 1 <= lines <= 10000:
+        return error_response(_('行数无效'), 400)
 
     # 安全校验：验证日志路径
     if re.search(r'[;&|`$]', log_path):
@@ -595,6 +606,15 @@ def _parse_int(value, default, minimum, maximum):
     return max(minimum, min(maximum, parsed))
 
 
+def _parse_port(value):
+    """校验端口输入，非法时返回 None。"""
+    try:
+        port = int(value)
+    except (TypeError, ValueError):
+        return None
+    return port if 1 <= port <= 65535 else None
+
+
 # ==================== SSH 凭据管理 ====================
 
 from .models import Credential  # noqa: E402
@@ -679,6 +699,12 @@ def batch_exec(request):
     command = str(body.get('command') or '').strip()
     if not isinstance(server_ids, list) or not server_ids:
         return error_response(_('请选择目标服务器'), 400)
+    if len(server_ids) > 100:
+        return error_response(_('单次最多选择 100 台服务器'), 400)
+    try:
+        server_ids = [int(item) for item in server_ids]
+    except (TypeError, ValueError):
+        return error_response(_('服务器 ID 无效'), 400)
     if not command:
         return error_response(_('命令不能为空'), 400)
     reason = check_command_safety(command)

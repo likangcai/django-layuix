@@ -9720,3 +9720,152 @@ class DotenvLoaderTests(SimpleTestCase):
                 self.assertEqual(os.environ['EXISTING_KEY'], 'original')
                 self.assertNotIn('NO_EQUALS', os.environ)
             self.assertNotIn('NEW_KEY', os.environ)
+
+
+class ReviewRegressionTests(TestCase):
+    """代码审查回归：ABAC 语义、角色状态、令牌状态、配置掩码与输入边界。"""
+
+    def test_abac_contains_and_parenthesized_short_circuit(self):
+        from .abac import evaluate_expression
+
+        self.assertTrue(evaluate_expression(
+            "user.roles contains 'finance'", {'user': {'roles': ['finance']}}
+        ))
+        self.assertFalse(evaluate_expression(
+            "user.roles contains 'missing'", {'user': {'roles': ['finance']}}
+        ))
+        self.assertTrue(evaluate_expression("true or (user.missing == 'x')", {}))
+        self.assertFalse(evaluate_expression("false and (user.missing == 'x')", {}))
+
+    def test_disabled_role_does_not_enter_abac_context_or_scope(self):
+        from .abac import user_context
+        from .scopes import get_user_scope_nodes
+
+        user = get_user_model().objects.create_user(username='review-disabled-role')
+        role = Role.objects.create(
+            name='停用审计角色', code='review_disabled', scope_node='finance', status=False
+        )
+        user.roles.add(role)
+
+        self.assertNotIn(role.code, user_context(user)['roles'])
+        self.assertEqual(get_user_scope_nodes(user), set())
+
+    def test_dsd_greedy_fallback_rejects_inherited_conflict(self):
+        from .engine import get_active_role_ids
+
+        parent = Role.objects.create(name='审查父角色', code='review_parent')
+        child = Role.objects.create(name='审查子角色', code='review_child', parent=parent)
+        group = RoleMutex.objects.create(name='审查继承互斥', kind='dsd')
+        group.roles.add(parent, child)
+        user = get_user_model().objects.create_user(username='review-dsd')
+        user.roles.add(child)
+
+        self.assertEqual(get_active_role_ids(user), set())
+
+    def test_oauth2_access_token_rejects_disabled_user(self):
+        from .enterprise import issue_oauth2_token_pair, resolve_oauth2_access_token
+
+        user = get_user_model().objects.create_user(username='review-oauth-user')
+        client = OAuth2Client.objects.create(
+            client_id='review-oauth-client', name='审查客户端',
+            client_secret_hash=hash_client_secret('review-secret'),
+            grant_types=['password'], scopes=['read'], status=True,
+        )
+        tokens = issue_oauth2_token_pair(
+            client, user=user, scopes=['read'], grant_type='password'
+        )
+        user.is_active = False
+        user.save(update_fields=['is_active'])
+
+        self.assertEqual(resolve_oauth2_access_token(tokens['access_token']), (None, None))
+
+    def test_public_client_cannot_use_client_credentials(self):
+        OAuth2Client.objects.create(
+            client_id='review-public', name='公开客户端', is_public=True,
+            client_secret_hash='', grant_types=['client_credentials'],
+            scopes=['read'], status=True,
+        )
+        response = self.client.post('/admin/api/rbac/oauth2/token/', {
+            'grant_type': 'client_credentials',
+            'client_id': 'review-public',
+            'scope': 'read',
+        }, content_type='application/json')
+
+        self.assertEqual(response.json()['error'], 'unauthorized_client')
+        self.assertNotEqual(response.status_code, 200)
+
+    def test_json_array_body_is_treated_as_empty_mapping(self):
+        import json
+
+        from .views import get_request_body
+
+        request = RequestFactory().post(
+            '/', data=json.dumps([1, 2]), content_type='application/json'
+        )
+        self.assertEqual(get_request_body(request), {})
+
+    def test_core_api_reports_database_info_without_rbac(self):
+        from django_layuix.core_api import _get_db_info
+
+        info = _get_db_info()
+        self.assertTrue(info['engine'])
+        self.assertTrue(info['vendor'])
+
+    def test_admin_index_theme_only_template_filter_is_valid(self):
+        from django.template import Context, Template
+
+        rendered = Template('{{ x|default:False|yesno:"true,false" }}').render(
+            Context({'x': True})
+        )
+        self.assertEqual(rendered, 'true')
+        source = (Path(__file__).resolve().parents[1] / 'templates/admin/index.html').read_text(
+            encoding='utf-8'
+        )
+        self.assertNotIn('default:false', source)
+
+    def test_theme_template_uses_locale_middleware_without_xframe(self):
+        source = (Path(__file__).resolve().parents[1] / 'settings_templates/settings_theme.py').read_text(
+            encoding='utf-8'
+        )
+        self.assertIn('LocaleMiddleware', source)
+        self.assertNotIn("'django.middleware.clickjacking.XFrameOptionsMiddleware'", source)
+
+    def test_mcp_resource_list_does_not_expose_headers_or_env(self):
+        from django_layuix.ai.models import MCPServer
+        from django_layuix.ai.views import _resource_list_response
+
+        row = mock.Mock(spec=MCPServer)
+        row.pk = 1
+        row.name = '审查 MCP'
+        row.code = 'review-mcp'
+        row.is_active = True
+        row.description = ''
+        row.create_time = None
+        row.transport = 'http'
+        row.command = ''
+        row.url = 'https://mcp.example'
+        row.timeout = 30
+        row.headers = {'Authorization': 'Bearer review-secret'}
+        row.env = {'API_KEY': 'review-secret'}
+        with mock.patch.object(MCPServer.objects, 'all', return_value=[row]):
+            response = _resource_list_response(
+                MCPServer, RequestFactory().get('/api/ai/mcp-servers/')
+            )
+        payload = response.content.decode()
+        self.assertIn('headers_set', payload)
+        self.assertNotIn('review-secret', payload)
+
+    def test_ops_numeric_inputs_are_validated(self):
+        admin = get_user_model().objects.create_superuser(
+            'review-admin', 'review@example.com', 'pass12345'
+        )
+        force_login_with_token(self.client, admin)
+        response = self.client.post('/admin/api/ops/servers/create/', {
+            'name': '审查服务器', 'host': '127.0.0.1', 'port': 'abc',
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 400)
+
+        response = self.client.post('/admin/api/ops/batch-exec/', {
+            'server_ids': ['abc'], 'command': 'echo ok',
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 400)

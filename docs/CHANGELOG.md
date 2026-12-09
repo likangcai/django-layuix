@@ -9,6 +9,21 @@
 
 ## [Unreleased]
 
+## [3.1.28] - 2026-12-09
+
+### 🔍 代码审查修复
+- 🔴 **停用角色不再放宽数据范围** — `get_user_scope_nodes()` 与 ABAC `user_context()` 只采用启用且会话生效的角色，停用角色或 DSD 未激活角色不再放行行/字段数据
+- 🔴 **停用用户令牌立即失效** — OAuth2 access/refresh 校验与自省/撤销统一拒绝 `is_active=False` 的用户
+- 🔴 **公开客户端禁止 `client_credentials`** — token 端点与管理端创建/更新均拒绝公开客户端使用该 grant，避免无凭证换取令牌
+- 🔴 **MCP 凭据不再明文回显** — `mcp-servers` 列表只返回 `headers_set` / `env_set`，不再下发 Authorization/API Key 等敏感配置
+- 🟠 **ABAC 语义与短路修复** — `contains` 与 `'值' in 容器` 语义对齐；括号子表达式透传短路标记，避免被短路分支中的缺失字段误拒绝
+- 🟠 **DSD 继承冲突不再兜底放行** — greedy 模式全部角色冲突时不再回退到可能继承互斥父角色的 `min(assigned)`
+- 🟡 **admin 模板可渲染** — `theme_only` 的 `default:false` 改为 `default:False`，避免模板编译期 `TemplateSyntaxError`
+- 🟡 **主题-only 配置补齐** — 移除与 iframe 冲突的 `XFrameOptionsMiddleware`，补 `LocaleMiddleware`
+- 🟡 **核心系统信息可用** — `core_api._get_db_info()` 本地实现，主题-only 模式不再因未定义函数返回空数据库信息
+- 🟡 **输入边界收敛** — 非对象 JSON 请求体按空字典处理；服务器端口/日志行数/批量服务器 ID 显式校验；AI 配置字符串字段与删除 ID 类型安全
+- 🟡 **前端配置预览防注入** — Logo 地址预览改用 DOM 属性赋值，避免未转义值进入 `innerHTML`
+
 ## [3.1.27] - 2026-12-09
 
 ### 🧹 设计债修复

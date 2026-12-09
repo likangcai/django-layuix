@@ -454,6 +454,8 @@ def resolve_oauth2_access_token(token):
     user = None
     if payload.get('user_id'):
         user = get_user_model().objects.filter(pk=payload['user_id']).first()
+        if user is not None and not getattr(user, 'is_active', False):
+            return None, None
     verified = verify_oauth2_jwt(
         token, _signing_key_for_token(client, user), expected_use='oauth2_access'
     )
@@ -482,6 +484,8 @@ def resolve_oauth2_refresh_token(token, client=None):
     user = None
     if payload.get('user_id'):
         user = get_user_model().objects.filter(pk=payload['user_id']).first()
+        if user is not None and not getattr(user, 'is_active', False):
+            return None, None
     verified = verify_oauth2_jwt(
         token, _signing_key_for_token(client, user), expected_use='oauth2_refresh'
     )
@@ -510,6 +514,9 @@ def _resolve_oauth2_record(token, expected_use, client=None, include_revoked=Fal
     user = None
     if payload.get('user_id'):
         user = get_user_model().objects.filter(pk=payload['user_id']).first()
+        # 自省与撤销同样不应把停用用户持有的令牌当成有效令牌。
+        if user is not None and not getattr(user, 'is_active', False):
+            return None, None
     verified = verify_oauth2_jwt(
         token, _signing_key_for_token(owner, user), expected_use=expected_use
     )

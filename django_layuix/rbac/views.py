@@ -43,7 +43,9 @@ def get_request_body(request):
     """获取解析后的请求体，支持所有 HTTP 方法的 JSON 和表单数据。"""
     try:
         if request.content_type == 'application/json':
-            return json.loads(request.body)
+            parsed = json.loads(request.body)
+            # 所有调用方都按字典读取字段；非对象 JSON 会让下游 .get() 抛 AttributeError。
+            return parsed if isinstance(parsed, dict) else {}
         # 表单数据（application/x-www-form-urlencoded）优先尝试 POST，再为 PUT/PATCH 解析请求体
         if request.POST:
             return dict(request.POST)

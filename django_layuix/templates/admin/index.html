@@ -194,7 +194,7 @@
         home_quick_links: {{ layui_config.home_quick_links|default:"[]"|safe }},
         home_stats_cards: {{ layui_config.home_stats_cards|default:"[]"|safe }},
         form_filter_disabled: '{{ layui_config.form_filter_disabled|default:"false"|escapejs }}',
-        theme_only: {{ layui_config.theme_only|default:false|yesno:"true,false" }},
+        theme_only: {{ layui_config.theme_only|default:False|yesno:"true,false" }},
     };
 
     // ==================== Global Variables ====================

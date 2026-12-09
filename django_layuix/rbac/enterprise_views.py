@@ -347,6 +347,10 @@ def oauth2_token(request):
         return _oauth2_json(result)
 
     if grant_type == OAUTH2_GRANT_CLIENT_CREDENTIALS:
+        if is_public_oauth2_client(client):
+            return _oauth2_error(
+                'unauthorized_client', 'Public clients cannot use client_credentials'
+            )
         scopes = normalize_oauth2_scope(oauth2_param(body, 'scope'))
         if not validate_oauth2_scope(client, scopes):
             return _oauth2_error('invalid_scope', 'Requested scope exceeds client scope')
@@ -760,6 +764,8 @@ def oauth2_admin_clients(request):
     invalid_grants = [item for item in grant_types if item not in _OAUTH2_ADMIN_GRANT_TYPES]
     if invalid_grants:
         return error_response('不支持的 grant_types：%s' % ', '.join(invalid_grants), 400)
+    if is_public and OAUTH2_GRANT_CLIENT_CREDENTIALS in grant_types:
+        return error_response('公开客户端不能使用 client_credentials', 400)
     status = _oauth2_admin_bool(body.get('status', True))
     if status is None:
         return error_response('status 必须是布尔值', 400)
@@ -827,6 +833,8 @@ def oauth2_admin_client_update(request, client_id):
         update_fields.append('client_secret_hash')
     if not getattr(row, 'is_public', False) and not row.client_secret_hash:
         return error_response('机密客户端必须配置 client_secret', 400)
+    if getattr(row, 'is_public', False) and OAUTH2_GRANT_CLIENT_CREDENTIALS in row.grant_types:
+        return error_response('公开客户端不能使用 client_credentials', 400)
     if not update_fields:
         return error_response('没有可更新的字段', 400)
 

@@ -234,11 +234,11 @@ def ai_config_save(request):
     required_code = 'ai_config:edit' if config_id else 'ai_config:add'
     if not has_permission(request.user, required_code, request):
         return error_response(_('无权限'), 403)
-    name = body.get('name', '').strip()
-    provider = body.get('provider', 'custom').strip()
-    api_key = body.get('api_key', '').strip()
-    base_url = body.get('base_url', '').strip()
-    model = body.get('model', '').strip()
+    name = str(body.get('name') or '').strip()
+    provider = str(body.get('provider') or 'custom').strip()
+    api_key = str(body.get('api_key') or '').strip()
+    base_url = str(body.get('base_url') or '').strip()
+    model = str(body.get('model') or '').strip()
     is_default = bool(body.get('is_default', False))
 
     if not model:
@@ -308,6 +308,8 @@ def ai_config_delete(request, config_id):
         return error_response('Method not allowed', 405)
     from django_layuix.ai.models import AIModelConfig
 
+    if not str(config_id or '').isdigit():
+        return error_response(_('配置不存在'), 404)
     removed = AIModelConfig.objects.filter(pk=config_id).delete()[0]
     if not removed:
         return error_response(_('配置不存在'), 404)
@@ -366,7 +368,7 @@ def ai_config_test(request):
         return cleaned
 
     body = get_request_body(request)
-    config_id = body.get('id', '').strip()
+    config_id = str(body.get('id') or '').strip()
 
     if config_id:
         configs = _load_ai_configs()
@@ -492,9 +494,10 @@ def _resource_list_response(model, request):
         elif isinstance(row, SkillDefinition):
             item.update({'prompt': row.prompt, 'config': row.config, 'sort': row.sort})
         elif isinstance(row, MCPServer):
+            # headers/env 常含 Authorization、API Key 等凭据，只回显是否已配置。
             item.update({'transport': row.transport, 'command': row.command,
                          'url': row.url, 'timeout': row.timeout,
-                         'headers': row.headers, 'env': row.env})
+                         'headers_set': bool(row.headers), 'env_set': bool(row.env)})
         rows.append(item)
     return success_response(paginate_list(rows, request))
 
@@ -586,7 +589,7 @@ def ai_analyze_log(request):
         return error_response('Method not allowed', 405)
 
     body = get_request_body(request)
-    log_content = body.get('content', '').strip()
+    log_content = str(body.get('content') or '').strip()
     server_name = body.get('server_name', '')
     log_path = body.get('log_path', '')
 
