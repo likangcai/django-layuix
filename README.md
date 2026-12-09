@@ -179,7 +179,7 @@ urlpatterns = [
 
 #### Step 3: 初始化数据库
 
-运行迁移命令创建数据表，然后初始化默认数据：
+运行迁移命令创建数据表，然后初始化默认数据。示例默认 SQLite；MySQL 通过 LAYUIX_DB_* 环境变量配置，参见 example/.env.example。
 
 ```bash
 # 创建数据库表（用户、菜单、角色、权限、系统配置等）
@@ -246,7 +246,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.24',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.25',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -364,7 +364,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.24） |
+| `system_version` | 版本号 | 包版本（当前 3.1.25） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |

@@ -20,6 +20,8 @@ django_layuix_src = str(BASE_DIR.parent)  # 指向 django_layuix 项目根目录
 if django_layuix_src not in sys.path:
     sys.path.insert(0, django_layuix_src)
 
+import django_layuix
+
 SECRET_KEY = 'django-insecure-example-key-for-development-only'
 
 DEBUG = True
@@ -80,12 +82,25 @@ TEMPLATES = [
     },
 ]
 
+# 默认使用 SQLite；需要 MySQL 等数据库时通过环境变量提供连接信息，不把口令写入仓库。
+DB_ENGINE = os.environ.get('LAYUIX_DB_ENGINE', 'django.db.backends.sqlite3')
 DATABASES = {
     'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'ENGINE': DB_ENGINE,
     }
 }
+if 'sqlite3' in DB_ENGINE:
+    DATABASES['default']['NAME'] = BASE_DIR / 'db.sqlite3'
+else:
+    DATABASES['default'].update({
+        'NAME': os.environ.get('LAYUIX_DB_NAME', ''),
+        'USER': os.environ.get('LAYUIX_DB_USER', ''),
+        'PASSWORD': os.environ.get('LAYUIX_DB_PASSWORD', ''),
+        'HOST': os.environ.get('LAYUIX_DB_HOST', '127.0.0.1'),
+        'PORT': os.environ.get('LAYUIX_DB_PORT', ''),
+        **({'OPTIONS': {'charset': 'utf8mb4'}} if 'mysql' in DB_ENGINE else {}),
+    })
+
 
 LANGUAGE_CODE = 'zh-hans'
 TIME_ZONE = 'Asia/Shanghai'
@@ -116,7 +131,7 @@ AUTH_USER_MODEL = 'django_layuix_rbac.UserProfile'
 # ============================================================
 LAYUI_CONFIG = {
     'system_name': 'Layui Admin 演示',
-    'system_version': '1.18.2',
+    'system_version': django_layuix.__version__,
     'system_description': 'django-layuix 功能演示项目',
     'logo_icon': 'layui-icon-code-circle',
     # 使用自定义图片
