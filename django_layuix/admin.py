@@ -68,37 +68,35 @@ class LayuiAdminSite(AdminSite):
         # 从 settings 获取 LAYUI_CONFIG 作为默认值
         layui_config = dict(getattr(settings, 'LAYUI_CONFIG', {}))
         
-        # 从数据库读取系统配置，优先级高于 settings.py
         # 主题-only 模式没有 rbac 表，直接使用 settings 配置
         if layui_config.get('theme_only'):
             context['layui_config'] = layui_config
             context['available_themes'] = get_all_themes()
             return context
+
+        # 从数据库读取系统配置；后台显式改过的值优先，
+        # DB 仍是库默认值时(settings 显式配置优先)见 resolve_config_value。
         try:
+            import json
+            from .rbac.defaults import resolve_config_value
             from .rbac.models import SystemConfig
-            db_configs = SystemConfig.objects.all()
-            for cfg in db_configs:
-                # 对于 home_quick_links 和 home_stats_cards，始终尝试解析为 JSON
-                if cfg.key in ('home_quick_links', 'home_stats_cards'):
-                    import json
+
+            for cfg in SystemConfig.objects.all():
+                settings_value = layui_config.get(cfg.key)
+                raw = cfg.value
+                # JSON 类型先解析，便于和 settings 里的结构化值比较
+                parsed = None
+                if cfg.key in ('home_quick_links', 'home_stats_cards') or cfg.config_type == 'json':
                     try:
-                        layui_config[cfg.key] = json.loads(cfg.value)
+                        parsed = json.loads(raw)
                     except (json.JSONDecodeError, TypeError):
-                        # 如果解析失败，使用原始字符串值
-                        layui_config[cfg.key] = cfg.value
-                # 对于其他 json 类型的配置，也尝试解析
-                elif cfg.config_type == 'json':
-                    import json
-                    try:
-                        layui_config[cfg.key] = json.loads(cfg.value)
-                    except (json.JSONDecodeError, TypeError):
-                        layui_config[cfg.key] = cfg.value
-                else:
-                    layui_config[cfg.key] = cfg.value
+                        parsed = raw
+                effective = resolve_config_value(cfg.key, settings_value, parsed if parsed is not None else raw)
+                layui_config[cfg.key] = effective
         except Exception:
             # 数据库查询失败时忽略，使用 settings.py 中的默认值
             pass
-        
+
         # 将配置添加到上下文
         context['layui_config'] = layui_config
         

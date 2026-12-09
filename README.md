@@ -312,7 +312,7 @@ OPERATION_LOG = {
 
 安装 RBAC 后，可在后台「系统管理 → 系统配置」页面动态管理系统参数，**修改后实时生效，无需重启服务**。
 
-**配置优先级：** 数据库 `sys_config` 表 > `settings.LAYUI_CONFIG` > 默认值
+**配置优先级：** 后台显式修改的数据库值 > `settings.LAYUI_CONFIG`（DB 仍为默认值时）> 库默认值。详见 [配置项参考](docs/CONFIG_REFERENCE.md) 第 1.1 节
 
 **业务逻辑说明：**
 
@@ -322,7 +322,7 @@ OPERATION_LOG = {
 
 **工作流程：**
 - 用户登录时，系统首先从 `settings.LAYUI_CONFIG` 读取默认配置
-- 然后查询数据库 `sys_config` 表，如果存在同名配置，则覆盖 settings.py 中的值
+- 然后查询数据库 `sys_config` 表：后台显式改过的值覆盖 settings；若 DB 仍是库默认值而 settings 有显式配置，则保留 settings 的值
 - 最终将合并后的配置传递给前端模板
 
 **示例场景：**
@@ -893,7 +893,7 @@ LAYUI_AI_MODEL = 'gpt-4o-mini'        # 模型（默认 gpt-4o-mini）
 LAYUI_AI_BASE_URL = ''                # API 地址（OpenAI 可留空）
 ```
 
-> 两种方式可同时使用，Web 界面配置优先级更高（数据库 > settings.py）。
+> 两种方式可同时使用：Web 界面显式修改过的值优先级更高；若 DB 仍是默认值，则 settings.py 的显式配置生效。
 
 **常见服务配置示例：**
 
@@ -957,6 +957,29 @@ arq myproject.arq_worker.WorkerSettings
 ```
 
 详见 [运维监控与 AI 集成指南](docs/OPS_AI_INTEGRATION.md) 第 9 节。
+
+### 行为与安全配置（settings.py，需重启）
+
+```python
+# 登录失败限流（默认开启：5 次/300 秒）
+LAYUIX_LOGIN_THROTTLE = True
+LAYUIX_LOGIN_MAX_ATTEMPTS = 5
+LAYUIX_LOGIN_LOCK_SECONDS = 300
+LAYUIX_TRUST_X_FORWARDED_FOR = False   # 反代后可取 X-Forwarded-For 首段
+
+# iframe 与 CSRF
+LAYUIX_IFRAME_CROSS_ORIGIN = False     # 跨站 iframe 才开启（自动补 Secure）
+LAYUIX_ALLOW_ORIGINLESS_PUBLIC_WRITES = False
+
+# 多租户 / OIDC
+LAYUIX_ENABLE_MULTI_TENANT = False
+LAYUI_PUBLIC_BASE_URL = ''             # OIDC 对外访问地址
+
+# 审计输出摘要长度（0 表示不截断）
+LAYUIX_OPS_AUDIT_OUTPUT_LIMIT = 2000
+```
+
+【事实】完整配置项清单、默认值与文档覆盖状态见 [配置项参考](docs/CONFIG_REFERENCE.md)。展示类配置的优先级规则见该文档第 1.1 节。
 
 ## 工作原理
 

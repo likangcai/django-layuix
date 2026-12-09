@@ -5737,6 +5737,38 @@ class RuntimeGovernanceTests(TestCase):
         self.assertTrue(inspect.iscoroutinefunction(arq.run_scheduled_command))
         self.assertIn('sync_to_async', inspect.getsource(arq.run_scheduled_command))
 
+    def test_config_priority_default_vs_explicit(self):
+        """配置优先级：DB 默认值不覆盖 settings 显式值；后台改过的值仍优先。"""
+        from django.core.management import call_command
+        from django.test import override_settings, RequestFactory
+        from django_layuix.admin import LayuiAdminSite
+        from django_layuix.rbac.defaults import resolve_config_value, get_default_value
+        from .models import SystemConfig
+
+        # 纯函数级
+        self.assertEqual(resolve_config_value('system_name', 'Mine', 'Django Layuix Admin'), 'Mine')
+        self.assertEqual(resolve_config_value('system_name', 'Mine', 'Edited'), 'Edited')
+        self.assertEqual(resolve_config_value('system_name', None, 'Edited'), 'Edited')
+        self.assertEqual(get_default_value('system_name'), 'Django Layuix Admin')
+
+        # 端到端：init_menu 写入默认值后，settings 显式值仍生效
+        call_command('init_menu', verbosity=0)
+        self.assertEqual(
+            SystemConfig.objects.filter(key='system_name').first().value,
+            get_default_value('system_name'),
+        )
+        req = RequestFactory().get('/admin/')
+        req.user = self.admin
+        with override_settings(LAYUI_CONFIG={'system_name': 'MyCompany Admin'}):
+            ctx = LayuiAdminSite().each_context(req)
+        self.assertEqual(ctx['layui_config']['system_name'], 'MyCompany Admin')
+
+        # 后台显式改过 → DB 优先
+        SystemConfig.objects.filter(key='system_name').update(value='Admin Edited Name')
+        with override_settings(LAYUI_CONFIG={'system_name': 'MyCompany Admin'}):
+            ctx = LayuiAdminSite().each_context(req)
+        self.assertEqual(ctx['layui_config']['system_name'], 'Admin Edited Name')
+
     def test_fernet_rotation_and_migration_command(self):
         """密钥轮换：旧密钥解密、新密钥加密；迁移命令覆盖三个模型。"""
         import io

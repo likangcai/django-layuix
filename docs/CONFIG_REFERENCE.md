@@ -1,0 +1,84 @@
+﻿# 配置项参考
+
+作者：影子（Yingzi）　版本：v1.0　日期：2026-12-08
+
+## 1. 配置来源与优先级
+
+【事实】框架有三类配置来源：
+
+| 来源 | 生效范围 | 是否需重启 | 说明 |
+|---|---|---|---|
+| `settings.LAYUI_CONFIG` | 展示类（系统名/Logo/快捷链接等 18 项） | 否 | 可被后台「系统配置」覆盖 |
+| 后台「系统配置」（`sys_config` 表） | 同上 18 项 | 否 | 后台显式改过的值优先级最高 |
+| `settings.LAYUIX_*` / `LAYUI_*` | 行为/安全/部署类 | **是** | 代码启动时读取，不进数据库 |
+| 环境变量 | 密钥类 | **是** | 凭据加密密钥，不落盘 |
+
+### 1.1 展示类配置优先级（3.1.12 修正）
+
+【事实】早期实现是"DB 无条件覆盖 settings"，导致 `init_menu` 写入的库默认值覆盖开发者在 settings.py 的显式配置。
+【判断】修正后的 `resolve_config_value()` 规则：
+
+1. 后台**显式改过**的值（`db_value != 库默认值`）→ DB 优先
+2. DB 仍是库默认值，且 settings 显式配置了不同值 → **settings 优先**
+3. 都没有 → 库默认值
+
+示例：`init_menu` 写入 `system_name=Django Layuix Admin`，settings 配 `MyCompany Admin` → 生效 `MyCompany Admin`；后台改成 `Admin Edited Name` 后 → 生效 `Admin Edited Name`。
+
+## 2. 系统配置表（18 项，后台可改）
+
+默认值定义在 `django_layuix/rbac/defaults.py:get_default_configs()`，由 `init_menu` 写入 `sys_config`，后台「系统管理 → 系统配置」可改，改后实时生效。
+
+## 3. settings.py 行为配置（需重启）
+
+| 配置项 | 默认值 | 代码位置 | 文档 |
+|---|---|---|---|
+| `LAYUIX_ALLOW_LEGACY_TOKEN` | `True` | `django_layuix\rbac\token_auth.py` | ✅ |
+| `LAYUIX_ALLOW_ORIGINLESS_PUBLIC_WRITES` | `False` | `django_layuix\rbac\middleware.py` | ✅ |
+| `LAYUIX_API_ALLOWED_ORIGINS` | `None` | `django_layuix\rbac\middleware.py` | ✅ |
+| `LAYUIX_API_PREFIXES` | `['/admin/api/']` | `django_layuix\rbac\middleware.py` | ✅ |
+| `LAYUIX_DISABLE_API_ORIGIN_GUARD` | `False` | `django_layuix\rbac\middleware.py` | ✅ |
+| `LAYUIX_ENABLE_MULTI_TENANT` | `False` | `django_layuix\rbac\enterprise.py` | ❌ **待补** |
+| `LAYUIX_IFRAME_CROSS_ORIGIN` | `False` | `django_layuix\rbac\apps.py` | ✅ |
+| `LAYUIX_LOGIN_LOCK_SECONDS` | `300` | `django_layuix\rbac\views.py` | ❌ **待补** |
+| `LAYUIX_LOGIN_MAX_ATTEMPTS` | `5` | `django_layuix\rbac\views.py` | ❌ **待补** |
+| `LAYUIX_LOGIN_THROTTLE` | `True` | `django_layuix\rbac\views.py` | ✅ |
+| `LAYUIX_MESSAGE_ALLOWED_HOSTS` | `None` | `django_layuix\rbac\message_push.py` | ✅ |
+| `LAYUIX_OPS_AUDIT_OUTPUT_LIMIT` | `2000` | `django_layuix\ops\views.py` | ✅ |
+| `LAYUIX_PUBLIC_API_PATHS` | `None` | `django_layuix\rbac\middleware.py` | ✅ |
+| `LAYUIX_REQUIRE_TOKEN_FOR_WRITES` | `True` | `django_layuix\rbac\middleware.py` | ✅ |
+| `LAYUIX_SCOPE_FIELDS` | `None` | `django_layuix\rbac\scopes.py` | ✅ |
+| `LAYUIX_SCOPE_HIERARCHY` | `[]` | `django_layuix\rbac\scopes.py` | ✅ |
+| `LAYUIX_SCOPE_TREE` | `{}` | `django_layuix\rbac\scopes.py` | ✅ |
+| `LAYUIX_TOKEN_CACHE_PREFIX` | `'layuix:auth:'` | `django_layuix\rbac\token_auth.py` | ✅ |
+| `LAYUIX_TRUST_X_FORWARDED_FOR` | `False` | `django_layuix\rbac\views.py` | ✅ |
+| `LAYUI_AI_API_KEY` | `''` | `django_layuix\ai\views.py` | ✅ |
+| `LAYUI_AI_BASE_URL` | `''` | `django_layuix\ai\views.py` | ✅ |
+| `LAYUI_AI_MODEL` | `'gpt-4o-mini'` | `django_layuix\ai\views.py` | ✅ |
+| `LAYUI_ALLOW_QUERY_TOKEN` | `False` | `django_layuix\rbac\permissions.py` | ✅ |
+| `LAYUI_ALLOW_REGISTRATION` | `False` | `django_layuix\rbac\views.py` | ✅ |
+| `LAYUI_CDN` | `'/static/layui/lib/'` | `django_layuix\templatetags\layui_tags.py` | ✅ |
+| `LAYUI_CONFIG` | `{}` | `django_layuix\admin.py` | ✅ |
+| `LAYUI_JWT_ISSUER` | `'django-layuix'` | `django_layuix\rbac\enterprise.py` | ✅ |
+| `LAYUI_OIDC_ID_TOKEN_EXPIRE_SECONDS` | `3600` | `django_layuix\rbac\enterprise.py` | ✅ |
+| `LAYUI_OIDC_ISSUER` | `''` | `django_layuix\rbac\oidc.py` | ✅ |
+| `LAYUI_OIDC_KEY_DIR` | `None` | `django_layuix\rbac\oidc.py` | ✅ |
+| `LAYUI_PUBLIC_BASE_URL` | `''` | `django_layuix\rbac\oidc.py` | ❌ **待补** |
+| `LAYUI_RBAC_ALLOW_UNREGISTERED_PERMISSIONS` | `False` | `django_layuix\rbac\permission_registry.py` | ✅ |
+| `LAYUI_RBAC_AUTHENTICATORS` | `[]` | `django_layuix\integrations\auth.py` | ✅ |
+| `LAYUI_RBAC_MAX_ROLES_PER_USER` | `0` | `django_layuix\rbac\engine.py` | ✅ |
+| `LAYUI_RBAC_SEED_VILLAGES` | `False` | `django_layuix\rbac\management\commands\init_menu.py` | ✅ |
+| `LAYUI_VERSION` | `'2.13.9'` | `django_layuix\templatetags\layui_tags.py` | ✅ |
+
+## 4. 环境变量（密钥类）
+
+| 环境变量 | 用途 | 代码位置 |
+|---|---|---|
+| `LAYUIX_OPS_FERNET_KEY` | 凭据加密密钥 | `django_layuix\ops\crypto.py` |
+| `LAYUIX_OPS_FERNET_OLD_KEYS` | 凭据加密密钥 | `django_layuix\ops\crypto.py` |
+
+【事实】`LAYUIX_OPS_FERNET_KEY` 为主密钥（加密），`LAYUIX_OPS_FERNET_OLD_KEYS` 为历史密钥（仅解密，逗号分隔），详见 `docs/OPS_AI_INTEGRATION.md`。
+
+## 5. 配置建议
+
+- 【判断】展示类配置优先用后台「系统配置」，改后无需重启；需要版本化管理的（如系统名）可在 settings.py 配置，3.1.12 起不会被库默认值覆盖。
+- 【判断】安全/部署类配置（登录限流、iframe、代理信任、FERNET 密钥）只在 settings.py/环境变量配置，避免后台动态改动造成安全策略不一致。

@@ -22,10 +22,11 @@ def _get_db_config(key, default=''):
     if config.get('theme_only'):
         return settings_value
     try:
+        from django_layuix.rbac.defaults import resolve_config_value
         from django_layuix.rbac.models import SystemConfig
         db_config = SystemConfig.objects.filter(key=key).first()
         if db_config:
-            return db_config.value
+            return resolve_config_value(key, settings_value, db_config.value)
     except Exception:
         pass
     return settings_value

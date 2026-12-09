@@ -100,3 +100,32 @@ def get_default_configs():
          'description': '邮箱推送配置（JSON）：host/port/username/password/use_tls/use_ssl/default_from_email；发件人默认使用 default_from_email',
          'config_type': 'json', 'sort': 18},
     ]
+
+
+def get_default_value(key):
+    """返回某个系统配置项的库默认值；不存在返回 None。"""
+    for item in get_default_configs():
+        if item['key'] == key:
+            return item['value']
+    return None
+
+
+def resolve_config_value(key, settings_value, db_value):
+    """解析配置优先级，避免库默认值覆盖 settings 的显式配置。
+
+    优先级规则：
+    1. 后台显式改过的值（db_value != 库默认值）→ 最高，DB 优先
+    2. DB 仍是库默认值，且 settings 显式配置了不同值 → settings 优先
+    3. 都没有 → DB 值（即库默认值）
+
+    【背景】init_menu 会把 18 项默认值写入 sys_config。若 DB 无条件覆盖
+    settings，开发者在 settings.py 里写的 system_name 等显式配置会被
+    init_menu 写入的默认值覆盖，配置形同虚设。
+    """
+    if db_value is None:
+        return settings_value
+    default = get_default_value(key)
+    if default is not None and str(db_value) == str(default):
+        if settings_value is not None and str(settings_value) != str(default):
+            return settings_value
+    return db_value
