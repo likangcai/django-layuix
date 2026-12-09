@@ -7,11 +7,11 @@
     <title></title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.26">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.26">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.27">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.27">
     <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=3.1.26"></script>
-    <script src="/static/layui/js/i18n.js?v=3.1.26"></script>
+    <script src="/static/layui/js/common.js?v=3.1.27"></script>
+    <script src="/static/layui/js/i18n.js?v=3.1.27"></script>
     <style>
         body { margin: 0; background: var(--bg-primary); color: var(--text-primary); font-size: 0.875rem; line-height: 1.6; }
         .oauth2-page { padding: 24px; }
@@ -115,6 +115,10 @@
                     <div class="oauth2-field">
                         <label for="oauth2ClientName">{{ t('oauth2Settings.nameLabel') }}</label>
                         <input type="text" id="oauth2ClientName" name="name" maxlength="150" autocomplete="off" placeholder="{{ t('oauth2Settings.namePlaceholder') }}" aria-describedby="oauth2FormError">
+                    </div>
+                    <div class="oauth2-field">
+                        <label for="oauth2ClientPublic">{{ t('oauth2Settings.publicClientLabel') }}</label>
+                        <input type="checkbox" id="oauth2ClientPublic" name="is_public" aria-describedby="oauth2FormError">
                     </div>
                     <div class="oauth2-field">
                         <label for="oauth2ClientSecret">{{ t('oauth2Settings.secretLabel') }}</label>
@@ -227,6 +231,7 @@ layui.use(['layer'], function() {
     var clientIdInput = document.getElementById('oauth2ClientId');
     var nameInput = document.getElementById('oauth2ClientName');
     var secretInput = document.getElementById('oauth2ClientSecret');
+    var publicInput = document.getElementById('oauth2ClientPublic');
     var redirectInput = document.getElementById('oauth2RedirectUris');
     var grantInput = document.getElementById('oauth2GrantTypes');
     var scopeInput = document.getElementById('oauth2Scopes');
@@ -344,8 +349,10 @@ layui.use(['layer'], function() {
             var uris = Array.isArray(row.redirect_uris) ? row.redirect_uris.join(', ') : '';
             var grants = Array.isArray(row.grant_types) ? row.grant_types.join(', ') : '';
             var scopes = Array.isArray(row.scopes) ? row.scopes.join(', ') : '';
-            var secretLabel = isTrue(row.secret_hash)
-                ? t('oauth2Settings.secretConfigured') : t('oauth2Settings.secretMissing');
+            var secretLabel = isTrue(row.is_public)
+                ? t('oauth2Settings.publicClientBadge')
+                : (isTrue(row.secret_hash)
+                    ? t('oauth2Settings.secretConfigured') : t('oauth2Settings.secretMissing'));
             return '<tr>'
                 + '<td class="oauth2-mono"><div class="oauth2-inline-copy"><code>'
                 + escapeHtml(row.client_id) + '</code><button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-copy-kind="client" data-copy-index="'
@@ -487,6 +494,7 @@ layui.use(['layer'], function() {
         editingClientId = row.client_id;
         clientIdInput.value = row.client_id;
         nameInput.value = row.name || '';
+        publicInput.checked = isTrue(row.is_public);
         secretInput.value = '';
         redirectInput.value = Array.isArray(row.redirect_uris) ? row.redirect_uris.join('\n') : '';
         grantInput.value = Array.isArray(row.grant_types) ? row.grant_types.join('\n') : '';
@@ -596,6 +604,7 @@ layui.use(['layer'], function() {
         var clientId = clientIdInput.value.trim();
         var name = nameInput.value.trim();
         var secret = secretInput.value;
+        var isPublic = publicInput.checked;
         if (!clientId) {
             showFormError(t('oauth2Settings.requiredClientId'));
             return;
@@ -604,19 +613,24 @@ layui.use(['layer'], function() {
             showFormError(t('oauth2Settings.requiredName'));
             return;
         }
-        if (!editingClientId && !secret) {
+        if (isPublic && secret) {
+            showFormError(t('oauth2Settings.publicNoSecret'));
+            return;
+        }
+        if (!editingClientId && !isPublic && !secret) {
             showFormError(t('oauth2Settings.requiredSecret'));
             return;
         }
         var payload = {
             client_id: clientId,
             name: name,
+            is_public: isPublic,
             redirect_uris: splitLines(redirectInput.value),
             grant_types: splitLines(grantInput.value),
             scopes: splitLines(scopeInput.value),
             status: statusSelect.value === 'true'
         };
-        if (secret) payload.client_secret = secret;
+        if (secret && !isPublic) payload.client_secret = secret;
         var isEdit = !!editingClientId;
         var url = isEdit
             ? '/admin/api/rbac/oauth2/admin/clients/' + encodeURIComponent(editingClientId) + '/update/'

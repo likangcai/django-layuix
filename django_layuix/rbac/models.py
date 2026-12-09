@@ -6,6 +6,7 @@
 # -----------------------------
 """django-layuix RBAC 模型。必需 RBAC 引擎，将 'django_layuix.rbac' 加入 INSTALLED_APPS 后启用。"""
 import django
+import threading
 from django.contrib.auth.models import AbstractUser
 from django.db import models, transaction
 from django.db.models import Q
@@ -28,6 +29,48 @@ class SoftDeleteManager(models.Manager):
 class AllObjectsManager(models.Manager):
     """包含软删除记录的全量管理器，用于迁移和审计场景。"""
     use_in_migrations = True
+
+
+def derive_batch_task_tenant_key(tenant_id):
+    """由 tenant_id 派生批量任务的非空作用域键。"""
+    return ('t:%s' % tenant_id) if tenant_id else ''
+
+
+_BATCH_TASK_BULK_UPDATE = threading.local()
+
+
+class BatchTaskQuerySet(models.QuerySet):
+    """批量写入也必须按 tenant_id 派生 tenant_key，防止绕过 save()。"""
+
+    def bulk_create(self, objs, *args, **kwargs):
+        objs = list(objs)
+        for obj in objs:
+            obj.tenant_key = derive_batch_task_tenant_key(obj.tenant_id)
+        return super().bulk_create(objs, *args, **kwargs)
+
+    def bulk_update(self, objs, fields, *args, **kwargs):
+        objs = list(objs)
+        fields = [field for field in fields
+                  if field not in ('tenant', 'tenant_id', 'tenant_key')]
+        fields.append('tenant_key')
+        for obj in objs:
+            obj.tenant_key = derive_batch_task_tenant_key(obj.tenant_id)
+        _BATCH_TASK_BULK_UPDATE.active = True
+        try:
+            return super().bulk_update(objs, fields, *args, **kwargs)
+        finally:
+            _BATCH_TASK_BULK_UPDATE.active = False
+
+    def update(self, **kwargs):
+        if not getattr(_BATCH_TASK_BULK_UPDATE, 'active', False):
+            protected = {'tenant', 'tenant_id', 'tenant_key'} & set(kwargs)
+            if protected:
+                raise ValueError(
+                    'BatchTask 禁止通过 QuerySet.update() 修改 %s；'
+                    'tenant_key 由 tenant_id 派生，请改用 save() 或 bulk_update()。'
+                    % ', '.join(sorted(protected))
+                )
+        return super().update(**kwargs)
 
 
 class Menu(models.Model):
@@ -836,7 +879,11 @@ class OAuth2Client(models.Model):
     )
     client_secret_hash = models.CharField(
         max_length=128, blank=True, default='', verbose_name='Client Secret 哈希',
-        help_text='客户端密钥 SHA-256 哈希；为空表示公开客户端',
+        help_text='机密客户端密钥 SHA-256 哈希；公开客户端为空',
+    )
+    is_public = models.BooleanField(
+        default=False, verbose_name='公开客户端',
+        help_text='公开客户端以 PKCE 证明持有者，无需 client_secret；机密客户端必须配置 client_secret',
     )
     name = models.CharField(max_length=150, verbose_name='客户端名称', help_text='客户端展示名称')
     redirect_uris = models.JSONField(
@@ -1087,6 +1134,7 @@ class BatchTask(models.Model):
         ('success', '成功'),
         ('failed', '失败'),
     )
+    objects = BatchTaskQuerySet.as_manager()
     task_key = models.CharField(max_length=100, verbose_name='任务标识')
     tenant = models.ForeignKey(
         'Tenant', null=True, blank=True, on_delete=models.CASCADE,
@@ -1125,7 +1173,7 @@ class BatchTask(models.Model):
         ]
 
     def save(self, *args, **kwargs):
-        self.tenant_key = ('t:%s' % self.tenant_id) if self.tenant_id else ''
+        self.tenant_key = derive_batch_task_tenant_key(self.tenant_id)
         update_fields = kwargs.get('update_fields')
         if update_fields is not None:
             fields = set(update_fields)

@@ -197,6 +197,8 @@ async function switchTenant(tenantId, token) {
 
 - 【事实】单租户模式下 `get_active_tenant_id()` 不采信会话/令牌中的 `tenant_id`，仅回退用户有效默认租户/最早租户（无成员返回 `None`）；业务侧不要据此推断租户，也不应把空租户当作"全库可见"。
 - 【事实】批量任务列表 `GET /admin/api/rbac/batch-tasks/` 在单租户模式按 `tenant_key=''` 过滤；多租户开启且无可用租户时返回空列表，不会混入其他租户任务。写入仍按 `(task_key, tenant_id)` 定位，单租户对应 `tenant_key=''`。
+- 【事实】带租户作用域的模型（如 `BatchTask`）其 `tenant_key` 只能由 `tenant_id` 派生：`tenant_id` 非空为 `t:<tenant_id>`，否则为空串。**任何写入路径**都遵循该规则，包括 `save()`、管理 API 与 `bulk_create()` / `bulk_update()` 等 ORM 批量写入；`bulk_create()` 自动补写派生值，`bulk_update()` 剔除 `tenant` / `tenant_id` / `tenant_key` 后重新派生。业务代码不得手工写入任意 `tenant_key`。
+- 🔴 **禁止** 通过 `QuerySet.update()` 直接修改 `tenant` / `tenant_id` / `tenant_key` 租户三字段（会抛 `ValueError`）；变更租户请使用 `save()` 或 `bulk_update()` 并只修改 `tenant_id`，派生值随之更新。
 - 【事实】OAuth2 授权码与设备码在授权/确认时固定租户，授权码兑换、设备轮询与 refresh 沿用该租户声明；多租户无租户上下文时授权码请求被拒绝（详见 `OAUTH2_GUIDE.md`）。
 
 ## 7. 验收清单
@@ -210,4 +212,5 @@ async function switchTenant(tenantId, token) {
 - [ ] 开启多租户开关后，超级管理员具备全部启用租户的访问能力；普通用户仍通过 `TenantMembership` 限定可访问租户；超管不会自动取首租户，仍需显式切换。
 - [ ] 单租户模式下会话/令牌中的 `tenant_id` 不被采信，仅回退用户有效默认租户/最早租户（无成员返回 `None`）。
 - [ ] 单租户模式下批量任务列表只返回 `tenant_key=''` 的任务，多租户无租户上下文时返回空列表。
+- [ ] 所有租户作用域写入（含 `bulk_create()` / `bulk_update()`）均按 `tenant_id` 派生 `tenant_key`；`QuerySet.update()` 直改 `tenant` / `tenant_id` / `tenant_key` 被拒绝。
 - [ ] 授权码与设备码在授权/确认时固定租户，兑换、轮询与 refresh 沿用原租户声明。

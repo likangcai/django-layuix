@@ -7,7 +7,7 @@
 ## 结论（TL;DR）
 
 【事实】本项目提供完整 OAuth2 服务端能力：授权码（含 PKCE）、隐式授权、客户端凭证、密码凭证、刷新令牌、令牌自省、令牌撤销与 RFC 8628 设备码流程。
-【事实】公开客户端（`client_secret_hash` 为空）授权码流程强制 PKCE：缺少 `code_challenge` 返回 `invalid_request`，兑换时无 challenge 返回 `invalid_grant`；机密客户端维持原状。
+【事实】公开客户端以显式 `is_public=true` 标识（旧数据中空 `client_secret_hash` 由 0016 迁移回填，代码保留空 hash 兼容 fallback），其授权码流程强制 PKCE：缺少 `code_challenge` 返回 `invalid_request`，兑换时无 challenge 返回 `invalid_grant`；机密客户端维持原状。
 【事实】所有 OAuth2 专用端点均返回 RFC 标准顶层字段与标准 `error` / `error_description`，不再套项目内部 `{code, msg, data}`。
 【判断】OAuth2 access token 与项目自带 `AuthToken` 是两套凭证，`token_use` 严格隔离；默认不能用 OAuth2 token 调用既有 RBAC API。
 【事实】OpenID Connect 已实现：discovery、JWKS、RS256 `id_token` 与 RSA 密钥轮换；`access_token` / `refresh_token` 继续保持 HS256 与 `token_use` 隔离。
@@ -46,14 +46,15 @@
 - 请求体：`application/x-www-form-urlencoded` 或 `application/json`。
 - HTTP Basic：`Authorization: Basic base64(client_id:client_secret)`，凭据需按 RFC 6749 做 URL 编码。
 
-公开客户端以 `client_secret_hash` 为空标识；服务端只校验 `client_id` 与 `client.status`。公开客户端的授权码流程**必须**携带 `code_challenge`：缺少时授权端点返回 `invalid_request`，兑换授权码时若该授权码没有关联 challenge 则返回 `invalid_grant`；机密客户端维持原状，仍以 `client_secret` 认证。认证失败返回标准 `invalid_client`，HTTP 401，并带 `WWW-Authenticate: Basic realm="oauth2"`。
+公开客户端以显式 `is_public=true` 标识（`is_public_oauth2_client()` 判定；旧数据由 0016 迁移按空 `client_secret_hash` 回填，代码保留空 hash 兼容 fallback）；服务端只校验 `client_id` 与 `client.status`。公开客户端的授权码流程**必须**携带 `code_challenge`：缺少时授权端点返回 `invalid_request`，兑换授权码时若该授权码没有关联 challenge 则返回 `invalid_grant`；机密客户端维持原状，仍以 `client_secret` 认证。认证失败返回标准 `invalid_client`，HTTP 401，并带 `WWW-Authenticate: Basic realm="oauth2"`。
 
 ### 1.2 客户端配置字段
 
 `OAuth2Client` 关键字段：
 
 - `status`：停用客户端一律拒绝。
-- `client_secret_hash`：留空表示公开客户端（如 SPA），授权码流程强制 PKCE；机密客户端必须配置并安全保存 `client_secret`。
+- `is_public`：显式公开标记（布尔，3.1.27+）。`true` 为公开客户端（如 SPA），无需 `client_secret`，授权码流程强制 PKCE；`false` 为机密客户端，必须配置并安全保存 `client_secret`。
+- `client_secret_hash`：仅机密客户端保存 `client_secret` 的 SHA-256 哈希，公开客户端为空；旧数据中空 hash 由迁移回填为 `is_public=true`，代码保留空 hash 兼容 fallback。
 - `grant_types`：允许 `authorization_code`、`implicit`、`client_credentials`、`password`、`refresh_token`、`urn:ietf:params:oauth:grant-type:device_code`，越界返回 `unauthorized_client` 或 `unsupported_response_type`。
 - `scopes`：请求 `scope` 必须是其子集，否则返回 `invalid_scope`。
 - `redirect_uris`：精确白名单，未注册或空值均拒绝。
@@ -122,7 +123,7 @@ function readCallback() {
 }
 ```
 
-【安全】客户端必须比对 `state` 后才能使用 `code`；授权码一次性且短期有效，`redirect_uri` 必须与注册值精确匹配。PKCE 支持 `plain` 与 `S256`，空方法按 RFC 默认 `plain`，其他方法返回 `invalid_request`。公开客户端（`client_secret_hash` 为空）的授权码请求必须带 `code_challenge`，缺少即返回 `invalid_request`；机密客户端维持原状。
+【安全】客户端必须比对 `state` 后才能使用 `code`；授权码一次性且短期有效，`redirect_uri` 必须与注册值精确匹配。PKCE 支持 `plain` 与 `S256`，空方法按 RFC 默认 `plain`，其他方法返回 `invalid_request`。公开客户端（`is_public=true`，旧空 hash 兼容 fallback）的授权码请求必须带 `code_challenge`，缺少即返回 `invalid_request`；机密客户端维持原状。
 
 ### 2.3 后端换取 token
 
@@ -149,7 +150,7 @@ curl -X POST 'http://127.0.0.1:8000/admin/api/rbac/oauth2/token/' \
 }
 ```
 
-【判断】机密客户端应在服务端保存 `client_secret`；SPA 等公开客户端只使用 PKCE，不分发 `client_secret`，且授权码流程必须携带 `code_challenge`，兑换时 challenge 缺失或校验失败返回 `invalid_grant`。
+【判断】机密客户端应在服务端保存 `client_secret`；SPA 等公开客户端设 `is_public=true`，只使用 PKCE，不分发也不配置 `client_secret`，且授权码流程必须携带 `code_challenge`，兑换时 challenge 缺失或校验失败返回 `invalid_grant`。
 
 【事实】多租户开启时，授权码在 authorize 时记录当前用户已校验的租户 `tenant_id`；无租户上下文时 authorize 返回 `invalid_request`（`error_description: No tenant context`），不签发授权码。兑换时使用该授权码记录的租户，若该租户已不可访问则返回 `invalid_grant`；单租户下授权码租户为空。
 
@@ -372,19 +373,20 @@ curl -u 'device-app:secret' -X POST '.../oauth2/token/' \
 
 | 方法 | 完整路径 | 说明 |
 |---|---|---|
-| GET | `/admin/api/rbac/oauth2/admin/clients/` | 分页列出客户端；`secret_hash` 仅为是否已配置的布尔值，禁止返回哈希原文 |
-| POST | `/admin/api/rbac/oauth2/admin/clients/` | 创建客户端；`client_secret` 经 `hash_client_secret` 哈希落库；校验 `client_id` 唯一、数组字段类型与 `grant_types` 合法值 |
-| POST | `/admin/api/rbac/oauth2/admin/clients/<client_id>/update/` | 更新 `redirect_uris` / `grant_types` / `scopes` / `status`；`client_secret` 留空不轮换，填写则替换哈希 |
+| GET | `/admin/api/rbac/oauth2/admin/clients/` | 分页列出客户端；返回 `is_public`，`secret_hash` 仅为是否已配置的布尔值，禁止返回哈希原文 |
+| POST | `/admin/api/rbac/oauth2/admin/clients/` | 创建客户端；`is_public=true` 为公开客户端（不传 `client_secret`，哈希置空），`false` 为机密客户端（必须提供 `client_secret`，经 `hash_client_secret` 哈希落库）；校验 `client_id` 唯一、数组字段类型与 `grant_types` 合法值 |
+| POST | `/admin/api/rbac/oauth2/admin/clients/<client_id>/update/` | 更新 `redirect_uris` / `grant_types` / `scopes` / `status` / `is_public`；`is_public` 可在公开/机密间切换，切为公开时清空 `client_secret_hash`，切为机密须提供 `client_secret`；`client_secret` 留空不轮换，填写则替换哈希 |
 | GET | `/admin/api/rbac/oauth2/admin/tokens/` | 分页列出令牌；返回 `client_id`、可空用户名、`scope`、过期/撤销时间与 `jti_prefix`，禁止返回完整 jti |
 | POST | `/admin/api/rbac/oauth2/admin/tokens/<jti>/revoke/` | 按 `access_jti`、`refresh_jti` 或列表中唯一前缀定位并撤销，支持同族级联 |
 | GET | `/admin/api/rbac/oauth2/admin/device-codes/` | 分页列出设备码；`user_code` 可展示，`device_code` 只返回 `device_code_prefix` |
 
-【安全】`redirect_uris` / `grant_types` / `scopes` 必须是 JSON 数组；`grant_types` 只接受协议层已支持的六种值；`scopes` 元素不允许包含空白字符。列表响应不返回密钥哈希原文、完整 jti 或完整 device_code。
+【安全】`redirect_uris` / `grant_types` / `scopes` 必须是 JSON 数组；`grant_types` 只接受协议层已支持的六种值；`scopes` 元素不允许包含空白字符。`is_public` 必须为布尔值：公开客户端不能配置 `client_secret`，机密客户端必须配置 `client_secret`，否则返回 400；列表响应不返回密钥哈希原文、完整 jti 或完整 device_code。
 
-界面包含客户端列表（表格 + 新建/编辑表单）、令牌列表（撤销按钮）与设备码列表（状态展示）。表单中的数组字段按行输入，也支持逗号分隔；创建/编辑/撤销均二次确认，请求中按钮禁用并通过 `role="status"` / `aria-live` 反馈，错误显示在 `role="alert"` 内联区域；复制 Client ID 与用户码提供 2 秒反馈。页面文案全部来自 `oauth2Settings.*` 中英文键，无动态键拼接。
+界面包含客户端列表（表格 + 新建/编辑表单）、令牌列表（撤销按钮）与设备码列表（状态展示）。客户端表单提供「公开客户端」勾选（`is_public`）：勾选后无需也不允许填写 `client_secret`，未勾选则 `client_secret` 必填，编辑时可在公开/机密间切换（切为公开清空密钥），列表按 `is_public` 区分密钥状态。表单中的数组字段按行输入，也支持逗号分隔；创建/编辑/撤销均二次确认，请求中按钮禁用并通过 `role="status"` / `aria-live` 反馈，错误显示在 `role="alert"` 内联区域；复制 Client ID 与用户码提供 2 秒反馈。页面文案全部来自 `oauth2Settings.*` 中英文键，无动态键拼接。
 
 - [ ] 未授予 `oauth2:manage` 的用户访问全部管理 API 返回 403。
-- [ ] 创建客户端后数据库保存 SHA-256 哈希，列表不暴露哈希原文或密钥明文。
+- [ ] 以 `is_public=true` 创建公开客户端无需密钥且 `client_secret_hash` 为空；以 `is_public=false` 创建机密客户端必须提供 `client_secret`，数据库保存 SHA-256 哈希，列表不暴露哈希原文或密钥明文。
+- [ ] 管理 API/页面可在公开与机密间切换 `is_public`：切为公开清空哈希，切为机密必须提供密钥；拒绝给公开客户端配置密钥。
 - [ ] 更新客户端与密钥轮换生效，留空密钥时哈希保持不变。
 - [ ] 撤销令牌后同族令牌 `revoked_at` 非空，列表只展示 jti 前缀。
 - [ ] 设备码列表可展示 `user_code`，但只返回 `device_code` 前缀。

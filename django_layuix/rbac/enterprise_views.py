@@ -682,6 +682,7 @@ def _oauth2_admin_client_payload(row):
         'grant_types': list(row.grant_types or []),
         'scopes': list(row.scopes or []),
         'status': bool(row.status),
+        'is_public': bool(getattr(row, 'is_public', False)),
         'secret_hash': bool(row.client_secret_hash),
         'create_time': row.create_time,
     }
@@ -734,12 +735,17 @@ def oauth2_admin_clients(request):
     client_id = oauth2_param(body, 'client_id').strip()
     name = oauth2_param(body, 'name').strip()
     secret = oauth2_param(body, 'client_secret')
+    is_public = _oauth2_admin_bool(body.get('is_public', False))
     if not client_id or not name:
         return error_response('client_id 和名称不能为空', 400)
     if len(client_id) > 100 or len(name) > 150:
         return error_response('client_id 或名称长度超限', 400)
-    if not secret:
-        return error_response('创建客户端必须提供 client_secret', 400)
+    if is_public is None:
+        return error_response('is_public 必须是布尔值', 400)
+    if is_public and secret:
+        return error_response('公开客户端不能配置 client_secret', 400)
+    if not is_public and not secret:
+        return error_response('机密客户端必须提供 client_secret', 400)
     if OAuth2Client.objects.filter(client_id=client_id).exists():
         return error_response('Client ID 已存在', 400)
 
@@ -760,7 +766,8 @@ def oauth2_admin_clients(request):
 
     row = OAuth2Client.objects.create(
         client_id=client_id, name=name,
-        client_secret_hash=hash_client_secret(secret),
+        is_public=is_public,
+        client_secret_hash='' if is_public else hash_client_secret(secret),
         redirect_uris=redirect_uris, grant_types=grant_types,
         scopes=scopes, status=status,
     )
@@ -802,13 +809,28 @@ def oauth2_admin_client_update(request, client_id):
         row.status = status
         update_fields.append('status')
     secret = oauth2_param(body, 'client_secret')
+    if 'is_public' in body:
+        is_public = _oauth2_admin_bool(body.get('is_public'))
+        if is_public is None:
+            return error_response('is_public 必须是布尔值', 400)
+        if is_public and secret:
+            return error_response('公开客户端不能配置 client_secret', 400)
+        row.is_public = is_public
+        update_fields.append('is_public')
+        if is_public:
+            row.client_secret_hash = ''
+            update_fields.append('client_secret_hash')
     if secret:
+        if getattr(row, 'is_public', False):
+            return error_response('公开客户端不能配置 client_secret', 400)
         row.client_secret_hash = hash_client_secret(secret)
         update_fields.append('client_secret_hash')
+    if not getattr(row, 'is_public', False) and not row.client_secret_hash:
+        return error_response('机密客户端必须配置 client_secret', 400)
     if not update_fields:
         return error_response('没有可更新的字段', 400)
 
-    row.save(update_fields=update_fields + ['update_time'])
+    row.save(update_fields=list(dict.fromkeys(update_fields + ['update_time'])))
     return success_response(_oauth2_admin_client_payload(row), msg='OAuth2 客户端已更新')
 
 

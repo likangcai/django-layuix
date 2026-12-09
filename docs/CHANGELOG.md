@@ -9,6 +9,14 @@
 
 ## [Unreleased]
 
+## [3.1.27] - 2026-12-09
+
+### 🧹 设计债修复
+- 🔴 **BatchTask 批量写入派生 `tenant_key`** — `bulk_create()` 按 `tenant_id` 派生 `tenant_key`，`bulk_update()` 重算并写入派生值；`QuerySet.update()` 拒绝修改 `tenant` / `tenant_id` / `tenant_key` 租户三字段，避免绕过 `save()` 写入不一致的租户作用域键
+- 🟠 **0015 批量归一化与 success 优先去重** — 新增 `0015_batch_task_tenant_key_normalize` 批量归一化历史 `tenant_key`，重复项按 `status=success` 优先、`update_time`/`id` 降序保留一条；该策略取代 `0013` 的旧保留口径
+- 🟠 **OAuth2Client 显式 `is_public` 字段与 0016 回填** — 新增 `0016_oauth2_client_is_public` 显式标记公开客户端并回填旧空 `client_secret_hash`；管理 API 与前端支持创建/切换 `is_public`，公开客户端不配置 secret、机密客户端必须配置 secret；代码保留空 hash 兼容 fallback
+- 🟡 **ABAC 日志 RLock 并发保护** — 命中日志读写统一由 `threading.RLock` 保护，`get_abac_hit_log()` 返回锁内一致快照；该锁为进程内锁，不跨 worker
+
 ## [3.1.26] - 2026-12-09
 
 ### 🔍 租户链路与复查修复

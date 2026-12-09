@@ -6,7 +6,7 @@
 【事实】1.4.2 提供 `AbacPolicy` 与无外部依赖的安全表达式引擎，支持行级和字段级控制。
 【判断】未配置任何策略时全部放行；命中 deny 时拒绝；超级管理员默认豁免。
 【已实现】`expression_to_q()` 可将简单表达式下推为 ORM `Q` 对象。
-【已实现】`simulate_policy()` 提供模拟回放，并写入内存命中日志；日志由 `ABAC_HIT_LOG_MAXLEN=200` 限定为最多 200 条的有上限环形缓冲，不会无界增长。`get_abac_hit_log()` 返回深拷贝，调用方修改嵌套对象不会影响内部日志。
+【已实现】`simulate_policy()` 提供模拟回放，并写入内存命中日志；日志由 `ABAC_HIT_LOG_MAXLEN=200` 限定为最多 200 条的有上限环形缓冲，不会无界增长。命中日志的读写由 `threading.RLock` 保护，`get_abac_hit_log()` 在锁内返回深拷贝一致快照，调用方修改嵌套对象不会影响内部日志（该锁为进程内锁，不跨 worker）。
 【部分实现】已提供 5 个内置策略模板；在线模板市场仍未实现。
 
 ---
@@ -186,9 +186,9 @@ POST /admin/api/rbac/abac-check/
 
 `matched` 是命中的策略 ID；`errors` 返回表达式求值错误，便于排查策略配置问题。
 
-【事实】命中日志是进程内环形缓冲：`ABAC_HIT_LOG_MAXLEN=200`，`deque(maxlen=200)` 写满后新记录覆盖最旧记录，避免无界增长；它仅用于模拟与诊断，不写数据库，进程重启后清空。调试接口 `POST /admin/api/rbac/abac/debug/` 仍只返回最近 20 条（`hits`），与该上限相互独立。
+【事实】命中日志是进程内环形缓冲：`ABAC_HIT_LOG_MAXLEN=200`，`deque(maxlen=200)` 写满后新记录覆盖最旧记录，避免无界增长；它仅用于模拟与诊断，不写数据库，进程重启后清空。命中日志的追加、清空与读取统一由 `threading.RLock`（`_ABAC_HIT_LOG_LOCK`）保护，避免并发迭代与写入穿插。该锁只在当前 Python 进程内有效，不跨 worker/进程：多 worker 部署时每个 worker 各持有一份独立日志与锁。调试接口 `POST /admin/api/rbac/abac/debug/` 仍只返回最近 20 条（`hits`），与该上限相互独立；其 `hits` 是尽力而为快照，不保证跨 worker 完整或全局时序一致。
 
-【事实】`get_abac_hit_log()` 返回命中日志的深拷贝（逐条 `copy.deepcopy`），而不只是列表/外层字典的浅拷贝；调用方修改返回记录中的嵌套对象（如 `context` 里的字典或列表）不会影响内部日志，诊断接口读取的仍是原始记录。
+【事实】`get_abac_hit_log()` 在 `RLock` 保护下逐条 `copy.deepcopy`，返回锁内一致快照，而不只是列表/外层字典的浅拷贝；调用方修改返回记录中的嵌套对象（如 `context` 里的字典或列表）不会影响内部日志，诊断接口读取的仍是原始记录。
 
 ## 8. 常见策略模板
 

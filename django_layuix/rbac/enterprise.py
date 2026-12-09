@@ -132,14 +132,16 @@ def hash_client_secret(secret):
 
 
 def verify_client_secret(client, secret):
-    if not client.client_secret_hash:
+    if getattr(client, 'is_public', False) or not client.client_secret_hash:
         return True
     return hmac.compare_digest(client.client_secret_hash, hash_client_secret(secret))
 
 
 def is_public_oauth2_client(client):
-    """公开客户端以空 client_secret_hash 标识，只能使用 PKCE 证明持有者。"""
-    return bool(client is not None and not client.client_secret_hash)
+    """公开客户端以 is_public 标识；空 client_secret_hash 为历史兼容 fallback。"""
+    return bool(client is not None and (
+        getattr(client, 'is_public', False) or not client.client_secret_hash
+    ))
 
 
 def oauth2_param(body, key, default=''):

@@ -11,6 +11,7 @@ import os
 import re
 from collections import deque
 from dataclasses import dataclass
+from threading import RLock
 from datetime import datetime
 
 from django.core.exceptions import FieldDoesNotExist
@@ -417,6 +418,7 @@ def expression_to_q(expression, model=None):
 # 内存命中日志，仅用于模拟与诊断，不写数据库；最多保留最近 N 条防止无界增长
 ABAC_HIT_LOG_MAXLEN = 200
 ABAC_HIT_LOG = deque(maxlen=ABAC_HIT_LOG_MAXLEN)
+_ABAC_HIT_LOG_LOCK = RLock()
 
 
 def record_abac_hit(expression, context=None, allowed=False, reason='', decision='permit', matched_rules=None):
@@ -433,20 +435,23 @@ def record_abac_hit(expression, context=None, allowed=False, reason='', decision
         'reason': _mask_sensitive_expression(reason),
         'time': timezone.now().isoformat(),
     }
-    ABAC_HIT_LOG.append(record)
-    return dict(record)
+    with _ABAC_HIT_LOG_LOCK:
+        ABAC_HIT_LOG.append(record)
+    return copy.deepcopy(record)
 
 
 def clear_abac_hit_log():
     """清空内存命中日志，返回清除的记录条数。"""
-    count = len(ABAC_HIT_LOG)
-    ABAC_HIT_LOG.clear()
+    with _ABAC_HIT_LOG_LOCK:
+        count = len(ABAC_HIT_LOG)
+        ABAC_HIT_LOG.clear()
     return count
 
 
 def get_abac_hit_log():
-    """返回命中日志深拷贝，避免调用方修改嵌套对象污染内部记录。"""
-    return [copy.deepcopy(record) for record in ABAC_HIT_LOG]
+    """在锁内返回命中日志深拷贝快照，避免并发迭代与嵌套对象污染。"""
+    with _ABAC_HIT_LOG_LOCK:
+        return [copy.deepcopy(record) for record in ABAC_HIT_LOG]
 
 
 def simulate_policy(expression, context, decision='permit'):

@@ -15,7 +15,10 @@ from unittest import mock, skipUnless
 from urllib.parse import parse_qs, urlparse
 
 from django.contrib.auth import get_user_model
-from django.test import Client, RequestFactory, SimpleTestCase, TestCase, override_settings
+from django.test import (
+    Client, RequestFactory, SimpleTestCase, TestCase, TransactionTestCase,
+    override_settings,
+)
 
 from django_layuix.integrations.auth import (
     authenticate_request, register_authenticator,
@@ -3270,6 +3273,101 @@ class AbacHitLogTests(SimpleTestCase):
         self.assertEqual(internal['context']['user']['id'], 7)
         self.assertEqual(internal['context_summary']['resource']['owner_id'], 7)
         self.assertEqual(internal['matched_rules'], ['rule-owner'])
+
+
+    def test_concurrent_record_hits_are_bounded(self):
+        """并发写入命中日志不抛异常且长度受 maxlen 约束。"""
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        from .abac import ABAC_HIT_LOG_MAXLEN, get_abac_hit_log, record_abac_hit
+
+        workers, per_worker = 6, 80
+        barrier = Barrier(workers)
+
+        def write(index):
+            barrier.wait(timeout=15)
+            for step in range(per_worker):
+                record_abac_hit(
+                    'concurrent-%s-%s' % (index, step),
+                    context={'user': {'id': index}},
+                    matched_rules=['rule-%s' % index],
+                )
+            return index
+
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            done = list(pool.map(write, range(workers)))
+
+        self.assertEqual(len(done), workers)
+        self.assertLessEqual(len(get_abac_hit_log()), ABAC_HIT_LOG_MAXLEN)
+
+    def test_concurrent_get_snapshots_are_independent(self):
+        """并发读取返回独立快照，篡改快照不影响内部日志。"""
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        from .abac import ABAC_HIT_LOG_MAXLEN, get_abac_hit_log, record_abac_hit
+
+        workers, per_worker = 6, 40
+        barrier = Barrier(workers)
+        observed = []
+
+        for step in range(per_worker):
+            record_abac_hit('snapshot-seed-%s' % step, matched_rules=['seed'])
+
+        def read(index):
+            barrier.wait(timeout=15)
+            for _ in range(per_worker):
+                snapshot = get_abac_hit_log()
+                observed.append(len(snapshot))
+                if snapshot:
+                    snapshot[0]['matched_rules'].append('polluted')
+                    snapshot[0]['context']['polluted'] = True
+            return index
+
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            done = list(pool.map(read, range(workers)))
+
+        self.assertEqual(len(done), workers)
+        self.assertTrue(all(size <= ABAC_HIT_LOG_MAXLEN for size in observed))
+        for hit in get_abac_hit_log():
+            self.assertNotIn('polluted', hit['context'])
+            self.assertNotIn('polluted', hit['matched_rules'])
+
+    def test_concurrent_clear_with_writes_keeps_log_bounded(self):
+        """并发清/写/读不抛异常，最终日志清空且不超过上限。"""
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        from .abac import (
+            ABAC_HIT_LOG_MAXLEN, clear_abac_hit_log, get_abac_hit_log,
+            record_abac_hit,
+        )
+
+        workers, per_worker = 8, 50
+        barrier = Barrier(workers)
+
+        def task(index):
+            barrier.wait(timeout=15)
+            for step in range(per_worker):
+                if index % 3 == 0:
+                    record_abac_hit('mixed-%s-%s' % (index, step))
+                elif index % 3 == 1:
+                    clear_abac_hit_log()
+                else:
+                    snapshot = get_abac_hit_log()
+                    if snapshot:
+                        snapshot[0]['expression'] = 'mutated'
+            return index
+
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            done = list(pool.map(task, range(workers)))
+
+        self.assertEqual(len(done), workers)
+        hits = get_abac_hit_log()
+        self.assertLessEqual(len(hits), ABAC_HIT_LOG_MAXLEN)
+        self.assertEqual(clear_abac_hit_log(), len(hits))
+        self.assertEqual(get_abac_hit_log(), [])
 
 
 class I18nCoverageTests(SimpleTestCase):
@@ -6906,6 +7004,103 @@ class OAuth2CompleteServerTests(TestCase):
         self.assertEqual(replay.status_code, 400)
         self.assertEqual(replay.json()['error'], 'invalid_grant')
 
+    def test_explicit_public_flag_overrides_non_empty_secret_hash(self):
+        """显式 is_public=True 即使带 hash 也按公开客户端处理并强制 PKCE。"""
+        from . import enterprise
+        from .models import OAuth2AuthorizationCode
+
+        client = self._create_client(
+            'explicit-public', ['authorization_code'], ['read'],
+        )
+        client.is_public = True
+        client.save(update_fields=['is_public'])
+        client.refresh_from_db()
+        self.assertTrue(client.client_secret_hash)
+        self.assertTrue(enterprise.is_public_oauth2_client(client))
+        self.assertTrue(enterprise.verify_client_secret(client, 'wrong-secret'))
+
+        self.client.force_login(self.user)
+        no_pkce = self.client.get(self.AUTHORIZE_URL, {
+            'response_type': 'code', 'client_id': client.client_id,
+            'redirect_uri': self.REDIRECT_URI, 'scope': 'read',
+        })
+        if no_pkce.status_code == 302:
+            error = parse_qs(urlparse(no_pkce['Location']).query)['error']
+        else:
+            self.assertEqual(no_pkce.status_code, 400)
+            error = [no_pkce.json()['error']]
+        self.assertEqual(error, ['invalid_request'])
+        self.assertEqual(OAuth2AuthorizationCode.objects.filter(client=client).count(), 0)
+
+        code_row = enterprise.create_oauth2_authorization_code(
+            client, self.user, self.REDIRECT_URI, ['read'],
+        )
+        rejected = self._post_token(
+            grant_type='authorization_code', code=code_row.code,
+            redirect_uri=self.REDIRECT_URI, client_id=client.client_id,
+        )
+        self.assertEqual(rejected.status_code, 400)
+        self.assertEqual(rejected.json()['error'], 'invalid_grant')
+
+        verifier = 'explicit-verifier-' + 'x' * 32
+        authorize = self.client.get(self.AUTHORIZE_URL, {
+            'response_type': 'code', 'client_id': client.client_id,
+            'redirect_uri': self.REDIRECT_URI, 'scope': 'read',
+            'code_challenge': self._pkce_s256(verifier),
+            'code_challenge_method': 'S256',
+        })
+        self.assertEqual(authorize.status_code, 302)
+        query = parse_qs(urlparse(authorize['Location']).query)
+        token = self._post_token(
+            grant_type='authorization_code', code=query['code'][0],
+            redirect_uri=self.REDIRECT_URI, client_id=client.client_id,
+            code_verifier=verifier,
+        )
+        self.assertEqual(token.status_code, 200, token.content[:200])
+        self.assertTrue(token.json()['access_token'])
+
+    def test_legacy_empty_hash_with_false_flag_is_still_public(self):
+        """旧客户端 is_public=False 且 hash 为空仍兼容判公开并强制 PKCE。"""
+        from . import enterprise
+        from .models import OAuth2AuthorizationCode
+
+        client = self._create_client(
+            'legacy-public', ['authorization_code'], ['read'], secret='',
+        )
+        self.assertFalse(client.is_public)
+        self.assertEqual(client.client_secret_hash, '')
+        self.assertTrue(enterprise.is_public_oauth2_client(client))
+        self.assertTrue(enterprise.verify_client_secret(client, 'any-secret'))
+
+        self.client.force_login(self.user)
+        no_pkce = self.client.get(self.AUTHORIZE_URL, {
+            'response_type': 'code', 'client_id': client.client_id,
+            'redirect_uri': self.REDIRECT_URI, 'scope': 'read',
+        })
+        if no_pkce.status_code == 302:
+            error = parse_qs(urlparse(no_pkce['Location']).query)['error']
+        else:
+            self.assertEqual(no_pkce.status_code, 400)
+            error = [no_pkce.json()['error']]
+        self.assertEqual(error, ['invalid_request'])
+        self.assertEqual(OAuth2AuthorizationCode.objects.filter(client=client).count(), 0)
+
+        verifier = 'legacy-verifier-' + 'x' * 32
+        authorize = self.client.get(self.AUTHORIZE_URL, {
+            'response_type': 'code', 'client_id': client.client_id,
+            'redirect_uri': self.REDIRECT_URI, 'scope': 'read',
+            'code_challenge': verifier, 'code_challenge_method': 'plain',
+        })
+        self.assertEqual(authorize.status_code, 302)
+        query = parse_qs(urlparse(authorize['Location']).query)
+        token = self._post_token(
+            grant_type='authorization_code', code=query['code'][0],
+            redirect_uri=self.REDIRECT_URI, client_id=client.client_id,
+            code_verifier=verifier,
+        )
+        self.assertEqual(token.status_code, 200, token.content[:200])
+        self.assertTrue(token.json()['access_token'])
+
     def test_public_client_requires_pkce_for_authorization_code(self):
         """公开客户端授权码必须带 PKCE；S256/plain 合法挑战可正常换取令牌。"""
         from . import enterprise
@@ -7830,6 +8025,81 @@ class OAuth2AdminTests(TestCase):
         )
         return access_jti, refresh_jti
 
+    def test_create_public_client_rejects_secret_and_confidential_requires_secret(self):
+        """公开客户端不带 secret 创建成功，带 secret 400；机密客户端无 secret 400。"""
+        payload = self._client_payload(secret='')
+        payload.update(client_id='public-admin-client', is_public=True)
+        response = self.client.post(
+            self.CLIENTS_URL, self.json.dumps(payload), content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200, response.content[:200])
+        row = OAuth2Client.objects.get(client_id='public-admin-client')
+        self.assertTrue(row.is_public)
+        self.assertEqual(row.client_secret_hash, '')
+        self.assertTrue(response.json()['data']['is_public'])
+        self.assertFalse(response.json()['data']['secret_hash'])
+
+        with_secret = dict(payload, client_id='public-with-secret', client_secret='must-not-pass')
+        bad = self.client.post(
+            self.CLIENTS_URL, self.json.dumps(with_secret), content_type='application/json',
+        )
+        self.assertEqual(bad.status_code, 400)
+        self.assertFalse(OAuth2Client.objects.filter(client_id='public-with-secret').exists())
+
+        confidential = self._client_payload(secret='')
+        confidential['client_id'] = 'confidential-no-secret'
+        confidential['is_public'] = False
+        bad_confidential = self.client.post(
+            self.CLIENTS_URL, self.json.dumps(confidential), content_type='application/json',
+        )
+        self.assertEqual(bad_confidential.status_code, 400)
+        self.assertFalse(
+            OAuth2Client.objects.filter(client_id='confidential-no-secret').exists()
+        )
+
+    def test_update_client_switches_public_and_confidential_status(self):
+        """管理 API 更新可切公开（清空 hash）与切机密（配 secret）。"""
+        row = OAuth2Client.objects.create(
+            client_id='switchable-client', name='可切换',
+            client_secret_hash=hash_client_secret('old-secret'),
+            redirect_uris=['https://client.example/cb'],
+            grant_types=['authorization_code'], scopes=['read'], status=True,
+        )
+        url = '%s%s/update/' % (self.CLIENTS_URL, row.client_id)
+
+        to_public = self.client.post(
+            url, self.json.dumps({'is_public': True}), content_type='application/json',
+        )
+        self.assertEqual(to_public.status_code, 200, to_public.content[:200])
+        row.refresh_from_db()
+        self.assertTrue(row.is_public)
+        self.assertEqual(row.client_secret_hash, '')
+        self.assertTrue(to_public.json()['data']['is_public'])
+        self.assertFalse(to_public.json()['data']['secret_hash'])
+
+        with_secret = self.client.post(
+            url, self.json.dumps({'client_secret': 'not-allowed'}),
+            content_type='application/json',
+        )
+        self.assertEqual(with_secret.status_code, 400)
+
+        missing_secret = self.client.post(
+            url, self.json.dumps({'is_public': False}), content_type='application/json',
+        )
+        self.assertEqual(missing_secret.status_code, 400)
+
+        to_confidential = self.client.post(
+            url,
+            self.json.dumps({'is_public': False, 'client_secret': 'new-secret'}),
+            content_type='application/json',
+        )
+        self.assertEqual(to_confidential.status_code, 200, to_confidential.content[:200])
+        row.refresh_from_db()
+        self.assertFalse(row.is_public)
+        self.assertEqual(row.client_secret_hash, hash_client_secret('new-secret'))
+        self.assertFalse(to_confidential.json()['data']['is_public'])
+        self.assertTrue(to_confidential.json()['data']['secret_hash'])
+
     def test_admin_endpoints_require_oauth2_manage_permission(self):
         """未授权用户访问客户端、令牌、设备码管理 API 均返回 403。"""
         plain = self.User.objects.create_user(username='oauth2-plain', password='pass12345')
@@ -7994,7 +8264,7 @@ class OAuth2AdminTests(TestCase):
         for dom_id in (
             'main-content', 'oauth2LiveStatus', 'oauth2Error',
             'oauth2ClientsHeading', 'oauth2ClientForm', 'oauth2ClientRows',
-            'oauth2ClientId', 'oauth2ClientName', 'oauth2ClientSecret',
+            'oauth2ClientId', 'oauth2ClientName', 'oauth2ClientPublic', 'oauth2ClientSecret',
             'oauth2RedirectUris', 'oauth2GrantTypes', 'oauth2Scopes',
             'oauth2ClientStatus', 'oauth2ClientSubmit', 'oauth2TokenRows',
             'oauth2DeviceRows',
@@ -8020,6 +8290,10 @@ class OAuth2AdminTests(TestCase):
 
         used_keys = set(re.findall(r"\bt\(\s*'(oauth2Settings\.[^']+)'", page))
         self.assertEqual(used_keys, dictionaries['zh'])
+        for key in ('oauth2Settings.publicClientLabel', 'oauth2Settings.publicClientBadge'):
+            self.assertIn(key, dictionaries['zh'])
+            self.assertIn(key, dictionaries['en'])
+        self.assertIn('name="is_public"', page)
         self.assertNotIn('window.alert', page)
 
 
@@ -9210,7 +9484,16 @@ class TenantSecurityRegressionTests(TestCase):
         row = BatchTask.objects.create(
             task_key='ambiguous-task', name='A原始', tenant=self.tenant_a,
         )
-        BatchTask.objects.filter(pk=row.pk).update(tenant_key='stale-key')
+        # ORM 已禁止修改 tenant_key，历史脏数据只能绕过 ORM 用原生 SQL 制造。
+        from django.db import connection
+
+        with connection.cursor() as cursor:
+            cursor.execute(
+                'UPDATE sys_batch_task SET tenant_key = %s WHERE id = %s',
+                ['stale-key', row.pk],
+            )
+        with self.assertRaises(ValueError):
+            BatchTask.objects.filter(pk=row.pk).update(tenant_key='stale-key')
 
         self._switch_tenant(self.tenant_b)
         created = self.client.post('/admin/api/rbac/batch-tasks/update/', {
@@ -9245,6 +9528,175 @@ class TenantSecurityRegressionTests(TestCase):
         row.save(update_fields=set())
         row.refresh_from_db()
         self.assertEqual(row.name, '数据库值')
+
+
+class BatchTaskBulkWriteTests(TestCase):
+    """批量写入/更新也必须派生 tenant_key，QuerySet.update 禁止改租户作用域。"""
+
+    def setUp(self):
+        from .models import Tenant
+
+        self.tenant_a = Tenant.objects.create(
+            name='批量租户A', code='bulk-tenant-a', status=True,
+        )
+        self.tenant_b = Tenant.objects.create(
+            name='批量租户B', code='bulk-tenant-b', status=True,
+        )
+
+    def test_bulk_create_derives_tenant_key_from_tenant_id(self):
+        """bulk_create 按 tenant_id 派生，显式 tenant_key 不能绕过。"""
+        from .models import BatchTask
+
+        rows = [
+            BatchTask(task_key='bulk-a', name='A任务', tenant=self.tenant_a),
+            BatchTask(task_key='bulk-b', name='B任务', tenant_id=self.tenant_b.pk),
+            BatchTask(task_key='bulk-global', name='全局任务', tenant=None),
+            BatchTask(
+                task_key='bulk-forged', name='伪造键', tenant=self.tenant_a,
+                tenant_key='forged-key',
+            ),
+        ]
+        BatchTask.objects.bulk_create(rows)
+
+        self.assertEqual(
+            BatchTask.objects.get(task_key='bulk-a').tenant_key,
+            't:%s' % self.tenant_a.pk,
+        )
+        self.assertEqual(
+            BatchTask.objects.get(task_key='bulk-b').tenant_key,
+            't:%s' % self.tenant_b.pk,
+        )
+        self.assertEqual(BatchTask.objects.get(task_key='bulk-global').tenant_key, '')
+        self.assertEqual(
+            BatchTask.objects.get(task_key='bulk-forged').tenant_key,
+            't:%s' % self.tenant_a.pk,
+        )
+        self.assertEqual(rows[0].tenant_key, 't:%s' % self.tenant_a.pk)
+        self.assertEqual(rows[3].tenant_key, 't:%s' % self.tenant_a.pk)
+
+    def test_bulk_update_syncs_tenant_key_and_ignores_explicit_tenant_key(self):
+        """bulk_update 改 tenant_id 后同步 tenant_key，显式 tenant_key 被忽略。"""
+        from .models import BatchTask
+
+        row_a = BatchTask.objects.create(
+            task_key='bulk-move-a', name='原A', tenant=self.tenant_a,
+        )
+        row_b = BatchTask.objects.create(
+            task_key='bulk-move-b', name='原B', tenant=self.tenant_b,
+        )
+
+        row_a.tenant_id = self.tenant_b.pk
+        row_a.tenant_key = 'forged-key'
+        row_a.name = '新A'
+        row_b.name = '新B'
+
+        BatchTask.objects.bulk_update(
+            [row_a, row_b], ['name', 'tenant', 'tenant_id', 'tenant_key']
+        )
+
+        expected_key = 't:%s' % self.tenant_b.pk
+        self.assertEqual(row_a.tenant_key, expected_key)
+        self.assertEqual(row_b.tenant_key, expected_key)
+        row_a.refresh_from_db()
+        row_b.refresh_from_db()
+        self.assertEqual(row_a.name, '新A')
+        self.assertEqual(row_b.name, '新B')
+        self.assertEqual(row_a.tenant_key, expected_key)
+        self.assertEqual(row_b.tenant_key, expected_key)
+
+    def test_queryset_update_rejects_scope_fields_but_allows_name(self):
+        """QuerySet.update 改 tenant/tenant_id/tenant_key 报错，普通字段正常。"""
+        from .models import BatchTask
+
+        row = BatchTask.objects.create(
+            task_key='guarded-task', name='原名', tenant=self.tenant_a,
+        )
+        for field, value in (
+            ('tenant', self.tenant_b.pk),
+            ('tenant_id', self.tenant_b.pk),
+            ('tenant_key', 'stale-key'),
+        ):
+            with self.subTest(field=field):
+                with self.assertRaises(ValueError):
+                    BatchTask.objects.filter(pk=row.pk).update(**{field: value})
+
+        BatchTask.objects.filter(pk=row.pk).update(name='新名')
+        row.refresh_from_db()
+        self.assertEqual(row.name, '新名')
+        self.assertEqual(row.tenant_id, self.tenant_a.pk)
+        self.assertEqual(row.tenant_key, 't:%s' % self.tenant_a.pk)
+
+
+class BatchTaskTenantKeyMigrationTests(TransactionTestCase):
+    """迁移 0015：tenant_key 归一化与 success 优先/最新优先去重。"""
+
+    APP_LABEL = 'django_layuix_rbac'
+    BEFORE = '0014_oauth2_code_tenant'
+    NORMALIZED = '0015_batch_task_tenant_key_normalize'
+    LATEST = '0016_oauth2_client_is_public'
+
+    def test_migration_normalizes_and_dedupes_batch_task_scope_keys(self):
+        from datetime import timedelta
+
+        from django.db import IntegrityError, connection, transaction
+        from django.db.migrations.executor import MigrationExecutor
+        from django.utils import timezone
+
+        from .models import BatchTask, Tenant
+
+        def migrate_to(name):
+            executor = MigrationExecutor(connection)
+            executor.migrate([(self.APP_LABEL, name)])
+            executor.loader.build_graph()
+            return executor
+
+        # 测试结束必须回到最新迁移，避免污染同进程其他测试。
+        self.addCleanup(migrate_to, self.LATEST)
+        executor = migrate_to(self.BEFORE)
+        historical = executor.loader.project_state(
+            (self.APP_LABEL, self.BEFORE)
+        ).apps.get_model(self.APP_LABEL, 'BatchTask')
+
+        tenant = Tenant.objects.create(name='迁移租户', code='migration-tenant', status=True)
+        now = timezone.now()
+
+        def insert(task_key, tenant_key, status, minutes_ago, tenant_id):
+            row = historical.objects.create(
+                task_key=task_key, tenant_key=tenant_key,
+                name='迁移-%s' % task_key, status=status, tenant_id=tenant_id,
+            )
+            historical.objects.filter(pk=row.pk).update(
+                update_time=now - timedelta(minutes=minutes_ago)
+            )
+            return row.pk
+
+        old_success = insert('dedupe-group', 'stale-old', 'success', 90, tenant.pk)
+        newer_success = insert('dedupe-group', 'stale-mid', 'success', 30, tenant.pk)
+        newest_failed = insert('dedupe-group', 'stale-new', 'failed', 5, tenant.pk)
+        single = insert('single-group', 'wrong-single', 'running', 20, tenant.pk)
+        global_row = insert('global-group', 'legacy-key', 'pending', 10, None)
+
+        migrate_to(self.NORMALIZED)
+
+        rows = {row.task_key: row for row in BatchTask.objects.all()}
+        self.assertEqual(len(rows), 3)
+        survivor = rows['dedupe-group']
+        self.assertEqual(survivor.pk, newer_success)
+        self.assertEqual(survivor.status, 'success')
+        self.assertEqual(survivor.tenant_key, 't:%s' % tenant.pk)
+        self.assertNotIn(old_success, [row.pk for row in rows.values()])
+        self.assertNotIn(newest_failed, [row.pk for row in rows.values()])
+        self.assertEqual(rows['single-group'].pk, single)
+        self.assertEqual(rows['single-group'].tenant_key, 't:%s' % tenant.pk)
+        self.assertEqual(rows['global-group'].pk, global_row)
+        self.assertEqual(rows['global-group'].tenant_key, '')
+
+        # 迁移末尾重新装上 (tenant_key, task_key) 唯一约束。
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                BatchTask.objects.create(
+                    task_key='single-group', name='重复', tenant=tenant,
+                )
 
 
 class DotenvLoaderTests(SimpleTestCase):
