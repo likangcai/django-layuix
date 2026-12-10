@@ -17,6 +17,26 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.52] - 2026-12-11
+
+作者：影子（Yingzi）
+
+### 🔐 完整终端权限与握手加固
+- 🔴 新增 `server:terminal_shell` 完整交互 Shell 权限：票据 API 与 WebSocket Consumer 均强制校验该权限；`server:terminal` 继续仅用于连接测试、单机/批量白名单命令执行，不再授予完整 Shell
+- 🟠 终端票据改为一次性消费（默认有效期 60 秒），校验后立即删除缓存键；票据携带签发票据时的生效角色快照，避免 DSD 显式模式在 WS 连接时判定漂移
+- 🟠 WebSocket 握手缺少 `Origin` 头时直接拒绝（close 1008）；跨域仍需显式配置 `LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS`
+- 🟡 交互式 Shell 审计在输出摘要之外记录脱敏后的输入 transcript（最近 4000 字符），不写入完整票据
+
+### ⚙️ 调度、幂等与凭据复用
+- 🟠 ARQ 改为每分钟动态轮询：每次触发时重新读取启用的 `ScheduledCommand` 并按五段 cron 判断；后台新建/修改任务无需重启 worker，`build_cron_jobs(rows)` 保留兼容参数
+- 🟠 批量执行幂等键移除 10 秒时间桶：同一 `request_id` / `X-Idempotency-Key` 在结果 TTL 内复用首次结果，执行锁 TTL 覆盖最长任务时长，避免长任务期间重复执行
+- 🟡 `Server.credential_id` 可通过 API 与 Django admin 配置已启用的复用凭据，减少内嵌密码/私钥
+
+### 🧹 依赖、文档与前端修复
+- 🟡 `ops` / `all` extras 删除 `webssh>=1.6.0`，保留 `paramiko` / `arq` / `channels` / `daphne`；README 旧 WebSSH 独立服务章节改为 legacy 兼容说明，依赖表不再包含独立 WS 服务栈
+- 🟡 修复前端请求超时、Tab hash 缓存参数、日志页 `server_id` 切换、插件配置解包、终端 WSS 提示与 xterm 资源错误提示；静态资源缓存参数统一升到 3.1.52
+- 🟡 `init_menu` 与 `example/menus.json` 注册 `server:terminal_shell` 按钮权限；旧库升级后管理员需重新分配该权限。同步 `CHANGELOG.md`、`CONFIG_REFERENCE.md`、`OPS_AI_INTEGRATION.md`、`DOCS_INDEX.md`、四套 settings 模板与示例文档
+
 ## [3.1.51] - 2026-12-11
 
 ### 🖥 后台内终端（WebSocket）

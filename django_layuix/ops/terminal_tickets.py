@@ -36,6 +36,26 @@ def get_ticket_ttl_seconds():
     )
 
 
+def _snapshot_active_role_ids(user):
+    """快照当前会话生效角色，避免 WS 连接时 DSD 判定漂移。"""
+    role_ids = getattr(user, '_layui_active_role_ids', None)
+    if role_ids is None:
+        try:
+            from django_layuix.rbac.engine import get_active_role_ids
+            role_ids = get_active_role_ids(user)
+        except Exception:
+            role_ids = None
+    result = []
+    for value in role_ids or ():
+        try:
+            role_id = int(value)
+        except (TypeError, ValueError):
+            continue
+        if role_id not in result:
+            result.append(role_id)
+    return result
+
+
 def issue_terminal_ticket(user, server, cols, rows, ttl=None):
     """签发票据并写入缓存，返回票据字符串。"""
     ticket = secrets.token_urlsafe(32)
@@ -52,20 +72,22 @@ def issue_terminal_ticket(user, server, cols, rows, ttl=None):
         'exp': int(time.time()) + ttl,
         'cols': cols,
         'rows': rows,
+        'active_role_ids': _snapshot_active_role_ids(user),
     }, timeout=ttl)
     return ticket
 
 
-def verify_terminal_ticket(ticket):
-    """校验票据结构与 exp，未过期时返回原始 dict，否则返回 None。
+def verify_terminal_ticket(ticket, consume=True):
+    """校验票据结构与 exp，默认一次性消费（校验后删除缓存键）。
 
     这里只校验 ``exp`` 和 dict 结构；用户、服务器及权限由 WebSocket consumer
-    结合票据内容与当前请求独立校验。
+    结合票据内容与当前请求独立校验。测试可用 ``consume=False`` 反复检查票据。
     """
     if not ticket or not isinstance(ticket, str):
         return None
+    cache_key = '%s%s' % (TICKET_CACHE_PREFIX, ticket)
     try:
-        data = cache.get('%s%s' % (TICKET_CACHE_PREFIX, ticket))
+        data = cache.get(cache_key)
     except Exception:
         # 缓存不可用时拒绝连接，不把异常（可能含 key）写到日志里。
         return None
@@ -77,6 +99,12 @@ def verify_terminal_ticket(ticket):
         return None
     if expires_at <= time.time():
         return None
+    if consume:
+        try:
+            cache.delete(cache_key)
+        except Exception:
+            # 删除失败时拒绝连接，避免同一票据被重复消费。
+            return None
     return data
 
 
@@ -165,7 +193,7 @@ def _scope_hostname(scope):
 def is_terminal_origin_allowed(origin, scope):
     """判断 WebSocket Origin 是否放行。
 
-    - 无 Origin 头时放行；
+    - 无 Origin 头时拒绝（不接受缺失 Origin 的隐式放行）；
     - 显式设置 ``LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS`` 时按完整 Origin 匹配；
     - 未配置时按主机名匹配（Daphne 同端口提供 HTTP/WS，端口可能不同）。
     """
@@ -173,7 +201,7 @@ def is_terminal_origin_allowed(origin, scope):
     if not origin_text:
         origin_text = _header_value(scope or {}, 'origin').strip().rstrip('/')
     if not origin_text:
-        return True
+        return False
 
     allowed = get_allowed_origins()
     if allowed:

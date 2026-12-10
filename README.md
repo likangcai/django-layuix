@@ -16,7 +16,7 @@
 - 🧩 数据管理（字典、部门、岗位、地区、会员等级；统一树/表格布局、CSV/Excel 导入导出与批量操作）
 - 🗺️ 地区数据（默认导入 44056 条省/市/县/街道；`--include-villages` 可补全至 657848 条村/社区，支持官方数据与街道、村庄独立更新脚本）
 - 👥 用户多岗位（主岗 + 兼任岗位多选，任职有效期、主岗变更历史与结束任职）
-- 🔐 权限总览（90 项实际页面/按钮权限、授权角色数、启停控制、业务按钮集中管理与目录唯一键）
+- 🔐 权限总览（91 项实际页面/按钮权限，含 `server:terminal_shell` 完整终端权限；授权角色数、启停控制、业务按钮集中管理与目录唯一键）
 - 🧾 角色授权（数据范围并入授权弹窗、行内状态切换、批量删除与系统角色保护）
 - 🪟 长表单弹窗（自适应高度、吸底按钮、滚动提示，显示不全问题已收敛）
 - 🚀 启动无查库告警（菜单、插件与默认配置改到迁移后初始化）
@@ -63,11 +63,11 @@ pip install django-layuix
 pip install django-layuix[all]
 
 # 或按需安装
-pip install django-layuix[ops]   # 运维管理相关（服务器管理、SSH 终端）
+pip install django-layuix[ops]   # 运维管理相关（服务器管理、后台终端）
 pip install django-layuix[ai]    # AI 日志分析或 AI 相关功能
 ```
 
-> 说明：extras 控制可选依赖，不拆分 wheel。代码与页面始终随包发布；运维与 AI 功能在依赖可用时启用。WebSSH 与 OpenAI 可选依赖需要 Python ≥ 3.10，Python 3.9 可安装基础功能。
+> 说明：extras 控制可选依赖，不拆分 wheel。代码与页面始终随包发布；运维与 AI 功能在依赖可用时启用。`ops` / `all` 提供 `paramiko` / `arq` / `channels` / `daphne`，不再声明 `webssh`；OpenAI 可选依赖需要 Python ≥ 3.10，Python 3.9 可安装基础功能。
 
 #### 主题-only 模式（仅替换 Admin 皮肤）
 
@@ -201,17 +201,19 @@ python manage.py init_demo_data
 python manage.py init_permission_demo
 ```
 
+> 升级到 3.1.52 后请再次运行 `python manage.py init_menu`：它会幂等注册 `server:terminal_shell` 按钮权限；已有角色不会自动获得新权限，管理员需在「角色管理」中重新分配。
+
 `init_menu` 命令会自动创建：
 
 | 数据类型 | 创建内容 | 说明 |
 |---------|---------|------|
 | **默认菜单** | 权限管理、组织人事、系统管理、运维管理、数据管理 | 包含菜单/角色/用户、部门/岗位/职级/调岗审批、个人中心/操作日志/系统配置/消息推送/插件依赖、服务器/AI 能力、字典/地区/会员等级 |
-| **按钮权限** | 33 个显式业务按钮 + 90 项真实权限目录项 | `init_menu` 显式创建 33 个业务按钮；`register_page_permissions` 仅注册实际鉴权码与页面权限码 |
+| **按钮权限** | 34 个显式业务按钮 + 91 项真实权限目录项 | `init_menu` 显式创建 34 个业务按钮（含 `server:terminal_shell`）；`register_page_permissions` 仅注册实际鉴权码与页面权限码 |
 | **管理员角色** | `管理员` | 绑定所有菜单和按钮权限 |
 | **注册角色** | `注册用户` | 仅个人中心权限（前端注册用户默认绑定） |
-| **系统配置** | 19 个配置项 | 系统信息、Logo、登录背景、首页卡片/链接、WebSSH、RBAC 策略、邮箱配置、开放注册开关等 |
+| **系统配置** | 19 个配置项 | 系统信息、Logo、登录背景、首页卡片/链接、legacy `webssh_url`、RBAC 策略、邮箱配置、开放注册开关等 |
 
-> 统计口径：仅安装库并执行 `init_menu` 后，`Menu` 表 153 条；同时启用 `example/store` 与 `example/permission_demo` 时为 172 条。权限目录 92 条（2 个目录节点 + 90 个实际权限项）；显式业务按钮 33 个；系统配置 19 项。
+> 统计口径：仅安装库并执行 `init_menu` 后，`Menu` 表 154 条；同时启用 `example/store` 与 `example/permission_demo` 时为 173 条。权限目录 93 条（2 个目录节点 + 91 个实际权限项）；显式业务按钮 34 个；系统配置 19 项。
 
 #### Step 4: 创建管理员账号
 
@@ -226,11 +228,14 @@ python manage.py createsuperuser
 #### Step 5: 启动并验证
 
 ```bash
-# 启动开发服务器
+# 启动开发服务器（仅验证页面）
 python manage.py runserver
+
+# 使用后台终端需以 Daphne 启动 ASGI：
+daphne -b 0.0.0.0 -p 8000 myproject.asgi:application
 ```
 
-> 示例工程默认 `DEBUG=0`，但 `example/myproject/urls.py` 会在本地直接托管源码静态文件，因此 `runserver` 下 CSS/JS 可正常加载。正式部署需设 `LAYUIX_SERVE_STATIC=0`、执行 `collectstatic` 并由 Web 服务器托管 `STATIC_ROOT`。
+> `runserver` 可用于常规页面验证，但不提供终端 WebSocket；启用 `django_layuix.ops` 并使用后台终端时必须用 Daphne 启动。示例工程默认 `DEBUG=0`，但 `example/myproject/urls.py` 会在本地直接托管源码静态文件，因此 `runserver` 下 CSS/JS 可正常加载。正式部署需设 `LAYUIX_SERVE_STATIC=0`、执行 `collectstatic` 并由 Web 服务器托管 `STATIC_ROOT`。
 
 访问 http://127.0.0.1:8000/admin/ ，使用刚创建的管理员账号登录即可看到完整的 Layui 后台管理系统。
 
@@ -250,7 +255,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.51',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.52',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -268,7 +273,7 @@ LAYUI_CONFIG = {
 
     # 前端项目
     'frontend_url': '',                # 前端项目 URL（顶部"查看站点"按钮）
-    'webssh_url': 'http://localhost:8897/',  # WebSSH 服务地址（服务器终端功能）
+    'webssh_url': 'http://localhost:8897/',  # legacy 兼容占位；3.1.52 后台终端不再依赖独立 WebSSH
 
     # 版权信息
     'copyright': '',
@@ -368,14 +373,14 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.51） |
+| `system_version` | 版本号 | 包版本（当前 3.1.52） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
 | `favicon_url` | 浏览器标签页图标 URL | （空） |
 | `copyright` | 版权信息 | （空） |
 | `frontend_url` | "查看站点"按钮跳转地址 | （空） |
-| `webssh_url` | WebSSH 服务地址 | `http://localhost:8897/` |
+| `webssh_url` | legacy WebSSH 兼容占位；不影响 3.1.52 后台终端 | `http://localhost:8897/` |
 | `login_bg_type` | 登录背景类型 | gradient |
 | `login_bg_value` | 登录背景渐变/颜色值 | 深色渐变 |
 | `login_bg_image` | 登录背景图片 URL | （空） |
@@ -840,50 +845,14 @@ class MyappConfig(AppConfig):
 
 详细文档请参考：[docs/MENU_EXTENSION_GUIDE.md](docs/MENU_EXTENSION_GUIDE.md)
 
-### 6. 启用 Web SSH 终端（可选）
+### 6. 启用后台终端（3.1.52+）
 
-Web SSH 使用独立的 [webssh](https://pypi.org/project/webssh/) 服务：
+服务器列表的「终端」按钮使用后台内完整交互 Shell：在后台打开新 Tab（`/static/layui/pages/server-terminal.html?id=<服务器ID>`），页面先申请 **60 秒有效且一次性消费**的票据，再连接 WebSocket 服务。主机、端口、用户名、密码与私钥都不进入 URL，凭据只在服务端解析。
 
-```bash
-pip install webssh
+权限分两级：
 
-# 启动 webssh 服务（默认端口 8888）
-wssh --port=8888
-```
-
-**配置 webssh 地址：**
-
-**方式一：系统配置（推荐，动态管理）**
-
-在后台「系统管理 → 系统配置」中添加配置项：
-- **配置键**: `webssh_url`
-- **配置值**: `http://localhost:8888/` （或您的 webssh 服务地址）
-- **配置类型**: URL
-
-**方式二：settings.py 配置（兼容旧版本）**
-
-```python
-LAYUI_CONFIG = {
-    'webssh_url': 'http://localhost:8888/',  # WebSSH 服务地址
-}
-```
-
-> **优先级**：后台显式修改的系统配置（`is_default=False`） > settings.py > 库默认值（`is_default=True`，`http://localhost:8897/`）。`/webssh/` 仅作为 Django 代理入口，不能配置为 WebSSH 目标地址。
-
-**自动填充连接信息：**
-
-点击服务器列表的「终端」按钮时，系统会自动获取服务器的完整信息（包括密码/私钥），并通过 URL 参数传递给 webssh 服务：
-
-- ✅ 主机地址、端口、用户名自动填入
-- ✅ 密码认证：密码通过 Base64 编码传递，无需手动输入
-- ✅ 密钥认证：私钥内容也会自动传递
-- 🔒 安全机制：敏感信息先经过 `encodeURIComponent` 再 Base64 编码，防止特殊字符问题
-
-> **注意**：密码和私钥在传输过程中使用双重编码（URL编码 + Base64），符合 [webssh 官方规范](https://github.com/huashengdun/webssh)。
-
-### 6.1 后台内终端（3.1.51+，推荐）
-
-3.1.51 起，在服务器列表点击「终端」会在后台打开一个新 Tab（`/static/layui/pages/server-terminal.html?id=<服务器ID>`）：页面先申请 60 秒有效的短期票据，再连接 WebSocket 服务，主机、用户名与密码/私钥不再出现在 URL 中，凭据只在服务端解析。
+- `server:terminal`：连接测试、单机执行与批量执行等**白名单命令**能力；
+- `server:terminal_shell`：完整交互式 Shell；票据 API 与 WebSocket Consumer 均强制校验该权限。
 
 终端由 Django Channels Consumer + Paramiko 承载，ASGI 服务器使用 Daphne；Daphne 在同一端口同时提供 HTTP 与 WebSocket，不需要另起独立 WS 进程。示例工程配置 `ASGI_APPLICATION = 'myproject.asgi.application'` 与 `CHANNEL_LAYERS` 后启动：
 
@@ -891,7 +860,11 @@ LAYUI_CONFIG = {
 daphne -b 0.0.0.0 -p 8000 myproject.asgi:application
 ```
 
-浏览器终端页通过 jsdelivr CDN 引入 xterm.js 与 xterm-addon-fit；内网无法访问公网 CDN 时，请自行替换页面中的静态资源地址。`LAYUIX_OPS_TERMINAL_WS_BASE_URL = ''` 时默认使用当前请求的 host 与协议（HTTP 用 `ws://`，HTTPS 用 `wss://`）生成 `ws_url`，同源按主机名放行；跨域部署还需显式配置 `LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS`。详见 [运维监控与 AI 集成指南](docs/OPS_AI_INTEGRATION.md) 第 11 节。
+浏览器终端页通过 jsdelivr CDN 引入 xterm.js 与 xterm-addon-fit；内网无法访问公网 CDN 时，请自行替换页面中的静态资源地址。`LAYUIX_OPS_TERMINAL_WS_BASE_URL = ''` 时默认使用当前请求的 host 与协议（HTTP 用 `ws://`，HTTPS 用 `wss://`）生成 `ws_url`；WebSocket 握手缺少 `Origin` 头会被拒绝，同源按主机名放行，跨域部署还需显式配置 `LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS`。详见 [运维监控与 AI 集成指南](docs/OPS_AI_INTEGRATION.md) 第 11 节。
+
+### 6.1 Legacy：独立 WebSSH 服务（仅兼容历史部署）
+
+3.1.52 的后台终端**不再依赖**独立 `wssh` 进程或 `webssh_url`。旧 `/webssh/` 代理入口与 `webssh_url` 系统配置仅为历史部署保留；新部署无需配置，也不应把它们当作当前终端的必要条件。`ops` / `all` extras 已不再声明 `webssh`，若仍在维护旧版跳转部署，请自行管理所用 WebSSH 服务与其兼容配置。
 
 ### 7. 启用 AI 日志分析（可选）
 
@@ -946,14 +919,14 @@ LAYUI_AI_BASE_URL = ''                # API 地址（OpenAI 可留空）
 
 ## 运维自动化（可选 App `django_layuix.ops`）
 
-启用方式：`INSTALLED_APPS` 加入 `django_layuix.ops`，安装 `pip install django-layuix[ops]`（含 paramiko/webssh/arq/channels/daphne）。
+启用方式：`INSTALLED_APPS` 加入 `django_layuix.ops`，安装 `pip install django-layuix[ops]`（含 `paramiko` / `arq` / `channels` / `daphne`）；完整终端还需以 Daphne ASGI 启动。
 
 | 能力 | 页面/API | 说明 |
 |------|---------|------|
-| SSH 凭据 | `/admin/api/ops/credentials/` | 密码/私钥 Fernet 加密，可供多台服务器复用；掩码 `******` 表示不修改 |
-| 批量执行 | `POST /admin/api/ops/batch-exec/` | 多主机并发（默认上限 10，可用 `LAYUIX_OPS_BATCH_MAX_WORKERS` 调整），body：`{"server_ids":[1,2],"command":"uptime","timeout":30}` |
-| 操作审计 | `/admin/api/ops/ssh-logs/`、详情页 | 记录操作人/主机/命令/退出码/耗时/批次；列表截 200 字符显示，详情返回完整摘要 |
-| 定时任务 | `/admin/api/ops/scheduled-commands/` | cron（5 段）+ 多主机；依赖外部 ARQ worker 执行 |
+| SSH 凭据 | `/admin/api/ops/credentials/`、服务器表单 | 密码/私钥 Fernet 加密；`Server.credential_id` 可复用已启用凭据，API 与 Django admin 均可配置；掩码 `******` 表示不修改 |
+| 批量执行 | `POST /admin/api/ops/batch-exec/` | 多主机并发（默认上限 10，可用 `LAYUIX_OPS_BATCH_MAX_WORKERS` 调整），body：`{"server_ids":[1,2],"command":"uptime","timeout":30}`；幂等不再按 10 秒时间桶去重 |
+| 操作审计 | `/admin/api/ops/ssh-logs/`、详情页 | 记录操作人/主机/命令/退出码/耗时/批次；完整终端额外记录脱敏输入 transcript；列表截 200 字符显示，详情返回完整摘要 |
+| 定时任务 | `/admin/api/ops/scheduled-commands/` | cron（5 段）+ 多主机；ARQ worker 每分钟动态轮询数据库，新建/修改任务无需重启 worker |
 | 监控平台 | `/admin/api/ops/monitor/list/` | 11 类预置模板、连通性探测、一键跳转 |
 
 配置：
@@ -973,9 +946,9 @@ LAYUIX_OPS_IDEMPOTENCY_TTL = 300       # 批量执行幂等结果缓存秒数（
 LAYUIX_OPS_LOG_ALLOWED_DIRS = '/var/log,/var/logs,/home,/data/logs,/opt/logs'  # 日志查看目录白名单
 LAYUIX_OPS_SSH_OUTPUT_LIMIT = 1048576  # SSH 输出总字节上限（钳制 1024-10485760）
 LAYUIX_OPS_TERMINAL_WS_BASE_URL = ''            # 留空时使用当前 host/协议生成 ws_url；可设为 wss://ops.example.com
-LAYUIX_OPS_TERMINAL_TICKET_TTL_SECONDS = 60     # 终端票据有效期（秒，30-3600）
+LAYUIX_OPS_TERMINAL_TICKET_TTL_SECONDS = 60     # 一次性终端票据有效期（秒，30-3600）
 LAYUIX_OPS_TERMINAL_MAX_SECONDS = 3600          # 单个终端连接最长存活秒数
-LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS = ()        # 额外放行的跨域 Origin，同源默认放行
+LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS = ()        # 额外放行的跨域 Origin；同源按主机名放行，缺 Origin 拒绝
 ```
 
 生成加密密钥：
@@ -1261,6 +1234,8 @@ python manage.py init_menu --fix-icons      # 仅修复历史无效图标后立�
 ```
 
 > `--force` 会重置 `system_version`、`logo_icon`、`home_stats_cards` 等系统配置。保留后台自定义配置时不要使用。
+>
+> 3.1.52 升级：普通 `init_menu` 也会幂等补齐 `server:terminal_shell` 按钮权限；新权限不会自动授予既有角色，管理员需在角色授权中重新分配。
 
 #### init_data
 
@@ -1547,7 +1522,7 @@ django-layuix 内置浅色、深色、高对比度三套主题切换功能：
 | 安装方式 | 命令 | 包含功能 |
 |---------|------|---------|
 | 基础 | `pip install django-layuix` | 权限管理 + 组织人事 + 数据管理 + Dashboard |
-| 运维 | `pip install django-layuix[ops]` | 运维管理相关：服务器管理、SSH 终端 |
+| 运维 | `pip install django-layuix[ops]` | 服务器管理、后台终端（`paramiko`/`arq`/`channels`/`daphne`；需 Daphne 启动） |
 | AI | `pip install django-layuix[ai]` | AI 日志分析或 AI 相关功能 |
 | 全部 | `pip install django-layuix[all]` | 基础 + 运维管理 + AI 相关功能 |
 | 开发 | `pip install django-layuix[dev]` | 全部功能 + build + twine |
@@ -1561,7 +1536,7 @@ django-layuix 内置浅色、深色、高对比度三套主题切换功能：
 | L1 | **Layui 主题 / Admin 皮肤** | `django_layuix`（+ `LAYUI_CONFIG.theme_only=True`） | 无 | ✅ 最低要求 |
 | L2 | **RBAC 引擎**（用户/角色/菜单/权限/Token/多租户/OAuth2/消息推送等） | 再加 `django_layuix.rbac` + `AUTH_USER_MODEL` | 无 | 🔵 按需 |
 | L3 | 服务器管理 + 日志查看 + 批量执行 + ARQ 定时任务 | 再加 `django_layuix.ops` | `paramiko`/`arq`（`[ops]`） | 🔵 可选 |
-| L3 | Web SSH 终端 | 同上 | `webssh`（`[ops]`）+ 运行 wssh 服务 | 🔵 可选 |
+| L3 | 后台内完整 Shell 终端 | 同上 + `server:terminal_shell` 权限 | `channels`/`daphne`/`paramiko`（`[ops]`）+ Daphne ASGI 启动 | 🔵 可选 |
 | L3 | AI 日志分析 | 再加 `django_layuix.ai`（无需 ops） | `openai`（`[ai]`）+ 配置 AI Key | 🔵 可选 |
 
 > **说明**：
@@ -1889,7 +1864,7 @@ pip install --force-reinstall django-layuix
 | `ModuleNotFoundError: No module named 'paramiko'` | paramiko (运维模块) | `pip install paramiko` |
 | `ModuleNotFoundError: No module named 'openai'` | openai (AI模块) | `pip install openai` |
 | `ModuleNotFoundError: No module named 'psutil'` | psutil (系统监控) | `pip install psutil` |
-| `ImportError: cannot import name 'webssh'` | webssh (SSH终端) | `pip install webssh` |
+| `ModuleNotFoundError: No module named 'daphne'` | daphne (后台终端 WebSocket) | `pip install django-layuix[ops]` |
 
 #### 一键安装所有依赖
 ```bash

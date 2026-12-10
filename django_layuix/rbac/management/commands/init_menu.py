@@ -1042,6 +1042,7 @@ class Command(BaseCommand):
                 ('删除服务器', 'Delete Server', '删除服务器', created['服务器管理'], 'server:delete', 3),
                 ('查看日志', 'View Log', '查看日志', created['服务器管理'], 'server:view_log', 4),
                 ('终端连接', 'Terminal', '终端连接', created['服务器管理'], 'server:terminal', 5),
+                ('完整终端', 'Full Shell Terminal', '完整终端', created['服务器管理'], 'server:terminal_shell', 6),
             ])
         if ai_installed and 'AI 能力' in created:
             buttons_data.extend([

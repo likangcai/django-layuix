@@ -6,8 +6,8 @@
     <title>{{ t('server.logAnalysis') }}</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.51">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.51">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.52">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.52">
     <script>
         (function() {
             var mode = localStorage.getItem('theme') || 'light';
@@ -146,8 +146,8 @@
 </div>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.51"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.51"></script>
+<script src="/static/layui/js/common.js?v=3.1.52"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.52"></script>
 <script>
 inheritTheme();
 I18N.getLang();
@@ -174,9 +174,29 @@ layui.use(['form', 'layer'], function() {
         context = null;
     }
 
-    if (!context || !context.server || !context.server.id) {
-        layer.msg(t('server.log.missingContext'), {icon: 2});
-    } else {
+    // 兼容父页面把 _v 缓存参数拼到 hash 后的形式（如 #...?_v=...）。
+    function urlServerId() {
+        var raw = ((location.search || '') + '&' + (location.hash || '')).replace(/[?#]/g, '&');
+        var match = /(^|&)server_id=([^&]*)/.exec(raw);
+        if (!match) return '';
+        try { return decodeURIComponent(match[2]); } catch (e) { return match[2]; }
+    }
+
+    function clearForServerSwitch() {
+        currentLogContent = '';
+        matchIndex = -1;
+        matchTotal = 0;
+        updateMatchCount();
+        $('#logContent').html('<div class="log-empty">' + escapeHtml(t('server.log.queryHint')) + '</div>');
+        $('#aiContent').html('<div class="log-empty">' + escapeHtml(t('server.ai.emptyHint')) + '</div>');
+        $('#aiStatus').text('');
+    }
+
+    function applyContext() {
+        if (!context || !context.server || !context.server.id) {
+            layer.msg(t('server.log.missingContext'), {icon: 2});
+            return;
+        }
         currentLogPath = context.log_path || currentLogPath;
         form.val('logAnalysisForm', {
             log_path: currentLogPath,
@@ -188,6 +208,39 @@ layui.use(['form', 'layer'], function() {
             renderLogContent();
         }
     }
+
+    var contextSeq = 0;
+    function loadContextForUrl() {
+        var seq = ++contextSeq;
+        var serverId = urlServerId();
+        if (!/^\d+$/.test(serverId) || Number(serverId) <= 0) {
+            applyContext();
+            return;
+        }
+        var numericId = Number(serverId);
+        if (context && context.server && Number(context.server.id) === numericId) {
+            applyContext();
+            return;
+        }
+        // URL 中的 server_id 优先于 sessionStorage，避免复用 Tab 时串到上一台服务器。
+        clearForServerSwitch();
+        getApi('/admin/api/ops/servers/' + numericId + '/detail/', function(res) {
+            if (seq !== contextSeq) return;
+            if (res.code !== 200 || !res.data || !res.data.id) {
+                layer.msg(res.msg || t('server.log.missingContext'), {icon: 2});
+                return;
+            }
+            context = context || {};
+            context.server = res.data;
+            context.content = '';
+            context.log_path = null;
+            try { sessionStorage.setItem('layuix_log_analysis_context', JSON.stringify(context)); } catch (e) {}
+            applyContext();
+        });
+    }
+
+    loadContextForUrl();
+    window.addEventListener('hashchange', loadContextForUrl);
 
     function escapeRegExp(value) {
         return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -346,7 +399,7 @@ layui.use(['form', 'layer'], function() {
                 $('#aiContent').html('<div class="log-empty" style="color:var(--danger-color);">' + escapeHtml(res.msg || t('server.ai.fail')) + '</div>');
                 $('#aiStatus').text(t('server.ai.fail'));
             }
-        }).always(function() {
+        }, 120000).always(function() {
             // finally：仅最后一次请求负责恢复按钮，避免旧响应提前解锁。
             if (seq !== aiSeq) return;
             aiBusy = false;

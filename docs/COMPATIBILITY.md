@@ -1,6 +1,6 @@
 ﻿# 版本兼容性说明
 
-作者：影子（Yingzi）　版本：v1.35　更新日期：2026-12-09
+作者：影子（Yingzi）　版本：v1.36　更新日期：2026-12-11
 
 ## 1. 结论
 
@@ -21,7 +21,7 @@ CI 中 `core` 与 `all` 的依赖范围不同：
 | 范围 | 安装内容 | 使用版本 |
 |---|---|---|
 | `core` | 核心依赖：`Django` / `psutil` / `Pillow` / `openpyxl` | 3.9 / 3.14 |
-| `all` | 核心依赖 + `ops` / `ai` extras：`paramiko` / `webssh` / `openai` | 3.10 / 3.11 / 3.12 / 3.13 |
+| `all` | 核心依赖 + `ops` / `ai` extras：`paramiko` / `arq` / `channels` / `daphne` / `openai` | 3.10 / 3.11 / 3.12 / 3.13 |
 
 旧版本 Python 使用 `core`，是为了避免新版可选依赖要求更高 Python 导致解析失败；这验证的是框架核心能力，不代表这些版本一定能使用最新版 `ops` / `ai` 插件。
 
@@ -55,7 +55,7 @@ CI 中 `core` 与 `all` 的依赖范围不同：
 | `psutil>=5.9.0` | 支持 | 核心依赖，Dashboard 使用 |
 | `Pillow>=9.0.0` | 支持，pip 自动解析到兼容版本 | 核心依赖，`UserProfile.avatar` 的 `ImageField` 需要 |
 | `paramiko>=2.0` | 支持 | `ops` extra |
-| `webssh>=1.6.0` | 需按实际版本确认 | 新版可能要求 Python >=3.10 |
+| `arq>=0.26` / `channels>=4.0` / `daphne>=4.0` | 需按实际版本确认 | `ops` extra，后台终端与定时任务使用 |
 | `openai>=1.0` | 需按实际版本确认 | `ai` extra，建议 Python >=3.10 |
 
 ## 5. 前端依赖
@@ -83,7 +83,7 @@ CI 中 `core` 与 `all` 的依赖范围不同：
 
 Python 3.9 核心包已进入 CI 验证；如使用 `ops`/`ai`，请先在目标环境验证可选依赖可用性。
 - 核心依赖已限制为 `Django>=4.2,<7`，避免未来主版本升级造成静默破坏。
-- `ops` / `ai` extras 中的 `webssh` 与 `openai` 已标注 `python_version >= '3.10'`，减少旧版本 pip 解析到不兼容依赖的概率。
+- `ai` extra 中的 `openai` 已标注 `python_version >= '3.10'`，减少旧版本 pip 解析到不兼容依赖的概率；`ops` / `all` 自 3.1.52 起不再声明 `webssh`，后台终端改为 Channels/Daphne 实现。
 
 ## 6. 升级建议
 

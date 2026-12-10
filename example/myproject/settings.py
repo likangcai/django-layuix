@@ -189,7 +189,7 @@ LAYUI_CONFIG = {
     ],
     
     # 'frontend_url': 'http://localhost:3000/',     # 前端项目地址（顶部"访问前台"按钮）
-    'webssh_url': 'http://localhost:8897/',        # WebSSH 服务地址（可选）
+    'webssh_url': 'http://localhost:8897/',        # legacy 兼容占位；3.1.52 后台终端不依赖独立 WebSSH
 }
 
 # ============================================================
@@ -267,7 +267,7 @@ LAYUIX_OPS_ALLOWED_COMMANDS = ()
 LAYUIX_OPS_IDEMPOTENCY_TTL = 300
 LAYUIX_OPS_LOG_ALLOWED_DIRS = '/var/log,/var/logs,/home,/data/logs,/opt/logs'
 LAYUIX_OPS_SSH_OUTPUT_LIMIT = 1048576
-# 后台内终端（WebSocket）：票据有效期、连接上限与跨域放行（Daphne 同端口提供）
+# 后台内终端（WebSocket）：一次性票据有效期、连接上限与跨域放行（Daphne 同端口提供）
 LAYUIX_OPS_TERMINAL_WS_BASE_URL = ''
 LAYUIX_OPS_TERMINAL_TICKET_TTL_SECONDS = 60
 LAYUIX_OPS_TERMINAL_MAX_SECONDS = 3600
@@ -286,7 +286,7 @@ LAYUIX_STREAM_TICKET_TTL_SECONDS = 60
 OAUTH2_AUTH_CODE_EXPIRE_SECONDS = 600
 
 # ============================================================
-# ⑨ ASGI / Channels：用 Daphne 在同端口提供 HTTP 与 WebSSH WebSocket
+# ⑨ ASGI / Channels：后台终端 WebSocket 需以 Daphne 在同端口提供 HTTP/WS
 # ============================================================
 ASGI_APPLICATION = 'myproject.asgi.application'
 CHANNEL_LAYERS = {

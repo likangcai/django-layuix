@@ -20,7 +20,7 @@ class ServerAdmin(admin.ModelAdmin):
             'fields': ('name', 'host', 'port', 'username', 'description')
         }),
         ('认证信息', {
-            'fields': ('auth_type', 'password', 'private_key'),
+            'fields': ('credential', 'auth_type', 'password', 'private_key'),
             'classes': ('wide',)
         }),
         ('状态', {

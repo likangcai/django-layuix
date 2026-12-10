@@ -62,6 +62,21 @@ def _ensure_server_scope_allowed(request, scope_node):
     return bool(value) and value in nodes
 
 
+def _parse_active_credential(value):
+    """解析复用凭据：空值解绑；返回 (是否有效, 凭据对象)。"""
+    from .models import Credential
+
+    raw = str(value or '').strip()
+    if not raw:
+        return True, None
+    try:
+        credential_id = int(raw)
+    except (TypeError, ValueError):
+        return False, None
+    credential = Credential.objects.filter(pk=credential_id, is_active=True).first()
+    return credential is not None, credential
+
+
 # ==================== 服务器 CRUD ====================
 
 @csrf_exempt
@@ -139,12 +154,16 @@ def server_create(request):
     scope_node = str(body.get('scope_node') or '').strip()
     if not _ensure_server_scope_allowed(request, scope_node):
         return error_response(_('服务器范围节点不在允许范围内'), 403)
+    valid_credential, credential = _parse_active_credential(body.get('credential_id'))
+    if not valid_credential:
+        return error_response(_('凭据不存在或已停用'), 400)
 
     server = Server.objects.create(
         name=name,
         host=host,
         port=port,
         username=username,
+        credential=credential,
         auth_type=_parse_choice(body.get('auth_type'), ('password', 'key'), 'password'),
         password=body.get('password', ''),
         private_key=body.get('private_key', ''),
@@ -177,6 +196,11 @@ def server_update(request, pk):
                 return error_response(_('版本号无效'), 400)
             if expected_version != server.version:
                 return error_response(_('数据已被其他用户修改，请刷新后重试'), 409)
+            credential = server.credential
+            if 'credential_id' in body:
+                valid_credential, credential = _parse_active_credential(body.get('credential_id'))
+                if not valid_credential:
+                    return error_response(_('凭据不存在或已停用'), 400)
             if 'port' in body:
                 port = _parse_port(body['port'])
                 if port is None:
@@ -200,6 +224,7 @@ def server_update(request, pk):
                 value = body.get(field)
                 if value and value != '******':
                     setattr(server, field, value)
+            server.credential = credential
             server.version += 1
             server.save()
             version = server.version
@@ -740,7 +765,7 @@ def server_exec(request, pk):
 
 @csrf_exempt
 @api_login_required
-@api_permission_required('server:terminal')
+@api_permission_required('server:terminal_shell')
 def server_terminal_ticket(request, pk):
     """POST /admin/api/ops/servers/<id>/terminal-ticket/ - 签发 WebSSH 短期票据。"""
     if request.method != 'POST':
@@ -1033,7 +1058,6 @@ def _batch_idempotency_key(request, body):
         'server_ids': body.get('server_ids'),
         'command': body.get('command'),
         'timeout': body.get('timeout'),
-        'bucket': int(time.time()) // 10,
     }, sort_keys=True, default=str)
     return hashlib.sha256(raw.encode('utf-8')).hexdigest()
 
@@ -1193,7 +1217,9 @@ def batch_exec(request):
     cached = cache.get(result_key)
     if cached:
         return success_response({**cached, 'idempotent_replay': True})
-    if not cache.add(lock_key, '1', timeout=ttl):
+    # 锁必须比最长任务更晚过期，否则长任务期间重复请求会二次执行。
+    lock_ttl = ttl + max_timeout + 60
+    if not cache.add(lock_key, '1', timeout=lock_ttl):
         for attempt in range(20):
             time.sleep(0.1)
             cached = cache.get(result_key)

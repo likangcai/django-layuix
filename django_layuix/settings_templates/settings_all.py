@@ -211,6 +211,7 @@ LAYUIX_OPS_IDEMPOTENCY_TTL = 300
 LAYUIX_OPS_LOG_ALLOWED_DIRS = '/var/log,/var/logs,/home,/data/logs,/opt/logs'
 LAYUIX_OPS_SSH_OUTPUT_LIMIT = 1048576
 # 后台内终端（Channels + Daphne）：同端口提供 HTTP/WS，票据与跨域配置
+# WebSocket 需以 ASGI/Daphne 启动（runserver 不提供终端 WS）
 LAYUIX_OPS_TERMINAL_WS_BASE_URL = ''
 LAYUIX_OPS_TERMINAL_TICKET_TTL_SECONDS = 60
 LAYUIX_OPS_TERMINAL_MAX_SECONDS = 3600

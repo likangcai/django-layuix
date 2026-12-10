@@ -724,6 +724,17 @@
       "permission": "server:terminal"
     },
     {
+      "name": "完整终端",
+      "name_en": "Full Shell Terminal",
+      "name_zh_hans": "完整终端",
+      "icon": "",
+      "path": "/static/layui/pages/server.html",
+      "menu_type": 3,
+      "sort": 6,
+      "parent": "服务器管理",
+      "permission": "server:terminal_shell"
+    },
+    {
       "name": "设为默认",
       "name_en": "Set Default",
       "name_zh_hans": "设为默认",

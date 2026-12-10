@@ -226,8 +226,8 @@ LAYUI_CONFIG = {
 'user:create'           # 用户-创建
 'user:update'           # 用户-更新
 'role:assign'           # 角色-分配权限
-'server:connect'        # 服务器-连接测试
-'server:ssh'            # 服务器-SSH终端
+'server:terminal'       # 服务器-连接测试与白名单命令
+'server:terminal_shell' # 服务器-完整交互终端
 'ai_config:set_default' # AI配置-设为默认
 'order:ship'            # 订单-发货
 'product:publish'       # 商品-发布
@@ -275,7 +275,7 @@ LAYUI_CONFIG = {
 'user:add', 'user:edit', 'user:delete', 'user:reset_password', 'user:disable'
 'log:view', 'log:export', 'log:delete'
 'config:add', 'config:edit', 'config:delete', 'config:upload'
-'server:add', 'server:edit', 'server:delete', 'server:test_connect', 'server:ssh'
+'server:add', 'server:edit', 'server:delete', 'server:terminal', 'server:terminal_shell'
 'ai_config:add', 'ai_config:edit', 'ai_config:delete', 'ai_config:set_default'
 ```
 
@@ -391,7 +391,7 @@ var currentUser = window.parent.currentUser || {};
 var permissions = currentUser.permissions || [];
 
 // permissions 示例:
-// ['menu:add', 'menu:edit', 'user:list', 'server:connect']
+// ['menu:add', 'menu:edit', 'user:list', 'server:terminal']
 ```
 
 ### 5.2 Layui 模板引擎判断权限
@@ -443,8 +443,8 @@ function hasPermission(perm) {
 }
 
 // 使用示例
-if (hasPermission('server:ssh')) {
-    // 显示 SSH 终端按钮
+if (hasPermission('server:terminal_shell')) {
+    // 显示完整 Shell 终端按钮
     $('#sshBtn').show();
 }
 
@@ -893,8 +893,10 @@ def product_list(request):
 | **服务器管理** | `server:add` | 新增服务器 |
 | | `server:edit` | 编辑服务器 |
 | | `server:delete` | 删除服务器 |
-| | `server:test_connect` | 连接测试 |
-| | `server:ssh` | SSH终端 |
+| | `server:terminal` | 连接测试、单机/批量白名单命令执行 |
+| | `server:terminal_shell` | 完整交互 Shell（3.1.52+） |
+
+> 3.1.52 起运行 `python manage.py init_menu` 会幂等注册 `server:terminal_shell`；既有角色不会自动获得该权限，管理员需在角色授权中重新分配。`server:terminal` 不授予完整 Shell。
 | **AI配置** | `ai_config:add` | 新增配置 |
 | | `ai_config:edit` | 编辑配置 |
 | | `ai_config:delete` | 删除配置 |

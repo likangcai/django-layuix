@@ -76,54 +76,18 @@ def parse_cron_field(value, min_value=0, max_value=59):
 
 
 def build_cron_jobs(rows):
-    """把 ScheduledCommand 行列表转成 arq cron_jobs 列表。
+    """兼容函数：返回动态轮询 job，不再按启动时 rows 快照生成静态 cron job。
 
-    支持标准 5 段 cron 的分钟、小时、星期字段（含 */n、区间、列表）。
-    日期/月份字段不参与调度——arq 的 cron 对象不直接支持 day/month 参数，
-    需要按日期调度的场景请直接用 arq 原生 cron 配置。
+    定时任务在每次触发时由 poll_scheduled_commands 从数据库读取并按五段 cron
+    判断是否执行，UI 新建/修改任务后无需重启 worker 即可生效。
+    rows 参数保留以兼容既有调用方与测试，但不再被使用。
+
+    arq>=0.26 的 cron minute 字段只接受 int/set/list/tuple/None，字符串 '*'
+    会在调度阶段触发 RuntimeError，因此用 list(range(60)) 表示每分钟轮询。
     """
     from arq import cron
 
-    jobs = []
-    for row in rows:
-        expression = row.cron_expression or ''
-        parts = expression.split()
-        if len(parts) != 5:
-            logger.warning(
-                '跳过定时任务 %s：Cron 表达式不是 5 段：%r',
-                getattr(row, 'pk', None), expression,
-            )
-            continue
-        minute, hour, dom, month, dow = parts
-        try:
-            parsed_minute = parse_cron_field(minute, 0, 59)
-            parsed_hour = parse_cron_field(hour, 0, 23)
-            parsed_dom = parse_cron_field(dom, 1, 31)
-            parsed_month = parse_cron_field(month, 1, 12)
-            # 标准 cron 星期：0/7=周日，1=周一 ... 6=周六
-            # arq 用 Python datetime.weekday()：0=周一 ... 6=周日
-            weekday = parse_cron_field(dow, 0, 7)
-        except ValueError as exc:
-            # 任一段非法（含 */0、越界值）都跳过：避免 worker 启动失败或退化为高频任务，
-            # 但必须留下带任务 id 与原始表达式的告警，不能静默吞掉。
-            logger.warning(
-                '跳过定时任务 %s：非法 Cron 表达式 %r（%s）',
-                getattr(row, 'pk', None), expression, exc,
-            )
-            continue
-        # 映射公式：(standard + 6) % 7 —— 0→6(周日), 1→0(周一), ..., 7→6(周日)
-        if isinstance(weekday, list):
-            weekday = sorted({(value + 6) % 7 for value in weekday})
-        elif weekday is not None:
-            weekday = (weekday + 6) % 7
-
-        jobs.append(cron(
-            run_scheduled_command,
-            minute=parsed_minute, hour=parsed_hour,
-            weekday=weekday,
-            args=(row.pk, parsed_dom, parsed_month), unique=True,
-        ))
-    return jobs
+    return [cron(poll_scheduled_commands, minute=list(range(60)))]
 
 
 def _run_scheduled_command_sync(scheduled_command_id):
@@ -175,6 +139,72 @@ def _cron_field_matches(parsed, current):
     return current in allowed
 
 
+async def poll_scheduled_commands(ctx):
+    """由 arq cron 每分钟调度，动态读取启用的定时任务并按五段 cron 判断是否触发。
+
+    配置在每次触发时从数据库读取，UI 新建/修改任务后无需重启 worker 即可生效。
+    Django ORM 是阻塞调用，必须在 sync_to_async 线程中读取；命中时复用同步执行体
+    _run_scheduled_command_sync（其内部仍强制执行 check_command_safety）。
+    """
+    from datetime import datetime
+    from asgiref.sync import sync_to_async
+
+    def _load_rows():
+        from django_layuix.ops.models import ScheduledCommand
+        return list(ScheduledCommand.objects.filter(is_active=True))
+
+    rows = await sync_to_async(_load_rows)()
+    now = datetime.now()
+
+    for row in rows:
+        expression = row.cron_expression or ''
+        parts = expression.split()
+        if len(parts) != 5:
+            logger.warning(
+                '跳过定时任务 %s：Cron 表达式不是 5 段：%r',
+                getattr(row, 'pk', None), expression,
+            )
+            continue
+        minute, hour, dom, month, dow = parts
+        try:
+            parsed_minute = parse_cron_field(minute, 0, 59)
+            parsed_hour = parse_cron_field(hour, 0, 23)
+            parsed_dom = parse_cron_field(dom, 1, 31)
+            parsed_month = parse_cron_field(month, 1, 12)
+            # 标准 cron 星期：0/7=周日，1=周一 ... 6=周六
+            parsed_weekday = parse_cron_field(dow, 0, 7)
+        except ValueError as exc:
+            # 任一段非法（含 */0、越界值）都跳过，但必须留下带任务 id 与原始表达式
+            # 的告警，不能静默吞掉。
+            logger.warning(
+                '跳过定时任务 %s：非法 Cron 表达式 %r（%s）',
+                getattr(row, 'pk', None), expression, exc,
+            )
+            continue
+
+        # 映射公式：(standard + 6) % 7 —— 0→6(周日), 1→0(周一), ..., 7→6(周日)
+        # 映射到 Python datetime.weekday()：0=周一 ... 6=周日
+        if isinstance(parsed_weekday, list):
+            weekday = sorted({(value + 6) % 7 for value in parsed_weekday})
+        elif parsed_weekday is not None:
+            weekday = (parsed_weekday + 6) % 7
+        else:
+            weekday = None
+
+        if not _cron_field_matches(parsed_minute, now.minute):
+            continue
+        if not _cron_field_matches(parsed_hour, now.hour):
+            continue
+        if not _cron_field_matches(parsed_dom, now.day):
+            continue
+        if not _cron_field_matches(parsed_month, now.month):
+            continue
+        if not _cron_field_matches(weekday, now.weekday()):
+            continue
+
+        await sync_to_async(_run_scheduled_command_sync)(row.pk)
+
+
 async def run_scheduled_command(ctx, scheduled_command_id, day_of_month=None, month=None):
     """ARQ 任务入口。
 
@@ -194,20 +224,15 @@ async def run_scheduled_command(ctx, scheduled_command_id, day_of_month=None, mo
 
 
 def build_worker_settings(rows=None):
-    """构造 arq WorkerSettings 类。rows 为启用的 ScheduledCommand 列表。"""
-    from arq.connections import RedisSettings
+    """构造 arq WorkerSettings 类。
 
-    rows = rows if rows is not None else []
-    try:
-        from django_layuix.ops.models import ScheduledCommand
-        rows = list(rows) + list(ScheduledCommand.objects.filter(is_active=True))
-    except Exception:
-        # 任务表暂不可用时仍用显式传入的任务启动 worker，但必须留下完整堆栈，
-        # 不能静默吞掉异常导致定时任务凭空消失且无法排查。
-        logger.exception('加载 ScheduledCommand 定时任务失败，本次仅使用显式传入的任务')
+    rows 参数保留以兼容既有调用方，但不再在启动时读取任务快照；定时任务由
+    build_cron_jobs 返回的动态轮询 job 每分钟从数据库读取，UI 新建/修改后立即生效。
+    """
+    from arq.connections import RedisSettings
 
     return type('WorkerSettings', (), {
         'functions': [run_scheduled_command],
-        'cron_jobs': build_cron_jobs(rows),
+        'cron_jobs': build_cron_jobs(rows or []),
         'redis_settings': RedisSettings.from_dsn(get_redis_url()),
     })

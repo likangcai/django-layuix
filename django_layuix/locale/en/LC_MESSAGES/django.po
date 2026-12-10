@@ -1008,3 +1008,6 @@ msgstr "Log path must be inside an allowed directory"
 
 msgid "服务器范围节点不在允许范围内"
 msgstr "Server scope node is outside allowed scopes"
+
+msgid "凭据不存在或已停用"
+msgstr "Credential not found or inactive"

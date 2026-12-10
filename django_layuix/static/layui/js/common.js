@@ -291,20 +291,22 @@ function handleApiUnauthorized(options, url, payload, callback) {
  * @param {string} url - 请求URL
  * @param {object|null} data - 请求数据
  * @param {function} callback - 回调函数
+ * @param {number} [timeoutMs] - 可选超时（毫秒），默认 30000
  * @returns {Promise} 返回Promise对象
  */
-function api(method, url, data, callback) {
+function api(method, url, data, callback, timeoutMs) {
     var _layui = _getLayui();
     var $ = _layui ? _layui.$ : (window.jQuery || window.$);
     var layer = _layui ? _layui.layer : null;
 
     applyAjaxTimeout($);
+    var requestTimeout = Number(timeoutMs) > 0 ? Number(timeoutMs) : AJAX_TIMEOUT_MS;
     var options = {
         method: method,
         url: url,
         dataType: 'json',
         contentType: 'application/json',
-        timeout: AJAX_TIMEOUT_MS,
+        timeout: requestTimeout,
         data: data ? JSON.stringify(data) : null,
         beforeSend: function(xhr) {
             // Token认证（优先级更高）
@@ -386,7 +388,7 @@ function api(method, url, data, callback) {
 }
 
 function getApi(url, callback) { return api('GET', url, null, callback); }
-function postApi(url, data, callback) { return api('POST', url, data, callback); }
+function postApi(url, data, callback, timeoutMs) { return api('POST', url, data, callback, timeoutMs); }
 function putApi(url, data, callback) { return api('PUT', url, data, callback); }
 function deleteApi(url, callback) { return api('DELETE', url, null, callback); }
 
@@ -1051,6 +1053,7 @@ function renderRowActions(actions) {
     if (more.length) {
         html += '<span class="ui-row-more">'
             + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary ui-more-btn"'
+            + ' aria-haspopup="menu" aria-expanded="false" aria-controls="uiRowMoreMenu"'
             + ' data-more="' + escapeHtml(JSON.stringify(more)) + '">'
             + t('common.more') + '</button>'
             + '<span class="ui-more-events">';
@@ -1066,9 +1069,20 @@ function _getRowMoreMenu() {
         menu = document.createElement('div');
         menu.id = 'uiRowMoreMenu';
         menu.className = 'ui-row-more-menu';
+        menu.setAttribute('role', 'menu');
         document.body.appendChild(menu);
     }
     return menu;
+}
+
+function closeRowMoreMenu(menu, restoreFocus) {
+    if (!menu) return;
+    var target = menu._target;
+    menu.classList.remove('is-open');
+    if (target) {
+        target.setAttribute('aria-expanded', 'false');
+        if (restoreFocus && typeof target.focus === 'function') target.focus();
+    }
 }
 
 document.addEventListener('click', function(event) {
@@ -1077,17 +1091,23 @@ document.addEventListener('click', function(event) {
     if (button) {
         event.preventDefault();
         event.stopPropagation();
+        if (menu.classList.contains('is-open') && menu._target !== button) {
+            closeRowMoreMenu(menu, false);
+        }
         var actions = [];
         try { actions = JSON.parse(button.getAttribute('data-more') || '[]'); } catch (e) {}
         menu.innerHTML = actions.map(function(action) {
-            return '<a href="javascript:;" data-event="' + action.event + '">'
+            return '<a href="javascript:;" role="menuitem" tabindex="-1" data-event="' + escapeHtml(action.event) + '">'
                 + escapeHtml(action.label) + '</a>';
         }).join('');
         menu._target = button;
+        button.setAttribute('aria-expanded', 'true');
         var rect = button.getBoundingClientRect();
         menu.style.left = Math.max(8, rect.left) + 'px';
         menu.style.top = (rect.bottom + 4) + 'px';
         menu.classList.add('is-open');
+        var firstItem = menu.querySelector('[role="menuitem"]');
+        if (firstItem && typeof firstItem.focus === 'function') firstItem.focus();
         return;
     }
     var item = event.target.closest && event.target.closest('#uiRowMoreMenu a');
@@ -1101,10 +1121,19 @@ document.addEventListener('click', function(event) {
                 && target.closest('.ui-row-actions').querySelector('.ui-more-events [lay-event="' + actionEvent + '"]');
             if (hidden) hidden.click();
         }
-        menu.classList.remove('is-open');
+        closeRowMoreMenu(menu, false);
         return;
     }
-    menu.classList.remove('is-open');
+    closeRowMoreMenu(menu, false);
+});
+
+document.addEventListener('keydown', function(event) {
+    if (event.key !== 'Escape' && event.keyCode !== 27) return;
+    var menu = document.getElementById('uiRowMoreMenu');
+    if (!menu || !menu.classList.contains('is-open')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeRowMoreMenu(menu, true);
 });
 
 /**

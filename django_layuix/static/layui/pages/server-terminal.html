@@ -6,9 +6,28 @@
     <title>终端</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.51">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.51">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.52">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.52">
+    <script>
+        // CDN 资源失败时尽早提示，不等待页面底部脚本执行。
+        window.__xtermResourceFailure = '';
+        function onXtermResourceError(name) {
+            window.__xtermResourceFailure = name;
+            var msg = 'xterm.js 资源加载失败（' + name + '），请检查网络或内置 CDN 资源';
+            var apply = function () {
+                var errEl = document.getElementById('terminalError');
+                if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; }
+                var statusEl = document.getElementById('connectionStatus');
+                if (statusEl) { statusEl.textContent = '不可用'; statusEl.className = 'terminal-status error'; }
+            };
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', apply);
+            } else {
+                apply();
+            }
+        }
+    </script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css" onerror="onXtermResourceError('xterm.min.css')">
     <style>
         html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; background: var(--bg-primary, #fff); }
         .terminal-page { display: flex; flex-direction: column; height: 100vh; box-sizing: border-box; }
@@ -57,10 +76,10 @@
         #terminal .xterm { height: 100%; }
     </style>
     <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=3.1.51"></script>
-    <script src="/static/layui/js/i18n.js?v=3.1.51"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.min.js"></script>
+    <script src="/static/layui/js/common.js?v=3.1.52"></script>
+    <script src="/static/layui/js/i18n.js?v=3.1.52"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js" onerror="onXtermResourceError('xterm.min.js')"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.min.js" onerror="onXtermResourceError('addon-fit.min.js')"></script>
 </head>
 <body>
 <div class="terminal-page">
@@ -82,7 +101,8 @@
 (function () {
     'use strict';
 
-    var RESOURCE_ERROR = 'xterm.js 资源加载失败，请检查网络或内置 CDN 资源';
+    var RESOURCE_ERROR = 'xterm.js 资源加载失败，请检查网络或内置 CDN 资源' +
+        (window.__xtermResourceFailure ? '（' + window.__xtermResourceFailure + '）' : '');
     var LIGHT_THEME = {
         background: '#ffffff',
         foreground: '#1f2329',
@@ -271,6 +291,30 @@
         }
     }
 
+    // HTTPS 页面下，绝对 ws:// 地址若指向当前主机则自动升级为 wss://，
+    // 避免被浏览器当作混合内容拦截；跨主机地址不改写，只给出配置提示。
+    function resolveWsUrl(rawUrl) {
+        var url = rawUrl || '';
+        var hint = '';
+        if (url.charAt(0) === '/') {
+            var scheme = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            return { url: scheme + '//' + window.location.host + url, hint: hint };
+        }
+        if (window.location.protocol === 'https:' && /^ws:\/\//i.test(url)) {
+            try {
+                var parsed = new URL(url, window.location.href);
+                if (parsed.host === window.location.host) {
+                    url = 'wss://' + url.slice('ws://'.length);
+                } else {
+                    hint = '当前页面为 HTTPS，而终端 WebSocket 指向其他主机且使用 ws://，浏览器可能阻止连接；请配置 LAYUIX_OPS_TERMINAL_WS_BASE_URL 为 wss:// 地址。';
+                }
+            } catch (e) {
+                hint = '无法解析终端 WebSocket 地址，请配置 LAYUIX_OPS_TERMINAL_WS_BASE_URL 为 wss:// 地址。';
+            }
+        }
+        return { url: url, hint: hint };
+    }
+
     function openSocket(wsUrl) {
         if (!wsUrl) {
             setStatus('连接失败', 'error');
@@ -281,36 +325,52 @@
             try { socket.onclose = null; socket.close(); } catch (e) {}
             socket = null;
         }
-        if (wsUrl.charAt(0) === '/') {
-            var scheme = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-            wsUrl = scheme + '//' + window.location.host + wsUrl;
-        }
+        var resolved = resolveWsUrl(wsUrl);
+        wsUrl = resolved.url;
+        var wsHint = resolved.hint;
         setStatus('连接中...', 'connecting');
         setReconnectVisible(false);
         hideError();
+        if (wsHint) showError(wsHint);
         try {
             socket = new WebSocket(wsUrl);
         } catch (e) {
             setStatus('连接失败', 'error');
             setReconnectVisible(true);
-            showError('WebSocket 创建失败：' + (e && e.message ? e.message : e));
+            showError('WebSocket 创建失败：' + (e && e.message ? e.message : e) + (wsHint ? '\n' + wsHint : ''));
             return;
         }
         socket.onopen = function () {
             setStatus('已连接', 'connected');
+            hideError();
             sendResize(term.cols, term.rows);
             term.focus();
         };
         socket.onmessage = handleMessage;
         socket.onerror = function () {
             setStatus('连接错误', 'error');
-            showError('WebSocket 连接错误，请确认终端服务已启动且票据有效');
+            showError('WebSocket 连接错误，请确认终端服务已启动且票据有效' + (wsHint ? '\n' + wsHint : ''));
         };
         socket.onclose = function () {
             socket = null;
             setStatus('已断开', 'disconnected');
             setReconnectVisible(true);
         };
+    }
+
+    // 首次连接被拒时的线索：后端缺少 server:terminal_shell 会返回 403 / 权限码，
+    // 避免只显示泛化的“无权限”提示。
+    function isMissingShellPermission(res) {
+        if (!res) return false;
+        var msg = String(res.msg || '');
+        if (msg.indexOf('server:terminal_shell') > -1 || msg.indexOf('terminal_shell') > -1) return true;
+        if (res.code === 403) {
+            try {
+                if (window.LayuiUI && typeof window.LayuiUI.hasPerm === 'function' &&
+                    !window.LayuiUI.hasPerm('server:terminal_shell')) return true;
+            } catch (e) {}
+        }
+        return false;
     }
 
     function connect() {
@@ -328,7 +388,11 @@
             if (!res || res.code !== 200 || !res.data || !res.data.ws_url) {
                 setStatus('连接失败', 'error');
                 setReconnectVisible(true);
-                showError((res && res.msg) || '获取终端连接票据失败');
+                var msg = (res && res.msg) || '获取终端连接票据失败';
+                if (isMissingShellPermission(res)) {
+                    msg = '缺少完整终端权限 server:terminal_shell';
+                }
+                showError(msg);
                 return;
             }
             if (res.data.server_name) {

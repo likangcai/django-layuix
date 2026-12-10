@@ -1,6 +1,6 @@
 ﻿# 安装层级与职责边界
 
-作者：影子（Yingzi）　版本：v1.1　日期：2026-12-09
+作者：影子（Yingzi）　版本：v1.2　日期：2026-12-11
 
 ## 1. 结论（TL;DR）
 
@@ -59,7 +59,7 @@ Dashboard 在主题-only 下自动降级：通过父窗口 `LAYUI_CONFIG.theme_o
 | 子能力 | 代码位置 | pip 依赖 | 说明 |
 |---|---|---|---|
 | 服务器管理 | `ops/models.py:Server`、`ops/urls.py:/servers/*` | `paramiko>=2.0` | SSH 连接、远程命令、日志查看 |
-| Web SSH 终端 | `ops/views.py` + 前端页面 | `webssh>=1.6.0`（Python≥3.10） | 需运行 `wssh` 服务并配置 `webssh_url` |
+| 后台内完整 Shell 终端 | `ops/views.py` + `ops/consumers.py` + 前端页面 | `channels` / `daphne` / `paramiko`（`[ops]`） | 需 `server:terminal_shell` 权限并以 Daphne ASGI 启动 |
 | AI 日志分析 | `ai/models.py:AIModelConfig`、`/admin/api/ai/*` | `openai>=1.0`（Python≥3.10） | 独立 `django_layuix.ai` App；多服务商配置、日志分析，未装 openai 时 API 返回明确提示 |
 
 **关键事实**：`ai` extra 只安装 `openai` 库；AI 代码（2.4.98+）是独立 App `django_layuix.ai`，需把 `django_layuix.ai` 加入 `INSTALLED_APPS` 才能使用，无需启用 `ops`；`ops` 的 `AIModelConfig` re-export 仅保留兼容。
@@ -71,7 +71,7 @@ Dashboard 在主题-only 下自动降级：通过父窗口 `LAYUI_CONFIG.theme_o
 | pip 命令 | 安装的 Python 库 | 需要启用的 App | 说明 |
 |---|---|---|---|
 | `pip install django-layuix` | 核心依赖（Django/httpx/cryptography/psutil/Pillow/openpyxl/tomli） | `django_layuix`（+可选 `rbac`） | 基础安装 |
-| `pip install django-layuix[ops]` | 上述 + paramiko + arq + webssh（Python>=3.10） | 还需 `django_layuix.ops` | 仅装库不启用 App 不会生效 |
+| `pip install django-layuix[ops]` | 上述 + paramiko + arq + channels + daphne | 还需 `django_layuix.ops` | 仅装库不启用 App 不会生效；终端需 Daphne 启动 |
 | `pip install django-layuix[ai]` | 上述 + openai | 还需 `django_layuix.ai` | 只装库不启用 App 不会生效；AI 已拆为独立 App |
 | `pip install django-layuix[all]` | 上述全部 | 按需启用 | 完整依赖 |
 

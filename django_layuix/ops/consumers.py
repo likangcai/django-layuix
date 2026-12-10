@@ -29,6 +29,7 @@ MAX_TERMINAL_DIMENSION = 1000
 CHANNEL_READ_SIZE = 4096
 AUDIT_BUFFER_BYTES = 8192
 AUDIT_OUTPUT_CHARS = 2000
+AUDIT_INPUT_CHARS = 4000
 AUDIT_COMMAND = '<interactive shell>'
 
 MAX_SECONDS_SETTING = 'LAYUIX_OPS_TERMINAL_MAX_SECONDS'
@@ -114,6 +115,7 @@ class SshTerminalConsumer(AsyncWebsocketConsumer):
             '_reader_task': None,
             '_timeout_task': None,
             '_audit_output': bytearray(),
+            '_audit_input': '',
             '_closed': False,
             '_cleanup_done': False,
             '_audit_written': False,
@@ -184,8 +186,23 @@ class SshTerminalConsumer(AsyncWebsocketConsumer):
         if user is None:
             await self.close(code=1008)
             return False
+        # 恢复签发票据时的角色快照，避免 DSD explicit 模式在连接时重新判定漂移。
+        if 'active_role_ids' in data:
+            snapshot = data.get('active_role_ids')
+            if not isinstance(snapshot, (list, tuple)):
+                await self.close(code=1008)
+                return False
+            role_ids = []
+            for value in snapshot:
+                try:
+                    role_id = int(value)
+                except (TypeError, ValueError):
+                    continue
+                if role_id not in role_ids:
+                    role_ids.append(role_id)
+            user._layui_active_role_ids = role_ids
         self._user = user
-        allowed = await sync_to_async(has_permission)(user, 'server:terminal')
+        allowed = await sync_to_async(has_permission)(user, 'server:terminal_shell')
         if not allowed:
             await self.close(code=1008)
             return False
@@ -290,6 +307,9 @@ class SshTerminalConsumer(AsyncWebsocketConsumer):
             except (binascii.Error, ValueError):
                 await self._send_status('error', 'invalid input')
                 return
+            # 审计记录真实输入文本，仅保留最近若干字符，完整票据不写日志。
+            text = raw.decode('utf-8', errors='replace')
+            self._audit_input = (self._audit_input + text)[-AUDIT_INPUT_CHARS:]
             if not raw or self._channel is None:
                 return
             try:
@@ -302,9 +322,18 @@ class SshTerminalConsumer(AsyncWebsocketConsumer):
             return
 
         if message_type == 'resize':
-            cols = _positive_int(payload.get('cols'))
-            rows = _positive_int(payload.get('rows'))
-            if not cols or not rows or self._channel is None:
+            raw_cols = payload.get('cols')
+            raw_rows = payload.get('rows')
+            if isinstance(raw_cols, bool) or isinstance(raw_rows, bool):
+                await self._send_status('error', 'invalid resize')
+                return
+            try:
+                cols = int(raw_cols)
+                rows = int(raw_rows)
+            except (TypeError, ValueError):
+                await self._send_status('error', 'invalid resize')
+                return
+            if cols < 1 or rows < 1 or self._channel is None:
                 await self._send_status('error', 'invalid resize')
                 return
             try:
@@ -402,6 +431,8 @@ class SshTerminalConsumer(AsyncWebsocketConsumer):
             raw = bytes(self._audit_output[-AUDIT_BUFFER_BYTES:])
             text = raw.decode('utf-8', errors='replace')[-AUDIT_OUTPUT_CHARS:]
             excerpt = _redact_secrets(text)[-AUDIT_OUTPUT_CHARS:]
+            transcript = _redact_secrets(self._audit_input)[-AUDIT_INPUT_CHARS:]
+            command = '%s | input: %s' % (AUDIT_COMMAND, transcript)
             duration_ms = max(0, int((time.monotonic() - self._started) * 1000))
             from .models import SshOperationLog
 
@@ -409,7 +440,7 @@ class SshTerminalConsumer(AsyncWebsocketConsumer):
                 user=user,
                 server=server,
                 server_snapshot='%s:%s' % (server.host, server.port),
-                command=AUDIT_COMMAND,
+                command=command,
                 exit_code=0 if self._success else 1,
                 output_excerpt=excerpt,
                 duration_ms=duration_ms,

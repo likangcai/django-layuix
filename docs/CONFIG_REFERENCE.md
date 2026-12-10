@@ -1,8 +1,8 @@
 ﻿# 配置项参考
 
-作者：影子（Yingzi）　版本：v1.4　日期：2026-12-11
+作者：影子（Yingzi）　版本：v1.5　日期：2026-12-11
 
-适用版本：django-layuix 3.1.51+
+适用版本：django-layuix 3.1.52+
 
 ## 1. 配置来源与优先级
 
@@ -96,13 +96,13 @@
 | `LAYUIX_OPS_MONITOR_TIMEOUT_SECONDS` | `10` | 监控探测超时 | `django_layuix\ops\views.py` |
 | `LAYUIX_OPS_COMMAND_WHITELIST` | `True` | 启用命令白名单；关闭后退化为仅黑名单 | `django_layuix\ops\views.py` |
 | `LAYUIX_OPS_ALLOWED_COMMANDS` | `()` | 额外允许的命令名，逗号字符串或序列；与内置只读命令集合并 | `django_layuix\ops\views.py` |
-| `LAYUIX_OPS_IDEMPOTENCY_TTL` | `300` | 批量执行幂等结果缓存秒数（30–3600） | `django_layuix\ops\views.py` |
+| `LAYUIX_OPS_IDEMPOTENCY_TTL` | `300` | 批量执行幂等结果缓存秒数（30–3600）；按 `request_id` / `X-Idempotency-Key` 复用结果，不再按 10 秒时间桶去重 | `django_layuix\ops\views.py` |
 | `LAYUIX_OPS_LOG_ALLOWED_DIRS` | `'/var/log,/var/logs,/home,/data/logs,/opt/logs'` | 远程日志查看允许访问的目录白名单，逗号分隔字符串或序列；白名单外的路径与 `../` 穿越被拒绝 | `django_layuix\ops\views.py` |
 | `LAYUIX_OPS_SSH_OUTPUT_LIMIT` | `1048576` | SSH 命令输出总字节上限（钳制 1024–10485760），超出部分截断 | `django_layuix\ops\views.py` |
 | `LAYUIX_OPS_TERMINAL_WS_BASE_URL` | `''` | 自定义 WebSocket 基址（如 `wss://ops.example.com`）；留空时按当前请求的 host 与协议（`ws`/`wss`）拼接 `ws_url`，Daphne 与 HTTP 共用同一端口 | `django_layuix\ops\views.py` |
-| `LAYUIX_OPS_TERMINAL_TICKET_TTL_SECONDS` | `60` | 终端票据有效期（钳制 30–3600），缺省回退 `LAYUIX_STREAM_TICKET_TTL_SECONDS` | `django_layuix\ops\views.py` |
+| `LAYUIX_OPS_TERMINAL_TICKET_TTL_SECONDS` | `60` | 一次性终端票据有效期（钳制 30–3600），校验后立即消费，缺省回退 `LAYUIX_STREAM_TICKET_TTL_SECONDS` | `django_layuix\ops\views.py` |
 | `LAYUIX_OPS_TERMINAL_MAX_SECONDS` | `3600` | 单个终端连接最长存活秒数（钳制 60–86400） | `django_layuix\ops\consumers.py` |
-| `LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS` | `()` | 显式放行的跨域 Origin，逗号分隔字符串或序列；同源（按主机名）默认放行 | `django_layuix\ops\terminal_tickets.py` |
+| `LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS` | `()` | 显式放行的跨域 Origin，逗号分隔字符串或序列；同源按主机名放行，缺少 `Origin` 头直接拒绝 | `django_layuix\ops\terminal_tickets.py` |
 | `LAYUIX_MESSAGE_MAX_CONNECTIONS` | `100` | 推送连接池上限（硬上限 1000） | `django_layuix\rbac\message_push.py` |
 | `LAYUIX_MESSAGE_KEEPALIVE_CONNECTIONS` | `20` | 推送长连接保留数（硬上限 200） | `django_layuix\rbac\message_push.py` |
 | `LAYUIX_MESSAGE_KEEPALIVE_EXPIRY_SECONDS` | `30` | 长连接保活秒数 | `django_layuix\rbac\message_push.py` |
@@ -151,6 +151,14 @@ SSH 知名端口 `22`、Fernet 密文前缀、RSA `e=65537`/`2048` 位、HTTP �
 ### 3.3 显式语言优先
 
 `LAYUIX_RESPECT_EXPLICIT_LANGUAGE` 默认 `False`，保持历史行为：`LANGUAGE_CODE='en-us'` 会在 `RbacConfig.ready()` 中被改写为 `zh-hans`。设为 `True` 后，settings.py 中的 `LANGUAGE_CODE` 一律按原样生效；官方场景模板与示例工程默认开启该开关并显式写入 `zh-hans`。升级项目如需英文默认语言，应显式设置 `LANGUAGE_CODE='en'` 并开启本开关。
+
+### 3.4 后台终端安全说明（3.1.52+）
+
+- 权限模型：`server:terminal` 只覆盖连接测试、单机/批量白名单命令执行；完整交互 Shell 必须单独持有 `server:terminal_shell`。票据 API 与 WebSocket Consumer 都强制校验 `server:terminal_shell`，不能通过 `server:terminal` 提权。
+- 升级注册：运行 `python manage.py init_menu` 幂等注册 `server:terminal_shell` 按钮权限；已有角色不会自动获得新权限，管理员需在角色授权中重新分配。
+- 票据：默认 60 秒有效且一次性消费；Consumer 校验通过后立即删除缓存键，票据中还携带签发票据时的生效角色快照。
+- Origin：WebSocket 握手缺少 `Origin` 头直接拒绝（close 1008）；同源按主机名放行，跨域地址必须列入 `LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS`（完整 scheme + host + port）。
+- 审计：完整终端的审计命令字段记录 `<interactive shell> | input: ...`，输入 transcript 经脱敏后仅保留最近 4000 字符，不落完整票据。
 
 ## 4. 环境变量（密钥类）
 

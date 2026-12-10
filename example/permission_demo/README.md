@@ -1,6 +1,6 @@
 # permission_demo 可复制示例应用
 
-该目录是一个最小可复制的 Django App，演示当前版本（3.1.51）兼容的：
+该目录是一个最小可复制的 Django App，演示当前版本（3.1.52）兼容的：
 
 - 数据范围过滤：`ScopedModelMixin.for_user()`
 - ABAC 行级过滤：`filter_queryset()`
@@ -39,6 +39,8 @@ STATICFILES_DIRS = [
 python manage.py migrate
 python manage.py init_permission_demo
 ```
+
+> 示例应用不启用 `django_layuix.ops`。若宿主项目同时启用运维后台终端，请另行运行 `python manage.py init_menu` 以注册 3.1.52 新增的 `server:terminal_shell` 权限；`server:terminal` 仅覆盖白名单命令，完整交互 Shell 需管理员在角色授权中重新分配 `server:terminal_shell`。
 
 `init_permission_demo` 会创建（缺少超级管理员时也会先创建 `admin / admin123`）：
 

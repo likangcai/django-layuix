@@ -262,8 +262,10 @@ layui.use(['table', 'form', 'layer'], function(){
 
 当前项目内置菜单文件：
 
-- `example/menus.json`：从当前项目的 `init_menu` 实际结果导出，包含内置菜单与按钮权限，已排除 `store` / `permission_demo` 演示数据
+- `example/menus.json`：从当前项目的 `init_menu` 实际结果导出，包含内置菜单与按钮权限，已排除 `store` / `permission_demo` 演示数据；3.1.52 已同步「完整终端」按钮权限 `server:terminal_shell`
 - 仅支持 `.json`；不再支持 `.yaml` / `.yml`，无额外依赖
+
+旧库升级后运行 `python manage.py init_menu` 可幂等注册 `server:terminal_shell`；新权限不会自动授予既有角色，管理员需在角色授权中重新分配该权限。
 
 ### 声明文件结构
 

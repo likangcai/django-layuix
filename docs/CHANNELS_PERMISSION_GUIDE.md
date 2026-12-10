@@ -193,6 +193,8 @@ async function connectSystemInfo() {
 
 【安全】票据一次性、短期有效；不要把 JWT 写入 URL。浏览器跨源场景使用 Bearer Token 时，可通过 WebSocket 子协议传递，并配合 `LAYUIX_API_ALLOWED_ORIGINS` 限制来源。
 
+后台完整终端 `/ws/ops/ssh/<id>/` 复用相同安全口径，但权限码为 `server:terminal_shell`：`server:terminal` 仅用于白名单命令。终端票据默认 60 秒且一次性消费，WebSocket 缺少 `Origin` 头会被拒绝；跨域需用 `LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS` 显式放行。
+
 ## 4. 边界
 
 1. 既有 SSE `/admin/api/rbac/system/info/stream/` 使用 `config:view` 与票据机制；Channels 示例复用同一口径，不替代 SSE。
