@@ -35,15 +35,18 @@ pip install django-layuix[ai]     # 只装 openai 依赖
 
 ## 3. AI 能力配置
 
-页面：`/static/layui/pages/ai-capabilities.html`（从 AI 配置页可跳转）
+页面：`/static/layui/pages/ai-capabilities.html`，菜单名为“AI 能力”。模型配置、提示词、Skill 和 MCP 客户端分别对应页面的四个 Tab，默认打开“模型配置”。
 
-| 能力 | 模型 | API | 说明 |
-|---|---|---|---|
-| 提示词 | `PromptTemplate` | `/admin/api/ai/prompts/` | 支持 `{{变量}}`，`/render/` 端点预览渲染结果 |
-| Skill | `SkillDefinition` | `/admin/api/ai/skills/` | 技能提示词 + JSON 配置 + 启停 |
-| MCP 客户端 | `MCPServer` | `/admin/api/ai/mcp-servers/` | STDIO 命令 / HTTP URL；列表不回传请求头与环境变量明文 |
+旧地址 `/static/layui/pages/ai-config.html` 仅保留兼容跳转，自动进入统一页面的 `#config`；旧“AI 配置”菜单已移除。后端接口和数据模型没有合并。
 
-三类资源共用 CRUD 实现（`ai_resource_list/save/delete`），权限码沿用 `ai_config:view/edit/delete`。
+| Tab | 模型 / 接口 | 说明 |
+|---|---|---|
+| 模型配置 | `AIModelConfig` / `/admin/api/ai/config/*` | 管理模型供应商、API Key、Base URL、默认模型与连通性测试 |
+| 提示词 | `PromptTemplate` / `/admin/api/ai/prompts/` | 支持 `{{变量}}`，`/render/` 端点预览渲染结果 |
+| Skill | `SkillDefinition` / `/admin/api/ai/skills/` | 技能提示词 + JSON 配置 + 启停 |
+| MCP 客户端 | `MCPServer` / `/admin/api/ai/mcp-servers/` | STDIO 命令 / HTTP URL；列表不回传请求头与环境变量明文 |
+
+页面通过 hash 定位 Tab：`#config`、`#prompts`、`#skills`、`#mcp-servers`。权限码保持 `ai_config:view/add/edit/delete/test/set_default`，本期不新增权限码。
 
 ## 4. 运维监控平台集成
 

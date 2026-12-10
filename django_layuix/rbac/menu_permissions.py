@@ -16,7 +16,7 @@ MENU_VIEW_PERMISSIONS = {
     '系统配置': 'config:view',
     '字典管理': 'dict:view',
     '服务器管理': 'server:view',
-    'AI 配置': 'ai_config:view',
+    'AI 能力': 'ai_config:view',
     'ABAC 策略': 'abac:view',
     'ABAC 调试': 'abac:debug',
     '数据范围': 'scope:view',

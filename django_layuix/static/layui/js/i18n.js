@@ -73,8 +73,12 @@ var I18N = {
             'monitor.initPresets': '初始化常用平台模板',
             'monitor.searchPlaceholder': '搜索名称/标识',
             'opsAutomation.title': '运维自动化',
+            'opsAutomation.subtitle': '批量执行、SSH 操作审计、ARQ 定时任务与凭据管理。',
+            'opsAutomation.backToServers': '返回服务器管理',
             'plugin.title': '插件依赖',
-            'aiCapabilities.title': 'AI 能力配置',
+            'aiCapabilities.title': 'AI 能力',
+            'aiCapabilities.pageDesc': '在一个页面管理模型配置、提示词、Skill 技能与 MCP 客户端，模型配置可作为其他能力的后端。',
+            'aiCapabilities.tab.config': '模型配置',
             'login.registerTitle': '用户注册',
 
             // 登录
@@ -1504,8 +1508,12 @@ var I18N = {
             'monitor.initPresets': 'Initialize Common Templates',
             'monitor.searchPlaceholder': 'Search by name / code',
             'opsAutomation.title': 'Ops Automation',
+            'opsAutomation.subtitle': 'Batch execution, SSH audit, ARQ scheduled tasks and credential management.',
+            'opsAutomation.backToServers': 'Back to Server Management',
             'plugin.title': 'Plugin Dependencies',
             'aiCapabilities.title': 'AI Capabilities',
+            'aiCapabilities.pageDesc': 'Manage model configurations, prompts, Skills and MCP clients in one place. Model configurations power the other capabilities.',
+            'aiCapabilities.tab.config': 'Model Config',
             'login.registerTitle': 'User Registration',
 
             // 登录

@@ -4466,7 +4466,7 @@ class RuntimeGovernanceTests(TestCase):
             'menu.html': {'addChild', 'edit', 'del'},
             'server.html': {'view', 'edit', 'log', 'terminal', 'del'},
             'config.html': {'view', 'edit', 'del'},
-            'ai-config.html': {'view', 'edit', 'test', 'setDefault', 'del'},
+            'ai-capabilities.html': {'view', 'edit', 'test', 'setDefault', 'del'},
             'dept.html': {'addChild', 'edit', 'delete'},
             'region.html': {'addChild', 'edit', 'delete'},
             'position.html': {'edit', 'delete'},
@@ -4560,7 +4560,7 @@ class RuntimeGovernanceTests(TestCase):
             encoding='utf-8-sig'
         )
         self.assertIn('function syncSwitchHints(root)', common_js)
-        for page_name in ('ai-config.html', 'user.html', 'role.html', 'scope.html'):
+        for page_name in ('ai-capabilities.html', 'user.html', 'role.html', 'scope.html'):
             source = (pages / page_name).read_text(encoding='utf-8-sig')
             self.assertIn('data-hint=', source, page_name)
         for page in pages.glob('*.html'):
@@ -4568,7 +4568,7 @@ class RuntimeGovernanceTests(TestCase):
             for line in source.splitlines():
                 if 'lay-skin="switch"' in line or 'lay-skin=\\"switch\\"' in line:
                     self.assertNotIn('title=', line, page.name)
-        ai = (pages / 'ai-config.html').read_text(encoding='utf-8-sig')
+        ai = (pages / 'ai-capabilities.html').read_text(encoding='utf-8-sig')
         self.assertIn("data-hint=\"{{ t('ai.setDefaultHint') }}\"", ai)
         log_page = (pages / 'log-analysis.html').read_text(encoding='utf-8-sig')
         self.assertNotIn('auto_refresh', log_page)
@@ -4786,7 +4786,7 @@ class RuntimeGovernanceTests(TestCase):
         expected_widths = {
             'user.html': 190,
             'server.html': 170,
-            'ai-config.html': 170,
+            'ai-capabilities.html': 170,
             'menu.html': 170,
             'dept.html': 170,
             'region.html': 170,
@@ -4812,7 +4812,7 @@ class RuntimeGovernanceTests(TestCase):
             'menu.html': 'operateTpl',
             'server.html': 'operateTpl',
             'config.html': 'operateTpl',
-            'ai-config.html': 'operateTpl',
+            'ai-capabilities.html': 'operateTpl',
             'dept.html': 'deptRowToolTpl',
             'region.html': 'regionRowToolTpl',
             'position.html': 'positionRowToolTpl',
@@ -4835,7 +4835,7 @@ class RuntimeGovernanceTests(TestCase):
         root = Path(__file__).resolve().parents[2]
         pages = root / 'django_layuix/static/layui/pages'
         expected = {
-            'ai-config.html': "{{ t('common.add') }}",
+            'ai-capabilities.html': "{{ t('common.add') }}",
             'config.html': "{{ t('common.add') }}",
             'dept.html': '<span data-i18n="common.add">新增</span>',
             'dict.html': '<span data-i18n="common.add">新增</span>',
@@ -5010,7 +5010,7 @@ class RuntimeGovernanceTests(TestCase):
         pages = root / 'django_layuix/static/layui/pages'
         order_rules = {
             'user.html': ('searchBtn', 'toolbarAddBtn', 'resetBtn'),
-            'ai-config.html': ('searchBtn', 'addAiConfigBtn', 'resetBtn'),
+            'ai-capabilities.html': ('searchBtn', 'addAiConfigBtn', 'resetBtn'),
             'server.html': ('searchServerBtn', 'addServerBtn', 'resetServerBtn'),
             'menu.html': ('menuTableSearchBtn', 'addMenuTopBtn', 'menuTableResetBtn'),
             'dept.html': ('searchDeptBtn', 'addDeptBtn', 'resetDeptBtn'),
@@ -5035,7 +5035,7 @@ class RuntimeGovernanceTests(TestCase):
             self.assertEqual(positions, sorted(positions), page_name)
 
         for page_name in (
-            'ai-config.html', 'menu.html', 'position-change.html',
+            'ai-capabilities.html', 'menu.html', 'position-change.html',
             'server.html', 'user.html',
         ):
             source = (pages / page_name).read_text(encoding='utf-8-sig')
@@ -5061,7 +5061,7 @@ class RuntimeGovernanceTests(TestCase):
             'log.html': ('create_time',),
             'config.html': ('create_time', 'update_time'),
             'server.html': ('create_time', 'update_time'),
-            'ai-config.html': ('create_time', 'update_time'),
+            'ai-capabilities.html': ('create_time', 'update_time'),
         }
         for page_name, fields in rules.items():
             source = (pages / page_name).read_text(encoding='utf-8-sig')
@@ -9917,7 +9917,7 @@ class ReviewRegressionTests(TestCase):
 
 
 class ConfigurableLimitsTests(TestCase):
-    """3.1.45：原硬编码阈值可通过 settings 覆盖，默认值保持兼容。"""
+    """3.1.46：原硬编码阈值可通过 settings 覆盖，默认值保持兼容。"""
 
     def test_pagination_limits_follow_settings(self):
         from .pagination import paginate_list
@@ -9980,7 +9980,7 @@ class ConfigurableLimitsTests(TestCase):
 
 
 class HardeningRegressionTests(TestCase):
-    """3.1.45：fail-closed、错误回显与示例密钥加固。"""
+    """3.1.46：fail-closed、错误回显与示例密钥加固。"""
 
     def test_plugin_state_lookup_failure_hides_plugin_menus(self):
         from .engine import get_effective_permissions, visible_menu_queryset
@@ -10502,3 +10502,46 @@ class PageI18nRegressionTests(TestCase):
         self.assertIn('layui-btn-normal', monitor)
         self.assertIn('layui-btn-warm', monitor)
         self.assertNotIn('monitor-toolbar', monitor)
+
+    def test_ops_automation_page_uses_standard_card_toolbar(self):
+        ops = (Path(__file__).resolve().parents[1] / 'static' / 'layui' / 'pages' / 'ops-automation.html').read_text(encoding='utf-8')
+        self.assertIn('layui-card-header', ops)
+        self.assertIn('data-toolbar', ops)
+        self.assertIn('data-i18n="opsAutomation.title"', ops)
+        self.assertNotIn('class="page-head"', ops)
+
+    def test_ai_pages_are_merged_into_one_workbench(self):
+        from .permission_registry import PAGE_PERMISSIONS
+
+        pages_dir = Path(__file__).resolve().parents[1] / 'static' / 'layui' / 'pages'
+        unified = (pages_dir / 'ai-capabilities.html').read_text(encoding='utf-8')
+        for tab in ('config', 'prompts', 'skills', 'mcp-servers'):
+            with self.subTest(tab=tab):
+                self.assertIn('data-tab="%s"' % tab, unified)
+        self.assertIn("location.hash || '#config'", unified)
+        self.assertIn("'/admin/api/ai/config/list/'", unified)
+        self.assertIn("'/admin/api/ai/prompts/'", unified)
+        self.assertNotIn('返回模型配置', unified)
+
+        legacy = (pages_dir / 'ai-config.html').read_text(encoding='utf-8')
+        self.assertIn(
+            "window.location.replace('/static/layui/pages/ai-capabilities.html#config')",
+            legacy,
+        )
+        self.assertNotIn('aiConfigTable', legacy)
+        self.assertEqual(
+            PAGE_PERMISSIONS['/static/layui/pages/ai-capabilities.html'], 'ai_config:view'
+        )
+
+    def test_init_menu_removes_legacy_ai_config_menu(self):
+        from django.core.management import call_command
+
+        from .models import Menu
+
+        legacy = Menu.all_objects.create(
+            name='AI 配置', path='/ops/ai-config', menu_type=2, sort=2
+        )
+        Menu.all_objects.create(name='查看 AI 配置', parent=legacy, permission='ai_config:view')
+        call_command('init_menu', verbosity=0)
+        self.assertFalse(Menu.all_objects.filter(name='AI 配置', path='/ops/ai-config').exists())
+        self.assertTrue(Menu.objects.filter(name='AI 能力').exists())

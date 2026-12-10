@@ -579,10 +579,9 @@ class Command(BaseCommand):
             ('消息推送', '系统管理', 4, None, None),
             ('插件依赖', '系统管理', 5, '插件管理', 'Plugin Management'),
             ('服务器管理', '运维管理', 1, None, None),
-            ('AI 配置', '运维管理', 2, None, None),
             ('监控平台', '运维管理', 4, None, None),
             ('运维自动化', '运维管理', 6, None, None),
-            ('AI 能力', '运维管理', 5, None, None),
+            ('AI 能力', '运维管理', 2, None, None),
             ('操作日志', '运维管理', 3, '操作日志', 'Operation Log'),
             ('字典管理', '数据管理', 1, None, None),
             ('地区管理', '数据管理', 2, None, None),
@@ -594,7 +593,7 @@ class Command(BaseCommand):
                 '服务器管理', '监控平台', '运维自动化'
             )]
         if not ai_installed:
-            specs = [item for item in specs if item[0] not in ('AI 配置', 'AI 能力')]
+            specs = [item for item in specs if item[0] != 'AI 能力']
         for name, group_name, sort, display_zh, display_en in specs:
             menu, _ = self._get_or_create_menu(name=name)
             parent = groups.get(group_name)
@@ -885,10 +884,9 @@ class Command(BaseCommand):
             # ---- 运维管理 ----
             ('运维管理', 'Operations', '运维管理', 'layui-icon-console', '', 1, 4, None),
             ('服务器管理', 'Server', '服务器管理', 'layui-icon-console', '/ops/server', 2, 1, '运维管理'),
-            ('AI 配置', 'AI Config', 'AI 配置', 'layui-icon-light', '/ops/ai-config', 2, 2, '运维管理'),
             ('监控平台', 'Monitor Platforms', '监控平台', 'layui-icon-console', '/static/layui/pages/monitor.html', 2, 4, '运维管理'),
             ('运维自动化', 'Ops Automation', '运维自动化', 'layui-icon-engine', '/static/layui/pages/ops-automation.html', 2, 6, '运维管理'),
-            ('AI 能力', 'AI Capabilities', 'AI 能力', 'layui-icon-light', '/static/layui/pages/ai-capabilities.html', 2, 5, '运维管理'),
+            ('AI 能力', 'AI Capabilities', 'AI 能力', 'layui-icon-light', '/static/layui/pages/ai-capabilities.html', 2, 2, '运维管理'),
             ('操作日志', 'Operation Log', '操作日志', 'layui-icon-log', '/system/log', 2, 3, '运维管理'),
 
             # ---- 数据管理 ----
@@ -907,7 +905,7 @@ class Command(BaseCommand):
         if not ai_installed:
             menus_data = [
                 item for item in menus_data
-                if item[0] not in ('AI 配置', 'AI 能力')
+                if item[0] != 'AI 能力'
             ]
 
         created = {}
@@ -987,6 +985,15 @@ class Command(BaseCommand):
             elif not updated:
                 self.stdout.write(f'  菜单已存在: {name}')
 
+        # AI 配置已合并为 AI 能力的一个 Tab，清理旧版本菜单及其按钮。
+        legacy_ai_config = Menu.all_objects.filter(
+            name='AI 配置', path='/ops/ai-config'
+        ).first()
+        if legacy_ai_config:
+            Menu.all_objects.filter(parent=legacy_ai_config).delete()
+            legacy_ai_config.delete()
+            self.stdout.write(self.style.SUCCESS('  已移除旧菜单: AI 配置'))
+
         from django_layuix.rbac.menu_permissions import MENU_VIEW_PERMISSIONS
         for menu_name, permission in MENU_VIEW_PERMISSIONS.items():
             menu = Menu.objects.filter(name=menu_name).first()
@@ -1036,14 +1043,14 @@ class Command(BaseCommand):
                 ('查看日志', 'View Log', '查看日志', created['服务器管理'], 'server:view_log', 4),
                 ('终端连接', 'Terminal', '终端连接', created['服务器管理'], 'server:terminal', 5),
             ])
-        if ai_installed and 'AI 配置' in created:
+        if ai_installed and 'AI 能力' in created:
             buttons_data.extend([
-                ('查看 AI 配置', 'View AI Config', '查看 AI 配置', created['AI 配置'], 'ai_config:view', 0),
-                ('新增 AI 配置', 'Add AI Config', '新增 AI 配置', created['AI 配置'], 'ai_config:add', 1),
-                ('编辑 AI 配置', 'Edit AI Config', '编辑 AI 配置', created['AI 配置'], 'ai_config:edit', 2),
-                ('删除 AI 配置', 'Delete AI Config', '删除 AI 配置', created['AI 配置'], 'ai_config:delete', 3),
-                ('测试连接', 'Test Connection', '测试连接', created['AI 配置'], 'ai_config:test', 4),
-                ('设为默认', 'Set Default', '设为默认', created['AI 配置'], 'ai_config:set_default', 5),
+                ('查看 AI 配置', 'View AI Config', '查看 AI 配置', created['AI 能力'], 'ai_config:view', 0),
+                ('新增 AI 配置', 'Add AI Config', '新增 AI 配置', created['AI 能力'], 'ai_config:add', 1),
+                ('编辑 AI 配置', 'Edit AI Config', '编辑 AI 配置', created['AI 能力'], 'ai_config:edit', 2),
+                ('删除 AI 配置', 'Delete AI Config', '删除 AI 配置', created['AI 能力'], 'ai_config:delete', 3),
+                ('测试连接', 'Test Connection', '测试连接', created['AI 能力'], 'ai_config:test', 4),
+                ('设为默认', 'Set Default', '设为默认', created['AI 能力'], 'ai_config:set_default', 5),
             ])
         for btn_name, btn_name_en, btn_name_zh_hans, parent_menu, permission, sort in buttons_data:
             btn, is_new = self._get_or_create_menu(

@@ -19,5 +19,5 @@ class AIConfig(PluginConfig):
     plugin_version = '1.0.0'
     plugin_description = 'AI 模型配置、智能日志分析、提示词与 MCP 客户端'
     plugin_api_prefix = '/admin/api/ai/'
-    plugin_menu_path = '/static/layui/pages/ai-config.html'
+    plugin_menu_path = '/static/layui/pages/ai-capabilities.html'
     plugin_dependencies = ('openai>=1.0',)

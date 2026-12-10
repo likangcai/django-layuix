@@ -35,7 +35,7 @@ MENU_PATH_MAP = {
     "/data/region": "/static/layui/pages/region.html",
     "/data/member-level": "/static/layui/pages/member-level.html",
     "/ops/server": "/static/layui/pages/server.html",
-    "/ops/ai-config": "/static/layui/pages/ai-config.html",
+    "/ops/ai-config": "/static/layui/pages/ai-capabilities.html#config",
     "/ops/plugin-dependencies": "/static/layui/pages/plugin-dependencies.html",
     "/system/message": "/static/layui/pages/message.html",
     "/system/theme-editor": "/static/layui/pages/theme-editor.html",

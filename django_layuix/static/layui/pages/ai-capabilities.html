@@ -2,12 +2,13 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI 能力配置 - 软件测试管理后台</title>
+    <title>AI 能力 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.45">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.45">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.46">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.46">
     <script>
         (function () {
             var mode = 'light';
@@ -30,10 +31,14 @@
     </script>
     <style>
         body { padding: 0; margin: 0; background: var(--bg-primary); color: var(--text-primary); }
-        .page-container { padding: 24px; min-height: 100%; }
-        .page-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
-        .page-head h2 { margin: 0; font-size: 1.5rem; font-weight: 600; }
-        .page-head p { margin: 8px 0 0; font-size: 0.875rem; color: var(--text-secondary); }
+        .page-container { padding: 20px 24px; min-height: 100%; }
+        .layui-card { border-radius: 8px; border: 1px solid var(--card-border); box-shadow: var(--shadow-sm); }
+        .layui-card-header { border-bottom: 1px solid var(--card-border); }
+        .ai-page-title { display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; color: var(--text-primary); }
+        .ai-page-desc { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
+        .data-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+        .data-toolbar .data-keyword { width: 260px; max-width: 100%; }
+        .data-toolbar .layui-btn { margin-left: 0; }
         .cap-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
         .cap-card { display: flex; flex-direction: column; gap: 10px; padding: 18px; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 12px; box-shadow: var(--shadow-sm); }
         .cap-card h3 { margin: 0; font-size: 1.0625rem; font-weight: 600; overflow-wrap: anywhere; }
@@ -41,41 +46,71 @@
         .cap-card pre { margin: 0; padding: 10px; background: var(--bg-secondary); border-radius: 6px; font-size: 0.75rem; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 120px; overflow-y: auto; }
         .cap-card-foot { display: flex; gap: 8px; margin-top: auto; flex-wrap: wrap; }
         .cap-empty { grid-column: 1/-1; padding: 40px 16px; text-align: center; color: var(--text-secondary); border: 1px dashed var(--border-color); border-radius: 12px; }
-        @media (max-width: 720px) { .page-container { padding: 16px; } }
+
+        .provider-tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 500; }
+        .provider-openai { background: rgba(16,163,127,.12); color: #10a37f; }
+        .provider-zhipu { background: rgba(25,118,210,.12); color: #1976d2; }
+        .provider-deepseek { background: rgba(99,102,241,.12); color: #6366f1; }
+        .provider-qwen { background: rgba(255,104,12,.12); color: #ff680c; }
+        .provider-moonshot { background: rgba(147,51,234,.12); color: #9333ea; }
+        .provider-custom { background: rgba(107,114,128,.12); color: #6b7280; }
+        .default-badge { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 11px; font-weight: 600; background: rgba(30,159,255,.15); color: var(--primary-color); border: 1px solid rgba(30,159,255,.3); }
+        .ai-form .layui-form-label { width: 120px; padding: 9px 12px 9px 0; }
+        .ai-form .layui-input-block { margin-left: 130px; }
+        .preset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin-bottom: 18px; }
+        .preset-card { background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 8px; padding: 12px 14px; cursor: pointer; transition: all 0.25s; }
+        .preset-card:hover { border-color: var(--primary-color); background: var(--card-hover-bg, var(--card-bg)); transform: translateY(-2px); }
+        .preset-card.active { border-color: var(--primary-color); background: var(--primary-light-bg, rgba(24,144,255,0.15)); box-shadow: 0 0 12px rgba(24,144,255,0.2); }
+        .preset-card.active .pc-name { color: var(--primary-color); }
+        .preset-card .pc-name { font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 3px; }
+        .preset-card .pc-model { font-size: 12px; color: var(--text-secondary); font-family: monospace; }
+        @media (max-width: 720px) { .page-container { padding: 16px; } .data-toolbar .data-keyword { width: 100%; } }
     </style>
 </head>
 <body>
-<main class="page-container">
-    <div class="page-head">
-        <div>
-            <h2>AI 能力配置</h2>
-            <p>管理提示词模板、Skill 技能与 MCP 客户端；配置在 AI 会话中按需启用。</p>
-        </div>
-        <a class="layui-btn layui-btn-sm layui-btn-primary" href="/static/layui/pages/ai-config.html">返回模型配置</a>
-    </div>
-
-    <div class="layui-tab layui-tab-card" lay-filter="capTab">
-        <ul class="layui-tab-title">
-            <li class="layui-this" data-resource="prompts">提示词</li>
-            <li data-resource="skills">Skill 技能</li>
-            <li data-resource="mcp-servers">MCP 客户端</li>
-        </ul>
-        <div class="layui-tab-content">
-            <div class="layui-tab-item layui-show">
-                <div style="margin:16px 0;"><button type="button" class="layui-btn layui-btn-sm" data-add="prompts" data-permission="ai_config:add">新增提示词</button></div>
-                <div class="cap-grid" id="grid-prompts" role="list"></div>
-            </div>
-            <div class="layui-tab-item">
-                <div style="margin:16px 0;"><button type="button" class="layui-btn layui-btn-sm" data-add="skills" data-permission="ai_config:add">新增技能</button></div>
-                <div class="cap-grid" id="grid-skills" role="list"></div>
-            </div>
-            <div class="layui-tab-item">
-                <div style="margin:16px 0;"><button type="button" class="layui-btn layui-btn-sm" data-add="mcp-servers" data-permission="ai_config:add">新增 MCP 客户端</button></div>
-                <div class="cap-grid" id="grid-mcp-servers" role="list"></div>
+<div class="page-container">
+    <div class="layui-card">
+        <div class="layui-card-header">
+            <div>
+                <div class="ai-page-title"><i class="layui-icon layui-icon-light" style="color:var(--primary-color);"></i> <span data-i18n="aiCapabilities.title">AI 能力</span></div>
+                <div class="ai-page-desc" data-i18n="aiCapabilities.pageDesc">在一个页面管理模型配置、提示词、Skill 技能与 MCP 客户端，模型配置可作为其他能力的后端。</div>
             </div>
         </div>
+        <div class="layui-card-body">
+            <div class="layui-tab layui-tab-card" lay-filter="capTab">
+                <ul class="layui-tab-title">
+                    <li class="layui-this" data-tab="config"><span data-i18n="aiCapabilities.tab.config">模型配置</span></li>
+                    <li data-tab="prompts">提示词</li>
+                    <li data-tab="skills">Skill 技能</li>
+                    <li data-tab="mcp-servers">MCP 客户端</li>
+                </ul>
+                <div class="layui-tab-content">
+                    <div class="layui-tab-item layui-show">
+                        <div class="data-toolbar">
+                            <input type="text" id="searchInput" class="layui-input data-keyword" data-i18n-placeholder="ai.searchPlaceholder" placeholder="搜索配置名称/厂商/模型" autocomplete="off">
+                            <button type="button" class="layui-btn layui-btn-sm" id="searchBtn" data-ui-action="search">{{ t('common.search') }}</button>
+                            <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="addAiConfigBtn" data-ui-action="add" data-permission="ai_config:add">{{ t('common.add') }}</button>
+                            <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="resetBtn" data-ui-action="reset">{{ t('common.reset') }}</button>
+                        </div>
+                        <table id="aiConfigTable" lay-filter="aiConfigTable"></table>
+                    </div>
+                    <div class="layui-tab-item">
+                        <div class="data-toolbar"><button type="button" class="layui-btn layui-btn-sm layui-btn-normal" data-add="prompts" data-permission="ai_config:add">{{ t('common.add') }} 提示词</button></div>
+                        <div class="cap-grid" id="grid-prompts" role="list"></div>
+                    </div>
+                    <div class="layui-tab-item">
+                        <div class="data-toolbar"><button type="button" class="layui-btn layui-btn-sm layui-btn-normal" data-add="skills" data-permission="ai_config:add">{{ t('common.add') }} 技能</button></div>
+                        <div class="cap-grid" id="grid-skills" role="list"></div>
+                    </div>
+                    <div class="layui-tab-item">
+                        <div class="data-toolbar"><button type="button" class="layui-btn layui-btn-sm layui-btn-normal" data-add="mcp-servers" data-permission="ai_config:add">{{ t('common.add') }} MCP</button></div>
+                        <div class="cap-grid" id="grid-mcp-servers" role="list"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
-</main>
+</div>
 
 <script type="text/html" id="capFormTpl">
     <form class="layui-form admin-dialog-form" lay-filter="capForm">
@@ -106,9 +141,7 @@
         </div>
         <div class="layui-form-item cap-extra" data-resource="mcp-servers">
             <label class="layui-form-label">传输方式</label>
-            <div class="layui-input-block">
-                <select name="transport"><option value="stdio">STDIO</option><option value="http">HTTP/SSE</option></select>
-            </div>
+            <div class="layui-input-block"><select name="transport"><option value="stdio">STDIO</option><option value="http">HTTP/SSE</option></select></div>
         </div>
         <div class="layui-form-item cap-extra" data-resource="mcp-servers">
             <label class="layui-form-label">启动命令</label>
@@ -133,9 +166,59 @@
     </form>
 </script>
 
+<script type="text/html" id="aiFormTpl">
+<div style="padding:20px 24px 8px;">
+    <div style="margin-bottom:14px;">
+        <div style="font-size:13px;color:var(--text-secondary);margin-bottom:8px;">{{ t('ai.selectProvider') || '快速选择厂商：' }}</div>
+        <div class="preset-grid" id="presetGrid">
+            <div class="preset-card" data-provider="openai"><div class="pc-name">OpenAI</div><div class="pc-model">gpt-4o-mini</div></div>
+            <div class="preset-card" data-provider="zhipu"><div class="pc-name">{{ t('ai.provider.zhipu') || '智谱 GLM' }}</div><div class="pc-model">glm-4-flash</div></div>
+            <div class="preset-card" data-provider="deepseek"><div class="pc-name">DeepSeek</div><div class="pc-model">deepseek-chat</div></div>
+            <div class="preset-card" data-provider="qwen"><div class="pc-name">{{ t('ai.provider.qwen') || '通义千问' }}</div><div class="pc-model">qwen-turbo</div></div>
+            <div class="preset-card" data-provider="moonshot"><div class="pc-name">Kimi</div><div class="pc-model">moonshot-v1-8k</div></div>
+            <div class="preset-card" data-provider="custom"><div class="pc-name">{{ t('ai.provider.custom') || '自定义' }}</div><div class="pc-model">{{ t('ai.manualInput') || '手动填写' }}</div></div>
+        </div>
+    </div>
+    <form class="layui-form ai-form" lay-filter="aiConfigForm">
+        <input type="hidden" name="id">
+        <input type="hidden" name="provider" value="custom">
+        <div class="layui-form-item">
+            <label class="layui-form-label">{{ t('ai.configName') }}</label>
+            <div class="layui-input-block"><input type="text" name="name" lay-verify="required" placeholder="{{ t('ai.configNamePlaceholder') }}" class="layui-input"></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">{{ t('ai.apiKey') }}</label>
+            <div class="layui-input-block"><input type="password" name="api_key" lay-verify="required" placeholder="{{ t('ai.apiKeyPlaceholder') }}" autocomplete="off" class="layui-input" lay-affix="eye"></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">{{ t('ai.baseUrl') }}</label>
+            <div class="layui-input-block"><input type="text" name="base_url" placeholder="{{ t('ai.baseUrlPlaceholder') }}" class="layui-input"></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">{{ t('ai.modelName') }}</label>
+            <div class="layui-input-block"><input type="text" name="model" lay-verify="required" placeholder="{{ t('ai.modelNamePlaceholder') }}" class="layui-input"></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">{{ t('ai.setDefault') }}</label>
+            <div class="layui-input-block ai-default-switch"><input type="checkbox" name="is_default" lay-skin="switch" lay-text="是|否" data-hint="{{ t('ai.setDefaultHint') }}"></div>
+        </div>
+    </form>
+</div>
+</script>
+
+<script type="text/html" id="operateTpl">
+    {{# var cu = (window.parent && window.parent.currentUser) || {}; var perms = cu.permissions || []; }}
+    {{# var actions = [{event: 'view', label: t('common.view'), className: 'layui-btn-primary'}]; }}
+    {{# if(LayuiUI.hasPerm('ai_config:edit')){ actions.push({event: 'edit', label: t('common.edit')}); } }}
+    {{# if(LayuiUI.hasPerm('ai_config:test')){ actions.push({event: 'test', label: t('ai.testConnection'), className: 'layui-btn-warm'}); } }}
+    {{# if(LayuiUI.hasPerm('ai_config:set_default')){ actions.push({event: 'setDefault', label: t('ai.setDefaultShort') || '设默认', className: 'layui-btn-normal'}); } }}
+    {{# if(LayuiUI.hasPerm('ai_config:delete')){ actions.push({event: 'del', label: t('common.delete'), className: 'layui-btn-danger'}); } }}
+    {{- LayuiUI.rowActions(actions) }}
+</script>
+
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.45"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.45"></script>
+<script src="/static/layui/js/common.js?v=3.1.46"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.46"></script>
 <script>
 I18N.getLang();
 document.documentElement.setAttribute('data-title-key', 'aiCapabilities.title');
@@ -146,18 +229,206 @@ I18N.applySourceTranslations(document.body);
 I18N.watchSourceTranslations();
 </script>
 <script>
-layui.use(['form', 'layer', 'jquery', 'element'], function () {
-    var form = layui.form, layer = layui.layer, $ = layui.jquery;
-    var currentResource = 'prompts';
+layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
+    var form = layui.form, table = layui.table, layer = layui.layer, $ = layui.jquery, element = layui.element;
     var rowsByResource = {prompts: [], skills: [], 'mcp-servers': []};
+    var resourceLoaded = {prompts: false, skills: false, 'mcp-servers': false};
+    var configLoaded = false;
+    var searchParams = {keyword: ''};
+
+    var PRESETS = {
+        openai: {base_url: '', model: 'gpt-4o-mini', placeholder: 'sk-xxx'},
+        zhipu: {base_url: 'https://open.bigmodel.cn/api/paas/v4/', model: 'glm-4-flash', placeholder: 'xxx.xxx'},
+        deepseek: {base_url: 'https://api.deepseek.com/v1/', model: 'deepseek-chat', placeholder: 'sk-xxx'},
+        qwen: {base_url: 'https://dashscope.aliyuncs.com/compatible-mode/v1/', model: 'qwen-turbo', placeholder: 'sk-xxx'},
+        moonshot: {base_url: 'https://api.moonshot.cn/v1/', model: 'moonshot-v1-8k', placeholder: 'sk-xxx'},
+        custom: {base_url: '', model: '', placeholder: ''}
+    };
+    var PROVIDER_LABELS = {
+        openai: 'OpenAI', zhipu: '智谱 GLM', deepseek: 'DeepSeek',
+        qwen: '通义千问', moonshot: 'Kimi', custom: '自定义'
+    };
 
     function esc(s) {
         return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
             return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
         });
     }
+    function escapeHtml(value) { return esc(value); }
 
-    function render(resource) {
+    function loadConfigTable() {
+        if (!LayuiUI || typeof LayuiUI.serverTable !== 'function') {
+            layer.msg('表格组件未就绪', {icon: 2});
+            return;
+        }
+        LayuiUI.serverTable({
+            elem: '#aiConfigTable',
+            url: '/admin/api/ai/config/list/',
+            method: 'get',
+            where: searchParams,
+            page: LayuiUI.standardPage(),
+            height: LayuiUI.listHeight(),
+            defaultToolbar: [],
+            cols: [[
+                {field: 'name', title: t('ai.configName'), minWidth: 120, templet: function (d) {
+                    return d.is_default
+                        ? escapeHtml(d.name) + ' <span class="default-badge">' + t('ai.default') + '</span>'
+                        : escapeHtml(d.name);
+                }},
+                {field: 'provider', title: t('ai.provider'), width: 110, templet: function (d) {
+                    var cls = 'provider-' + (d.provider || 'custom');
+                    var label = PROVIDER_LABELS[d.provider] || d.provider || t('ai.custom');
+                    return '<span class="provider-tag ' + cls + '">' + label + '</span>';
+                }},
+                {field: 'model', title: t('ai.modelName'), minWidth: 140, style: 'font-family:monospace;font-size:13px;'},
+                {field: 'base_url', title: t('ai.baseUrl'), minWidth: 160, templet: function (d) {
+                    return d.base_url
+                        ? '<span style="font-size:12px;color:var(--text-secondary);">' + escapeHtml(d.base_url) + '</span>'
+                        : '<span style="color:var(--text-muted);">' + t('ai.default') + '</span>';
+                }},
+                {field: 'api_key_set', title: t('ai.keyStatus'), width: 120, align: 'center', templet: function (d) {
+                    return d.api_key_set
+                        ? '<span style="color:#27c93f;">● ' + t('ai.configured') + '</span>'
+                        : '<span style="color:#ff5555;">● ' + t('ai.notConfigured') + '</span>';
+                }},
+                {field: 'create_time', title: t('common.createTime'), width: 180, align: 'center'},
+                {field: 'update_time', title: t('common.updateTime'), width: 180, align: 'center'},
+                {title: t('common.operation'), width: 170, align: 'center', fixed: 'right', toolbar: '#operateTpl'}
+            ]],
+            done: function () {
+                $('.layui-table-body .layui-table-cell').css('line-height', '28px');
+                if (typeof applyDataPermissions === 'function') applyDataPermissions($('.layui-table-body').closest('.layui-card-body')[0] || document.body);
+            }
+        });
+    }
+
+    function openConfigForm(data) {
+        var saving = false;
+        LayuiUI.dialog({
+            type: 1,
+            title: data ? t('common.edit') + ' AI ' + t('config.title') : t('ai.addConfig'),
+            area: ['580px', 'auto'],
+            maxHeight: '80vh',
+            tplId: 'aiFormTpl',
+            filter: 'aiConfigForm',
+            btn: [t('common.save'), t('common.cancel')],
+            btnAlign: 'r',
+            success: function (layero) {
+                var $layero = $(layero);
+                renderI18n();
+                I18N.applySourceTranslations(layero && layero[0] ? layero[0] : layero);
+                form.render(null, 'aiConfigForm');
+                $layero.find('.preset-card').on('click', function () {
+                    var provider = $(this).data('provider');
+                    $layero.find('.preset-card').removeClass('active');
+                    $(this).addClass('active');
+                    $layero.find('[name="provider"]').val(provider);
+                    var p = PRESETS[provider] || {};
+                    if (p.model) form.val('aiConfigForm', {base_url: p.base_url, model: p.model});
+                    if (p.base_url !== undefined) $layero.find('[name="base_url"]').val(p.base_url);
+                    if (p.placeholder) $layero.find('[name="api_key"]').attr('placeholder', p.placeholder);
+                    form.render('input', 'aiConfigForm');
+                });
+                if (data) {
+                    form.val('aiConfigForm', {
+                        id: data.id,
+                        name: data.name,
+                        provider: data.provider || 'custom',
+                        api_key: data.api_key_masked || '',
+                        base_url: data.base_url || '',
+                        model: data.model || '',
+                        is_default: data.is_default === true ? 'on' : ''
+                    });
+                    form.render(null, 'aiConfigForm');
+                    $layero.find('.preset-card[data-provider="' + (data.provider || 'custom') + '"]').addClass('active');
+                }
+            },
+            yes: function (index, layero) {
+                if (saving) return;
+                saving = true;
+                var fields = form.val('aiConfigForm');
+                if (!fields.name) { saving = false; layer.msg('请填写配置名称', {icon: 2}); return; }
+                if (!fields.api_key) { saving = false; layer.msg('请填写 API Key', {icon: 2}); return; }
+                if (!fields.model) { saving = false; layer.msg('请填写模型名称', {icon: 2}); return; }
+                fields.is_default = $(layero).find('[name="is_default"]').is(':checked');
+                postApi('/admin/api/ai/config/save/', fields, function (res) {
+                    saving = false;
+                    if (res.code !== 200) { layer.msg(res.msg || '保存失败', {icon: 2}); return; }
+                    layer.close(index); layer.msg(res.msg || '保存成功', {icon: 1}); loadConfigTable();
+                }).catch(function () { saving = false; });
+            }
+        });
+    }
+
+    function openConfigView(data) {
+        LayuiUI.dialog({
+            type: 1,
+            title: '查看 AI ' + t('config.title'),
+            area: ['580px', 'auto'],
+            content: '<div style="padding:20px 24px;">' +
+                '<div class="layui-form-item"><label class="layui-form-label">' + t('ai.configName') + '</label><div class="layui-input-block"><input type="text" value="' + escapeHtml(data.name || '') + '" class="layui-input" readonly></div></div>' +
+                '<div class="layui-form-item"><label class="layui-form-label">' + t('ai.provider') + '</label><div class="layui-input-block"><input type="text" value="' + escapeHtml(PROVIDER_LABELS[data.provider] || data.provider || '自定义') + '" class="layui-input" readonly></div></div>' +
+                '<div class="layui-form-item"><label class="layui-form-label">' + t('ai.apiKey') + '</label><div class="layui-input-block"><input type="text" value="' + escapeHtml(data.api_key_masked || '****') + '" class="layui-input" readonly></div></div>' +
+                '<div class="layui-form-item"><label class="layui-form-label">' + t('ai.baseUrl') + '</label><div class="layui-input-block"><input type="text" value="' + escapeHtml(data.base_url || '默认') + '" class="layui-input" readonly></div></div>' +
+                '<div class="layui-form-item"><label class="layui-form-label">' + t('ai.modelName') + '</label><div class="layui-input-block"><input type="text" value="' + escapeHtml(data.model || '') + '" class="layui-input" readonly></div></div>' +
+                '<div class="layui-form-item"><label class="layui-form-label">' + t('ai.setDefault') + '</label><div class="layui-input-block" style="padding-top:8px;"><span style="color:' + (data.is_default ? '#27c93f' : '#999') + ';">' + (data.is_default ? '✓ 是' : '✗ 否') + '</span></div></div>' +
+                '</div>',
+            btn: [t('common.close')],
+            btnAlign: 'r',
+            yes: function (idx) { layer.close(idx); }
+        });
+    }
+
+    $('#searchBtn').on('click', function () {
+        searchParams.keyword = $('#searchInput').val().trim();
+        loadConfigTable();
+    });
+    $('#resetBtn').on('click', function () {
+        $('#searchInput').val('');
+        searchParams.keyword = '';
+        loadConfigTable();
+    });
+    $('#searchInput').on('keypress', function (e) {
+        if (e.which === 13) $('#searchBtn').click();
+    });
+    $('#addAiConfigBtn').on('click', function () { openConfigForm(null); });
+
+    table.on('tool(aiConfigTable)', function (obj) {
+        var d = obj.data;
+        if (obj.event === 'view') openConfigView(d);
+        else if (obj.event === 'edit') openConfigForm(d);
+        else if (obj.event === 'del') {
+            layer.confirm('确认删除配置 <b>' + esc(d.name) + '</b>？', {icon: 3, title: '删除确认', btn: ['确认删除', '取消']}, function (idx) {
+                deleteApi('/admin/api/ai/config/' + d.id + '/delete/', function (res) {
+                    layer.close(idx);
+                    layer.msg(res.msg || '已删除', {icon: res.code === 200 ? 1 : 2});
+                    if (res.code === 200) loadConfigTable();
+                });
+            });
+        } else if (obj.event === 'setDefault') {
+            postApi('/admin/api/ai/config/' + d.id + '/set-default/', {}, function (res) {
+                layer.msg(res.msg || '已设为默认分析模型', {icon: res.code === 200 ? 1 : 2});
+                if (res.code === 200) loadConfigTable();
+            });
+        } else if (obj.event === 'test') {
+            var loadIdx = layer.load(1);
+            postApi('/admin/api/ai/config/test/', {id: d.id}, function (res) {
+                layer.close(loadIdx);
+                if (res.code === 200) {
+                    layer.msg('✓ 连接成功，模型: ' + ((res.data && res.data.model) || '') + '，回复: ' + ((res.data && res.data.reply) || ''), {icon: 1, time: 4000});
+                } else {
+                    var errorMsg = res.msg || '连接失败';
+                    if (errorMsg.length > 100 || errorMsg.indexOf('\n') !== -1) {
+                        layer.alert('✗ 连接测试失败\n\n' + errorMsg, {icon: 2, title: '连接失败', area: ['500px', 'auto'], shadeClose: true});
+                    } else {
+                        layer.msg('✗ 失败：' + errorMsg, {icon: 2, time: 5000});
+                    }
+                }
+            });
+        }
+    });
+
+    function renderResource(resource) {
         var rows = rowsByResource[resource] || [];
         var host = document.getElementById('grid-' + resource);
         if (!rows.length) {
@@ -182,22 +453,22 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
         if (typeof applyDataPermissions === 'function') applyDataPermissions(host);
     }
 
-    function load(resource) {
+    function loadResource(resource) {
         getApi('/admin/api/ai/' + resource + '/?page=1&page_size=100', function (res) {
             if (res.code !== 200) { layer.msg(res.msg || '加载失败', {icon: 2}); return; }
             rowsByResource[resource] = (res.data && res.data.list) || [];
             if (res.data && res.data.total > rowsByResource[resource].length) {
                 layer.msg(t('common.loadMoreHint', [res.data.page_size]), {icon: 0});
             }
-            render(resource);
+            renderResource(resource);
         });
     }
 
-    function openForm(resource, row) {
+    function openCapForm(resource, row) {
         var saving = false;
         LayuiUI.dialog({
             title: row ? '编辑' : '新增',
-            area: ['620px', '680px'],
+            area: ['620px', 'auto'],
             maxHeight: '80vh',
             standard: true,
             tplId: 'capFormTpl',
@@ -224,13 +495,13 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
                 postApi('/admin/api/ai/' + resource + '/save/', data, function (res) {
                     saving = false;
                     if (res.code !== 200) { layer.msg(res.msg || '保存失败', {icon: 2}); return; }
-                    layer.close(index); layer.msg('保存成功', {icon: 1}); load(resource);
+                    layer.close(index); layer.msg('保存成功', {icon: 1}); loadResource(resource);
                 }).catch(function () { saving = false; });
             }
         });
     }
 
-    $('[data-add]').on('click', function () { openForm($(this).data('add'), null); });
+    $('[data-add]').on('click', function () { openCapForm($(this).data('add'), null); });
 
     ['prompts', 'skills', 'mcp-servers'].forEach(function (r) {
         document.getElementById('grid-' + r).addEventListener('click', function (e) {
@@ -238,13 +509,13 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
             if (!btn) return;
             var row = rowsByResource[r][Number(btn.getAttribute('data-edit') || btn.getAttribute('data-del') || btn.getAttribute('data-render'))];
             if (!row) return;
-            if (btn.hasAttribute('data-edit')) openForm(r, row);
+            if (btn.hasAttribute('data-edit')) openCapForm(r, row);
             else if (btn.hasAttribute('data-del')) {
                 layer.confirm('确认删除 ' + esc(row.name) + '？', function (idx) {
                     deleteApi('/admin/api/ai/' + r + '/' + row.id + '/delete/', function (res) {
                         layer.close(idx);
                         layer.msg(res.msg || '已删除', {icon: res.code === 200 ? 1 : 2});
-                        if (res.code === 200) load(r);
+                        if (res.code === 200) loadResource(r);
                     });
                 });
             } else if (btn.hasAttribute('data-render')) {
@@ -262,11 +533,24 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
         });
     });
 
-    layui.element.on('tab(capTab)', function (data) {
-        currentResource = $(this).attr('data-resource');
-        load(currentResource);
+    var tabIndex = {config: 0, prompts: 1, skills: 2, 'mcp-servers': 3};
+    function activateTab(key) {
+        if (key === 'config') {
+            if (!configLoaded) { loadConfigTable(); configLoaded = true; }
+            return;
+        }
+        if (!resourceLoaded[key]) { loadResource(key); resourceLoaded[key] = true; }
+    }
+    element.on('tab(capTab)', function () {
+        var key = $(this).attr('data-tab') || 'config';
+        activateTab(key);
+        if (location.hash !== '#' + key) history.replaceState(null, '', '#' + key);
     });
-    load('prompts');
+    var initial = (location.hash || '#config').replace('#', '');
+    if (!tabIndex[initial]) initial = 'config';
+    element.tabChange('capTab', tabIndex[initial]);
+    activateTab(initial);
+    if (typeof applyDataPermissions === 'function') applyDataPermissions(document.body);
 });
 </script>
 </body>

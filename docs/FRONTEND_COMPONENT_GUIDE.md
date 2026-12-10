@@ -107,7 +107,7 @@ LayuiUI.table({elem: '#treeTable', data: rows, page: false, cols: [cols]});
 - 树形菜单
 - ABAC 策略卡片列表
 - 组织节点树
-- AI 配置全集列表
+- AI 能力 → 模型配置列表
 - 详情内嵌表格
 - 明确要求一次展示全部数据的页面
 
@@ -248,7 +248,7 @@ LayuiUI.dialog({
 
 | 页面类型 | 示例 | 标准 |
 |---|---|---|
-| 普通单表列表 | 用户、角色、配置、日志、权限目录、服务器、AI 配置、会员等级、岗位 | `LayuiUI.listHeight()` |
+| 普通单表列表 | 用户、角色、配置、日志、权限目录、服务器、AI 能力 → 模型配置、会员等级、岗位 | `LayuiUI.listHeight()` |
 | 双栏数据管理 | 部门、地区 | `LayuiUI.listHeight()` + 全高 `.data-layout` |
 | 树形/字典双栏 | 菜单、字典 | `LayuiUI.listHeight()` |
 | 例外页面 | 仪表盘、个人中心、日志分析 | 不使用列表高度标准 |
