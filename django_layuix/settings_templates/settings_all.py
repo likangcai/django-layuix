@@ -56,8 +56,8 @@ MIDDLEWARE = [
     'django_layuix.rbac.middleware.ForceUtf8Middleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.locale.LocaleMiddleware',
-    'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
+    'django.middleware.common.CommonMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     # 注意：不要加 XFrameOptionsMiddleware，否则侧边菜单 iframe 无法显示
@@ -117,7 +117,7 @@ AUTH_PASSWORD_VALIDATORS = [
 # Internationalization
 # https://docs.djangoproject.com/en/6.1/topics/i18n/
 
-LANGUAGE_CODE = 'en-us'
+LANGUAGE_CODE = 'zh-hans'
 
 TIME_ZONE = 'UTC'
 
@@ -135,11 +135,7 @@ STATIC_URL = 'static/'
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
-MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
-    },
-}
+EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 
 # ============================================================
 # django-layuix 核心 RBAC 配置（均有默认值，可按需删减）
@@ -189,6 +185,7 @@ LAYUIX_OPS_AUDIT_OUTPUT_LIMIT = 2000
 LAYUIX_TRUST_X_FORWARDED_FOR = False
 LAYUIX_ARQ_REDIS_URL = os.environ.get('LAYUIX_ARQ_REDIS_URL', 'redis://127.0.0.1:6379/0')
 LAYUI_AI_MODEL = 'gpt-4o-mini'
+LAYUI_AI_BASE_URL = ''
 LAYUI_AI_API_KEY = os.environ.get('LAYUI_AI_API_KEY', '')
 # LAYUIX_MESSAGE_ALLOWED_HOSTS = ['hooks.example.com']
 

@@ -879,3 +879,15 @@ msgstr "Operation successful"
 
 msgid "操作失败: %(error)s"
 msgstr "Operation failed: %(error)s"
+
+msgid "加载中..."
+msgstr "Loading..."
+
+msgid "重试"
+msgstr "Retry"
+
+msgid "加载失败"
+msgstr "Load failed"
+
+msgid "加载超时"
+msgstr "Load timeout"

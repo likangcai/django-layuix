@@ -9,6 +9,15 @@
 
 ## [Unreleased]
 
+## [3.1.38] - 2026-12-09
+
+### 🧩 分场景模式一致性修复
+- 🔴 **未安装 App 的 API 不再注册** — rbac/ai 模式不再注册 `/admin/api/ops/*`，避免访问未迁移的 `ops_*` 表返回 500
+- 🟠 **菜单种子按模式过滤** — `init_menu` 按已安装 App 写入 ops/AI 菜单与按钮，消除“菜单可见但 API 404”的能力泄漏
+- 🟡 **模板可编译** — 修复 `admin/t.html` 缺少 `{% load i18n %}`、`admin/change_list.html` 中非法的 `{{ t("...") }}` 写法，并补 4 条英文译文重编译 `.mo`
+- 🟡 **配置模板一致性** — rbac/ops/ai/all 中间件顺序与实际运行一致；`LANGUAGE_CODE` 与运行时一致；`MAILERS` 改为 Django 标准 `EMAIL_BACKEND`；all 模板补 `LAYUI_AI_BASE_URL`，示例补 `LAYUI_ALLOW_REGISTRATION`
+- 🟡 **文档与测试** — 模板 README 明确 XFrameOptions 取舍与 App 过滤行为；新增 3 项模式一致性回归测试
+
 ## [3.1.37] - 2026-12-09
 
 ### 📝 配置文档补齐

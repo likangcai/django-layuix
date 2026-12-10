@@ -80,8 +80,8 @@ MIDDLEWARE = [
     'django_layuix.rbac.middleware.ForceUtf8Middleware',  # 强制 UTF-8 编码，解决中文乱码
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.locale.LocaleMiddleware',     # 国际化（rbac apps.py 会自动注入，手动加也没问题）
-    'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
+    'django.middleware.common.CommonMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     # 注意：不加 XFrameOptionsMiddleware，否则侧边菜单 iframe 无法显示
@@ -221,6 +221,7 @@ LAYUIX_TOKEN_CACHE_PREFIX = 'layuix:auth:'
 # 后台 API 写请求必须使用 Authorization: Bearer 或 X-Token，登录/注册除外
 LAYUIX_REQUIRE_TOKEN_FOR_WRITES = True
 LAYUI_RBAC_ALLOW_UNREGISTERED_PERMISSIONS = False
+LAYUI_ALLOW_REGISTRATION = False
 
 # 默认不初始化 61 万条村/社区数据；需要完整数据时设为 True 或执行
 # python manage.py load_regions --include-villages

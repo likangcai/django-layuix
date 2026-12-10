@@ -6273,7 +6273,8 @@ class RuntimeGovernanceTests(TestCase):
                 "os.environ.get('DJANGO_SECRET_KEY'",
                 "DEBUG = os.environ.get('DJANGO_DEBUG', '0') == '1'",
                 "os.environ.get('DJANGO_ALLOWED_HOSTS'",
-                "AUTH_PASSWORD_VALIDATORS = [", "MAILERS = {",
+                "AUTH_PASSWORD_VALIDATORS = [",
+                "EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'",
             ):
                 self.assertIn(official, src, filename)
             # 非主题场景必须定义 UserProfile，否则与 auth.User 冲突 E304
@@ -6416,11 +6417,12 @@ class RuntimeGovernanceTests(TestCase):
         from django.urls import resolve, Resolver404
         from .apps import RbacConfig
 
-        # AI 路由注册前必须检查 INSTALLED_APPS（避免未装 ai app 时 500）
+        # 可选 App 路由注册前必须检查 app registry（避免未迁移时访问不存在表）
         import inspect
         from . import apps as rbac_apps
         src = inspect.getsource(rbac_apps)
-        self.assertIn("django_settings.INSTALLED_APPS", src)
+        self.assertIn("django_apps.is_installed(app_name)", src)
+        self.assertIn("django_apps.is_installed('django_layuix.ops')", src)
         self.assertIn("django_layuix.ai", src)
 
         # 跨站 iframe 开关：SameSite=None 必须配 Secure
@@ -9915,7 +9917,7 @@ class ReviewRegressionTests(TestCase):
 
 
 class ConfigurableLimitsTests(TestCase):
-    """3.1.37：原硬编码阈值可通过 settings 覆盖，默认值保持兼容。"""
+    """3.1.38：原硬编码阈值可通过 settings 覆盖，默认值保持兼容。"""
 
     def test_pagination_limits_follow_settings(self):
         from .pagination import paginate_list
@@ -9978,7 +9980,7 @@ class ConfigurableLimitsTests(TestCase):
 
 
 class HardeningRegressionTests(TestCase):
-    """3.1.37：fail-closed、错误回显与示例密钥加固。"""
+    """3.1.38：fail-closed、错误回显与示例密钥加固。"""
 
     def test_plugin_state_lookup_failure_hides_plugin_menus(self):
         from .engine import get_effective_permissions, visible_menu_queryset
@@ -10316,3 +10318,41 @@ class I18nCompletenessTests(TestCase):
             for msgid in sorted(msgids):
                 with self.subTest(msgid=msgid):
                     self.assertNotEqual(gettext(msgid), msgid)
+
+
+class ModeConsistencyTests(TestCase):
+    """分场景模式一致性：模板可编译、路由与菜单不泄漏未安装 App 能力。"""
+
+    def test_all_django_templates_compile(self):
+        from django.template.loader import get_template
+
+        templates = Path(__file__).resolve().parents[1] / 'templates'
+        for path in sorted(templates.rglob('*.html')):
+            name = str(path.relative_to(templates)).replace('\\', '/')
+            with self.subTest(template=name):
+                get_template(name)
+
+    def test_ops_routes_require_installed_ops_app(self):
+        from django.contrib import admin
+
+        def installed(name):
+            return name not in (
+                'django_layuix.ops', 'django_layuix.ai', 'django_layuix.apps.AIConfig'
+            )
+
+        with mock.patch('django.apps.apps.is_installed', side_effect=installed):
+            patterns = [str(url.pattern) for url in admin.site.get_urls()]
+        self.assertNotIn('api/ops/', patterns)
+        self.assertNotIn('api/ai/', patterns)
+
+    def test_init_menu_skips_menus_for_missing_apps(self):
+        from django.core.management import call_command
+
+        def installed(name):
+            return name not in ('django_layuix.ops', 'django_layuix.ai')
+
+        with mock.patch('django.apps.apps.is_installed', side_effect=installed):
+            call_command('init_menu', verbosity=0)
+        self.assertFalse(Menu.objects.filter(
+            name__in=['服务器管理', 'AI 配置', 'AI 能力', '监控平台', '运维自动化']
+        ).exists())

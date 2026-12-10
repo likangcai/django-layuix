@@ -88,7 +88,7 @@
         hideLoading();
         var overlay = document.createElement('div');
         overlay.className = 'ajax-state-overlay';
-        overlay.innerHTML = '<div class="loading-state"><i class="layui-icon layui-icon-loading"></i><p>{{ t("common.loading") }}</p></div>';
+        overlay.innerHTML = '<div class="loading-state"><i class="layui-icon layui-icon-loading"></i><p>{% translate "加载中..." %}</p></div>';
         container.prepend(overlay);
     }
 
@@ -101,8 +101,8 @@
         hideLoading();
         var overlay = document.createElement('div');
         overlay.className = 'ajax-state-overlay';
-        overlay.innerHTML = '<div class="error-state"><i class="layui-icon layui-icon-close-fill"></i><p></p><button type="button" class="layui-btn layui-btn-sm layui-btn-primary">{{ t("common.retry") }}</button></div>';
-        overlay.querySelector('p').textContent = message || '{{ t("common.loadFailed") }}';
+        overlay.innerHTML = '<div class="error-state"><i class="layui-icon layui-icon-close-fill"></i><p></p><button type="button" class="layui-btn layui-btn-sm layui-btn-primary">{% translate "重试" %}</button></div>';
+        overlay.querySelector('p').textContent = message || '{% translate "加载失败" %}';
         overlay.querySelector('button').addEventListener('click', function() { navigate(url); });
         container.prepend(overlay);
     }
@@ -175,19 +175,19 @@
                         return;
                     }
                 } else {
-                    showError(url, '{{ t("common.loadFailed") }} (' + xhr.status + ')');
+                    showError(url, '{% translate "加载失败" %} (' + xhr.status + ')');
                 }
             } catch(e) {
-                showError(url, '{{ t("common.loadFailed") }}');
+                showError(url, '{% translate "加载失败" %}');
             }
         };
 
         xhr.onerror = function() {
-            showError(url, '{{ t("common.loadFailed") }}');
+            showError(url, '{% translate "加载失败" %}');
         };
 
         xhr.ontimeout = function() {
-            showError(url, '{{ t("common.loadTimeout") }}');
+            showError(url, '{% translate "加载超时" %}');
         };
 
         xhr.send();

@@ -552,6 +552,10 @@ class Command(BaseCommand):
             profile.permission = 'profile:view'
             profile.save(update_fields=['permission'])
 
+        from django.apps import apps as django_apps
+        ops_installed = django_apps.is_installed('django_layuix.ops')
+        ai_installed = django_apps.is_installed('django_layuix.ai')
+
         specs = [
             ('用户管理', '权限管理', 1, None, None),
             ('角色管理', '权限管理', 2, None, None),
@@ -585,6 +589,12 @@ class Command(BaseCommand):
             ('会员等级', '数据管理', 3, None, None),
             ('批量任务', '数据管理', 4, None, None),
         ]
+        if not ops_installed:
+            specs = [item for item in specs if item[0] not in (
+                '服务器管理', '监控平台', '运维自动化'
+            )]
+        if not ai_installed:
+            specs = [item for item in specs if item[0] not in ('AI 配置', 'AI 能力')]
         for name, group_name, sort, display_zh, display_en in specs:
             menu, _ = self._get_or_create_menu(name=name)
             parent = groups.get(group_name)
@@ -832,6 +842,10 @@ class Command(BaseCommand):
 
     def _init_menus(self, force=False):
         """初始化菜单数据"""
+        from django.apps import apps as django_apps
+        ops_installed = django_apps.is_installed('django_layuix.ops')
+        ai_installed = django_apps.is_installed('django_layuix.ai')
+
         # 创建菜单
         # （名称、英文名、中文名、图标、路径、菜单类型、排序、上级名称或空）
         # menu_type: 1=目录, 2=菜单
@@ -882,6 +896,19 @@ class Command(BaseCommand):
             ('字典管理', 'Dictionary', '字典管理', 'layui-icon-read', '/data/dictionary', 2, 1, '数据管理'),
             ('批量任务', 'Batch Tasks', '批量任务', 'layui-icon-table', '/static/layui/pages/batch-task.html', 2, 4, '数据管理'),
         ]
+
+        # 只写入当前模式真正安装的 App 所提供的菜单，避免 rbac/ops/ai 分场景模板
+        # 出现“菜单可见但 API 404/500”的能力泄漏。
+        if not ops_installed:
+            menus_data = [
+                item for item in menus_data
+                if item[0] not in ('服务器管理', '监控平台', '运维自动化')
+            ]
+        if not ai_installed:
+            menus_data = [
+                item for item in menus_data
+                if item[0] not in ('AI 配置', 'AI 能力')
+            ]
 
         created = {}
         for name, name_en, name_zh_hans, icon, path, menu_type, sort, parent_name in menus_data:
@@ -999,21 +1026,25 @@ class Command(BaseCommand):
             ('新增配置', 'Add Config', '新增配置', created['系统配置'], 'config:add', 1),
             ('编辑配置', 'Edit Config', '编辑配置', created['系统配置'], 'config:edit', 2),
             ('删除配置', 'Delete Config', '删除配置', created['系统配置'], 'config:delete', 3),
-            # 服务器管理下：查看、新增、编辑、删除、查看日志、终端
-            ('查看服务器', 'View Servers', '查看服务器', created['服务器管理'], 'server:view', 0),
-            ('新增服务器', 'Add Server', '新增服务器', created['服务器管理'], 'server:add', 1),
-            ('编辑服务器', 'Edit Server', '编辑服务器', created['服务器管理'], 'server:edit', 2),
-            ('删除服务器', 'Delete Server', '删除服务器', created['服务器管理'], 'server:delete', 3),
-            ('查看日志', 'View Log', '查看日志', created['服务器管理'], 'server:view_log', 4),
-            ('终端连接', 'Terminal', '终端连接', created['服务器管理'], 'server:terminal', 5),
-            # AI 配置下：查看、新增、编辑、删除、测试连接、设默认
-            ('查看 AI 配置', 'View AI Config', '查看 AI 配置', created['AI 配置'], 'ai_config:view', 0),
-            ('新增 AI 配置', 'Add AI Config', '新增 AI 配置', created['AI 配置'], 'ai_config:add', 1),
-            ('编辑 AI 配置', 'Edit AI Config', '编辑 AI 配置', created['AI 配置'], 'ai_config:edit', 2),
-            ('删除 AI 配置', 'Delete AI Config', '删除 AI 配置', created['AI 配置'], 'ai_config:delete', 3),
-            ('测试连接', 'Test Connection', '测试连接', created['AI 配置'], 'ai_config:test', 4),
-            ('设为默认', 'Set Default', '设为默认', created['AI 配置'], 'ai_config:set_default', 5),
         ]
+        if ops_installed and '服务器管理' in created:
+            buttons_data.extend([
+                ('查看服务器', 'View Servers', '查看服务器', created['服务器管理'], 'server:view', 0),
+                ('新增服务器', 'Add Server', '新增服务器', created['服务器管理'], 'server:add', 1),
+                ('编辑服务器', 'Edit Server', '编辑服务器', created['服务器管理'], 'server:edit', 2),
+                ('删除服务器', 'Delete Server', '删除服务器', created['服务器管理'], 'server:delete', 3),
+                ('查看日志', 'View Log', '查看日志', created['服务器管理'], 'server:view_log', 4),
+                ('终端连接', 'Terminal', '终端连接', created['服务器管理'], 'server:terminal', 5),
+            ])
+        if ai_installed and 'AI 配置' in created:
+            buttons_data.extend([
+                ('查看 AI 配置', 'View AI Config', '查看 AI 配置', created['AI 配置'], 'ai_config:view', 0),
+                ('新增 AI 配置', 'Add AI Config', '新增 AI 配置', created['AI 配置'], 'ai_config:add', 1),
+                ('编辑 AI 配置', 'Edit AI Config', '编辑 AI 配置', created['AI 配置'], 'ai_config:edit', 2),
+                ('删除 AI 配置', 'Delete AI Config', '删除 AI 配置', created['AI 配置'], 'ai_config:delete', 3),
+                ('测试连接', 'Test Connection', '测试连接', created['AI 配置'], 'ai_config:test', 4),
+                ('设为默认', 'Set Default', '设为默认', created['AI 配置'], 'ai_config:set_default', 5),
+            ])
         for btn_name, btn_name_en, btn_name_zh_hans, parent_menu, permission, sort in buttons_data:
             btn, is_new = self._get_or_create_menu(
                 name=btn_name,

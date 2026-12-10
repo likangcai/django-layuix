@@ -46,6 +46,7 @@ python manage.py runserver
 - 不需要 `AUTH_USER_MODEL`、`migrate init_menu`
 - 公共能力：仪表盘（系统监控）+ 内置浅色/深色/高对比度切换（仅前端 localStorage，不写数据库）
 - 主题编辑器、系统配置等“系统管理”页面依赖 `django_layuix.rbac` 的菜单与 `theme:*` 权限，主题-only 模式下不可用
+- `init_menu` 会按已安装 App 过滤 ops/AI 菜单与按钮；rbac/ai 模式不会注册未安装 ops 的 `/api/ops/*` 路由，ops 模式不会注册未安装 ai 的 `/api/ai/*` 路由
 
 ### 运维 / 全部
 
@@ -62,7 +63,7 @@ python manage.py runserver
 
 ## 模板设计说明
 
-【事实】**每个场景模板以 `django-admin startproject` 官方配置为基准，保留其结构**（INSTALLED_APPS / MIDDLEWARE / 末尾追加 layui 配置），每个配置项在单文件内只定义一次，无重复覆盖；其中 `SECRET_KEY` / `DEBUG` / `ALLOWED_HOSTS` 改为环境变量驱动，避免使用占位密钥或默认开启调试。
+【事实】**每个场景模板以 `django-admin startproject` 官方配置为基准，保留其结构**（INSTALLED_APPS / MIDDLEWARE / 末尾追加 layui 配置），每个配置项在单文件内只定义一次，无重复覆盖；其中 `SECRET_KEY` / `DEBUG` / `ALLOWED_HOSTS` 改为环境变量驱动，避免使用占位密钥或默认开启调试。**刻意移除官方默认的 `XFrameOptionsMiddleware`**，因为后台菜单页使用同站 iframe；如需跨站嵌入，用 `LAYUIX_IFRAME_CROSS_ORIGIN=True` 并自行评估点击劫持风险。
 
 【判断】全部行为配置项没有写进模板：常用展示项（LAYUI_CONFIG）与 Token/安全项显式给出；高级项（iframe、代理信任、cron 等）以注释形式列出或指向 `docs/CONFIG_REFERENCE.md`。全部铺开会让模板臃肿，反而增加阅读负担。
 

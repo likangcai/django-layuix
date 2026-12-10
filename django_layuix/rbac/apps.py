@@ -202,24 +202,27 @@ class RbacConfig(AppConfig):
 
         def patched_get_urls():
             urls = original_get_urls()
+            from django.apps import apps as django_apps
             # 插件 URL 来自可变注册表：热安装/卸载后无需重启即可生效。
             from .plugins import get_plugin_urlpatterns
             custom_urls = list(get_plugin_urlpatterns())
             custom_urls.append(
                 path('api/rbac/', include((rbac_urls.urlpatterns, 'rbac'))),
             )
-            try:
-                from django_layuix.ops import urls as ops_urls
-                custom_urls.append(
-                    path('api/ops/', include((ops_urls.urlpatterns, 'ops')))
-                )
-            except (ImportError, ModuleNotFoundError):
-                pass
+            # 仅在 ops App 真正安装时注册；Python 包可导入不等于迁移已执行，
+            # 否则 /api/ops/* 会访问不存在的 ops_* 表并返回 500。
+            if django_apps.is_installed('django_layuix.ops'):
+                try:
+                    from django_layuix.ops import urls as ops_urls
+                    custom_urls.append(
+                        path('api/ops/', include((ops_urls.urlpatterns, 'ops')))
+                    )
+                except (ImportError, ModuleNotFoundError):
+                    pass
             # AI 路由只在 ai App 真正安装时注册；否则 /api/ai/* 会访问
             # 未创建的 ai_* 表并返回 500。
-            from django.conf import settings as django_settings
             if any(
-                app_name in django_settings.INSTALLED_APPS
+                django_apps.is_installed(app_name)
                 for app_name in ('django_layuix.ai', 'django_layuix.apps.AIConfig')
             ):
                 try:
