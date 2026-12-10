@@ -248,7 +248,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.40',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.41',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -366,7 +366,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.40） |
+| `system_version` | 版本号 | 包版本（当前 3.1.41） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -1482,7 +1482,7 @@ django-layuix 支持中英文双语，分两层实现：
 
 ### 浅色/深色/高对比度三套主题
 
-> **版本**: 3.1.40+ | **更新**: 2026-12-09
+> **版本**: 3.1.41+ | **更新**: 2026-12-09
 
 django-layuix 内置浅色、深色、高对比度三套主题切换功能：
 
@@ -1539,7 +1539,7 @@ django-layuix 内置浅色、深色、高对比度三套主题切换功能：
 | L2 | **RBAC 引擎**（用户/角色/菜单/权限/Token/多租户/OAuth2/消息推送等） | 再加 `django_layuix.rbac` + `AUTH_USER_MODEL` | 无 | 🔵 按需 |
 | L3 | 服务器管理 + 日志查看 + 批量执行 + ARQ 定时任务 | 再加 `django_layuix.ops` | `paramiko`/`arq`（`[ops]`） | 🔵 可选 |
 | L3 | Web SSH 终端 | 同上 | `webssh`（`[ops]`）+ 运行 wssh 服务 | 🔵 可选 |
-| L3 | AI 日志分析 | 同上（AI 代码在 ops 内） | `openai`（`[ai]`）+ 配置 AI Key | 🔵 可选 |
+| L3 | AI 日志分析 | 再加 `django_layuix.ai`（无需 ops） | `openai`（`[ai]`）+ 配置 AI Key | 🔵 可选 |
 
 > **说明**：
 > - ✅ **最低要求**：只需皮肤时，`django_layuix` 单个 App 即可，无需 `AUTH_USER_MODEL` 切换、无需 `init_menu`
@@ -1619,8 +1619,8 @@ INSTALLED_APPS = [
 
 > **⚠️ 关键点**：
 > - `'django_layuix'` 必须在 `django.contrib.admin` **之前**
-> - `'django_layuix.rbac'` 是 **必需组件**（不是可选的），缺少它会导致所有 API 返回 404
-> - 如果缺少 `'django_layuix.rbac'`，前端页面将无法获取用户信息、菜单数据、系统配置
+> - 仅启用 L1 主题-only 时**不需要** `'django_layuix.rbac'`；启用 L2+ RBAC 能力时它才是必需底座
+> - 缺少 `'django_layuix.rbac'` 且启用了 L2+ 页面时，用户信息、菜单与系统配置 API 将不可用
 
 **Step 2: 执行数据库迁移**
 ```bash

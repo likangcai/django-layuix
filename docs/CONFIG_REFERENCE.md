@@ -2,7 +2,7 @@
 
 作者：影子（Yingzi）　版本：v1.3　日期：2026-12-09
 
-适用版本：django-layuix 3.1.40+
+适用版本：django-layuix 3.1.41+
 
 ## 1. 配置来源与优先级
 
@@ -74,7 +74,7 @@
 | `LAYUI_RBAC_SEED_VILLAGES` | `False` | `django_layuix\rbac\management\commands\init_menu.py` | ✅ |
 | `LAYUI_VERSION` | `'2.13.9'` | `django_layuix\templatetags\layui_tags.py` | ✅ |
 
-### 3.1 可调阈值（3.1.40 新增，默认值与旧版本行为一致）
+### 3.1 可调阈值（3.1.29 起提供，默认值与旧版本行为一致）
 
 | 配置项 | 默认值 | 用途 | 代码位置 |
 |---|---|---|---|
@@ -113,7 +113,7 @@
 
 - `LAYUIX_ENABLE_MULTI_TENANT=False`（默认）：单租户模式。`get_active_tenant_id()` 不采信会话/令牌里的 `tenant_id`，只回退用户有效默认租户或最早租户；`can_access_tenant()` 直接放行，批量任务按 `tenant_key=''` 过滤。
 - `LAYUIX_ENABLE_MULTI_TENANT=True`：多租户模式。会话与令牌中的租户声明必须经 `can_access_tenant()` 复核；普通用户只能访问已加入且启用的租户，超级管理员可访问全部启用租户；越权返回 403。
-- 详见 `docs/MULTI_TENANT_GUIDE.md`。开启后请勿再依赖全局 `tenant_key=''` 数据视图。
+- 详见 `MULTI_TENANT_GUIDE.md`。开启后请勿再依赖全局 `tenant_key=''` 数据视图。
 
 #### 登录失败限流
 
@@ -154,7 +154,7 @@
 
 【事实】`example/.env.example` 已列出 `DJANGO_SECRET_KEY` / `DJANGO_DEBUG` / `DJANGO_ALLOWED_HOSTS` / `LAYUIX_ALLOW_LEGACY_TOKEN`；示例工程未设置 `DJANGO_SECRET_KEY` 时只生成进程内临时密钥，不能用于生产。
 
-【事实】`LAYUIX_OPS_FERNET_KEY` 为主密钥（加密），`LAYUIX_OPS_FERNET_OLD_KEYS` 为历史密钥（仅解密，逗号分隔），详见 `docs/OPS_AI_INTEGRATION.md`。
+【事实】`LAYUIX_OPS_FERNET_KEY` 为主密钥（加密），`LAYUIX_OPS_FERNET_OLD_KEYS` 为历史密钥（仅解密，逗号分隔），详见 `OPS_AI_INTEGRATION.md`。
 
 【事实】示例默认 SQLite；MySQL 通过 `LAYUIX_DB_*` 环境变量配置，参见 `example/.env.example`。
 

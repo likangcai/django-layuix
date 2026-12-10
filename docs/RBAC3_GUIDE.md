@@ -17,7 +17,7 @@
 | RBAC1 | 角色继承 | `Role.parent_roles` 多父节点 DAG，权限沿父链展开 |
 | RBAC2 | 约束 | SSD/DSD 互斥、前置角色、角色人数上限、用户角色数上限 |
 | RBAC3 | RBAC1 + RBAC2 | 上述能力叠加，权限判定统一走 `rbac/engine.py` |
-| RBAC4（项目扩展） | RBAC3 + 权限级互斥 + Token + 插件化 | 见 `docs/TOKEN_AUTH_GUIDE.md`、`docs/PLUGIN_GUIDE.md` |
+| RBAC4（项目扩展） | RBAC3 + 权限级互斥 + Token + 插件化 | 见 `TOKEN_AUTH_GUIDE.md`、`PLUGIN_GUIDE.md` |
 
 【判断】无继承、无约束时，行为与升级前完全一致：未配置 DSD 时默认激活全部已分配角色。
 
@@ -29,11 +29,13 @@ python manage.py init_menu
 python manage.py collectstatic --noinput
 ```
 
-当前 RBAC 迁移为增量迁移链 `0001_initial` 至 `0012_add_allow_registration_config`（含 `0011_config_is_default`）；升级时直接执行 `migrate`，无需重建旧库。回滚时按目标迁移号执行，例如：
+当前 RBAC 迁移为增量迁移链 `0001_initial` 至 `0017_plugin_schema_hardening`；升级时直接执行 `migrate`，无需重建旧库。回滚时按目标迁移号执行，例如回滚到 0016：
 
 ```bash
-python manage.py migrate django_layuix_rbac 0011
+python manage.py migrate django_layuix_rbac 0016
 ```
+
+> 回滚会丢弃目标号之后的迁移数据与结构变化（如 0017 的插件索引与状态约束），请先备份数据库。
 
 > 回滚前请先清空互斥组、前置角色及角色继承关系，否则相关配置会被删除。
 

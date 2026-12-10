@@ -494,7 +494,7 @@ t('user.greeting', [username]);
 
 ## 📝 更新日志
 
-### v1.0.3 (2024)
+### 历史版本 v1.0.3 (2024)
 
 **国际化增强**：
 - ✅ 修复所有页面硬编码中文文本
@@ -518,7 +518,7 @@ t('user.greeting', [username]);
 
 - [首页快速链接配置指南](HOME_QUICK_LINKS_GUIDE.md)
 - [菜单扩展指南](MENU_EXTENSION_GUIDE.md)
-- [主题系统指南](THEME_SYSTEM_GUIDE.md) - 深色/浅色双模式系统
+- [主题系统指南](THEME_SYSTEM_GUIDE.md) - 浅色/深色/高对比度三套主题；主题编辑器需启用 RBAC
 - [AJAX 管理指南](AJAX_ADMIN_GUIDE.md)
 - [权限系统指南](PERMISSION_SYSTEM_GUIDE.md)
 
@@ -530,7 +530,7 @@ t('user.greeting', [username]);
 
 ---
 
-## ✅ 验证清单（2026-11-23）
+## ✅ 验证清单（2026-12-09，覆盖 3.1.41 源文案层）
 
 ### 支持范围
 
@@ -586,5 +586,5 @@ python manage.py test django_layuix.rbac
 ---
 
 **最后更新**: 2026-12-09
-**版本**: 3.1.40+
+**版本**: 3.1.41+
 **维护者**: django-layuix 团队

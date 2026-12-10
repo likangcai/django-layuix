@@ -5,9 +5,20 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/) 的 `X.Y.Z` 规则：X 为不兼容变更，Y 为向后兼容功能新增，Z 为向后兼容修复。每次修改后必须升版。
 
+【说明】历史条目保留当时的版本号与路径写法（含 `docs/` 前缀或已删除文档名）作为史实，不作为当前路径或能力的依据。
+
 ---
 
 ## [Unreleased]
+
+## [3.1.41] - 2026-12-09
+
+### 📚 全量文档有效性审计
+- 🟡 **能力口径校正** — README / INSTALLATION_TIERS / THEME_SYSTEM_GUIDE 明确主题-only 不含主题编辑器、AI 为独立 App、RBAC 仅 L2+ 必需；`[ops]` 依赖补入 `arq`
+- 🟡 **版本与矩阵校正** — COMPATIBILITY 修正 Python 3.10/3.11 的 Django 上限并更新检查日期；RBAC3 迁移链更新至 0017，回滚示例改为 0016；OAUTH2 `is_public` 起始版本改回 3.1.27；配置项阈值起始版本改回 3.1.29
+- 🟡 **命令与示例校正** — RELEASE_GUIDE 的 Python 版本读取命令兼容 Python 3.9；HOME_QUICK_LINKS 示例去掉硬编码旧版本；PLUGIN_GUIDE 示例最低版本同步当前基线
+- 🟡 **历史与索引边界** — CONFIG_PRIORITY_DESIGN 标为历史设计记录；DATA_DICTIONARY、SPA_ROUTE 清理未决项；DOCS_INDEX 增加路径基准与历史 CHANGELOG 说明；修复多处相对路径前缀
+- 🟡 **i18n 文档同步** — I18N_GUIDE 更新历史章节标签、验证清单日期、主题段落与源文案层说明；settings_templates README 修正 API 前缀为 `/admin/api/*`
 
 ## [3.1.40] - 2026-12-09
 
@@ -334,7 +345,7 @@
 ## [3.1.4] - 2026-12-08
 
 ### 📊 主题-only 模式支持 Dashboard
-- 🟡 **核心轻量 API** — 新增 `django_layuix/core_api.py`：`/api/core/mode/`（安装模式探测）与 `/api/core/system-info/`（CPU/内存/磁盘/网络，仅依赖 psutil，不访问 rbac 表）
+- 🟡 **核心轻量 API** — 新增 `django_layuix/core_api.py`：`/admin/api/core/mode/`（安装模式探测）与 `/admin/api/core/system-info/`（CPU/内存/磁盘/网络，仅依赖 psutil，不访问 rbac 表）
 - 🟡 **Dashboard 自动降级** — 主题-only 下用核心 API 替代 rbac API、隐藏需 RBAC 的用户/角色/菜单/日志统计卡片、关闭 SSE 改用 5 秒轮询
 - 🟡 **配置透出** — admin index 模板 `window.LAYUI_CONFIG` 新增 `theme_only` 供子页面同步读取
 - 🟡 **文档与测试** — README/INSTALLATION_TIERS 说明主题-only 包含 Dashboard；新增核心 API 测试
@@ -378,7 +389,7 @@
 ## [3.0.0] - 2026-12-08
 
 ### ⚠️ 破坏性变更：移除 AI 旧接口兼容 + 全面缺陷修复
-- 🔴 **移除兼容层** — 删除 ops 的 AIModelConfig re-export、9 个视图 re-export、6 条旧 AI 路由；`ai_analyze_log` 迁入 ai app；前端统一 `/admin/api/ai/*`。用户已确认使用者少、此时调整成本最低
+- 🔴 **移除兼容层** — 删除 ops 的 9 个视图 re-export 与 6 条旧 AI 路由；`AIModelConfig` 模型 re-export 仍保留兼容；`ai_analyze_log` 迁入 ai app；前端统一 `/admin/api/ai/*`。用户已确认使用者少、此时调整成本最低
 - 🔴 **AI 配置删除 bug** — `ai_config_delete` 原先只从列表移除、DB 记录残留；改为 ORM 真删除并自动补默认项
 - 🟡 **权限绕过** — `ai_resource_save` 新建时改查 `ai_config:add`，不再用 edit 权限绕过
 - 🟡 **凭据局部更新** — `Server.save(update_fields=['name'])` 不再用空值覆盖密码/私钥

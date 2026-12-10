@@ -2,12 +2,13 @@
 作者：影子（Yingzi）　版本：v2.21　日期：2026-12-09
 
 ## 1. 结论（TL;DR）
-【事实】当前项目版本为 3.1.40；判断功能是否已实现，以 `CHANGELOG.md`、本索引和对应专项指南为准。
+【事实】当前项目版本为 3.1.41；判断功能是否已实现，以 `CHANGELOG.md`、本索引和对应专项指南为准。
 【判断】1.11.0 路线图中的 M-00～M-05、S-01、S-02、S-04 均已落地；页面上看不到部分功能，不是代码缺失，而是旧库通过普通 `init_menu` 升级时未补注册新菜单与权限。1.11.13 已修复该初始化缺口。
 【处理】历史评审、旧版升级说明、过期快速上手与路线图文档已删除（可从 Git 历史恢复），不再作为当前能力依据。
 【建议】新增功能说明只更新专项指南与 `CHANGELOG.md`，不再复制大段历史评审内容。
+【约定】文档中的文件名（如 `CONFIG_REFERENCE.md`）均以本索引所在的 `docs/` 目录为基准；`CHANGELOG.md` 保留历史原文中的 `docs/` 前缀作为史实，不作为当前路径规范。
 
-## 2. 当前权威文档（3.1.40）
+## 2. 当前权威文档（3.1.41）
 
 | 文档 | 状态 | 用途 |
 |---|---|---|
@@ -29,17 +30,17 @@
 | `CHANNELS_PERMISSION_GUIDE.md` | 权威 | Channels 握手鉴权与权限复核 |
 | `MESSAGE_PUSH_GUIDE.md` | 权威 | 消息推送渠道配置（请求头/JSON 正文左右输入）、`body_json` 示例、SSRF/重定向防护、API 与发送记录 |
 | `FRONTEND_COMPONENT_GUIDE.md` | 权威 | 设计 token、公共表格/弹窗、虚拟表格与分页 |
-| `I18N_GUIDE.md` | 权威 | 语言切换、中英文前端字典、菜单多语言与 API 文案英文化（需与 `i18n.js` 及 `locale/` 同步） |
+| `I18N_GUIDE.md` | 权威 | 语言切换、中英文前端字典、`I18N.zhToEn` 源文案层、菜单多语言与 API 双向翻译（需与 `i18n.js` 及 `locale/` 同步） |
 | `RELEASE_GUIDE.md` | 权威 | Tag 触发测试、构建与 PyPI 发布 |
 | `COMPATIBILITY.md` | 权威 | Python/Django 支持矩阵 |
 | `HOME_QUICK_LINKS_GUIDE.md` | 权威 | 首页快捷链接配置 |
-| `THEME_SYSTEM_GUIDE.md` | 权威 | 浅色/深色/高对比度三套主题 |
+| `THEME_SYSTEM_GUIDE.md` | 权威 | 浅色/深色/高对比度三套主题；主题编辑器与 UserProfile 偏好需 RBAC，主题-only 仅本地切换 |
 | `FRONTEND_MENU_GUIDE.md` | 权威 | 前后台菜单可见性 |
 | `INTEGRATION_GUIDE.md` | 权威 | 认证桥接、DRF/Ninja 适配器 |
 | `INSTALLATION_TIERS.md` | 权威 | 三级安装模型（主题-only/核心 RBAC/完整套件）与各层职责边界 |
 | `CONFIG_REFERENCE.md` | 权威 | 全部配置项清单、默认值、来源与优先级规则 |
 | `../django_layuix/settings_templates/README.md` | 权威 | 分场景 settings 模板（主题/RBAC/ops/ai/all）使用说明 |
-| `CONFIG_PRIORITY_DESIGN.md` | 参考 | 配置优先级两方案对比（标记字段 vs 值比较）与推荐 |
+| `CONFIG_PRIORITY_DESIGN.md` | 历史参考 | 配置优先级两方案对比；当前权威口径以 `CONFIG_REFERENCE.md` 1.1 节为准 |
 | `OPS_AI_INTEGRATION.md` | 权威 | AI 独立 App、提示词/Skill/MCP、运维监控平台集成配置 |
 | `PLUGIN_GUIDE.md` | 权威 | 插件注册、菜单/API、热插拔与依赖治理 |
 | `AJAX_ADMIN_GUIDE.md` | 权威 | AJAX Admin 增强能力 |
@@ -77,7 +78,7 @@ M-03、M-05、S-01 的代码、页面和权限声明早已存在，但旧库执�
 
 当前开发库已执行普通 `init_menu`，上述菜单、权限和管理员授权均已确认存在。
 
-## 5. 当前边界（截至 3.1.40）
+## 5. 当前边界（截至 3.1.41）
 
 | 项 | 状态 | 说明 |
 |---|---|---|

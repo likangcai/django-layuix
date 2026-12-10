@@ -5,7 +5,7 @@
 ## 1. 结论（TL;DR）
 
 【事实】`django_layuix`（主题/Admin 皮肤）与 `django_layuix.rbac`（权限与业务底座）是两个独立 App；`django_layuix.ops`（运维）依赖 rbac 的 `pagination`/`permissions`/`serializers`；AI 分析代码（2.4.98+）已拆为独立 App `django_layuix.ai`，`AIModelConfig` 模型由 ops re-export 保持兼容。
-【判断】**rbac 不应做成与 ops 平级的可选项**——ops 依赖 rbac，技术上不可能平级。更准确的模型是三级安装：主题-only / 核心 RBAC / 完整套件。当前代码已经支持这三级，缺口只是文档口径（README 仍把 rbac 标为"必需"）。
+【判断】**rbac 不应做成与 ops 平级的可选项**——ops 依赖 rbac，技术上不可能平级。更准确的模型是三级安装：主题-only / 核心 RBAC / 完整套件。当前代码已经支持这三级，README 功能对照表与 FAQ 已按该口径更新。
 【决策】不拆包、不改 App 结构、不新增 extras 之外的依赖分组；用本文档定义职责边界，并同步修正 README 功能对照表。
 
 ## 2. 三级安装模型
@@ -71,7 +71,7 @@
 | pip 命令 | 安装的 Python 库 | 需要启用的 App | 说明 |
 |---|---|---|---|
 | `pip install django-layuix` | 核心依赖（Django/httpx/cryptography/psutil/Pillow/openpyxl/tomli） | `django_layuix`（+可选 `rbac`） | 基础安装 |
-| `pip install django-layuix[ops]` | 上述 + paramiko + webssh | 还需 `django_layuix.ops` | 仅装库不启用 App 不会生效 |
+| `pip install django-layuix[ops]` | 上述 + paramiko + arq + webssh（Python>=3.10） | 还需 `django_layuix.ops` | 仅装库不启用 App 不会生效 |
 | `pip install django-layuix[ai]` | 上述 + openai | 还需 `django_layuix.ai` | 只装库不启用 App 不会生效；AI 已拆为独立 App |
 | `pip install django-layuix[all]` | 上述全部 | 按需启用 | 完整依赖 |
 

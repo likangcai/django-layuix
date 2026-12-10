@@ -14,7 +14,7 @@
 
 ```bash
 # 先确认 pyproject.toml 的 version，把 <X.Y.Z> 换成实际版本号
-VERSION=$(python -c "import tomllib,pathlib; print(tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']['version'])")
+VERSION=$(python -c "import pathlib,re; print(re.search(r'^version\s*=\s*\"([^\"]+)\"', pathlib.Path('pyproject.toml').read_text(), re.M).group(1))")
 echo "将发布版本：v$VERSION"
 git tag "v$VERSION"
 git push origin "v$VERSION"

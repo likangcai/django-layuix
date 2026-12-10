@@ -1,6 +1,8 @@
 ﻿# 配置优先级方案对比：标记字段 vs 值比较
 
-作者：影子（Yingzi）　版本：v1.0　日期：2026-12-08
+作者：影子（Yingzi）　版本：v1.1　日期：2026-12-09
+
+> 【边界】本文是历史设计决策记录。当前权威口径见 [CONFIG_REFERENCE.md](CONFIG_REFERENCE.md) 第 1.1 节。
 
 ## 1. 问题背景
 
@@ -8,7 +10,7 @@
 
 【事实】历史方案（3.1.12–3.1.14）用"值比较"解决；当前实现（3.1.15+）为 `sys_config.is_default` 布尔标记，`resolve_config_value(settings_value, db_value, is_default=True)` 依据标记决定优先级（`django_layuix/rbac/defaults.py:137-152`）。
 
-## 2. 方案 A：新增标记字段（is_overridden）
+## 2. 方案 A：新增标记字段（`is_default`，最终采纳）
 
 ### 设计
 
@@ -49,11 +51,11 @@ is_default = models.BooleanField(
 - 后台所有保存路径都要设 `is_default=False`（配置页 API 一处，风险可控）
 - 存量库升级时，已有行 `is_default=True`——若用户在后台改过值但升级前没有该字段，会被误判为"未改过"。**需要数据迁移探测**：把 `value != 库默认值` 的行设为 `False`
 
-## 3. 方案 B：值比较（历史方案 3.1.12–3.1.14）
+## 3. 方案 B：值比较（历史方案 3.1.12–3.1.14，已废弃）
 
 ### 设计
 
-【事实】当前实现（3.1.15+）改用 `is_default` 标记，签名如下（`django_layuix/rbac/defaults.py:137-152`）：
+【事实】该历史方案在 3.1.15 被方案 A 取代；当前 `resolve_config_value` 签名如下（`django_layuix/rbac/defaults.py:137-152`）：
 
 ```python
 def resolve_config_value(settings_value, db_value, is_default=True):
@@ -116,7 +118,7 @@ def resolve_config_value(settings_value, db_value, is_default=True):
 
 【已实施】3.1.15 已切换到方案 A：`sys_config.is_default` 布尔标记 + 迁移 `0011_config_is_default`（AddField + RunPython 存量探测）+ 后台保存 API 标记 `is_default=False` + `init_menu --force` 重置为 True + `resolve_config_value` 改读布尔。第 6 节实施要点已全部落地。
 
-## 6. 若采用方案 A 的实施要点
+## 6. 方案 A 实施要点（已落地）
 
 1. 模型加 `is_default: BooleanField(default=True)`
 2. 迁移 `AddField(default=True)` + `RunPython` 探测存量：`for row in SystemConfig: row.is_default = (row.value == get_default_value(row.key))`
@@ -127,4 +129,4 @@ def resolve_config_value(settings_value, db_value, is_default=True):
 ## 7. 相关文档
 
 - 当前实现：`django_layuix/rbac/defaults.py:resolve_config_value`
-- 配置优先级说明：`docs/CONFIG_REFERENCE.md` 第 1.1 节
+- 配置优先级说明：[CONFIG_REFERENCE.md](CONFIG_REFERENCE.md) 第 1.1 节
