@@ -9917,7 +9917,7 @@ class ReviewRegressionTests(TestCase):
 
 
 class ConfigurableLimitsTests(TestCase):
-    """3.1.46：原硬编码阈值可通过 settings 覆盖，默认值保持兼容。"""
+    """3.1.47：原硬编码阈值可通过 settings 覆盖，默认值保持兼容。"""
 
     def test_pagination_limits_follow_settings(self):
         from .pagination import paginate_list
@@ -9980,7 +9980,7 @@ class ConfigurableLimitsTests(TestCase):
 
 
 class HardeningRegressionTests(TestCase):
-    """3.1.46：fail-closed、错误回显与示例密钥加固。"""
+    """3.1.47：fail-closed、错误回显与示例密钥加固。"""
 
     def test_plugin_state_lookup_failure_hides_plugin_menus(self):
         from .engine import get_effective_permissions, visible_menu_queryset
@@ -10532,6 +10532,19 @@ class PageI18nRegressionTests(TestCase):
         self.assertEqual(
             PAGE_PERMISSIONS['/static/layui/pages/ai-capabilities.html'], 'ai_config:view'
         )
+
+    def test_legacy_ai_config_menu_is_hidden_from_navigation(self):
+        from .engine import visible_menu_queryset
+        from .models import Menu
+
+        user = get_user_model().objects.create_superuser(
+            username='legacy-menu-admin', email='legacy@example.com', password='pass12345'
+        )
+        legacy = Menu.objects.create(
+            name='AI 配置', path='/ops/ai-config', menu_type=2, sort=2
+        )
+        visible_ids = set(visible_menu_queryset(user).values_list('id', flat=True))
+        self.assertNotIn(legacy.pk, visible_ids)
 
     def test_init_menu_removes_legacy_ai_config_menu(self):
         from django.core.management import call_command

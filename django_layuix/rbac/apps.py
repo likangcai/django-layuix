@@ -14,6 +14,7 @@ from .defaults import get_default_configs
 
 
 _REGISTERED = False
+_LEGACY_MENU_CLEANED = False
 
 
 class RbacConfig(AppConfig):
@@ -40,8 +41,14 @@ class RbacConfig(AppConfig):
             sender=self,
             dispatch_uid='django_layuix.rbac.ensure_default_configs',
         )
+        from django.core.signals import request_started
+        request_started.connect(
+            self._on_request_started,
+            dispatch_uid='django_layuix.rbac.cleanup_legacy_menus',
+        )
 
     def _on_post_migrate(self, sender, **kwargs):
+        self._cleanup_legacy_menus()
         self._ensure_default_configs()
         from .permission_registry import repair_permission_menu_names, repair_permission_paths
 
@@ -59,6 +66,39 @@ class RbacConfig(AppConfig):
                     )
         except Exception:
             logger.exception('Failed to recover pending plugins')
+
+    def _on_request_started(self, sender, **kwargs):
+        global _LEGACY_MENU_CLEANED
+        if _LEGACY_MENU_CLEANED:
+            return
+        _LEGACY_MENU_CLEANED = True
+        self._cleanup_legacy_menus()
+
+    def _cleanup_legacy_menus(self):
+        """启动时清理旧“AI 配置”菜单，数据库不可用时静默跳过。"""
+        try:
+            from .models import Menu
+
+            legacy_paths = (
+                '/ops/ai-config',
+                '/static/layui/pages/ai-config.html',
+            )
+            legacy = Menu.all_objects.filter(name='AI 配置', path__in=legacy_paths)
+            if not legacy.exists():
+                return
+            target = Menu.all_objects.filter(
+                name='AI 能力', path='/static/layui/pages/ai-capabilities.html'
+            ).first()
+            children = Menu.all_objects.filter(parent__in=legacy)
+            if target:
+                children.update(parent=target)
+            else:
+                children.delete()
+            legacy.delete()
+            logger.info('Removed legacy AI config menus')
+        except Exception:
+            # 迁移前数据库可能尚无 sys_menu；交给 post_migrate 再次处理。
+            logger.debug('Skip legacy AI config menu cleanup', exc_info=True)
 
     def _ensure_base_app_registered(self):
         """确保 INSTALLED_APPS 中包含 django_layuix，以加载模板标签和静态文件。"""

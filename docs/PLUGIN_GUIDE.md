@@ -40,7 +40,7 @@ class MyAppConfig(PluginConfig):
     plugin_api_prefix = '/admin/api/my_crm/'
     plugin_menu_path = '/mycrm/customers'
     plugin_dependencies = ('requests>=2.0',)
-    min_layuix_version = '3.1.46'
+    min_layuix_version = '3.1.47'
 
     plugin_menus = [
         ('CRM 管理', 'layui-icon-component', '/mycrm/customers', 2, 1, None),

@@ -221,6 +221,11 @@ def visible_menu_queryset(user, scope='backend'):
     filters = {'status': True, 'visible': True, visibility_field: True}
     disabled = _disabled_plugin_keys()
     queryset = Menu.objects.filter(**filters)
+    # 旧“AI 配置”菜单即使残留在库中也不再展示，统一由“AI 能力”入口承载。
+    queryset = queryset.exclude(
+        name='AI 配置',
+        path__in=('/ops/ai-config', '/static/layui/pages/ai-config.html'),
+    )
     if not is_full_access(user):
         queryset = queryset.filter(roles__id__in=get_effective_role_ids(user))
     if disabled is None:
