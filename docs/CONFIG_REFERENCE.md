@@ -2,7 +2,7 @@
 
 作者：影子（Yingzi）　版本：v1.3　日期：2026-12-09
 
-适用版本：django-layuix 3.1.38+
+适用版本：django-layuix 3.1.39+
 
 ## 1. 配置来源与优先级
 
@@ -73,7 +73,7 @@
 | `LAYUI_RBAC_SEED_VILLAGES` | `False` | `django_layuix\rbac\management\commands\init_menu.py` | ✅ |
 | `LAYUI_VERSION` | `'2.13.9'` | `django_layuix\templatetags\layui_tags.py` | ✅ |
 
-### 3.1 可调阈值（3.1.38 新增，默认值与旧版本行为一致）
+### 3.1 可调阈值（3.1.39 新增，默认值与旧版本行为一致）
 
 | 配置项 | 默认值 | 用途 | 代码位置 |
 |---|---|---|---|

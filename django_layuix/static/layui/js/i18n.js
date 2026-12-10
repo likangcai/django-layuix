@@ -2865,6 +2865,330 @@ var I18N = {
      * @param {array} params - 替换参数（可选）
      * @returns {string}
      */
+    zhToEn: {
+        "可选 pip 包会用当前 Python 解释器安装；失败时回滚注册状态、菜单与代码缓存，pip 包本身需手动清理。": "The optional pip package is installed with the current Python interpreter. On failure the registry row, menus and code cache are rolled back; the pip package itself must be removed manually.",
+        "带 Django 模型或 INSTALLED_APPS 变更的插件会提示迁移/重启后生效。接口分别要求": "plugins with Django model or INSTALLED_APPS changes require migrations/a restart. The endpoints require",
+        "当前没有插件注册记录。安装纯 Python 插件后即可在这里看到代码级状态；停用/失败项也会列出。": "No plugin records yet. Install a pure-Python plugin to see its code-level status here; disabled and failed entries are also listed.",
+        "将添加 11 个常用平台模板（地址为 localhost 占位，可后续编辑），是否继续？": "This adds 11 common platform templates (with localhost placeholder URLs that can be edited later). Continue?",
+        "管理提示词模板、Skill 技能与 MCP 客户端；配置在 AI 会话中按需启用。": "Manage prompt templates, Skills, and MCP clients; enable them on demand in AI sessions.",
+        "当前账号缺少 plugin:view 权限，无法查看插件注册信息。": "Your account lacks plugin:view permission and cannot view plugin registry information.",
+        "。纯 Python 插件可运行时安装、代码级重载与完整卸载；": ". Pure-Python plugins support runtime installation, code-level reload and full unload;",
+        "批量执行、SSH 操作审计、ARQ 定时任务与凭据管理。": "Batch execution, SSH operation auditing, ARQ scheduled tasks, and credential management.",
+        "（同时移除 Python 代码、URL、菜单与注册行）？": "(code, URLs, menus and registry)?",
+        "集中配置第三方监控与运维平台，支持连通性探测与一键跳转。": "Centrally configure third-party monitoring and ops platforms, with connectivity checks and one-click access.",
+        "请填写插件 key 与 Python 模块路径。": "Please enter the plugin key and Python module path.",
+        "当前账号缺少 plugin:edit 权限。": "Your account lacks plugin:edit permission.",
+        "密码需要至少6个字符，建议混合大小写和数字": "Password must be at least 6 characters. A mix of uppercase and lowercase letters and numbers is recommended.",
+        "可选，健康检查 Bearer Token": "Optional Bearer token used for health checks",
+        "英文标识，如 prod-grafana": "English code, e.g. prod-grafana",
+        "留空不检查，如 /api/health": "Leave blank to skip the check; e.g. /api/health",
+        "（已替换 Python 模块代码）": "(Python module code replaced)",
+        "例如 my-crm==1.0.0": "e.g. my-crm==1.0.0",
+        "清单接口未返回该插件的前端明细。": "The manifest endpoint returned no frontend details for this plugin.",
+        "注册成功！正在跳转登录页面...": "Registration successful! Redirecting to the login page...",
+        "请输入用户名（3-20个字符）": "Please enter a username (3-20 characters)",
+        "暂无配置，点击上方按钮新增。": "No configuration yet. Click the button above to add one.",
+        "例如 my_crm.apps": "e.g. my_crm.apps",
+        "登录状态已过期，请重新登录。": "Your session has expired. Please sign in again.",
+        "请执行迁移并重启服务后生效。": "Run migrations and restart the service to take effect.",
+        "如：生产环境 Grafana": "e.g. Production Grafana",
+        "夜莺 Nightingale": "Nightingale",
+        "已安装（安装时代码已加载）": "Installed (code loaded at install time)",
+        "请输入密码（至少6个字符）": "Please enter a password (at least 6 characters)",
+        "网络错误，请检查连接后重试": "Network error. Please check your connection and try again.",
+        "配置必须是合法 JSON": "Configuration must be valid JSON",
+        "HTTP 方式 URL": "URL for HTTP transport",
+        "输入变量 JSON（如": "Enter variables JSON (e.g.",
+        "Python 模块路径": "Python module path",
+        "entry point": "Entry point",
+        "该插件没有声明前端菜单": "This plugin declares no frontend menus",
+        "卸载完成：代码已卸载=": "Unloaded: code unloaded=",
+        "请输入邮箱地址（可选）": "Please enter your email address (optional)",
+        "用户名至少需要3个字符": "Username must be at least 3 characters.",
+        "暂无监控平台配置，点击": "No monitoring platforms configured. Click ",
+        "请填写名称、标识与地址": "Please enter the name, identifier and URL",
+        "新增 MCP 客户端": "Add MCP Client",
+        "支持 {{变量名}}": "Supports {{variable_name}}",
+        "STDIO 方式命令": "Command for STDIO transport",
+        "（含停用/失败项）与": "(including disabled/failed entries) and",
+        "，请执行迁移并重启。": "; run migrations and restart.",
+        "确认安装并热加载插件": "Install and hot-load plugin",
+        "创建新账户以访问系统": "Create a new account to access the system",
+        "用户名最多20个字符": "Username must be at most 20 characters.",
+        "请输入有效的邮箱地址": "Please enter a valid email address",
+        "密码至少需要6个字符": "Password must be at least 6 characters.",
+        "两次输入的密码不一致": "Passwords do not match",
+        "分 时 日 月 周": "min hour day month weekday",
+        "结果将显示在这里。": "Results will be shown here.",
+        "JSON 格式错误": "Invalid JSON format.",
+        "例如 my_crm": "e.g. my_crm",
+        "pip 包（可选）": "pip package (optional)",
+        "插件信息读取失败。": "Failed to read plugin information.",
+        "请求失败（HTTP": "Request failed (HTTP",
+        "（旧插件启停重载）": "(legacy enable/disable reload)",
+        "确认代码级重载插件": "Reload Python code for plugin",
+        "初始化常用平台模板": "Initialize Common Platform Templates",
+        "删除失败，请重试": "Delete failed. Please retry",
+        "如：uptime": "e.g., uptime",
+        "Skill 技能": "Skills",
+        "（无技能提示词）": "(No skill prompt)",
+        "请填写名称与标识": "Please enter both the name and identifier.",
+        "插件注册表与依赖": "Plugin Registry & Dependencies",
+        "确认完整卸载插件": "Fully unload plugin",
+        "注册失败，请重试": "Registration failed. Please try again.",
+        "留空表示不修改": "Leave blank to keep unchanged",
+        "返回服务器管理": "Back to Server Management",
+        "AI 能力配置": "AI Capabilities",
+        "MCP 客户端": "MCP Clients",
+        "项目内 App": "In-project app",
+        "接口返回异常。": "Unexpected API response.",
+        "插件状态未变化": "Plugin status unchanged",
+        "请再次输入密码": "Please enter the password again",
+        "用户名不能为空": "Username is required",
+        "搜索名称/标识": "Search by name / code",
+        "模板初始化完成，但有": "Templates initialized, but ",
+        "模板初始化完成": "Templates initialized",
+        "执行中...": "Executing...",
+        "加载中...": "Loading...",
+        "请选择服务器": "Please select a server",
+        "SSH 凭据": "SSH Credentials",
+        "新增定时任务": "Add Scheduled Task",
+        "审计详情 ·": "Audit Details ·",
+        "审计详情 · ": "Audit Details · ",
+        "张三": "Alice",
+        "项失败": " failed items",
+        "命令：": "Command: ",
+        "输出摘要：": "Output excerpt: ",
+        "耗时(ms)": "Duration (ms)",
+        "返回模型配置": "Back to Model Config",
+        "安装并热加载": "Install and Hot-Load",
+        "插件 key": "Plugin key",
+        "API 前缀": "API prefix",
+        "App 标签": "App label",
+        "需迁移/重启": "Migration / restart required",
+        "待迁移/重启": "Migration / restart required",
+        "前端清单明细": "Frontend manifest details",
+        "未声明权限码": "No permission codes declared",
+        "插件配置 -": "Plugin configuration -",
+        "，菜单移除=": ", menus removed=",
+        "确认卸载插件": "Unload plugin",
+        "确认启用插件": "Enable plugin",
+        "确认停用插件": "Disable plugin",
+        "确认重载插件": "Reload plugin",
+        "已登记待生效": "Registered (pending)",
+        "密码不能为空": "Password is required",
+        "注册中...": "Registering...",
+        "监控平台集成": "Monitor Platform Integration",
+        "监控平台列表": "Monitored Platforms",
+        "健康检查路径": "Health Check Path",
+        "确认删除？": "Delete this item?",
+        "暂无服务器": "No servers available",
+        "请输入命令": "Please enter a command",
+        "目标服务器": "Target Servers",
+        "超时(秒)": "Timeout (s)",
+        "运维自动化": "Ops Automation",
+        "新增提示词": "Add Prompt",
+        "技能提示词": "Skill Prompt",
+        "已安装版本": "Installed version",
+        "校验错误：": "Validation error:",
+        "无依赖声明": "No dependencies declared",
+        "配置已保存": "Configuration saved",
+        "操作失败。": "Operation failed.",
+        "插件已启用": "Plugin enabled",
+        "插件已停用": "Plugin disabled",
+        "安装状态：": "Installation status:",
+        "已装版本：": "Installed version:",
+        "代码加载：": "Code loaded:",
+        "已有账户？": "Already have an account?",
+        "请确认密码": "Please confirm your password.",
+        "注册失败:": "Registration failed:",
+        "连通正常：": "Connected: ",
+        "连通失败：": "Connection failed: ",
+        "执行失败": "Execution failed",
+        "加载失败": "Load failed",
+        "保存失败": "Save failed",
+        "保存成功": "Saved successfully",
+        "删除成功": "Deleted successfully",
+        "批量执行": "Batch Execution",
+        "操作审计": "Operation Audit",
+        "定时任务": "Scheduled Tasks",
+        "执行命令": "Command",
+        "新增凭据": "Add Credential",
+        "| 成功": " | Success",
+        "最后执行": "Last Run",
+        "确认删除": "Delete",
+        "创建账户": "Create account",
+        "新增技能": "Add Skill",
+        "传输方式": "Transport",
+        "启动命令": "Launch Command",
+        "服务地址": "Server URL",
+        "预览渲染": "Preview Render",
+        "渲染结果": "Render Result",
+        "渲染失败": "Failed to render.",
+        "安装插件": "Install Plugin",
+        "数据源：": "Data sources:",
+        "key：": "Key:",
+        "菜单路径": "Menu path",
+        "期望状态": "Desired state",
+        "安装状态": "Installation status",
+        "模块路径": "Module path",
+        "安装失败": "Installation failed",
+        "个，菜单": ", menus",
+        "完整卸载": "Full unload",
+        "代码重载": "Reload code",
+        "读取失败": "Failed to load",
+        "暂无插件": "No plugins",
+        "操作失败": "Operation failed",
+        "操作完成": "Operation completed",
+        "卸载完成": "Unload complete",
+        "重载完成": "Reload complete",
+        "确认操作": "Confirm action",
+        "确认安装": "Confirm installation",
+        "安装完成": "Installation complete",
+        "依赖方：": "Dependents:",
+        "用户注册": "User Registration",
+        "邮箱地址": "Email address",
+        "确认密码": "Confirm Password",
+        "注册账户": "Create account",
+        "返回登录": "Back to login",
+        "新增平台": "Add Platform",
+        "平台分类": "Platform Category",
+        "全部分类": "All Categories",
+        "指标监控": "Metrics Monitoring",
+        "链路追踪": "Tracing",
+        "持续集成": "Continuous Integration",
+        "基础设施": "Infrastructure",
+        "搜索平台": "Search platforms",
+        "平台名称": "Platform Name",
+        "平台类型": "Platform Type",
+        "访问地址": "Access URL",
+        "访问令牌": "Access Token",
+        "打开平台": "Open Platform",
+        "检测连通": "Test Connectivity",
+        "连通正常": "Connected",
+        "连通失败": "Connection Failed",
+        "暂无描述": "No description",
+        "编辑平台": "Edit Platform",
+        "是|否": "Yes|No",
+        "（无）": "(none)",
+        "已配置": "Configured",
+        "操作人": "Operator",
+        "服务器": "Server",
+        "退出码": "Exit Code",
+        "提示词": "Prompt",
+        "已删除": "Deleted.",
+        "权限。": "permissions.",
+        "已启用": "Enabled",
+        "未启用": "Disabled",
+        "待处理": "Pending",
+        "已注册": "Registered",
+        "依赖（": "Dependencies (",
+        "权限码": "Permission codes",
+        "个菜单": " menus",
+        "用户名": "Username",
+        "自定义": "Custom",
+        "未检测": "Not Checked",
+        "保存": "Save",
+        "取消": "Cancel",
+        "确认": "Confirm",
+        "刷新": "Refresh",
+        "新增": "Add",
+        "编辑": "Edit",
+        "删除": "Delete",
+        "启用": "Enable",
+        "停用": "Disable",
+        "未知": "Unknown",
+        "操作": "Actions",
+        "时间": "Time",
+        "名称": "Name",
+        "标识": "Identifier",
+        "命令": "Command",
+        "密码": "Password",
+        "类型": "Type",
+        "描述": "Description",
+        "成功": "Success",
+        "失败": "Failed",
+        "执行": "Execute",
+        "批次": "Batch",
+        "详情": "Details",
+        "私钥": "Private Key",
+        "分类": "Category",
+        "排序": "Sort Order",
+        "版本": "Version",
+        "来源": "Source",
+        "另有": " plus ",
+        "配置": "Configure",
+        "卸载": "Unload",
+        "重载": "Reload",
+        "日志": "Logging",
+        "查询": "Search",
+        "重置": "Reset",
+        "图标": "Icon",
+        "是": "Yes",
+        "否": "No",
+        "个": "",
+        "或": " or "
+    },
+
+    trSource: function (value) {
+        var source = String(value == null ? "" : value);
+        if (this.currentLang !== "en") return source;
+        return this.zhToEn[source] || source;
+    },
+
+    applySourceTranslations: function (root) {
+        var self = this;
+        var scope = root || document.body;
+        if (!scope) return;
+        if (!this._sourceOriginals) this._sourceOriginals = self.constructor === Object ? {} : new WeakMap();
+        var keys = Object.keys(this.zhToEn).sort(function (a, b) { return b.length - a.length; });
+        function convert(original) {
+            if (self.currentLang !== "en") return original;
+            var result = original;
+            for (var i = 0; i < keys.length; i++) {
+                if (result.indexOf(keys[i]) >= 0) result = result.split(keys[i]).join(self.zhToEn[keys[i]]);
+            }
+            return result;
+        }
+        var walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT, null, false);
+        var nodes = [];
+        while (walker.nextNode()) nodes.push(walker.currentNode);
+        nodes.forEach(function (node) {
+            var parent = node.parentNode;
+            if (!parent || parent.nodeName === "STYLE") return;
+            if (parent.nodeName === "SCRIPT" && parent.getAttribute("type") !== "text/html") return;
+            if (!node.nodeValue || !/[\u4e00-\u9fff]/.test(node.nodeValue)) return;
+            if (self._sourceOriginals.has) {
+                if (!self._sourceOriginals.has(node)) self._sourceOriginals.set(node, node.nodeValue);
+                node.nodeValue = convert(self._sourceOriginals.get(node));
+            } else {
+                node.nodeValue = convert(node.nodeValue);
+            }
+        });
+        var elements = scope.querySelectorAll ? scope.querySelectorAll("[placeholder],[title],[aria-label],[lay-text]") : [];
+        Array.prototype.forEach.call(elements, function (el) {
+            ["placeholder", "title", "aria-label", "lay-text"].forEach(function (attr) {
+                var value = el.getAttribute(attr);
+                if (!value || !/[\u4e00-\u9fff]/.test(value)) return;
+                if (!el.__layuiSourceAttrs) el.__layuiSourceAttrs = {};
+                if (!Object.prototype.hasOwnProperty.call(el.__layuiSourceAttrs, attr)) el.__layuiSourceAttrs[attr] = value;
+                el.setAttribute(attr, convert(el.__layuiSourceAttrs[attr]));
+            });
+        });
+    },
+
+    watchSourceTranslations: function () {
+        if (this._sourceObserver || typeof MutationObserver === "undefined") return;
+        var self = this;
+        this._sourceObserver = new MutationObserver(function () {
+            var observer = self._sourceObserver;
+            observer.disconnect();
+            self.applySourceTranslations(document.body);
+            observer.observe(document.body, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["placeholder", "title", "aria-label", "lay-text"]});
+        });
+        this._sourceObserver.observe(document.body, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["placeholder", "title", "aria-label", "lay-text"]});
+    },
+
     t: function(key, lang, params) {
         if (!lang) lang = this.currentLang;
         var msg = (this.messages[lang] && this.messages[lang][key]) ||
@@ -2885,6 +3209,10 @@ var I18N = {
         if (!this.messages[lang]) return;
         this.currentLang = lang;
         try { localStorage.setItem('lang', lang); } catch(e) {}
+        if (typeof document !== 'undefined') {
+            document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+            this.applySourceTranslations(document.body);
+        }
     },
 
     /**

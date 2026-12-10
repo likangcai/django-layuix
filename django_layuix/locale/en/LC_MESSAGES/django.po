@@ -891,3 +891,9 @@ msgstr "Load failed"
 
 msgid "加载超时"
 msgstr "Load timeout"
+
+msgid "用户名长度必须在3-20个字符之间"
+msgstr "Username must be 3-20 characters long"
+
+msgid "请输入有效的邮箱地址"
+msgstr "Please enter a valid email address"

@@ -556,6 +556,7 @@ t('user.greeting', [username]);
    - 扫描所有 HTML/JS 中的 `t('key')` 与 `data-i18n="key"`。
    - 两种语言字典均覆盖实际使用的 key；文档示例中的 `...`、`key` 属于占位符，不计入缺漏。
    - 本次修复补充 `common.loadFailed` 与个人中心语言设置相关 key。
+   - `ai-capabilities.html`、`plugin-dependencies.html`、`register.html`、`monitor.html`、`ops-automation.html` 已接入 `I18N.zhToEn` 源文案翻译层：页面加载时调用 `I18N.getLang()` / `I18N.applySourceTranslations()` / `I18N.watchSourceTranslations()`，静态文本、表单模板、动态卡片与弹窗中的中文源串在英文模式下自动替换；浏览器标题由 JS 显式设置。
 
 3. **菜单多语言**
    - `Menu.get_name_by_lang()` 按 `zh-hans` / `en` 返回本地化名称，缺失回退 `name`。
@@ -583,5 +584,5 @@ python manage.py test django_layuix.rbac
 ---
 
 **最后更新**: 2026-12-09
-**版本**: 3.1.38+
+**版本**: 3.1.39+
 **维护者**: django-layuix 团队

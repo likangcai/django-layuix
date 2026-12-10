@@ -499,7 +499,8 @@ def monitor_platform_list(request):
     rows = [{
         'id': row.pk, 'name': row.name, 'code': row.code,
         'platform_type': row.platform_type, 'category': row.category,
-        'url': row.url, 'icon': row.icon, 'description': row.description,
+        'url': row.url, 'health_path': row.health_path,
+        'icon': row.icon, 'description': row.description,
         'is_active': row.is_active, 'sort': row.sort,
         'last_check_ok': row.last_check_ok,
         'last_check_at': fmt_time(row.last_check_at),

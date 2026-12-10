@@ -3413,7 +3413,7 @@ class I18nCoverageTests(SimpleTestCase):
 
         dictionaries = {'zh': set(), 'en': set()}
         current = None
-        key_pattern = re.compile(r"^\s*['\"]([^'\"]+)['\"]\s*:")
+        key_pattern = re.compile(r"^\s*'([^']+)'\s*:")
         for line in source.splitlines():
             if line.strip().startswith("'zh-hans': {"):
                 current = 'zh'
@@ -9917,7 +9917,7 @@ class ReviewRegressionTests(TestCase):
 
 
 class ConfigurableLimitsTests(TestCase):
-    """3.1.38：原硬编码阈值可通过 settings 覆盖，默认值保持兼容。"""
+    """3.1.39：原硬编码阈值可通过 settings 覆盖，默认值保持兼容。"""
 
     def test_pagination_limits_follow_settings(self):
         from .pagination import paginate_list
@@ -9980,7 +9980,7 @@ class ConfigurableLimitsTests(TestCase):
 
 
 class HardeningRegressionTests(TestCase):
-    """3.1.38：fail-closed、错误回显与示例密钥加固。"""
+    """3.1.39：fail-closed、错误回显与示例密钥加固。"""
 
     def test_plugin_state_lookup_failure_hides_plugin_menus(self):
         from .engine import get_effective_permissions, visible_menu_queryset
@@ -10356,3 +10356,49 @@ class ModeConsistencyTests(TestCase):
         self.assertFalse(Menu.objects.filter(
             name__in=['服务器管理', 'AI 配置', 'AI 能力', '监控平台', '运维自动化']
         ).exists())
+
+
+class PageI18nRegressionTests(TestCase):
+    """页面级国际化与注册校验回归。"""
+
+    def test_source_translation_layer_is_wired_to_all_five_pages(self):
+        pages_dir = Path(__file__).resolve().parents[1] / 'static' / 'layui' / 'pages'
+        for name in (
+            'ai-capabilities', 'plugin-dependencies', 'register', 'monitor', 'ops-automation'
+        ):
+            source = (pages_dir / ('%s.html' % name)).read_text(encoding='utf-8')
+            with self.subTest(page=name):
+                self.assertIn('I18N.getLang()', source)
+                self.assertIn('I18N.applySourceTranslations', source)
+                self.assertIn('I18N.watchSourceTranslations', source)
+        i18n_source = (pages_dir.parent / 'js' / 'i18n.js').read_text(encoding='utf-8')
+        self.assertIn('zhToEn:', i18n_source)
+        self.assertIn('watchSourceTranslations: function', i18n_source)
+
+    def test_register_backend_validates_username_and_email(self):
+        import json
+
+        from django.test import RequestFactory
+
+        from .models import SystemConfig
+        from .views import register
+
+        SystemConfig.objects.update_or_create(
+            key='allow_registration',
+            defaults={'value': 'true', 'config_type': 'boolean', 'is_default': False},
+        )
+        factory = RequestFactory()
+        short = factory.post(
+            '/admin/api/rbac/register/',
+            data=json.dumps({'username': 'ab', 'password': 'pass12345'}),
+            content_type='application/json',
+        )
+        response = register(short)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn(b'3-20', response.content)
+        bad_email = factory.post(
+            '/admin/api/rbac/register/',
+            data=json.dumps({'username': 'abc', 'email': 'bad', 'password': 'pass12345'}),
+            content_type='application/json',
+        )
+        self.assertEqual(register(bad_email).status_code, 400)

@@ -1684,6 +1684,10 @@ def register(request):
 
     if not username:
         return error_response(_('用户名不能为空'), 400)
+    if len(username) < 3 or len(username) > 20:
+        return error_response(_('用户名长度必须在3-20个字符之间'), 400)
+    if email and not re.match(r'^[^\s@]+@[^\s@]+\.[^\s@]+$', email):
+        return error_response(_('请输入有效的邮箱地址'), 400)
     if username.lower() in {'admin', 'root', 'superuser'}:
         return error_response(_('该用户名为系统保留名称'), 400)
     if not password:

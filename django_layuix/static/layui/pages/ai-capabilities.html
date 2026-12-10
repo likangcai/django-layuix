@@ -6,8 +6,8 @@
     <title>{{ t('aiCapabilities.title') }} - {{ t('common.adminTitle') }}</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.38">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.38">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.39">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.39">
     <script>
         (function () {
             var mode = 'light';
@@ -58,15 +58,15 @@
         </ul>
         <div class="layui-tab-content">
             <div class="layui-tab-item layui-show">
-                <div style="margin:16px 0;"><button type="button" class="layui-btn layui-btn-sm" data-add="prompts">新增提示词</button></div>
+                <div style="margin:16px 0;"><button type="button" class="layui-btn layui-btn-sm" data-add="prompts" data-permission="ai_config:add">新增提示词</button></div>
                 <div class="cap-grid" id="grid-prompts" role="list"></div>
             </div>
             <div class="layui-tab-item">
-                <div style="margin:16px 0;"><button type="button" class="layui-btn layui-btn-sm" data-add="skills">新增技能</button></div>
+                <div style="margin:16px 0;"><button type="button" class="layui-btn layui-btn-sm" data-add="skills" data-permission="ai_config:add">新增技能</button></div>
                 <div class="cap-grid" id="grid-skills" role="list"></div>
             </div>
             <div class="layui-tab-item">
-                <div style="margin:16px 0;"><button type="button" class="layui-btn layui-btn-sm" data-add="mcp-servers">新增 MCP 客户端</button></div>
+                <div style="margin:16px 0;"><button type="button" class="layui-btn layui-btn-sm" data-add="mcp-servers" data-permission="ai_config:add">新增 MCP 客户端</button></div>
                 <div class="cap-grid" id="grid-mcp-servers" role="list"></div>
             </div>
         </div>
@@ -130,9 +130,16 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.38"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.38"></script>
-<script>if (typeof renderI18n === 'function') renderI18n();</script>
+<script src="/static/layui/js/common.js?v=3.1.39"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.39"></script>
+<script>
+I18N.getLang();
+document.documentElement.lang = I18N.currentLang === 'en' ? 'en' : 'zh-CN';
+document.title = I18N.t('aiCapabilities.title') + ' - ' + I18N.t('common.adminTitle');
+if (typeof renderI18n === 'function') renderI18n();
+I18N.applySourceTranslations(document.body);
+I18N.watchSourceTranslations();
+</script>
 <script>
 layui.use(['form', 'layer', 'jquery', 'element'], function () {
     var form = layui.form, layer = layui.layer, $ = layui.jquery;
@@ -162,17 +169,17 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
                 + '<div class="cap-code">' + esc(row.code) + ' · ' + (row.is_active ? '启用' : '停用') + '</div>'
                 + body
                 + '<div class="cap-card-foot">'
-                + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-edit="' + i + '">编辑</button>'
-                + '<button type="button" class="layui-btn layui-btn-xs layui-btn-danger" data-del="' + i + '">删除</button>'
-                + (resource === 'prompts' ? '<button type="button" class="layui-btn layui-btn-xs layui-btn-normal" data-render="' + i + '">预览渲染</button>' : '')
+                + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-edit="' + i + '" data-permission="ai_config:edit">编辑</button>'
+                + '<button type="button" class="layui-btn layui-btn-xs layui-btn-danger" data-del="' + i + '" data-permission="ai_config:delete">删除</button>'
+                + (resource === 'prompts' ? '<button type="button" class="layui-btn layui-btn-xs layui-btn-normal" data-render="' + i + '" data-permission="ai_config:view">预览渲染</button>' : '')
                 + '</div></article>';
         }).join('');
     }
 
     function load(resource) {
-        getApi('/admin/api/ai/' + resource + '/', function (res) {
+        getApi('/admin/api/ai/' + resource + '/?page=1&page_size=100', function (res) {
             if (res.code !== 200) { layer.msg(res.msg || '加载失败', {icon: 2}); return; }
-            rowsByResource[resource] = res.data.list || [];
+            rowsByResource[resource] = (res.data && res.data.list) || [];
             render(resource);
         });
     }
@@ -189,9 +196,18 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
                 if (row) form.val('capForm', row);
             },
             yes: function () {
+                if (this.dataset.saving === '1') return;
+                this.dataset.saving = '1';
                 var data = form.val('capForm');
-                if (!data.name || !data.code) { layer.msg('请填写名称与标识', {icon: 2}); return; }
+                data.name = String(data.name || '').trim();
+                data.code = String(data.code || '').trim();
+                if (!data.name || !data.code) {
+                    this.dataset.saving = '0';
+                    layer.msg('请填写名称与标识', {icon: 2}); return;
+                }
+                var dialog = this;
                 postApi('/admin/api/ai/' + resource + '/save/', data, function (res) {
+                    dialog.dataset.saving = '0';
                     if (res.code !== 200) { layer.msg(res.msg || '保存失败', {icon: 2}); return; }
                     layer.close(index); layer.msg('保存成功', {icon: 1}); load(resource);
                 });
@@ -210,14 +226,17 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
             if (btn.hasAttribute('data-edit')) openForm(r, row);
             else if (btn.hasAttribute('data-del')) {
                 layer.confirm('确认删除 ' + esc(row.name) + '？', function (idx) {
-                    $.ajax({url: '/admin/api/ai/' + r + '/' + row.id + '/delete/', type: 'DELETE', success: function (res) {
-                        layer.close(idx); layer.msg(res.msg || '已删除', {icon: 1}); load(r);
-                    }});
+                    deleteApi('/admin/api/ai/' + r + '/' + row.id + '/delete/', function (res) {
+                        layer.close(idx);
+                        layer.msg(res.msg || '已删除', {icon: res.code === 200 ? 1 : 2});
+                        if (res.code === 200) load(r);
+                    });
                 });
             } else if (btn.hasAttribute('data-render')) {
                 layer.prompt({title: '输入变量 JSON（如 {"name":"张三"}）', formType: 2, value: '{}'}, function (text, idx) {
                     var variables;
                     try { variables = JSON.parse(text); } catch (err) { layer.msg('JSON 格式错误', {icon: 2}); return; }
+                    if (!variables || typeof variables !== 'object' || Array.isArray(variables)) { layer.msg('JSON 格式错误', {icon: 2}); return; }
                     postApi('/admin/api/ai/prompts/' + row.id + '/render/', {variables: variables}, function (res) {
                         if (res.code !== 200) { layer.msg(res.msg || '渲染失败', {icon: 2}); return; }
                         layer.close(idx);
