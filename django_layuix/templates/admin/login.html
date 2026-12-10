@@ -166,6 +166,11 @@
     <script src="{% static 'layui/lib/layui.js' %}"></script>
     <script src="{% static 'layui/js/i18n.js' %}?v={{ sv }}"></script>
     <script>
+        // 静态资源加载失败时提供最小兜底，避免整页 JS 中断。
+        if (typeof window.t !== 'function') window.t = function () { return ''; };
+        if (typeof window.layui === 'undefined') {
+            window.layui = {use: function () {}, form: {render: function () {}}};
+        }
         // ---- i18n 占位符 ----
         document.getElementById('id_username').placeholder = t('login.username') || '用户名';
         document.getElementById('id_password').placeholder = t('login.password') || '密码';

@@ -18,9 +18,12 @@ WebSSH 集成（可选）：
 - 需要安装 webssh 包：pip install webssh
 - WebSSH 作为独立服务运行，也可集成到 Django 中
 """
-from django.urls import path
+import os
+
+from django.urls import path, re_path
 from django.conf import settings
 from django.conf.urls.static import static
+from django.contrib.staticfiles.views import serve as staticfiles_serve
 from django.http import HttpResponse
 from django.shortcuts import redirect
 from django_layuix.admin import layui_admin_site
@@ -47,6 +50,10 @@ urlpatterns = [
     path('webssh/', webssh_proxy, name='webssh'),
 ]
 
-# 开发模式下提供 media 文件（头像、上传图片等）的访问
-if settings.DEBUG:
+# 示例工程默认 DEBUG=0，但本地 runserver 仍需要直接访问源码目录中的静态资源。
+# 正式部署请关闭该开关并执行 collectstatic，由 Web 服务器托管 STATIC_ROOT。
+if settings.DEBUG or os.environ.get('LAYUIX_SERVE_STATIC', '1') == '1':
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+    urlpatterns += [
+        re_path(r'^static/(?P<path>.*)$', staticfiles_serve, {'insecure': True}),
+    ]

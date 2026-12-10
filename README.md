@@ -230,6 +230,8 @@ python manage.py createsuperuser
 python manage.py runserver
 ```
 
+> 示例工程默认 `DEBUG=0`，但 `example/myproject/urls.py` 会在本地直接托管源码静态文件，因此 `runserver` 下 CSS/JS 可正常加载。正式部署需设 `LAYUIX_SERVE_STATIC=0`、执行 `collectstatic` 并由 Web 服务器托管 `STATIC_ROOT`。
+
 访问 http://127.0.0.1:8000/admin/ ，使用刚创建的管理员账号登录即可看到完整的 Layui 后台管理系统。
 
 **验证清单**：
@@ -248,7 +250,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.41',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.42',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -366,7 +368,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.41） |
+| `system_version` | 版本号 | 包版本（当前 3.1.42） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -1482,7 +1484,7 @@ django-layuix 支持中英文双语，分两层实现：
 
 ### 浅色/深色/高对比度三套主题
 
-> **版本**: 3.1.41+ | **更新**: 2026-12-09
+> **版本**: 3.1.42+ | **更新**: 2026-12-09
 
 django-layuix 内置浅色、深色、高对比度三套主题切换功能：
 

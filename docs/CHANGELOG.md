@@ -11,6 +11,13 @@
 
 ## [Unreleased]
 
+## [3.1.42] - 2026-12-09
+
+### 🐛 示例工程静态资源加载修复
+- 🔴 **修复 CSS/JS 返回 HTML 404** — 示例工程默认 `DEBUG=0` 时不再依赖 runserver 的静态托管；`example/myproject/urls.py` 显式从 STATICFILES_DIRS 提供 `/static/*`，正确返回 `text/css` / `application/javascript`
+- 🟡 **登录页兜底** — `login.html` 增加 `t()` 与 `layui` 最小兜底，静态资源异常时不再抛出 `ReferenceError`，页面仍可显示中文占位文案
+- 🟡 **部署边界** — 明确正式部署需设 `LAYUIX_SERVE_STATIC=0` 并执行 `collectstatic`；新增静态资源 MIME 与登录兜底回归测试
+
 ## [3.1.41] - 2026-12-09
 
 ### 📚 全量文档有效性审计

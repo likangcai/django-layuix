@@ -9917,7 +9917,7 @@ class ReviewRegressionTests(TestCase):
 
 
 class ConfigurableLimitsTests(TestCase):
-    """3.1.41：原硬编码阈值可通过 settings 覆盖，默认值保持兼容。"""
+    """3.1.42：原硬编码阈值可通过 settings 覆盖，默认值保持兼容。"""
 
     def test_pagination_limits_follow_settings(self):
         from .pagination import paginate_list
@@ -9980,7 +9980,7 @@ class ConfigurableLimitsTests(TestCase):
 
 
 class HardeningRegressionTests(TestCase):
-    """3.1.41：fail-closed、错误回显与示例密钥加固。"""
+    """3.1.42：fail-closed、错误回显与示例密钥加固。"""
 
     def test_plugin_state_lookup_failure_hides_plugin_menus(self):
         from .engine import get_effective_permissions, visible_menu_queryset
@@ -10464,3 +10464,21 @@ class PageI18nRegressionTests(TestCase):
                 self.assertIn('I18N.setLang(e.data.lang)', source)
         index_source = (Path(__file__).resolve().parents[1] / 'templates' / 'admin' / 'index.html').read_text(encoding='utf-8')
         self.assertIn("type: 'languageChange', lang: data.lang", index_source)
+
+    def test_example_serves_static_assets_without_debug(self):
+        from django.test import override_settings
+
+        with override_settings(DEBUG=False):
+            for path, prefix in (
+                ('/static/layui/lib/layui.css', 'text/css'),
+                ('/static/layui/css/admin.css', 'text/css'),
+                ('/static/layui/js/i18n.js', 'javascript'),
+            ):
+                with self.subTest(path=path):
+                    response = self.client.get(path)
+                    self.assertEqual(response.status_code, 200)
+                    self.assertIn(prefix, response['Content-Type'])
+
+    def test_login_page_has_i18n_fallback(self):
+        login = (Path(__file__).resolve().parents[1] / 'templates' / 'admin' / 'login.html').read_text(encoding='utf-8')
+        self.assertIn("typeof window.t !== 'function'", login)
