@@ -7,8 +7,8 @@
     <title>插件依赖 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.47">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.47">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.48">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.48">
     <script>
         function syncParentTheme() {
             var themeMode = 'light';
@@ -33,18 +33,9 @@
     <style>
         body { padding: 0; margin: 0; background: var(--bg-primary); }
         .page-container { background: var(--bg-primary); padding: 20px 24px; min-height: 100%; }
-        .table-card {
-            background: var(--card-bg);
-            border: 1px solid var(--card-border);
-            border-radius: 8px;
-            box-shadow: var(--shadow-sm);
-            padding: 16px;
-        }
-        .plugin-toolbar {
-            display: flex; align-items: center; justify-content: space-between;
-            gap: 12px; flex-wrap: wrap; margin-bottom: 12px;
-        }
-        .plugin-toolbar h2 { margin: 0; font-size: 16px; color: var(--text-primary); font-weight: 600; }
+        .page-container .layui-card { border-radius: 8px; border: 1px solid var(--card-border); box-shadow: var(--shadow-sm); }
+        .plugin-card-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+        .plugin-card-title { font-size: 15px; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 6px; }
         .plugin-hint { margin: 0 0 14px; color: var(--text-secondary); font-size: 12px; line-height: 1.6; }
         .plugin-hint code { color: var(--primary-color); }
         .plugin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
@@ -95,14 +86,15 @@
 </head>
 <body>
 <div class="page-container">
-    <div class="table-card">
-        <div class="plugin-toolbar">
-            <h2>插件注册表与依赖</h2>
-            <div>
-                <button type="button" class="layui-btn layui-btn-sm" id="toggleInstallPanel">安装插件</button>
+    <div class="layui-card">
+        <div class="layui-card-header plugin-card-header">
+            <span class="plugin-card-title"><i class="layui-icon layui-icon-component" style="color:var(--primary-color);"></i> <span data-i18n="plugin.title">插件注册表与依赖</span></span>
+            <div class="data-toolbar">
+                <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="toggleInstallPanel" data-permission="plugin:edit">安装插件</button>
                 <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="reloadPlugins">刷新</button>
             </div>
         </div>
+        <div class="layui-card-body">
         <p class="plugin-hint">
             数据源：<code>/admin/api/rbac/plugins/install-status/</code>（含停用/失败项）与
             <code>/admin/api/rbac/plugins/manifest/</code>。纯 Python 插件可运行时安装、代码级重载与完整卸载；
@@ -121,12 +113,13 @@
         </div>
         <div class="plugin-grid" id="pluginGrid"></div>
         <div class="plugin-empty" id="pluginEmpty" hidden></div>
+        </div>
     </div>
 </div>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.47"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.47"></script>
+<script src="/static/layui/js/common.js?v=3.1.48"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.48"></script>
 <script>
 I18N.getLang();
 document.documentElement.setAttribute('data-title-key', 'plugin.title');
@@ -418,7 +411,7 @@ I18N.watchSourceTranslations();
             : action === 'enable' ? '确认启用插件 ' + safeKey + '？'
             : action === 'disable' ? '确认停用插件 ' + safeKey + '？'
             : (modulePath ? '确认代码级重载插件 ' + safeKey + '？' : '确认重载插件 ' + safeKey + '？');
-        layer.confirm(confirmText, {icon: 3, title: '确认操作', btn: ['确认', '取消']}, function (index) {
+        layer.confirm(confirmText, {icon: 3, title: t('common.confirm'), btn: [t('common.confirm'), t('common.cancel')]}, function (index) {
             layer.close(index);
             button.disabled = true;
             apiPost(url, {}).then(function (res) {
@@ -464,7 +457,7 @@ I18N.watchSourceTranslations();
             layer.msg('请填写插件 key 与 Python 模块路径。', {icon: 2});
             return;
         }
-        layer.confirm('确认安装并热加载插件 ' + key + '？', {icon: 3, title: '确认安装', btn: ['确认', '取消']}, function (index) {
+        layer.confirm('确认安装并热加载插件 ' + key + '？', {icon: 3, title: t('common.confirm'), btn: [t('common.confirm'), t('common.cancel')]}, function (index) {
             layer.close(index);
             button.disabled = true;
             apiPost('/admin/api/rbac/plugins/install/', {

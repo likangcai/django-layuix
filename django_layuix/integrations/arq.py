@@ -82,6 +82,8 @@ def build_cron_jobs(rows):
         try:
             parsed_minute = parse_cron_field(minute, 0, 59)
             parsed_hour = parse_cron_field(hour, 0, 23)
+            parsed_dom = parse_cron_field(dom, 1, 31)
+            parsed_month = parse_cron_field(month, 1, 12)
             # 标准 cron 星期：0/7=周日，1=周一 ... 6=周六
             # arq 用 Python datetime.weekday()：0=周一 ... 6=周日
             weekday = parse_cron_field(dow, 0, 7)
@@ -98,7 +100,7 @@ def build_cron_jobs(rows):
             run_scheduled_command,
             minute=parsed_minute, hour=parsed_hour,
             weekday=weekday,
-            args=(row.pk,), unique=True,
+            args=(row.pk, parsed_dom, parsed_month), unique=True,
         ))
     return jobs
 
@@ -127,14 +129,29 @@ def _run_scheduled_command_sync(scheduled_command_id):
     return {'ok': True, 'task_id': row.pk, 'results': results}
 
 
-async def run_scheduled_command(ctx, scheduled_command_id):
+def _cron_field_matches(parsed, current):
+    """解析后的 cron 字段是否匹配当前值；None 表示任意。"""
+    if parsed is None:
+        return True
+    allowed = parsed if isinstance(parsed, (list, tuple, set)) else [parsed]
+    return current in allowed
+
+
+async def run_scheduled_command(ctx, scheduled_command_id, day_of_month=None, month=None):
     """ARQ 任务入口。
 
+    arq 的 cron 不直接支持日/月字段，这里在触发时补齐过滤，保证五段语义一致。
     arq 在 asyncio 事件循环里执行协程；Django ORM（默认）禁止在事件循环中
     同步访问，paramiko 也是阻塞调用，因此统一用 sync_to_async 包裹。
     """
+    from datetime import datetime
     from asgiref.sync import sync_to_async
 
+    now = datetime.now()
+    if not _cron_field_matches(day_of_month, now.day):
+        return {'ok': True, 'reason': 'day_of_month_not_matched'}
+    if not _cron_field_matches(month, now.month):
+        return {'ok': True, 'reason': 'month_not_matched'}
     return await sync_to_async(_run_scheduled_command_sync)(scheduled_command_id)
 
 

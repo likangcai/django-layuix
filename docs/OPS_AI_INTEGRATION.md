@@ -31,6 +31,9 @@ pip install django-layuix[ai]     # 只装 openai 依赖
 - 物理表 `ops_ai_model_config` 未改名、未重建；已有 AI 配置原样保留
 - 3.0.0 起**不再保留 AI 旧接口兼容**：ops 的视图 re-export、旧路由已移除；`AIModelConfig` 模型 re-export 仍保留在 `ops/models.py`（向后兼容），前端统一调用 `/admin/api/ai/*`
 - `ai_analyze_log` 已迁入 `django_layuix.ai.views`，路由为 `/admin/api/ai/analyze-log/`
+- SSH 默认启用严格主机密钥校验（`LAYUIX_OPS_STRICT_HOST_KEY_CHECKING=True`），可通过 `LAYUIX_OPS_KNOWN_HOSTS_FILE` 指定额外 known_hosts；关闭严格校验属于兼容旧环境，不推荐
+- 命令执行日志入库前会对密码、Bearer Token、`token=`、`api_key=` 和私钥块脱敏；危险命令黑名单只作辅助纵深防御，不能替代目标机 sudoers 权限约束
+- ARQ 定时任务支持标准五段 cron：日/月字段在触发时过滤，分钟/小时/星期由 arq 调度
 - 【迁移】`ai.0001_initial` 为 state-only 迁移（`SeparateDatabaseAndState`），不执行 DDL
 
 ## 3. AI 能力配置

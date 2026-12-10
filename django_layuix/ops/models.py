@@ -134,7 +134,19 @@ class Server(models.Model):
         """获取 SSH 连接客户端"""
         import paramiko
         client = paramiko.SSHClient()
-        client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+        # 默认严格校验主机密钥，避免首次连接被中间人替换；历史环境可显式降级。
+        strict = getattr(settings, 'LAYUIX_OPS_STRICT_HOST_KEY_CHECKING', True)
+        client.load_system_host_keys()
+        known_hosts = getattr(settings, 'LAYUIX_OPS_KNOWN_HOSTS_FILE', '')
+        if known_hosts:
+            try:
+                client.load_host_keys(known_hosts)
+            except OSError:
+                pass
+        if strict:
+            client.set_missing_host_key_policy(paramiko.RejectPolicy())
+        else:
+            client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
         try:
             connect_timeout = int(getattr(
                 settings, 'LAYUIX_OPS_SSH_CONNECT_TIMEOUT_SECONDS', 10

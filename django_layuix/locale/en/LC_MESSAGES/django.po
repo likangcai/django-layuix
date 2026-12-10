@@ -933,3 +933,27 @@ msgstr "Connection failed (%(host)s): %(error)s"
 
 msgid "获取日志失败: %(error)s"
 msgstr "Failed to retrieve logs: %(error)s"
+
+msgid "名称、主机地址和用户名不能为空"
+msgstr "Name, host and username are required"
+
+msgid "命令执行超时"
+msgstr "Command execution timed out"
+
+msgid "平台 ID 无效"
+msgstr "Invalid platform ID"
+
+msgid "平台标识已存在"
+msgstr "Platform code already exists"
+
+msgid "凭据 ID 无效"
+msgstr "Invalid credential ID"
+
+msgid "凭据标识已存在"
+msgstr "Credential code already exists"
+
+msgid "任务 ID 无效"
+msgstr "Invalid task ID"
+
+msgid "任务标识已存在"
+msgstr "Task code already exists"

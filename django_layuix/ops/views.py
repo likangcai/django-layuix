@@ -15,6 +15,8 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from django.utils.timezone import localtime
 
+from django.db import transaction
+
 from django_layuix.rbac.pagination import (
     get_int_setting, paginate_list, paginate_queryset,
 )
@@ -38,7 +40,7 @@ def get_request_body(request):
     try:
         if request.content_type == 'application/json':
             return json.loads(request.body)
-        return dict(request.POST)
+        return request.POST.dict()
     except (json.JSONDecodeError, ValueError):
         return {}
 
@@ -107,20 +109,25 @@ def server_create(request):
         return error_response('Method not allowed', 405)
     from .models import Server
     body = get_request_body(request)
+    name = str(body.get('name') or '').strip()
+    host = str(body.get('host') or '').strip()
+    username = str(body.get('username') or '').strip()
     port = _parse_port(body.get('port', 22))
     if port is None:
         return error_response(_('端口无效'), 400)
+    if not name or not host or not username:
+        return error_response(_('名称、主机地址和用户名不能为空'), 400)
 
     server = Server.objects.create(
-        name=body.get('name', ''),
-        host=body.get('host', ''),
+        name=name,
+        host=host,
         port=port,
-        username=body.get('username', ''),
-        auth_type=body.get('auth_type', 'password'),
+        username=username,
+        auth_type=_parse_choice(body.get('auth_type'), ('password', 'key'), 'password'),
         password=body.get('password', ''),
         private_key=body.get('private_key', ''),
         description=body.get('description', ''),
-        is_active=body.get('is_active', True),
+        is_active=_parse_bool(body.get('is_active'), True),
     )
     return success_response({'id': server.id}, '创建成功')
 
@@ -144,12 +151,13 @@ def server_update(request, pk):
         if port is None:
             return error_response(_('端口无效'), 400)
         server.port = port
-    for field in ['name', 'host', 'username', 'auth_type', 'description', 'is_active']:
+    for field in ['name', 'host', 'username', 'description']:
         if field in body:
-            if field == 'is_active':
-                setattr(server, field, body[field] is True or body[field] == 'on')
-            else:
-                setattr(server, field, body[field])
+            setattr(server, field, body[field])
+    if 'auth_type' in body:
+        server.auth_type = _parse_choice(body['auth_type'], ('password', 'key'), server.auth_type)
+    if 'is_active' in body:
+        server.is_active = _parse_bool(body['is_active'], server.is_active)
     # 敏感字段：详情接口回显掩码 '******'，编辑表单会原样提交；
     # 掩码与空值都表示"不修改"，否则真实凭据会被字面量覆盖。
     for field in ['password', 'private_key']:
@@ -163,7 +171,6 @@ def server_update(request, pk):
 @csrf_exempt
 @api_login_required
 @api_permission_required('server:view')
-@field_whitelisted('ops.Server')
 def server_detail(request, pk):
     """获取服务器详情；绝不返回凭据字段。"""
     from .models import Server
@@ -182,8 +189,6 @@ def server_detail(request, pk):
         # 凭据永不回显；只告知是否已设置，避免私钥/密码经 API 泄漏
         'password_set': bool(server.password),
         'private_key_set': bool(server.private_key),
-        'password': '******' if server.password else '',
-        'private_key': '******' if server.private_key else '',
         'description': server.description,
         'is_active': server.is_active,
     })
@@ -216,8 +221,10 @@ def server_test(request, pk):
         return error_response('Method not allowed', 405)
     from .models import Server
     try:
-        server = Server.objects.get(pk=pk)
-    except Server.DoesNotExist:
+        server = Server.objects.filter(pk=pk, is_active=True).first()
+    except (ValueError, TypeError):
+        server = None
+    if not server:
         return error_response(_('服务器不存在，请刷新页面后重试'), 404)
 
     try:
@@ -314,8 +321,10 @@ def server_log(request, pk):
         return error_response('Method not allowed', 405)
     from .models import Server
     try:
-        server = Server.objects.get(pk=pk)
-    except Server.DoesNotExist:
+        server = Server.objects.filter(pk=pk, is_active=True).first()
+    except (ValueError, TypeError):
+        server = None
+    if not server:
         return error_response(_('服务器不存在'), 404)
 
     body = get_request_body(request)
@@ -331,26 +340,38 @@ def server_log(request, pk):
     if re.search(r'[;&|`$]', log_path):
         return error_response(_('日志路径包含非法字符'), 400)
 
+    client = None
     try:
         client = server.get_ssh_client()
-        # 使用 tail 命令并按行数截取
+        # 使用 tail 命令并按行数截取；exec_command 的 timeout 限制命令启动阶段。
         safe_path = shlex.quote(log_path)
-        stdin, stdout, stderr = client.exec_command(f'tail -n {lines} {safe_path}')
+        timeout = get_int_setting('LAYUIX_OPS_SSH_TIMEOUT_SECONDS', 30)
+        stdin, stdout, stderr = client.exec_command(
+            f'tail -n {lines} {safe_path}', timeout=timeout
+        )
         output = stdout.read().decode('utf-8', errors='replace')
         error = stderr.read().decode('utf-8', errors='replace')
-        client.close()
-
         if error and not output:
             return error_response(_('获取日志失败: %(error)s') % {'error': error}, 500)
         return success_response({'content': output})
     except Exception as e:
         return error_response(_('获取日志失败: %(error)s') % {'error': str(e)}, 500)
+    finally:
+        if client is not None:
+            try:
+                client.close()
+            except Exception:
+                pass
 
 
 DANGEROUS_COMMAND_PATTERNS = [
-    r'rm\s+-rf\s+/', r'dd\s+if=', r'mkfs\.', r'shutdown',
-    r'reboot', r'chmod\s+777\s+/', r'>\s*/etc/', r'curl.*\|.*bash',
-    r'wget.*\|.*bash', r':\(\)\{.*\};', r'nc\s+-[el]', r'ncat\s+-[el]',
+    r'rm\s+(?:-[rRfF]+\s+)+/', r'rm\s+-(?:rR|fF|rf|fr)\s+/',
+    r'dd\s+if=', r'mkfs\.', r'shutdown', r'reboot', r'find\s+/\s+[^\n|;]*-delete',
+    r'chmod\s+(?:-R\s+)?777\s+/', r'>\s*/etc/',
+    r'(?:curl|wget)[^\n|]*\|\s*(?:bash|sh|zsh)',
+    r'base64[^\n|]*\|\s*(?:bash|sh|zsh)',
+    r'(?::\s*\(\s*\)\s*\{|:(){0,1}\s*\{)\s*:\s*\|\s*:',
+    r'nc\s+-[el]', r'ncat\s+-[el]',
 ]
 
 
@@ -394,12 +415,20 @@ def execute_on_server(server, command, user=None, batch_id='', timeout=None):
         deadline = time.monotonic() + timeout + 5
         t_out.join(timeout=max(0, deadline - time.monotonic()))
         t_err.join(timeout=max(0, deadline - time.monotonic()))
-        # recv_exit_status 无原生超时；用 channel 的剩余等待时间兜底
-        if not channel.exit_status_ready():
-            channel.settimeout(max(1, int(deadline - time.monotonic())))
+        # recv_exit_status() 内部是无超时的 Event.wait()，channel.settimeout()
+        # 只影响 read/write；这里主动轮询退出状态，避免长期运行的远端命令挂死 worker。
+        while not channel.exit_status_ready() and time.monotonic() < deadline:
+            time.sleep(0.05)
         output = chunks['out'].decode('utf-8', errors='replace')
         error = chunks['err'].decode('utf-8', errors='replace')
-        exit_code = channel.recv_exit_status()
+        if channel.exit_status_ready():
+            exit_code = channel.recv_exit_status()
+        else:
+            try:
+                channel.close()
+            except Exception:
+                pass
+            raise TimeoutError(_('命令执行超时'))
     except Exception as exc:
         failure = str(exc)[:500]
     finally:
@@ -429,9 +458,9 @@ def execute_on_server(server, command, user=None, batch_id='', timeout=None):
         user=user if getattr(user, 'is_authenticated', False) else None,
         server=server,
         server_snapshot='%s:%s' % (server.host, server.port),
-        command=_trim(command),
+        command=_trim(_redact_secrets(command)),
         exit_code=exit_code,
-        output_excerpt=_trim(output or error),
+        output_excerpt=_trim(_redact_secrets(output or error)),
         duration_ms=duration_ms,
         success=success,
         batch_id=batch_id,
@@ -454,8 +483,10 @@ def server_exec(request, pk):
         return error_response('Method not allowed', 405)
     from .models import Server
     try:
-        server = Server.objects.get(pk=pk)
-    except Server.DoesNotExist:
+        server = Server.objects.filter(pk=pk, is_active=True).first()
+    except (ValueError, TypeError):
+        server = None
+    if not server:
         return error_response(_('服务器不存在'), 404)
 
     command = get_request_body(request).get('command', '').strip()
@@ -515,7 +546,9 @@ def monitor_platform_save(request):
     if request.method != 'POST':
         return error_response('Method not allowed', 405)
     body = get_request_body(request)
-    pk = body.get('id')
+    pk = _parse_pk(body.get('id'))
+    if pk == 0:
+        return error_response(_('平台 ID 无效'), 400)
     fields = ('name', 'code', 'platform_type', 'category', 'url', 'health_path',
               'auth_token', 'icon', 'description', 'is_active', 'sort')
     data = {k: body[k] for k in fields if k in body}
@@ -525,6 +558,10 @@ def monitor_platform_save(request):
         data['sort'] = int(data.get('sort') or 0)
     except (TypeError, ValueError):
         return error_response(_('排序值必须为整数'), 400)
+    if 'is_active' in data:
+        data['is_active'] = _parse_bool(data['is_active'], True)
+    if 'code' in data and _code_exists(MonitorPlatform, data['code'], pk):
+        return error_response(_('平台标识已存在'), 400)
     if pk:
         obj = MonitorPlatform.objects.filter(pk=pk).first()
         if not obj:
@@ -571,11 +608,11 @@ def monitor_platform_check(request, pk):
     if not row.health_path:
         return error_response(_('未配置健康检查路径'), 400)
     target = urljoin(row.url.rstrip('/') + '/', row.health_path.lstrip('/'))
-    headers = {}
-    if row.auth_token:
-        headers['Authorization'] = 'Bearer ' + row.get_auth_token()
     ok, detail = False, ''
     try:
+        headers = {}
+        if row.auth_token:
+            headers['Authorization'] = 'Bearer ' + row.get_auth_token()
         # 复用消息推送的 SSRF 防护：校验协议/公网 IP 并把连接锁定到同一 IP。
         # 需要探测内网监控时，管理员显式配置 LAYUIX_MESSAGE_ALLOWED_HOSTS 白名单。
         from django_layuix.rbac.message_push import (
@@ -619,6 +656,68 @@ def _parse_port(value):
     return port if 1 <= port <= 65535 else None
 
 
+def _parse_pk(value):
+    """解析主键；空值返回 None，非法值返回 0。"""
+    if value in (None, ''):
+        return None
+    try:
+        pk = int(value)
+    except (TypeError, ValueError):
+        return 0
+    return pk if pk > 0 else 0
+
+
+def _parse_bool(value, default=True):
+    """解析常见布尔输入，非法值回落到默认值。"""
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return default
+    normalized = str(value).strip().lower()
+    if normalized in ('1', 'true', 'yes', 'on', '是', '启用'):
+        return True
+    if normalized in ('0', 'false', 'no', 'off', '否', '停用'):
+        return False
+    return default
+
+
+def _parse_choice(value, choices, default):
+    """解析枚举输入，非法值回落到默认值。"""
+    normalized = str(value or '').strip().lower()
+    return normalized if normalized in choices else default
+
+
+def _redact_secrets(value):
+    """脱敏审计日志中的常见密码/令牌，避免明文落库。"""
+    text = str(value or '')
+    text = re.sub(
+        r'(--password(?:=|\s+)|-p)([^\s\x27\x22]+)',
+        r'\1***', text, flags=re.IGNORECASE,
+    )
+    text = re.sub(
+        r'(Authorization\s*[:=]\s*)(?:Bearer\s+)?([A-Za-z0-9._\-+/=]+)',
+        r'\1***', text, flags=re.IGNORECASE,
+    )
+    text = re.sub(
+        r'(Bearer\s+)([A-Za-z0-9._\-+/=]+)',
+        r'\1***', text, flags=re.IGNORECASE,
+    )
+    text = re.sub(r'((?:token|api[_-]?key|secret)\s*[:=]\s*)([^\s,;]+)',
+                  r'\1***', text, flags=re.IGNORECASE)
+    text = re.sub(
+        r'-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----',
+        '***PRIVATE_KEY***', text, flags=re.S,
+    )
+    return text
+
+
+def _code_exists(model, code, exclude_pk=None):
+    queryset = model.objects.filter(code=code)
+    if exclude_pk:
+        queryset = queryset.exclude(pk=exclude_pk)
+    return queryset.exists()
+
+
 # ==================== SSH 凭据管理 ====================
 
 from .models import Credential  # noqa: E402
@@ -646,7 +745,9 @@ def credential_save(request):
     if request.method != 'POST':
         return error_response('Method not allowed', 405)
     body = get_request_body(request)
-    pk = body.get('id')
+    pk = _parse_pk(body.get('id'))
+    if pk == 0:
+        return error_response(_('凭据 ID 无效'), 400)
     required = 'server:edit' if pk else 'server:add'
     if not has_permission(request.user, required, request):
         return error_response(_('无权限'), 403)
@@ -654,6 +755,12 @@ def credential_save(request):
                                  'private_key', 'description', 'is_active') if k in body}
     if not data.get('name') or not data.get('code'):
         return error_response(_('名称与标识不能为空'), 400)
+    if 'cred_type' in data:
+        data['cred_type'] = _parse_choice(data['cred_type'], ('password', 'key'), 'password')
+    if 'is_active' in data:
+        data['is_active'] = _parse_bool(data['is_active'], True)
+    if _code_exists(Credential, data['code'], pk):
+        return error_response(_('凭据标识已存在'), 400)
     if pk:
         obj = Credential.objects.filter(pk=pk).first()
         if not obj:
@@ -822,7 +929,9 @@ def scheduled_command_save(request):
     from .models import ScheduledCommand
 
     body = get_request_body(request)
-    pk = body.get('id')
+    pk = _parse_pk(body.get('id'))
+    if pk == 0:
+        return error_response(_('任务 ID 无效'), 400)
     required = 'server:edit' if pk else 'server:add'
     if not has_permission(request.user, required, request):
         return error_response(_('无权限'), 403)
@@ -835,6 +944,8 @@ def scheduled_command_save(request):
         from django_layuix.integrations.arq import parse_cron_field
         parse_cron_field(parts[0], 0, 59)
         parse_cron_field(parts[1], 0, 23)
+        parse_cron_field(parts[2], 1, 31)
+        parse_cron_field(parts[3], 1, 12)
         parse_cron_field(parts[4], 0, 7)
     except ValueError as exc:
         return error_response(_('Cron 表达式无效：%s') % exc, 400)
@@ -850,23 +961,38 @@ def scheduled_command_save(request):
         'code': str(body.get('code') or '').strip(),
         'cron_expression': cron_expression, 'command': command,
         'timeout': _parse_int(body.get('timeout'), 30, 1, 300),
-        'is_active': bool(body.get('is_active', True)),
+        'is_active': _parse_bool(body.get('is_active'), True),
         'description': str(body.get('description') or ''),
     }
     if not data['name'] or not data['code']:
         return error_response(_('名称与标识不能为空'), 400)
-    if pk:
-        obj = ScheduledCommand.objects.filter(pk=pk).first()
-        if not obj:
-            return error_response(_('任务不存在'), 404)
-        for k, v in data.items():
-            setattr(obj, k, v)
-        obj.save()
-    else:
-        obj = ScheduledCommand.objects.create(**data)
+    if _code_exists(ScheduledCommand, data['code'], pk):
+        return error_response(_('任务标识已存在'), 400)
+    from .models import Server
+
     server_ids = body.get('server_ids') or []
-    if isinstance(server_ids, list):
-        obj.servers.set([sid for sid in server_ids if str(sid).isdigit()])
+    if not isinstance(server_ids, list):
+        return error_response(_('服务器 ID 无效'), 400)
+    parsed_ids = []
+    for sid in server_ids:
+        try:
+            parsed_ids.append(int(sid))
+        except (TypeError, ValueError):
+            return error_response(_('服务器 ID 无效'), 400)
+    servers = list(Server.objects.filter(pk__in=parsed_ids, is_active=True))
+    if len(servers) != len(set(parsed_ids)):
+        return error_response(_('服务器 ID 无效'), 400)
+    with transaction.atomic():
+        if pk:
+            obj = ScheduledCommand.objects.filter(pk=pk).first()
+            if not obj:
+                return error_response(_('任务不存在'), 404)
+            for k, v in data.items():
+                setattr(obj, k, v)
+            obj.save()
+        else:
+            obj = ScheduledCommand.objects.create(**data)
+        obj.servers.set(servers)
     return success_response({'id': obj.pk}, msg=_('保存成功'))
 
 
