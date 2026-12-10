@@ -6,8 +6,8 @@
     <title>监控平台集成 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.43">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.43">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.44">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.44">
     <script>
         (function () {
             var mode = 'light';
@@ -98,7 +98,7 @@
 </main>
 
 <script type="text/html" id="monitorFormTpl">
-    <form class="layui-form" lay-filter="monitorForm" style="padding:20px 24px 0;">
+    <form class="layui-form admin-dialog-form" lay-filter="monitorForm">
         <input type="hidden" name="id">
         <div class="layui-form-item">
             <label class="layui-form-label">平台名称</label>
@@ -172,8 +172,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.43"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.43"></script>
+<script src="/static/layui/js/common.js?v=3.1.44"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.44"></script>
 <script>
 I18N.getLang();
 document.documentElement.setAttribute('data-title-key', 'monitor.title');
@@ -246,14 +246,19 @@ layui.use(['form', 'layer', 'jquery'], function () {
     }
 
     function openForm(row) {
-        var html = $('#monitorFormTpl').html();
         var saving = false;
-        layer.open({
-            type: 1, title: row ? '编辑平台' : '新增平台', area: ['560px', '640px'],
-            content: html, btn: ['保存', '取消'],
-            success: function () {
-                form.render();
-                if (row) form.val('monitorForm', row);
+        LayuiUI.dialog({
+            title: row ? '编辑平台' : '新增平台',
+            area: ['620px', '640px'],
+            maxHeight: '80vh',
+            standard: true,
+            tplId: 'monitorFormTpl',
+            filter: 'monitorForm',
+            data: row || {},
+            btn: [t('common.save'), t('common.cancel')],
+            success: function (layero) {
+                form.render(null, 'monitorForm');
+                I18N.applySourceTranslations(layero && layero[0] ? layero[0] : layero);
             },
             yes: function (index) {
                 if (saving) return;

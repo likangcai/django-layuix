@@ -9917,7 +9917,7 @@ class ReviewRegressionTests(TestCase):
 
 
 class ConfigurableLimitsTests(TestCase):
-    """3.1.43：原硬编码阈值可通过 settings 覆盖，默认值保持兼容。"""
+    """3.1.44：原硬编码阈值可通过 settings 覆盖，默认值保持兼容。"""
 
     def test_pagination_limits_follow_settings(self):
         from .pagination import paginate_list
@@ -9980,7 +9980,7 @@ class ConfigurableLimitsTests(TestCase):
 
 
 class HardeningRegressionTests(TestCase):
-    """3.1.43：fail-closed、错误回显与示例密钥加固。"""
+    """3.1.44：fail-closed、错误回显与示例密钥加固。"""
 
     def test_plugin_state_lookup_failure_hides_plugin_menus(self):
         from .engine import get_effective_permissions, visible_menu_queryset
@@ -10482,3 +10482,12 @@ class PageI18nRegressionTests(TestCase):
     def test_login_page_has_i18n_fallback(self):
         login = (Path(__file__).resolve().parents[1] / 'templates' / 'admin' / 'login.html').read_text(encoding='utf-8')
         self.assertIn("typeof window.t !== 'function'", login)
+
+    def test_ops_form_dialogs_use_global_component(self):
+        pages_dir = Path(__file__).resolve().parents[1] / 'static' / 'layui' / 'pages'
+        for name in ('ai-capabilities', 'monitor', 'ops-automation'):
+            source = (pages_dir / ('%s.html' % name)).read_text(encoding='utf-8')
+            with self.subTest(page=name):
+                self.assertIn('LayuiUI.dialog(', source)
+                self.assertIn('admin-dialog-form', source)
+                self.assertNotIn('layer.open({', source)
