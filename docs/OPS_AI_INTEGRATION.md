@@ -34,6 +34,10 @@ pip install django-layuix[ai]     # 只装 openai 依赖
 - SSH 默认启用严格主机密钥校验（`LAYUIX_OPS_STRICT_HOST_KEY_CHECKING=True`），可通过 `LAYUIX_OPS_KNOWN_HOSTS_FILE` 指定额外 known_hosts；关闭严格校验属于兼容旧环境，不推荐
 - 命令执行日志入库前会对密码、Bearer Token、`token=`、`api_key=` 和私钥块脱敏；危险命令黑名单只作辅助纵深防御，不能替代目标机 sudoers 权限约束
 - ARQ 定时任务支持标准五段 cron：日/月字段在触发时过滤，分钟/小时/星期由 arq 调度
+- 默认启用命令白名单，仅允许常见只读运维命令与 `LAYUIX_OPS_ALLOWED_COMMANDS` 中追加的命令；白名单模式拒绝管道、`;`、`&`、反引号、`$()` 等 Shell 语法。存量环境可显式设置 `LAYUIX_OPS_COMMAND_WHITELIST=False` 退回黑名单模式，但不推荐
+- 批量执行支持 `request_id` 或 `X-Idempotency-Key` 幂等键；前端按用户、目标、命令和 10 秒窗口生成稳定键，重复请求直接返回首次结果，结果缓存 TTL 由 `LAYUIX_OPS_IDEMPOTENCY_TTL` 控制
+- Server、Credential、ScheduledCommand 新增 `version` 乐观锁字段；编辑提交会携带版本，版本过期返回 409，提示刷新后重试
+- WebSSH 跳转只传递主机、端口和用户名，不再把密码或私钥放进 URL；用户需在 WebSSH 页面手工输入凭据，避免浏览器历史与代理日志记录秘密
 - 【迁移】`ai.0001_initial` 为 state-only 迁移（`SeparateDatabaseAndState`），不执行 DDL
 
 ## 3. AI 能力配置

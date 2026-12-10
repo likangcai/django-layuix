@@ -11,6 +11,15 @@
 
 ## [Unreleased]
 
+## [3.1.49] - 2026-12-10
+
+### 🔒 运维低风险项闭环
+- 🟡 批量执行新增幂等键：同一用户、目标、命令与 10 秒窗口复用结果，重复请求返回首次 `batch_id`，避免远程命令重复执行
+- 🟡 Server、Credential、ScheduledCommand 增加 `version` 乐观锁字段与 `ops.0007` 递增迁移；版本过期返回 409，前端表单自动携带版本
+- 🟡 命令执行默认启用白名单模式，拒绝管道、`;`、`&`、反引号、`$()` 等 Shell 语法；可通过 `LAYUIX_OPS_ALLOWED_COMMANDS` 追加允许命令
+- 🟡 WebSSH 跳转不再把密码或私钥写入 URL，避免浏览器历史、Referer 与代理日志泄漏凭据
+- 🟡 新增 3 项回归测试，同步 `CONFIG_REFERENCE.md` 与 `OPS_AI_INTEGRATION.md`
+
 ## [3.1.48] - 2026-12-10
 
 ### 🛠 运维管理专项审查

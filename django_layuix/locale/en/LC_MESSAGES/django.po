@@ -957,3 +957,30 @@ msgstr "Invalid task ID"
 
 msgid "任务标识已存在"
 msgstr "Task code already exists"
+
+msgid "版本号无效"
+msgstr "Invalid version"
+
+msgid "数据已被其他用户修改，请刷新后重试"
+msgstr "The record was changed by another user. Refresh and retry"
+
+msgid "更新服务器失败"
+msgstr "Failed to update server"
+
+msgid "保存凭据失败"
+msgstr "Failed to save credential"
+
+msgid "命令包含不允许的 Shell 语法"
+msgstr "Command contains disallowed shell syntax"
+
+msgid "命令格式无效"
+msgstr "Invalid command format"
+
+msgid "命令不在允许列表中：%(command)s"
+msgstr "Command is not allowed: %(command)s"
+
+msgid "幂等键格式无效"
+msgstr "Invalid idempotency key"
+
+msgid "相同请求正在处理中，请稍后刷新结果"
+msgstr "An identical request is still processing; refresh later"

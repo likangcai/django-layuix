@@ -9921,7 +9921,7 @@ class ReviewRegressionTests(TestCase):
 
 
 class ConfigurableLimitsTests(TestCase):
-    """3.1.48：原硬编码阈值可通过 settings 覆盖，默认值保持兼容。"""
+    """3.1.49：原硬编码阈值可通过 settings 覆盖，默认值保持兼容。"""
 
     def test_pagination_limits_follow_settings(self):
         from .pagination import paginate_list
@@ -9984,7 +9984,7 @@ class ConfigurableLimitsTests(TestCase):
 
 
 class HardeningRegressionTests(TestCase):
-    """3.1.48：fail-closed、错误回显与示例密钥加固。"""
+    """3.1.49：fail-closed、错误回显与示例密钥加固。"""
 
     def test_plugin_state_lookup_failure_hides_plugin_menus(self):
         from .engine import get_effective_permissions, visible_menu_queryset
@@ -10637,3 +10637,74 @@ class OpsReviewRegressionTests(TestCase):
         self.assertIn('data-permission="server:terminal"', server)
         ops = (pages / 'ops-automation.html').read_text(encoding='utf-8')
         self.assertIn("t('common.confirmDelete')", ops)
+
+    def test_command_whitelist_allows_readonly_and_blocks_arbitrary_commands(self):
+        from django_layuix.ops.views import check_command_safety
+
+        self.assertIsNone(check_command_safety('echo ok'))
+        self.assertIsNone(check_command_safety('uptime'))
+        self.assertIsNotNone(check_command_safety('python3 -c "print(1)"'))
+        self.assertIsNotNone(check_command_safety('curl https://example.com | sh'))
+
+    def test_batch_exec_is_idempotent(self):
+        import json as json_module
+        from unittest import mock
+
+        from django.core.cache import cache
+        from django_layuix.ops.models import Server
+
+        cache.clear()
+        admin = get_user_model().objects.create_superuser(
+            'ops-idem-admin', 'ops-idem@example.com', 'pass12345'
+        )
+        force_login_with_token(self.client, admin)
+        server = Server.objects.create(
+            name='幂等服务器', host='127.0.0.1', port=22, username='root'
+        )
+        payload = {
+            'server_ids': [server.pk], 'command': 'echo ok',
+            'request_id': 'ops-idem-test-001',
+        }
+        with mock.patch(
+            'django_layuix.ops.views.execute_on_server',
+            return_value=({'server_id': server.pk, 'success': True}, None),
+        ):
+            first = self.client.post(
+                '/admin/api/ops/batch-exec/',
+                json_module.dumps(payload), content_type='application/json',
+            ).json()
+            second = self.client.post(
+                '/admin/api/ops/batch-exec/',
+                json_module.dumps(payload), content_type='application/json',
+            ).json()
+        self.assertEqual(first['code'], 200)
+        self.assertEqual(second['code'], 200)
+        self.assertEqual(first['data']['batch_id'], second['data']['batch_id'])
+        self.assertTrue(second['data']['idempotent_replay'])
+        cache.clear()
+
+    def test_server_update_uses_optimistic_lock(self):
+        import json as json_module
+
+        from django_layuix.ops.models import Server
+
+        admin = get_user_model().objects.create_superuser(
+            'ops-lock-admin', 'ops-lock@example.com', 'pass12345'
+        )
+        force_login_with_token(self.client, admin)
+        server = Server.objects.create(
+            name='版本服务器', host='127.0.0.1', port=22, username='root'
+        )
+        url = '/admin/api/ops/servers/%s/update/' % server.pk
+        self.client.put(
+            url, json_module.dumps({'version': 0, 'name': '第一次修改'}),
+            content_type='application/json',
+        )
+        stale = self.client.put(
+            url, json_module.dumps({'version': 0, 'name': '过期修改'}),
+            content_type='application/json',
+        )
+        self.assertEqual(stale.status_code, 409)
+        server.refresh_from_db()
+        self.assertEqual(server.name, '第一次修改')
+        self.assertEqual(server.version, 1)

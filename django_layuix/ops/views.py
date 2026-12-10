@@ -5,10 +5,15 @@
 # @FileName  : views.py
 # -----------------------------
 """运维 API 视图：服务器 CRUD、SSH 测试、日志查看和命令执行。"""
+from django.conf import settings
+from django.core.cache import cache
 from django.utils.translation import gettext_lazy as _
+import hashlib
+import os
 import re
 import shlex
 import json
+import time
 from django.db.models import Q
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
@@ -93,6 +98,7 @@ def server_list(request):
         'auth_type': s.auth_type,
         'description': s.description,
         'is_active': s.is_active,
+        'version': s.version,
         'create_time': fmt_time(s.create_time),
         'update_time': fmt_time(s.update_time),
     } for s in servers]
@@ -140,32 +146,42 @@ def server_update(request, pk):
     if request.method != 'PUT':
         return error_response('Method not allowed', 405)
     from .models import Server
-    try:
-        server = Server.objects.get(pk=pk)
-    except Server.DoesNotExist:
-        return error_response(_('服务器不存在'), 404)
 
     body = get_request_body(request)
-    if 'port' in body:
-        port = _parse_port(body['port'])
-        if port is None:
-            return error_response(_('端口无效'), 400)
-        server.port = port
-    for field in ['name', 'host', 'username', 'description']:
-        if field in body:
-            setattr(server, field, body[field])
-    if 'auth_type' in body:
-        server.auth_type = _parse_choice(body['auth_type'], ('password', 'key'), server.auth_type)
-    if 'is_active' in body:
-        server.is_active = _parse_bool(body['is_active'], server.is_active)
-    # 敏感字段：详情接口回显掩码 '******'，编辑表单会原样提交；
-    # 掩码与空值都表示"不修改"，否则真实凭据会被字面量覆盖。
-    for field in ['password', 'private_key']:
-        value = body.get(field)
-        if value and value != '******':
-            setattr(server, field, value)
-    server.save()
-    return success_response(msg=_('更新成功'))
+    try:
+        with transaction.atomic():
+            server = Server.objects.select_for_update().filter(pk=pk).first()
+            if not server:
+                return error_response(_('服务器不存在'), 404)
+            expected_version = _parse_version(body.get('version'), server.version)
+            if expected_version is None:
+                return error_response(_('版本号无效'), 400)
+            if expected_version != server.version:
+                return error_response(_('数据已被其他用户修改，请刷新后重试'), 409)
+            if 'port' in body:
+                port = _parse_port(body['port'])
+                if port is None:
+                    return error_response(_('端口无效'), 400)
+                server.port = port
+            for field in ['name', 'host', 'username', 'description']:
+                if field in body:
+                    setattr(server, field, body[field])
+            if 'auth_type' in body:
+                server.auth_type = _parse_choice(
+                    body['auth_type'], ('password', 'key'), server.auth_type
+                )
+            if 'is_active' in body:
+                server.is_active = _parse_bool(body['is_active'], server.is_active)
+            for field in ['password', 'private_key']:
+                value = body.get(field)
+                if value and value != '******':
+                    setattr(server, field, value)
+            server.version += 1
+            server.save()
+            version = server.version
+    except Exception:
+        return error_response(_('更新服务器失败'), 500)
+    return success_response({'version': version}, msg=_('更新成功'))
 
 
 @csrf_exempt
@@ -191,6 +207,7 @@ def server_detail(request, pk):
         'private_key_set': bool(server.private_key),
         'description': server.description,
         'is_active': server.is_active,
+        'version': server.version,
     })
 
 
@@ -380,6 +397,19 @@ def check_command_safety(command):
     for pattern in DANGEROUS_COMMAND_PATTERNS:
         if re.search(pattern, command, re.IGNORECASE):
             return _('该命令存在安全风险，已被拦截')
+    if not getattr(settings, 'LAYUIX_OPS_COMMAND_WHITELIST', True):
+        return None
+    if re.search(r'[;&|`$<>\n\r]', command):
+        return _('命令包含不允许的 Shell 语法')
+    try:
+        parts = shlex.split(command)
+    except ValueError:
+        return _('命令格式无效')
+    if not parts:
+        return _('命令不能为空')
+    base = os.path.basename(parts[0]).lower()
+    if base not in _allowed_commands():
+        return _('命令不在允许列表中：%(command)s') % {'command': base}
     return None
 
 
@@ -718,6 +748,51 @@ def _code_exists(model, code, exclude_pk=None):
     return queryset.exists()
 
 
+def _parse_version(value, current):
+    """解析乐观锁版本；缺失表示旧客户端，非法值返回 None 让调用方拒绝。"""
+    if value in (None, ''):
+        return current
+    try:
+        version = int(value)
+    except (TypeError, ValueError):
+        return None
+    return version if version >= 0 else None
+
+
+def _batch_idempotency_key(request, body):
+    """生成批量执行的幂等键：优先显式请求 ID，否则按用户+参数+10秒窗口派生。"""
+    explicit = request.headers.get('X-Idempotency-Key') or body.get('request_id')
+    if explicit:
+        normalized = str(explicit).strip()
+        if re.fullmatch(r'[A-Za-z0-9_.:-]{8,128}', normalized):
+            return normalized
+        return None
+    user = getattr(request, 'user', None)
+    raw = json.dumps({
+        'user': getattr(user, 'pk', None),
+        'server_ids': body.get('server_ids'),
+        'command': body.get('command'),
+        'timeout': body.get('timeout'),
+        'bucket': int(time.time()) // 10,
+    }, sort_keys=True, default=str)
+    return hashlib.sha256(raw.encode('utf-8')).hexdigest()
+
+
+def _allowed_commands():
+    configured = getattr(settings, 'LAYUIX_OPS_ALLOWED_COMMANDS', ())
+    if isinstance(configured, str):
+        configured = [item.strip() for item in configured.split(',') if item.strip()]
+    default_commands = (
+        'echo', 'uptime', 'df', 'free', 'ls', 'pwd', 'whoami', 'id',
+        'hostname', 'date', 'uname', 'ps', 'tail', 'head', 'cat', 'grep',
+        'systemctl', 'journalctl', 'docker', 'kubectl', 'redis-cli',
+        'mysql', 'psql', 'curl', 'wget',
+    )
+    commands = set(default_commands)
+    commands.update(str(item).strip().lower() for item in configured if str(item).strip())
+    return commands
+
+
 # ==================== SSH 凭据管理 ====================
 
 from .models import Credential  # noqa: E402
@@ -731,7 +806,7 @@ def credential_list(request):
     def serialize(c):
         return {
             'id': c.pk, 'name': c.name, 'code': c.code, 'cred_type': c.cred_type,
-            'is_active': c.is_active, 'description': c.description,
+            'is_active': c.is_active, 'description': c.description, 'version': c.version,
             'password_set': bool(c.password), 'private_key_set': bool(c.private_key),
             'create_time': fmt_time(c.create_time),
         }
@@ -761,19 +836,30 @@ def credential_save(request):
         data['is_active'] = _parse_bool(data['is_active'], True)
     if _code_exists(Credential, data['code'], pk):
         return error_response(_('凭据标识已存在'), 400)
-    if pk:
-        obj = Credential.objects.filter(pk=pk).first()
-        if not obj:
-            return error_response(_('凭据不存在'), 404)
-        for k, v in data.items():
-            # 敏感字段：掩码或空值表示不修改，避免编辑其他字段时清空凭据
-            if k in ('password', 'private_key') and (v == '******' or v == ''):
-                continue
-            setattr(obj, k, v)
-        obj.save()
-    else:
-        obj = Credential.objects.create(**data)
-    return success_response({'id': obj.pk}, msg=_('保存成功'))
+    try:
+        with transaction.atomic():
+            if pk:
+                obj = Credential.objects.select_for_update().filter(pk=pk).first()
+                if not obj:
+                    return error_response(_('凭据不存在'), 404)
+                expected_version = _parse_version(body.get('version'), obj.version)
+                if expected_version is None:
+                    return error_response(_('版本号无效'), 400)
+                if expected_version != obj.version:
+                    return error_response(_('数据已被其他用户修改，请刷新后重试'), 409)
+                for k, v in data.items():
+                    # 敏感字段：掩码或空值表示不修改，避免编辑其他字段时清空凭据
+                    if k in ('password', 'private_key') and (v == '******' or v == ''):
+                        continue
+                    setattr(obj, k, v)
+                obj.version += 1
+                obj.save()
+            else:
+                obj = Credential.objects.create(**data)
+            version = obj.version
+    except Exception:
+        return error_response(_('保存凭据失败'), 500)
+    return success_response({'id': obj.pk, 'version': version}, msg=_('保存成功'))
 
 
 @csrf_exempt
@@ -834,6 +920,24 @@ def batch_exec(request):
     if not servers:
         return error_response(_('没有可用的目标服务器'), 404)
 
+    idempotency_key = _batch_idempotency_key(request, body)
+    if not idempotency_key:
+        return error_response(_('幂等键格式无效'), 400)
+    digest = hashlib.sha256(idempotency_key.encode('utf-8')).hexdigest()
+    result_key = 'layuix:ops:batch:%s' % digest
+    lock_key = '%s:lock' % result_key
+    ttl = get_int_setting('LAYUIX_OPS_IDEMPOTENCY_TTL', 300, minimum=30, maximum=3600)
+    cached = cache.get(result_key)
+    if cached:
+        return success_response({**cached, 'idempotent_replay': True})
+    if not cache.add(lock_key, '1', timeout=ttl):
+        for attempt in range(20):
+            time.sleep(0.1)
+            cached = cache.get(result_key)
+            if cached:
+                return success_response({**cached, 'idempotent_replay': True})
+        return error_response(_('相同请求正在处理中，请稍后刷新结果'), 409)
+
     batch_id = 'batch-' + uuid.uuid4().hex[:16]
     results = []
     max_workers = get_int_setting('LAYUIX_OPS_BATCH_MAX_WORKERS', 10, maximum=50)
@@ -861,10 +965,15 @@ def batch_exec(request):
 
     results.sort(key=lambda item: item.get('server_id', 0))
     success_count = sum(1 for item in results if item.get('success'))
-    return success_response({
+    payload = {
         'batch_id': batch_id, 'total': len(results), 'success': success_count,
-        'results': results,
-    })
+        'results': results, 'idempotency_key': idempotency_key,
+    }
+    try:
+        cache.set(result_key, payload, timeout=ttl)
+        return success_response({**payload, 'idempotent_replay': False})
+    finally:
+        cache.delete(lock_key)
 
 
 @csrf_exempt
@@ -913,7 +1022,7 @@ def scheduled_command_list(request):
             'id': s.pk, 'name': s.name, 'code': s.code,
             'cron_expression': s.cron_expression, 'command': s.command[:200],
             'server_ids': list(s.servers.values_list('pk', flat=True)),
-            'timeout': s.timeout, 'is_active': s.is_active,
+            'timeout': s.timeout, 'is_active': s.is_active, 'version': s.version,
             'last_run_at': fmt_time(s.last_run_at), 'description': s.description,
         }
     queryset = ScheduledCommand.objects.prefetch_related('servers').all()
@@ -984,16 +1093,23 @@ def scheduled_command_save(request):
         return error_response(_('服务器 ID 无效'), 400)
     with transaction.atomic():
         if pk:
-            obj = ScheduledCommand.objects.filter(pk=pk).first()
+            obj = ScheduledCommand.objects.select_for_update().filter(pk=pk).first()
             if not obj:
                 return error_response(_('任务不存在'), 404)
+            expected_version = _parse_version(body.get('version'), obj.version)
+            if expected_version is None:
+                return error_response(_('版本号无效'), 400)
+            if expected_version != obj.version:
+                return error_response(_('数据已被其他用户修改，请刷新后重试'), 409)
             for k, v in data.items():
                 setattr(obj, k, v)
+            obj.version += 1
             obj.save()
         else:
             obj = ScheduledCommand.objects.create(**data)
         obj.servers.set(servers)
-    return success_response({'id': obj.pk}, msg=_('保存成功'))
+        version = obj.version
+    return success_response({'id': obj.pk, 'version': version}, msg=_('保存成功'))
 
 
 @csrf_exempt

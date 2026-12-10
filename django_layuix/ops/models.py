@@ -23,6 +23,7 @@ class Credential(models.Model):
     private_key = models.TextField('私钥', blank=True, default='')
     description = models.TextField('描述', blank=True, default='')
     is_active = models.BooleanField('启用', default=True)
+    version = models.PositiveIntegerField('乐观锁版本', default=0)
     create_time = models.DateTimeField('创建时间', auto_now_add=True)
     update_time = models.DateTimeField('更新时间', auto_now=True)
 
@@ -79,6 +80,7 @@ class Server(models.Model):
     private_key = models.TextField(blank=True, default='', verbose_name='私钥')
     description = models.TextField(blank=True, default='', verbose_name='描述')
     is_active = models.BooleanField(default=True, verbose_name='状态')
+    version = models.PositiveIntegerField(default=0, verbose_name='乐观锁版本')
     create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
     update_time = models.DateTimeField(auto_now=True, verbose_name='更新时间')
 
@@ -324,6 +326,7 @@ class ScheduledCommand(models.Model):
     is_active = models.BooleanField('启用', default=True)
     last_run_at = models.DateTimeField('最后执行', null=True, blank=True)
     description = models.TextField('描述', blank=True, default='')
+    version = models.PositiveIntegerField('乐观锁版本', default=0)
     create_time = models.DateTimeField('创建时间', auto_now_add=True)
     update_time = models.DateTimeField('更新时间', auto_now=True)
 

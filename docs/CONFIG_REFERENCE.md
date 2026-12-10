@@ -2,7 +2,7 @@
 
 作者：影子（Yingzi）　版本：v1.3　日期：2026-12-09
 
-适用版本：django-layuix 3.1.48+
+适用版本：django-layuix 3.1.49+
 
 ## 1. 配置来源与优先级
 
@@ -94,6 +94,9 @@
 | `LAYUIX_OPS_STRICT_HOST_KEY_CHECKING` | `True` | 严格校验 SSH 主机密钥；设为 `False` 才允许首次自动信任 | `django_layuix\ops\models.py` |
 | `LAYUIX_OPS_KNOWN_HOSTS_FILE` | `''` | 额外 known_hosts 文件路径，为空时仅加载系统默认文件 | `django_layuix\ops\models.py` |
 | `LAYUIX_OPS_MONITOR_TIMEOUT_SECONDS` | `10` | 监控探测超时 | `django_layuix\ops\views.py` |
+| `LAYUIX_OPS_COMMAND_WHITELIST` | `True` | 启用命令白名单；关闭后退化为仅黑名单 | `django_layuix\ops\views.py` |
+| `LAYUIX_OPS_ALLOWED_COMMANDS` | `()` | 额外允许的命令名，逗号字符串或序列；与内置只读命令集合并 | `django_layuix\ops\views.py` |
+| `LAYUIX_OPS_IDEMPOTENCY_TTL` | `300` | 批量执行幂等结果缓存秒数（30–3600） | `django_layuix\ops\views.py` |
 | `LAYUIX_MESSAGE_MAX_CONNECTIONS` | `100` | 推送连接池上限（硬上限 1000） | `django_layuix\rbac\message_push.py` |
 | `LAYUIX_MESSAGE_KEEPALIVE_CONNECTIONS` | `20` | 推送长连接保留数（硬上限 200） | `django_layuix\rbac\message_push.py` |
 | `LAYUIX_MESSAGE_KEEPALIVE_EXPIRY_SECONDS` | `30` | 长连接保活秒数 | `django_layuix\rbac\message_push.py` |

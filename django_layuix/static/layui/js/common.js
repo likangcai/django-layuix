@@ -1788,6 +1788,27 @@ function enforcePagePermission() {
     return true;
 }
 
+/**
+ * 运维批量执行幂等键：同一用户、同一批目标和命令在 10 秒窗口内复用同一键。
+ * 避免双击、网络重试或多标签页重复提交导致远程命令重复执行。
+ */
+function opsIdempotencyKey(params) {
+    var user = window.currentUser || (window.parent && window.parent.currentUser) || {};
+    var raw = JSON.stringify({
+        user: user.id || user.pk || 0,
+        server_ids: params.server_ids,
+        command: params.command,
+        timeout: params.timeout,
+        bucket: Math.floor(Date.now() / 10000)
+    });
+    var hash = 2166136261;
+    for (var i = 0; i < raw.length; i++) {
+        hash ^= raw.charCodeAt(i);
+        hash = Math.imul(hash, 16777619) >>> 0;
+    }
+    return 'batch-' + hash.toString(16).padStart(8, '0');
+}
+
 window.LayuiUI = {
     standardPage: getStandardTablePage,
     listHeight: getStandardListHeight,
