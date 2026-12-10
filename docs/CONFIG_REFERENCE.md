@@ -2,11 +2,11 @@
 
 作者：影子（Yingzi）　版本：v1.3　日期：2026-12-09
 
-适用版本：django-layuix 3.1.42+
+适用版本：django-layuix 3.1.43+
 
 ## 1. 配置来源与优先级
 
-【事实】框架有三类配置来源：
+框架有三类配置来源：
 
 | 来源 | 生效范围 | 是否需重启 | 说明 |
 |---|---|---|---|
@@ -17,8 +17,8 @@
 
 ### 1.1 展示类配置优先级（3.1.15 改为标记字段）
 
-【事实】早期实现是"DB 无条件覆盖 settings"，导致 `init_menu` 写入的库默认值覆盖开发者在 settings.py 的显式配置。3.1.12 曾用"值比较"修正，但无法识别"后台改回默认值"和"库默认值变更"。
-【事实】现基于 `sys_config.is_default` 布尔标记（`True`=库默认值，`False`=后台改过）：
+1. 早期实现是"DB 无条件覆盖 settings"，导致 `init_menu` 写入的库默认值覆盖开发者在 settings.py 的显式配置。3.1.12 曾用"值比较"修正，但无法识别"后台改回默认值"和"库默认值变更"。
+2. 现基于 `sys_config.is_default` 布尔标记（`True`=库默认值，`False`=后台改过）：
 
 1. 后台**显式改过**的值（`is_default=False`）→ DB 优先
 2. 仍是库默认值（`is_default=True`）且 settings 显式配置 → **settings 优先**
@@ -30,7 +30,7 @@
 
 默认值定义在 `django_layuix/rbac/defaults.py:get_default_configs()`，其中 `allow_registration` 为唯一的 boolean 类型项（`as_bool()` 兼容 `1/true/True/yes/on/是/启用` 等历史写法），由 `init_menu` 写入 `sys_config`，后台「系统管理 → 系统配置」可改，改后实时生效。
 
-【边界】`rbac_scope_fields` 注册表读取或 JSON 解析失败时，`apply_scope_filter()` 返回空结果集而不是放行；插件注册表读取失败时只保留核心菜单与权限，插件能力临时不可用。两者均通过服务端日志记录原因。
+`rbac_scope_fields` 注册表读取或 JSON 解析失败时，`apply_scope_filter()` 返回空结果集而不是放行；插件注册表读取失败时只保留核心菜单与权限，插件能力临时不可用。两者均通过服务端日志记录原因。
 
 ## 3. settings.py 行为配置（需重启）
 
@@ -105,7 +105,7 @@
 | `LAYUIX_STREAM_TICKET_TTL_SECONDS` | `60` | SSE 短期票据有效期 | `django_layuix\rbac\token_auth.py` |
 | `OAUTH2_AUTH_CODE_EXPIRE_SECONDS` | `600` | OAuth2 授权码有效期 | `django_layuix\rbac\enterprise.py` |
 
-【边界】SSH 知名端口 `22`、Fernet 密文前缀、RSA `e=65537`/`2048` 位、HTTP 状态码等属于协议/安全常量，不提供 settings 覆盖，避免破坏互操作或降低安全性。前端表格 `limits` 仍为固定列表，不应超过 `LAYUIX_MAX_PAGE_SIZE`。
+SSH 知名端口 `22`、Fernet 密文前缀、RSA `e=65537`/`2048` 位、HTTP 状态码等属于协议/安全常量，不提供 settings 覆盖，避免破坏互操作或降低安全性。前端表格 `limits` 仍为固定列表，不应超过 `LAYUIX_MAX_PAGE_SIZE`。
 
 ### 3.2 多租户、登录限流与 OIDC 基址
 
@@ -123,8 +123,8 @@
 | `LAYUIX_LOGIN_MAX_ATTEMPTS` | `5` | 同一 `IP + 用户名` 失败达到该值后返回 HTTP 429 |
 | `LAYUIX_LOGIN_LOCK_SECONDS` | `300` | 失败计数缓存的 TTL，也是 429 提示中的等待秒数 |
 
-【事实】计数 key 为 `login-fail:<client_ip>:<lowercase_username>` 的 SHA-256 摘要，前缀 `layui:`；登录成功后删除计数。缓存后端异常时降级为“不限流”，避免登录接口整体 500。
-【边界】默认只用 `REMOTE_ADDR` 识别 IP；反向代理/NAT 场景需显式打开 `LAYUIX_TRUST_X_FORWARDED_FOR=True`，此时取 `X-Forwarded-For` 首段。
+1. 计数 key 为 `login-fail:<client_ip>:<lowercase_username>` 的 SHA-256 摘要，前缀 `layui:`；登录成功后删除计数。缓存后端异常时降级为“不限流”，避免登录接口整体 500。
+2. 默认只用 `REMOTE_ADDR` 识别 IP；反向代理/NAT 场景需显式打开 `LAYUIX_TRUST_X_FORWARDED_FOR=True`，此时取 `X-Forwarded-For` 首段。
 
 #### OIDC 公网基址
 
@@ -135,7 +135,7 @@
 3. `LAYUI_PUBLIC_BASE_URL`：无 request 时使用该公网基址拼接 `DEFAULT_ISSUER`；
 4. `LAYUIX_OIDC_FALLBACK_BASE_URL`：上一项为空时使用，默认 `http://localhost:8000`，仅供本地/测试。
 
-【边界】该配置只影响无 request 的 issuer 生成；正常 Web 请求始终使用当前请求的绝对 URL，避免把 localhost 写入生产 id_token。
+该配置只影响无 request 的 issuer 生成；正常 Web 请求始终使用当前请求的绝对 URL，避免把 localhost 写入生产 id_token。
 
 ### 3.3 显式语言优先
 
@@ -152,15 +152,15 @@
 | `LAYUIX_OPS_FERNET_KEY` | 凭据加密密钥 | `django_layuix\ops\crypto.py` |
 | `LAYUIX_OPS_FERNET_OLD_KEYS` | 凭据加密密钥 | `django_layuix\ops\crypto.py` |
 
-【事实】`example/.env.example` 已列出 `DJANGO_SECRET_KEY` / `DJANGO_DEBUG` / `DJANGO_ALLOWED_HOSTS` / `LAYUIX_ALLOW_LEGACY_TOKEN`；示例工程未设置 `DJANGO_SECRET_KEY` 时只生成进程内临时密钥，不能用于生产。
+`example/.env.example` 已列出 `DJANGO_SECRET_KEY` / `DJANGO_DEBUG` / `DJANGO_ALLOWED_HOSTS` / `LAYUIX_ALLOW_LEGACY_TOKEN`；示例工程未设置 `DJANGO_SECRET_KEY` 时只生成进程内临时密钥，不能用于生产。
 
-【事实】`LAYUIX_OPS_FERNET_KEY` 为主密钥（加密），`LAYUIX_OPS_FERNET_OLD_KEYS` 为历史密钥（仅解密，逗号分隔），详见 `OPS_AI_INTEGRATION.md`。
+`LAYUIX_OPS_FERNET_KEY` 为主密钥（加密），`LAYUIX_OPS_FERNET_OLD_KEYS` 为历史密钥（仅解密，逗号分隔），详见 `OPS_AI_INTEGRATION.md`。
 
-【事实】示例默认 SQLite；MySQL 通过 `LAYUIX_DB_*` 环境变量配置，参见 `example/.env.example`。
+示例默认 SQLite；MySQL 通过 `LAYUIX_DB_*` 环境变量配置，参见 `example/.env.example`。
 
-【事实】`example/myproject/settings.py` 会自动轻量加载 `example/.env`（不引入新依赖，也不覆盖已存在的进程环境变量）；`LAYUIX_DB_NAME` 仅非 SQLite 引擎使用，非 SQLite 必须提供该变量，否则启动时抛出 `ImproperlyConfigured`；SQLite 库名固定为 `db.sqlite3`。
+`example/myproject/settings.py` 会自动轻量加载 `example/.env`（不引入新依赖，也不覆盖已存在的进程环境变量）；`LAYUIX_DB_NAME` 仅非 SQLite 引擎使用，非 SQLite 必须提供该变量，否则启动时抛出 `ImproperlyConfigured`；SQLite 库名固定为 `db.sqlite3`。
 
 ## 5. 配置建议
 
-- 【判断】展示类配置优先用后台「系统配置」，改后无需重启；需要版本化管理的（如系统名）可在 settings.py 配置，3.1.12 起不会被库默认值覆盖。
-- 【判断】安全/部署类配置（登录限流、iframe、代理信任、FERNET 密钥）只在 settings.py/环境变量配置，避免后台动态改动造成安全策略不一致。
+- 展示类配置优先用后台「系统配置」，改后无需重启；需要版本化管理的（如系统名）可在 settings.py 配置，3.1.12 起不会被库默认值覆盖。
+- 安全/部署类配置（登录限流、iframe、代理信任、FERNET 密钥）只在 settings.py/环境变量配置，避免后台动态改动造成安全策略不一致。

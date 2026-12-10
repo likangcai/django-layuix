@@ -4,9 +4,9 @@
 
 ## 1. 结论
 
-【事实】推送 `v*` Tag 后自动运行测试、构建 `sdist`/`wheel` 并发布到 PyPI，不再需要本地手动 `twine upload`。
-【判断】普通分支提交不会触发发布；`workflow_dispatch` 仅测试与构建，不发布。
-【本期不做】本地手动 `twine upload`；正常发布由 Tag 流程完成，发布前会校验 Tag、`pyproject.toml` 与包内 `__version__` 三者一致。
+1. 推送 `v*` Tag 后自动运行测试、构建 `sdist`/`wheel` 并发布到 PyPI，不再需要本地手动 `twine upload`。
+2. 普通分支提交不会触发发布；`workflow_dispatch` 仅测试与构建，不发布。
+3. 本地手动 `twine upload`；正常发布由 Tag 流程完成，发布前会校验 Tag、`pyproject.toml` 与包内 `__version__` 三者一致。
 
 工作流文件：`.github/workflows/release.yml`
 

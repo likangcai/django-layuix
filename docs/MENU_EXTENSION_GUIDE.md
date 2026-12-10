@@ -1,12 +1,12 @@
 # django-layuix 菜单扩展指南
 
 ## 结论（TL;DR）
-【事实】外部 App 可通过 `register_menus()` 注册菜单与按钮权限，无需修改库源码。
-【判断】菜单注册是幂等操作，适合插件与业务应用自包含接入。
-【本期不做】自动为所有新菜单分配角色权限。
-【已实现】菜单注册 dry-run 见 `menu_dry_run` 命令。
-【已实现】JSON 声明菜单见 `rbac/menu_declarative.py`，不再支持 YAML。
-【已实现】SPA 动态路由示例见 `SPA_ROUTE_GENERATION.md`。
+1. 外部 App 可通过 `register_menus()` 注册菜单与按钮权限，无需修改库源码。
+2. 菜单注册是幂等操作，适合插件与业务应用自包含接入。
+3. 自动为所有新菜单分配角色权限。
+4. 菜单注册 dry-run 见 `menu_dry_run` 命令。
+5. JSON 声明菜单见 `rbac/menu_declarative.py`，不再支持 YAML。
+6. SPA 动态路由示例见 `SPA_ROUTE_GENERATION.md`。
 
 ---
 
@@ -256,9 +256,9 @@ layui.use(['table', 'form', 'layer'], function(){
 
 ## JSON 声明菜单
 
-【事实】声明式菜单由 `django_layuix/rbac/menu_declarative.py` 实现，`menu_dry_run` 命令只校验不写库。
-【判断】适合插件或外部 App 把菜单结构随代码一起维护，避免散落在 `apps.py` 的长元组列表中。
-【本期不做】自动生成前端 HTML 页面；声明中的 `path` 仍需指向已存在的静态页面或业务路由。
+1. 声明式菜单由 `django_layuix/rbac/menu_declarative.py` 实现，`menu_dry_run` 命令只校验不写库。
+2. 适合插件或外部 App 把菜单结构随代码一起维护，避免散落在 `apps.py` 的长元组列表中。
+3. 自动生成前端 HTML 页面；声明中的 `path` 仍需指向已存在的静态页面或业务路由。
 
 当前项目内置菜单文件：
 
@@ -360,7 +360,7 @@ register_menus(menus_data=data['menus'], buttons_data=data['buttons'])
 
 ### 菜单页导入 JSON
 
-【已实现】菜单管理页工具栏提供“导入 JSON”按钮，仅对具备 `menu:edit` 的用户显示。点击后可选择 `.json` 文件或粘贴 JSON 文本，先预览再确认导入；仅支持 JSON，不接受 YAML。
+菜单管理页工具栏提供“导入 JSON”按钮，仅对具备 `menu:edit` 的用户显示。点击后可选择 `.json` 文件或粘贴 JSON 文本，先预览再确认导入；仅支持 JSON，不接受 YAML。
 
 后端接口均要求 `menu:edit`，输入可为 JSON body `{"content": "<json文本>"}`，或 multipart 文件字段 `file`：
 

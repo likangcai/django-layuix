@@ -1,8 +1,8 @@
 # django-layuix 权限系统使用指南
 
 ## 结论（TL;DR）
-【事实】权限内核统一走 `rbac/engine.py`，支持菜单、按钮权限码、角色继承与 SSD/DSD 约束。
-【判断】前端隐藏按钮只改善体验，真正安全边界是服务端 `has_permission()` / `api_permission_required`。
+1. 权限内核统一走 `rbac/engine.py`，支持菜单、按钮权限码、角色继承与 SSD/DSD 约束。
+2. 前端隐藏按钮只改善体验，真正安全边界是服务端 `has_permission()` / `api_permission_required`。
 【版本边界】1.20.0 及以前 RBAC3 口径为“多租户隔离明确不做”；1.22.0+ 已提供租户/成员模型、租户上下文与切换接口，详见 [MULTI_TENANT_GUIDE.md](MULTI_TENANT_GUIDE.md)。1.4.2 已支持 ABAC 字段/行级表达式权限、行级数据范围（Scope 层）、权限级互斥、策略可配与跨框架认证桥接。
 
 ---
@@ -192,7 +192,7 @@ LAYUI_CONFIG = {
 
 ### 3.1 注册优先原则
 
-【事实】1.4.7 起，权限码必须先在后端注册后才能生效。页面、菜单、按钮和 API 字段都遵循“默认拒绝”。
+1.4.7 起，权限码必须先在后端注册后才能生效。页面、菜单、按钮和 API 字段都遵循“默认拒绝”。
 
 - 页面路径：`permission_registry.PAGE_PERMISSIONS` 映射到 `sys_menu`。
 - 按钮/动作：`permission_registry.BUTTON_ACTIONS` 与各模块前缀组成权限码；`init_menu` 会全量预注册到“权限目录 / 按钮权限目录”。
@@ -204,7 +204,7 @@ LAYUI_CONFIG = {
 - 字段白名单：在 `rbac/serializers.py` 的 `API_FIELD_REGISTRY` 中注册业务资源字段；未注册字段不会出现在响应中。嵌套集合通过 `API_NESTED_FIELD_REGISTRY` 声明，例如用户角色与订单明细。
 - 路由守卫：`/static/` 页面由 `enforcePagePermission()` 检查；未登记静态页面默认拒绝。
 
-【判断】新增功能时先补注册，再写前端按钮和接口，可避免“前端可点但后端 403”或“接口未授权可访问”。
+新增功能时先补注册，再写前端按钮和接口，可避免“前端可点但后端 403”或“接口未授权可访问”。
 
 ### 3.2 命名规则
 

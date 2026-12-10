@@ -3,14 +3,14 @@
 版本：v2.0　适用版本：django-layuix 1.4.6+
 
 ## 结论（TL;DR）
-【事实】1.4.6 提供框架无关的 `permission-client.js`，并提供 Vue 3、React、Svelte 与 Angular 适配层。
-【判断】前端只负责展示控制，最终安全边界仍是后端 `has_permission()` / `api_permission_required()` / ABAC 策略。
-【事实】当前 SDK 随 Django 静态文件分发，示例中的 `/static/sdk/...` 为可直接复制的模块路径。
-【本期不做】发布独立 npm 包；自动把动态路由组件映射纳入 SDK。
-【事实】1.4.7 提供 Angular standalone 启动助手、函数式路由守卫与核心 SDK TypeScript 声明。
-【待确认】是否提供 Vue Router 与 React Router 的 SSR 预取示例。
-【待确认】是否在 SDK 中内置权限刷新按钮与状态组件。
-【待确认】是否提供路由权限映射的可视化检查工具。
+1. 1.4.6 提供框架无关的 `permission-client.js`，并提供 Vue 3、React、Svelte 与 Angular 适配层。
+2. 前端只负责展示控制，最终安全边界仍是后端 `has_permission()` / `api_permission_required()` / ABAC 策略。
+3. 当前 SDK 随 Django 静态文件分发，示例中的 `/static/sdk/...` 为可直接复制的模块路径。
+4. 发布独立 npm 包；自动把动态路由组件映射纳入 SDK。
+5. 1.4.7 提供 Angular standalone 启动助手、函数式路由守卫与核心 SDK TypeScript 声明。
+6. 是否提供 Vue Router 与 React Router 的 SSR 预取示例。
+7. 是否在 SDK 中内置权限刷新按钮与状态组件。
+8. 是否提供路由权限映射的可视化检查工具。
 
 ---
 

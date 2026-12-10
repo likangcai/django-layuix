@@ -4,26 +4,26 @@
 
 ## 1. 结论
 
-【事实】自 2.4.90 起移除 Python 3.8 支持：构建依赖 `setuptools>=82.0` 不支持 3.8，CI 也无法满足该约束。
+自 2.4.90 起移除 Python 3.8 支持：构建依赖 `setuptools>=82.0` 不支持 3.8，CI 也无法满足该约束。
 
-【判断】核心包支持 **Python 3.9–3.14** 与 **Django 4.2–6.1**，但 Django 版本受 Python 版本约束，不能任意组合。
+核心包支持 **Python 3.9–3.14** 与 **Django 4.2–6.1**，但 Django 版本受 Python 版本约束，不能任意组合。
 
 - 声明最低：Python 3.9、Django 4.2。
 - CI 实际验证：Python 3.9–3.14。
   - 3.9：仅安装核心依赖并选择 Django 4.2 LTS，避免新版可选依赖不支持旧 Python。
   - 3.10–3.13：安装全部可选依赖。
   - 3.14：仅安装核心依赖并选择 Django 6.0/6.1，避免可选依赖尚未适配。
-- 【事实】Django 6.1 官方支持 Python 3.12/3.13/3.14，尚未支持 Python 3.15；Django 6.2 LTS 计划于 2027 年 4 月发布，届时会重新评估 Python 3.15。
+- Django 6.1 官方支持 Python 3.12/3.13/3.14，尚未支持 Python 3.15；Django 6.2 LTS 计划于 2027 年 4 月发布，届时会重新评估 Python 3.15。
 - Python 3.9/3.14 的 `ops` / `ai` 可选依赖仍需按目标环境实际版本确认。
 
-【事实】CI 中 `core` 与 `all` 的依赖范围不同：
+CI 中 `core` 与 `all` 的依赖范围不同：
 
 | 范围 | 安装内容 | 使用版本 |
 |---|---|---|
 | `core` | 核心依赖：`Django` / `psutil` / `Pillow` / `openpyxl` | 3.9 / 3.14 |
 | `all` | 核心依赖 + `ops` / `ai` extras：`paramiko` / `webssh` / `openai` | 3.10 / 3.11 / 3.12 / 3.13 |
 
-【判断】旧版本 Python 使用 `core`，是为了避免新版可选依赖要求更高 Python 导致解析失败；这验证的是框架核心能力，不代表这些版本一定能使用最新版 `ops` / `ai` 插件。
+旧版本 Python 使用 `core`，是为了避免新版可选依赖要求更高 Python 导致解析失败；这验证的是框架核心能力，不代表这些版本一定能使用最新版 `ops` / `ai` 插件。
 
 ## 2. 推荐组合矩阵
 
@@ -36,7 +36,7 @@
 | 3.13 | 5.1 / 5.2 / 6.0 / 6.1 | Django 5.1+ 支持，CI 覆盖 |
 | 3.14 | 6.0 / 6.1 | 核心依赖已 CI 验证；可选依赖需按环境确认 |
 
-【判断】新项目建议直接使用 **Python 3.12/3.13 + Django 6.1**；需要长期维护且受旧环境约束时使用 **Python 3.9 + Django 4.2 LTS**；Python 3.14 建议使用 Django 6.0/6.1 并先确认可选依赖。
+新项目建议直接使用 **Python 3.12/3.13 + Django 6.1**；需要长期维护且受旧环境约束时使用 **Python 3.9 + Django 4.2 LTS**；Python 3.14 建议使用 Django 6.0/6.1 并先确认可选依赖。
 
 ## 3. 关键兼容处理
 
@@ -81,9 +81,9 @@
 - 反向代理场景若外部域名与内部 `Host` 不同，请设置 `USE_X_FORWARDED_HOST = True` 或显式配置 `LAYUIX_API_ALLOWED_ORIGINS = ['admin.example.com']`。
 - 修改 Admin 挂载路径时，同步设置 `LAYUIX_API_PREFIXES = ['/new-admin/api/']`，否则来源防护不会覆盖新路径。
 
-【判断】Python 3.9 核心包已进入 CI 验证；如使用 `ops`/`ai`，请先在目标环境验证可选依赖可用性。
-- 【事实】核心依赖已限制为 `Django>=4.2,<7`，避免未来主版本升级造成静默破坏。
-- 【事实】`ops` / `ai` extras 中的 `webssh` 与 `openai` 已标注 `python_version >= '3.10'`，减少旧版本 pip 解析到不兼容依赖的概率。
+Python 3.9 核心包已进入 CI 验证；如使用 `ops`/`ai`，请先在目标环境验证可选依赖可用性。
+- 核心依赖已限制为 `Django>=4.2,<7`，避免未来主版本升级造成静默破坏。
+- `ops` / `ai` extras 中的 `webssh` 与 `openai` 已标注 `python_version >= '3.10'`，减少旧版本 pip 解析到不兼容依赖的概率。
 
 ## 6. 升级建议
 

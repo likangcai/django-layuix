@@ -2,13 +2,13 @@
 
 作者：影子（Yingzi）　版本：v1.1　日期：2026-12-09
 
-> 【边界】本文是历史设计决策记录。当前权威口径见 [CONFIG_REFERENCE.md](CONFIG_REFERENCE.md) 第 1.1 节。
+> 本文是历史设计决策记录。当前权威口径见 [CONFIG_REFERENCE.md](CONFIG_REFERENCE.md) 第 1.1 节。
 
 ## 1. 问题背景
 
-【事实】`init_menu` 会把 `defaults.py` 的 19 项默认值写入 `sys_config` 表。早期实现是"DB 无条件覆盖 settings"，导致开发者在 `settings.py` 里的显式配置被库默认值覆盖。
+`init_menu` 会把 `defaults.py` 的 19 项默认值写入 `sys_config` 表。早期实现是"DB 无条件覆盖 settings"，导致开发者在 `settings.py` 里的显式配置被库默认值覆盖。
 
-【事实】历史方案（3.1.12–3.1.14）用"值比较"解决；当前实现（3.1.15+）为 `sys_config.is_default` 布尔标记，`resolve_config_value(settings_value, db_value, is_default=True)` 依据标记决定优先级（`django_layuix/rbac/defaults.py:137-152`）。
+历史方案（3.1.12–3.1.14）用"值比较"解决；当前实现（3.1.15+）为 `sys_config.is_default` 布尔标记，`resolve_config_value(settings_value, db_value, is_default=True)` 依据标记决定优先级（`django_layuix/rbac/defaults.py:137-152`）。
 
 ## 2. 方案 A：新增标记字段（`is_default`，最终采纳）
 
@@ -55,7 +55,7 @@ is_default = models.BooleanField(
 
 ### 设计
 
-【事实】该历史方案在 3.1.15 被方案 A 取代；当前 `resolve_config_value` 签名如下（`django_layuix/rbac/defaults.py:137-152`）：
+该历史方案在 3.1.15 被方案 A 取代；当前 `resolve_config_value` 签名如下（`django_layuix/rbac/defaults.py:137-152`）：
 
 ```python
 def resolve_config_value(settings_value, db_value, is_default=True):
@@ -109,7 +109,7 @@ def resolve_config_value(settings_value, db_value, is_default=True):
 
 ## 5. 建议
 
-【判断】**方案 A（标记字段）已是当前实现（3.1.15+）**，理由：
+**方案 A（标记字段）已是当前实现（3.1.15+）**，理由：
 
 1. 问题根源是"状态信息缺失"——用显式状态字段表达，而不是从值反推状态，符合 design-db "用正确的数据模型表达业务语义"原则
 2. 迁移成本被高估了：只是 `AddField(default=True)`，无锁表风险（19 行配置表），存量探测也只需一次 `RunPython`

@@ -63,13 +63,13 @@ python manage.py runserver
 
 ## 模板设计说明
 
-【事实】**每个场景模板以 `django-admin startproject` 官方配置为基准，保留其结构**（INSTALLED_APPS / MIDDLEWARE / 末尾追加 layui 配置），每个配置项在单文件内只定义一次，无重复覆盖；其中 `SECRET_KEY` / `DEBUG` / `ALLOWED_HOSTS` 改为环境变量驱动，避免使用占位密钥或默认开启调试。**刻意移除官方默认的 `XFrameOptionsMiddleware`**，因为后台菜单页使用同站 iframe；如需跨站嵌入，用 `LAYUIX_IFRAME_CROSS_ORIGIN=True` 并自行评估点击劫持风险。
+**每个场景模板以 `django-admin startproject` 官方配置为基准，保留其结构**（INSTALLED_APPS / MIDDLEWARE / 末尾追加 layui 配置），每个配置项在单文件内只定义一次，无重复覆盖；其中 `SECRET_KEY` / `DEBUG` / `ALLOWED_HOSTS` 改为环境变量驱动，避免使用占位密钥或默认开启调试。**刻意移除官方默认的 `XFrameOptionsMiddleware`**，因为后台菜单页使用同站 iframe；如需跨站嵌入，用 `LAYUIX_IFRAME_CROSS_ORIGIN=True` 并自行评估点击劫持风险。
 
-【判断】全部行为配置项没有写进模板：常用展示项（LAYUI_CONFIG）与 Token/安全项显式给出；高级项（iframe、代理信任、cron 等）以注释形式列出或指向 `../../docs/CONFIG_REFERENCE.md`。全部铺开会让模板臃肿，反而增加阅读负担。
+全部行为配置项没有写进模板：常用展示项（LAYUI_CONFIG）与 Token/安全项显式给出；高级项（iframe、代理信任、cron 等）以注释形式列出或指向 `../../docs/CONFIG_REFERENCE.md`。全部铺开会让模板臃肿，反而增加阅读负担。
 
 ## 注意事项
 
-- 【事实】模板**不含演示数据 app**（store/permission_demo），与仓库根目录的 `example/myproject/settings.py` 不同——那个是开发用完整示例
-- 【事实】模板不含任何真实密钥、数据库口令
-- 【判断】生产环境必须通过 `DJANGO_SECRET_KEY` 提供密钥；模板已通过 `os.environ.get` 读取，凭据加密密钥仍走 `LAYUIX_OPS_FERNET_KEY`
+- 模板**不含演示数据 app**（store/permission_demo），与仓库根目录的 `example/myproject/settings.py` 不同——那个是开发用完整示例
+- 模板不含任何真实密钥、数据库口令
+- 生产环境必须通过 `DJANGO_SECRET_KEY` 提供密钥；模板已通过 `os.environ.get` 读取，凭据加密密钥仍走 `LAYUIX_OPS_FERNET_KEY`
 - 完整配置项见 `../../docs/CONFIG_REFERENCE.md`；配置优先级见其第 1.1 节

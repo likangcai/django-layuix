@@ -4,9 +4,9 @@
 
 ## 1. 结论（TL;DR）
 
-【事实】2.4.98 起：AI 能力从 `django_layuix.ops` 拆为独立 `django_layuix.ai` App（`db_table` 保持 `ops_ai_model_config`，**零数据迁移**）；新增监控平台集成（11 类预置模板 + 连通性探测）；新增提示词/Skill/MCP 客户端配置。
+2.4.98 起：AI 能力从 `django_layuix.ops` 拆为独立 `django_layuix.ai` App（`db_table` 保持 `ops_ai_model_config`，**零数据迁移**）；新增监控平台集成（11 类预置模板 + 连通性探测）；新增提示词/Skill/MCP 客户端配置。
 
-【判断】`ai` 可单独启用（只需 `openai` 依赖），无需 `ops`（paramiko/webssh）；`ops` 仅保留 `AIModelConfig` 模型 re-export，AI 视图与旧路由已移除。
+`ai` 可单独启用（只需 `openai` 依赖），无需 `ops`（paramiko/webssh）；`ops` 仅保留 `AIModelConfig` 模型 re-export，AI 视图与旧路由已移除。
 
 ## 2. AI 独立 App
 
@@ -28,9 +28,9 @@ pip install django-layuix[ai]     # 只装 openai 依赖
 
 ### 2.2 兼容性
 
-- 【事实】物理表 `ops_ai_model_config` 未改名、未重建；已有 AI 配置原样保留
-- 【事实】3.0.0 起**不再保留 AI 旧接口兼容**：ops 的视图 re-export、旧路由已移除；`AIModelConfig` 模型 re-export 仍保留在 `ops/models.py`（向后兼容），前端统一调用 `/admin/api/ai/*`
-- 【事实】`ai_analyze_log` 已迁入 `django_layuix.ai.views`，路由为 `/admin/api/ai/analyze-log/`
+- 物理表 `ops_ai_model_config` 未改名、未重建；已有 AI 配置原样保留
+- 3.0.0 起**不再保留 AI 旧接口兼容**：ops 的视图 re-export、旧路由已移除；`AIModelConfig` 模型 re-export 仍保留在 `ops/models.py`（向后兼容），前端统一调用 `/admin/api/ai/*`
+- `ai_analyze_log` 已迁入 `django_layuix.ai.views`，路由为 `/admin/api/ai/analyze-log/`
 - 【迁移】`ai.0001_initial` 为 state-only 迁移（`SeparateDatabaseAndState`），不执行 DDL
 
 ## 3. AI 能力配置
@@ -43,7 +43,7 @@ pip install django-layuix[ai]     # 只装 openai 依赖
 | Skill | `SkillDefinition` | `/admin/api/ai/skills/` | 技能提示词 + JSON 配置 + 启停 |
 | MCP 客户端 | `MCPServer` | `/admin/api/ai/mcp-servers/` | STDIO 命令 / HTTP URL；列表不回传请求头与环境变量明文 |
 
-【事实】三类资源共用 CRUD 实现（`ai_resource_list/save/delete`），权限码沿用 `ai_config:view/edit/delete`。
+三类资源共用 CRUD 实现（`ai_resource_list/save/delete`），权限码沿用 `ai_config:view/edit/delete`。
 
 ## 4. 运维监控平台集成
 
@@ -73,8 +73,8 @@ pip install django-layuix[ai]     # 只装 openai 依赖
 
 ### 4.3 安全边界
 
-【事实】健康检查只发 GET 请求到用户配置的 URL + path，不执行脚本、不解析响应体为代码；URL 由管理员在后台配置，属于信任输入。
-【边界】本功能是**配置跳转与连通性探测**，不采集指标、不存储监控数据；深度集成需使用各平台原生 API。
+1. 健康检查只发 GET 请求到用户配置的 URL + path，不执行脚本、不解析响应体为代码；URL 由管理员在后台配置，属于信任输入。
+2. 本功能是**配置跳转与连通性探测**，不采集指标、不存储监控数据；深度集成需使用各平台原生 API。
 
 ## 5. API 清单
 
@@ -92,12 +92,12 @@ pip install django-layuix[ai]     # 只装 openai 依赖
 
 - `ai_prompt_template`、`ai_skill_definition`、`ai_mcp_server`：`code` 唯一、启用状态索引、JSON 配置字段
 - `ops_monitor_platform`：`code` 唯一、`(is_active,category)` 组合索引、记录最近检查结果
-- 【事实】拆 App 未新增数据迁移：AI 物理表沿用原名，ops 迁移中的 DeleteModel 与 ai 迁移的 CreateModel 均为 state-only，不执行 DDL
+- 拆 App 未新增数据迁移：AI 物理表沿用原名，ops 迁移中的 DeleteModel 与 ai 迁移的 CreateModel 均为 state-only，不执行 DDL
 
 ## 7. 运维凭据加密（2.4.99+）
 
-【风险】历史版本 `ops_server.password` / `private_key` 明文入库，且 `server_detail` API 曾原样返回。
-【处理】
+1. 历史版本 `ops_server.password` / `private_key` 明文入库，且 `server_detail` API 曾原样返回。
+2. 
 
 - 字段级 Fernet 加密：密钥来自环境变量 `LAYUIX_OPS_FERNET_KEY`，未配置时**明确报错、不静默降级**
 - `Server.set_password()/get_password()`、`set_private_key()/get_private_key()` 提供显式接口；`save()` 自动加密明文输入
@@ -112,32 +112,32 @@ python manage.py encrypt_ops_credentials --dry-run
 python manage.py encrypt_ops_credentials
 ```
 
-【边界】密钥由部署方保管，丢失后已加密凭据无法恢复；项目不落盘密钥、不提供密钥找回。
-【已实现】密钥轮换（3.1.11+）：设置 `LAYUIX_OPS_FERNET_OLD_KEYS` 后执行 `python manage.py encrypt_ops_credentials --rotate`，覆盖 Server/Credential/MonitorPlatform 的 password/private_key/auth_token。
+1. 密钥由部署方保管，丢失后已加密凭据无法恢复；项目不落盘密钥、不提供密钥找回。
+2. 密钥轮换（3.1.11+）：设置 `LAYUIX_OPS_FERNET_OLD_KEYS` 后执行 `python manage.py encrypt_ops_credentials --rotate`，覆盖 Server/Credential/MonitorPlatform 的 password/private_key/auth_token。
 
 ## 8. 参考项目对标
 
-【边界】本项目定位为轻量 Admin 扩展：监控平台只做配置跳转与连通性探测，不搬运 AdminSet / Spug / OpsAnt / Orion / Rancher 等项目的完整运维能力。
+本项目定位为轻量 Admin 扩展：监控平台只做配置跳转与连通性探测，不搬运 AdminSet / Spug / OpsAnt / Orion / Rancher 等项目的完整运维能力。
 
 ## 9. 批量执行、审计与 ARQ 定时任务（3.1.0+）
 
 ### 9.1 SSH 凭据管理
 
-【事实】`ops.Credential` 集中存放密码/私钥（Fernet 加密，同 Server 凭据），`Server.credential` 可引用它；`get_ssh_client()` 优先使用复用凭据，未配置时回退 Server 内嵌字段。
+`ops.Credential` 集中存放密码/私钥（Fernet 加密，同 Server 凭据），`Server.credential` 可引用它；`get_ssh_client()` 优先使用复用凭据，未配置时回退 Server 内嵌字段。
 【API】`/admin/api/ops/credentials/`（列表）、`/save/`（新建/更新）、`/<id>/delete/`（删除）。掩码 `******` 表示不修改原值。
 
 ### 9.2 SSH 操作审计
 
-【事实】`ops.SshOperationLog` 记录操作人、目标服务器、命令、退出码、输出摘要、耗时、成功标志与批次 ID。单机 `server_exec` 与批量执行均写审计。
-【边界】**为什么要截断**：SSH 输出可能极大（`cat` 大文件/日志 tail/`find /`），全量入库会撑爆审计表并拖慢列表查询，且输出中可能含密码/令牌回显——摘要存储降低泄露面。审计目标是"谁在何时执行了什么命令、结果如何"，不是完整输出归档。
+1. `ops.SshOperationLog` 记录操作人、目标服务器、命令、退出码、输出摘要、耗时、成功标志与批次 ID。单机 `server_exec` 与批量执行均写审计。
+2. **为什么要截断**：SSH 输出可能极大（`cat` 大文件/日志 tail/`find /`），全量入库会撑爆审计表并拖慢列表查询，且输出中可能含密码/令牌回显——摘要存储降低泄露面。审计目标是"谁在何时执行了什么命令、结果如何"，不是完整输出归档。
 【配置】`LAYUIX_OPS_AUDIT_OUTPUT_LIMIT`（默认 2000 字符，`0` 表示不截断，需自行评估存储与合规风险）。列表 API 固定截 200 字符显示；详情 API `/admin/api/ops/ssh-logs/<id>/` 返回存储的完整摘要。
 【API】`GET /admin/api/ops/ssh-logs/`，支持 `server_id`/`success`/`batch_id` 过滤。
-【边界】只保存输出摘要不保存完整输出，避免日志表膨胀；危险命令黑名单在审计前拦截（被拦截命令不写入审计，因为未执行）。
+只保存输出摘要不保存完整输出，避免日志表膨胀；危险命令黑名单在审计前拦截（被拦截命令不写入审计，因为未执行）。
 
 ### 9.3 批量命令执行
 
 【API】`POST /admin/api/ops/batch-exec/`，请求体 `{"server_ids":[1,2],"command":"uptime","timeout":30}`。
-【事实】ThreadPoolExecutor 默认并发上限 10（`LAYUIX_OPS_BATCH_MAX_WORKERS`，硬上限 50），单次目标数上限 100（`LAYUIX_OPS_BATCH_MAX_SERVERS`）；返回每服务器结果 + `batch_id` + 成功计数；所有结果均写审计，可用 batch_id 聚合。
+ThreadPoolExecutor 默认并发上限 10（`LAYUIX_OPS_BATCH_MAX_WORKERS`，硬上限 50），单次目标数上限 100（`LAYUIX_OPS_BATCH_MAX_SERVERS`）；返回每服务器结果 + `batch_id` + 成功计数；所有结果均写审计，可用 batch_id 聚合。
 
 ### 9.4 ARQ 定时任务
 
@@ -154,6 +154,6 @@ export LAYUIX_ARQ_REDIS_URL='redis://127.0.0.1:6379/0'
 arq myproject.arq_worker.WorkerSettings
 ```
 
-【事实】`ops.ScheduledCommand` 通过后台配置 cron（5 段）、命令、目标服务器；`build_worker_settings()` 自动把启用的任务转成 arq cron_jobs。
+`ops.ScheduledCommand` 通过后台配置 cron（5 段）、命令、目标服务器；`build_worker_settings()` 自动把启用的任务转成 arq cron_jobs。
 【Cron 支持】遵循**标准 cron 语义**：分钟/小时/星期字段支持 `*`、数字、`*/n`（如 `*/5` 每 5 分钟）、区间 `1-5`、列表 `1,3,5` 及组合 `1-5/2`。星期字段 `0`/`7` 均为周日、`1`~`6` 为周一至周六，内部自动转换为 arq 的 `datetime.weekday()` 编号（0=周一…6=周日）。日/月字段保留在表达式中但不参与调度（arq cron 不直接支持 day/month）。
-【边界】**未启动 worker 时任务不会执行**：这是 ARQ 的架构——Web 界面保存的是**配置**，到点执行命令的是独立后台进程（worker）。必须在项目里建 `arq_worker.py` 并常驻运行 `arq myproject.arq_worker.WorkerSettings`，定时任务才会真正触发。
+**未启动 worker 时任务不会执行**：这是 ARQ 的架构——Web 界面保存的是**配置**，到点执行命令的是独立后台进程（worker）。必须在项目里建 `arq_worker.py` 并常驻运行 `arq myproject.arq_worker.WorkerSettings`，定时任务才会真正触发。

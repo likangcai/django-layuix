@@ -6,11 +6,11 @@
 
 ## 结论（TL;DR）
 
-【事实】1.20.0 的权限系统指南与 RBAC3 指南均注明“多租户隔离明确不做”；1.22.0+ 原待确认能力落地，提供 `Tenant` / `TenantMembership` 模型与租户列表、当前租户、切换和管理接口。
-【事实】新增接口注册在 `/admin/api/rbac/` 前缀下，完整路径包括 `/admin/api/rbac/tenants/`、`/admin/api/rbac/tenants/current/`、`/admin/api/rbac/tenants/switch/` 与 `/admin/api/rbac/tenants/manage/`。
-【判断】租户是数据隔离维度，不替代 RBAC 角色与权限：身份与权限仍走 `has_permission()`，业务查询必须额外带租户过滤。
-【事实】单租户模式（未开启 `LAYUIX_ENABLE_MULTI_TENANT`）下 `get_active_tenant_id()` 不采信会话或令牌中的 `tenant_id`，仅回退用户有效默认租户/最早租户（无成员返回 `None`）；批量任务列表按 `tenant_key=''` 过滤；OAuth2/设备授权在授权时固定租户，后续兑换与刷新沿用。
-【本期不做】跨租户数据共享、租户级角色继承重写、按租户分库、租户自助注册。
+1. 1.20.0 的权限系统指南与 RBAC3 指南均注明“多租户隔离明确不做”；1.22.0+ 原待确认能力落地，提供 `Tenant` / `TenantMembership` 模型与租户列表、当前租户、切换和管理接口。
+2. 新增接口注册在 `/admin/api/rbac/` 前缀下，完整路径包括 `/admin/api/rbac/tenants/`、`/admin/api/rbac/tenants/current/`、`/admin/api/rbac/tenants/switch/` 与 `/admin/api/rbac/tenants/manage/`。
+3. 租户是数据隔离维度，不替代 RBAC 角色与权限：身份与权限仍走 `has_permission()`，业务查询必须额外带租户过滤。
+4. 单租户模式（未开启 `LAYUIX_ENABLE_MULTI_TENANT`）下 `get_active_tenant_id()` 不采信会话或令牌中的 `tenant_id`，仅回退用户有效默认租户/最早租户（无成员返回 `None`）；批量任务列表按 `tenant_key=''` 过滤；OAuth2/设备授权在授权时固定租户，后续兑换与刷新沿用。
+5. 跨租户数据共享、租户级角色继承重写、按租户分库、租户自助注册。
 
 ---
 
@@ -21,13 +21,13 @@
 | 1.20.0 及以前 | 多租户明确不做；不要按本指南实现 |
 | 1.22.0+ | 提供 Tenant / TenantMembership 与租户切换接口，本指南为权威说明 |
 
-【判断】已有的 ABAC 行级策略与数据范围（见 `ABAC_GUIDE.md`）可与租户过滤叠加，但不能互相替代：ABAC 管“能不能看”，租户管“属于哪个租户”。
+已有的 ABAC 行级策略与数据范围（见 `ABAC_GUIDE.md`）可与租户过滤叠加，但不能互相替代：ABAC 管“能不能看”，租户管“属于哪个租户”。
 
 【开关】多租户默认关闭；接入方需显式设置 `LAYUIX_ENABLE_MULTI_TENANT = True`。开关关闭时租户越权校验直接放行；开启后普通用户只能访问自己已加入且启用的租户，超级管理员具备全部启用租户的访问能力，`/tenants/switch/` 对越权 `tenant_id` 返回 403。
 
-【事实】`get_active_tenant_id()` 不再回退全库首个租户：会话或令牌中的 `tenant_id` 必须先经 `can_access_tenant()` 校验，无成员或无权限时返回 `None`。超级管理员虽有全部租户访问能力，但仍需通过 `/tenants/switch/` 明确选择租户，不会自动取首租户。
+`get_active_tenant_id()` 不再回退全库首个租户：会话或令牌中的 `tenant_id` 必须先经 `can_access_tenant()` 校验，无成员或无权限时返回 `None`。超级管理员虽有全部租户访问能力，但仍需通过 `/tenants/switch/` 明确选择租户，不会自动取首租户。
 
-【事实】多租户开关关闭（单租户模式）时，`get_active_tenant_id()` 不采信会话或令牌中的 `tenant_id`，仅回退该用户的有效默认租户/最早租户（无成员返回 `None`）；多租户开启时还要求请求用户已认证，且会话租户只能来自同一用户，之后才回退该用户的有效默认租户/最早租户。
+多租户开关关闭（单租户模式）时，`get_active_tenant_id()` 不采信会话或令牌中的 `tenant_id`，仅回退该用户的有效默认租户/最早租户（无成员返回 `None`）；多租户开启时还要求请求用户已认证，且会话租户只能来自同一用户，之后才回退该用户的有效默认租户/最早租户。
 
 ## 1. 模型口径（1.22.0+ 新增）
 
@@ -69,7 +69,7 @@ class TenantMembership(models.Model):
         ]
 ```
 
-【事实】一个用户通过 `TenantMembership` 关联多个租户；切换租户只改变会话中的当前租户，不改变用户的角色或权限码。`get_active_tenant_id()` 只会在该用户有效的 `TenantMembership`（优先 `is_default`，否则最早一条）中选择，不再回退全库首个租户；session/token 声明的 `tenant_id` 必须先通过 `can_access_tenant()` 校验，无成员或无权限返回 `None`。
+一个用户通过 `TenantMembership` 关联多个租户；切换租户只改变会话中的当前租户，不改变用户的角色或权限码。`get_active_tenant_id()` 只会在该用户有效的 `TenantMembership`（优先 `is_default`，否则最早一条）中选择，不再回退全库首个租户；session/token 声明的 `tenant_id` 必须先通过 `can_access_tenant()` 校验，无成员或无权限返回 `None`。
 
 ## 2. 接口（1.22.0+ 新增）
 
@@ -189,17 +189,17 @@ async function switchTenant(tenantId, token) {
 
 ## 5. 消息类接口的租户上下文
 
-【事实】多租户开启时，消息渠道、模板、发送与发送记录（日志）接口必须先取得明确的租户上下文；无可用租户上下文时统一返回 403，不再退化为全表查询。涉及 `GET/POST /admin/api/rbac/message/channels/`、`/admin/api/rbac/message/templates/`、`POST /admin/api/rbac/message/send/` 与 `GET /admin/api/rbac/message/logs/` 等接口（详见 `MESSAGE_PUSH_GUIDE.md`）。
+多租户开启时，消息渠道、模板、发送与发送记录（日志）接口必须先取得明确的租户上下文；无可用租户上下文时统一返回 403，不再退化为全表查询。涉及 `GET/POST /admin/api/rbac/message/channels/`、`/admin/api/rbac/message/templates/`、`POST /admin/api/rbac/message/send/` 与 `GET /admin/api/rbac/message/logs/` 等接口（详见 `MESSAGE_PUSH_GUIDE.md`）。
 
-【事实】租户上下文来自会话或令牌声明，但必须先经 `can_access_tenant()` 校验；`get_active_tenant_id()` 不再回退全库首个租户，无成员或无权限返回 `None`。超级管理员虽有全部租户访问能力，仍需通过 `/tenants/switch/` 明确选择租户，不会自动取首租户。
+租户上下文来自会话或令牌声明，但必须先经 `can_access_tenant()` 校验；`get_active_tenant_id()` 不再回退全库首个租户，无成员或无权限返回 `None`。超级管理员虽有全部租户访问能力，仍需通过 `/tenants/switch/` 明确选择租户，不会自动取首租户。
 
 ## 6. 单租户模式、批量任务与授权链路
 
-- 【事实】单租户模式下 `get_active_tenant_id()` 不采信会话/令牌中的 `tenant_id`，仅回退用户有效默认租户/最早租户（无成员返回 `None`）；业务侧不要据此推断租户，也不应把空租户当作"全库可见"。
-- 【事实】批量任务列表 `GET /admin/api/rbac/batch-tasks/` 在单租户模式按 `tenant_key=''` 过滤；多租户开启且无可用租户时返回空列表，不会混入其他租户任务。写入仍按 `(task_key, tenant_id)` 定位，单租户对应 `tenant_key=''`。
-- 【事实】带租户作用域的模型（如 `BatchTask`）其 `tenant_key` 只能由 `tenant_id` 派生：`tenant_id` 非空为 `t:<tenant_id>`，否则为空串。**任何写入路径**都遵循该规则，包括 `save()`、管理 API 与 `bulk_create()` / `bulk_update()` 等 ORM 批量写入；`bulk_create()` 自动补写派生值，`bulk_update()` 剔除 `tenant` / `tenant_id` / `tenant_key` 后重新派生。业务代码不得手工写入任意 `tenant_key`。
+- 单租户模式下 `get_active_tenant_id()` 不采信会话/令牌中的 `tenant_id`，仅回退用户有效默认租户/最早租户（无成员返回 `None`）；业务侧不要据此推断租户，也不应把空租户当作"全库可见"。
+- 批量任务列表 `GET /admin/api/rbac/batch-tasks/` 在单租户模式按 `tenant_key=''` 过滤；多租户开启且无可用租户时返回空列表，不会混入其他租户任务。写入仍按 `(task_key, tenant_id)` 定位，单租户对应 `tenant_key=''`。
+- 带租户作用域的模型（如 `BatchTask`）其 `tenant_key` 只能由 `tenant_id` 派生：`tenant_id` 非空为 `t:<tenant_id>`，否则为空串。**任何写入路径**都遵循该规则，包括 `save()`、管理 API 与 `bulk_create()` / `bulk_update()` 等 ORM 批量写入；`bulk_create()` 自动补写派生值，`bulk_update()` 剔除 `tenant` / `tenant_id` / `tenant_key` 后重新派生。业务代码不得手工写入任意 `tenant_key`。
 - 🔴 **禁止** 通过 `QuerySet.update()` 直接修改 `tenant` / `tenant_id` / `tenant_key` 租户三字段（会抛 `ValueError`）；变更租户请使用 `save()` 或 `bulk_update()` 并只修改 `tenant_id`，派生值随之更新。
-- 【事实】OAuth2 授权码与设备码在授权/确认时固定租户，授权码兑换、设备轮询与 refresh 沿用该租户声明；多租户无租户上下文时授权码请求被拒绝（详见 `OAUTH2_GUIDE.md`）。
+- OAuth2 授权码与设备码在授权/确认时固定租户，授权码兑换、设备轮询与 refresh 沿用该租户声明；多租户无租户上下文时授权码请求被拒绝（详见 `OAUTH2_GUIDE.md`）。
 
 ## 7. 验收清单
 

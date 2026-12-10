@@ -6,10 +6,10 @@
 
 ## 结论（TL;DR）
 
-【事实】项目已有统一认证桥接 `django_layuix.integrations.auth.authenticate_request()`、统一权限判定 `has_permission()`，以及用于 URL 短期票据的 `generate_stream_ticket()` / `verify_stream_ticket()`。
-【事实】1.20.0 中 Channels 权限校验示例属于待确认项；1.22.0+ 原待确认能力落地，给出文档化接入范式，核心包仍不绑定 channels 依赖。
-【判断】WebSocket 必须在握手阶段完成认证与权限校验；连接建立后权限快照不能长期有效，敏感推送前应重新判定。
-【本期不做】不新增 `django_layuix.channels` 模块、不把 channels/daphne 加入核心依赖、不提供内置 Consumer。
+1. 项目已有统一认证桥接 `django_layuix.integrations.auth.authenticate_request()`、统一权限判定 `has_permission()`，以及用于 URL 短期票据的 `generate_stream_ticket()` / `verify_stream_ticket()`。
+2. 1.20.0 中 Channels 权限校验示例属于待确认项；1.22.0+ 原待确认能力落地，给出文档化接入范式，核心包仍不绑定 channels 依赖。
+3. WebSocket 必须在握手阶段完成认证与权限校验；连接建立后权限快照不能长期有效，敏感推送前应重新判定。
+4. 不新增 `django_layuix.channels` 模块、不把 channels/daphne 加入核心依赖、不提供内置 Consumer。
 
 ---
 
@@ -22,7 +22,7 @@
 | 短期票据 | `django_layuix.rbac.token_auth.generate_stream_ticket` / `verify_stream_ticket` | 避免把 JWT 放进 URL |
 | 票据签发接口 | `/admin/api/rbac/system/info/stream-ticket/` | 需登录且具备 `config:view` |
 
-【判断】Channels 不需要第二套用户或权限数据；只需把 ASGI `scope` 映射成认证器可理解的请求对象，再复用上述函数。
+Channels 不需要第二套用户或权限数据；只需把 ASGI `scope` 映射成认证器可理解的请求对象，再复用上述函数。
 
 ## 1. 最小可运行配置
 
@@ -195,10 +195,10 @@ async function connectSystemInfo() {
 
 ## 4. 边界
 
-【事实】既有 SSE `/admin/api/rbac/system/info/stream/` 使用 `config:view` 与票据机制；Channels 示例复用同一口径，不替代 SSE。
-【判断】权限码必须在菜单/按钮管理中注册；`has_permission()` 对未注册码返回 False。
-【本期不做】Channel Layer 消息级的行级过滤、按租户自动隔离连接、Consumer 级别的对象权限钩子。
-【待确认】是否需要把 4401/4403 映射为统一前端错误码，由接入方 SPA 约定。
+1. 既有 SSE `/admin/api/rbac/system/info/stream/` 使用 `config:view` 与票据机制；Channels 示例复用同一口径，不替代 SSE。
+2. 权限码必须在菜单/按钮管理中注册；`has_permission()` 对未注册码返回 False。
+3. Channel Layer 消息级的行级过滤、按租户自动隔离连接、Consumer 级别的对象权限钩子。
+4. 是否需要把 4401/4403 映射为统一前端错误码，由接入方 SPA 约定。
 
 ## 5. 验收清单
 

@@ -2,14 +2,14 @@
 
 作者：影子（Yingzi）　版本：v1.2　日期：2026-12-09
 
-适用版本：django-layuix 3.1.42+（manifest 示例最低版本同步为该版本）
+适用版本：django-layuix 3.1.43+（manifest 示例最低版本同步为该版本）
 
 ## 结论（TL;DR）
 
-【事实】当前核心通过 `PluginConfig.get_plugin_metadata()` 读取插件元数据，通过 `entry_points` 或 `INSTALLED_APPS` 发现插件；核心没有内置 `manifest.json` 加载器，但已提供独立的 i18n 注册 API。
-【判断】官方模板仓库应以 `manifest.json` 作为唯一约定源，`apps.py` 读取它并映射到 `PluginConfig`，避免元数据在 Python、TOML、文档三处漂移。
-【本期不做】不在核心新增 manifest 解析；核心已提供 `install_plugin` 管理命令与安装 API（`POST /admin/api/rbac/plugins/install/`，见 `PLUGIN_GUIDE.md` 第 9.1 节）；i18n 注册接口见 `django_layuix.i18n_registry.register_plugin_messages()`。
-【待确认】是否由官方仓库提供 Cookiecutter 脚手架与发布流水线模板。
+1. 当前核心通过 `PluginConfig.get_plugin_metadata()` 读取插件元数据，通过 `entry_points` 或 `INSTALLED_APPS` 发现插件；核心没有内置 `manifest.json` 加载器，但已提供独立的 i18n 注册 API。
+2. 官方模板仓库应以 `manifest.json` 作为唯一约定源，`apps.py` 读取它并映射到 `PluginConfig`，避免元数据在 Python、TOML、文档三处漂移。
+3. 不在核心新增 manifest 解析；核心已提供 `install_plugin` 管理命令与安装 API（`POST /admin/api/rbac/plugins/install/`，见 `PLUGIN_GUIDE.md` 第 9.1 节）；i18n 注册接口见 `django_layuix.i18n_registry.register_plugin_messages()`。
+4. 是否由官方仓库提供 Cookiecutter 脚手架与发布流水线模板。
 
 ---
 
@@ -69,8 +69,8 @@ django-layuix-plugin-template/
   "name": "插件模板",
   "version": "1.0.0",
   "description": "django-layuix 官方插件模板",
-  "min_layuix_version": "3.1.42",
-  "dependencies": ["django>=4.2", "django-layuix>=3.1.42"],
+  "min_layuix_version": "3.1.43",
+  "dependencies": ["django>=4.2", "django-layuix>=3.1.43"],
   "entry_point": "django_layuix_plugin_template.apps:TemplatePluginConfig",
   "api_prefix": "/admin/api/template/",
   "menu_path": "/template/home",
@@ -211,8 +211,8 @@ urlpatterns = [path('overview/', overview, name='template_overview')]
 
 ## 5. i18n 注册示例
 
-【事实】核心 `i18n.js` 暴露 `I18N.messages` 与 `t(key, params)`，没有 `register` 接口；新文案默认不应侵入核心字典。
-【判断】模板仓库使用带命名空间的字典合并脚本，且只补缺失键，不覆盖核心键。
+1. 核心 `i18n.js` 暴露 `I18N.messages` 与 `t(key, params)`，没有 `register` 接口；新文案默认不应侵入核心字典。
+2. 模板仓库使用带命名空间的字典合并脚本，且只补缺失键，不覆盖核心键。
 
 ```js
 // static/django_layuix_plugin_template/js/i18n.js

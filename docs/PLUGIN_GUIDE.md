@@ -3,13 +3,13 @@
 版本：v2.2　适用版本：django-layuix 2.0.0+（完整热插拔从 2.0.0 起提供）
 
 ## 结论（TL;DR）
-【事实】插件通过 `PluginConfig`、菜单声明、API 路由与数据库注册表接入后台。
-【判断】插件启用状态持久化，`entry_points` 只负责发现，不覆盖管理员停用决定。
-【已实现】完整热插拔已实现：纯 Python 插件可运行时安装、模块级加载/重载/卸载，URL 注册表动态拼装并自动刷新 Django URL 缓存。
-【边界】带 Django 模型或 `INSTALLED_APPS` 变更的插件采用分阶段安装（安装 → 提示迁移/重启 → 生效），这是 Django 约束下的完整流程，不再写为“明确不做”。
-【已实现】插件依赖可视化检查页已提供，入口在“系统管理 → 插件依赖”，新增安装入口与代码级重载/卸载提示。
-【已实现】插件级配置表单见“插件配置”API。
-【已实现】官方插件模板仓库约定见 `PLUGIN_TEMPLATE_REPOSITORY.md`。
+1. 插件通过 `PluginConfig`、菜单声明、API 路由与数据库注册表接入后台。
+2. 插件启用状态持久化，`entry_points` 只负责发现，不覆盖管理员停用决定。
+3. 完整热插拔已实现：纯 Python 插件可运行时安装、模块级加载/重载/卸载，URL 注册表动态拼装并自动刷新 Django URL 缓存。
+4. 带 Django 模型或 `INSTALLED_APPS` 变更的插件采用分阶段安装（安装 → 提示迁移/重启 → 生效），这是 Django 约束下的完整流程，不再写为“明确不做”。
+5. 插件依赖可视化检查页已提供，入口在“系统管理 → 插件依赖”，新增安装入口与代码级重载/卸载提示。
+6. 插件级配置表单见“插件配置”API。
+7. 官方插件模板仓库约定见 `PLUGIN_TEMPLATE_REPOSITORY.md`。
 
 ---
 
@@ -40,7 +40,7 @@ class MyAppConfig(PluginConfig):
     plugin_api_prefix = '/admin/api/my_crm/'
     plugin_menu_path = '/mycrm/customers'
     plugin_dependencies = ('requests>=2.0',)
-    min_layuix_version = '3.1.42'
+    min_layuix_version = '3.1.43'
 
     plugin_menus = [
         ('CRM 管理', 'layui-icon-component', '/mycrm/customers', 2, 1, None),

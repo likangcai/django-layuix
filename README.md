@@ -91,19 +91,19 @@ LAYUI_CONFIG = {
 }
 ```
 
-【事实】`theme_only=True` 时，`LayuiAdminSite.each_context()` 与 `layui_config` 模板标签不会查询 `SystemConfig` 表，因此无需执行 `init_menu`、无需 `AUTH_USER_MODEL` 切换；Django 自带的用户/权限体系照常工作。
-【事实】主题-only **包含 Dashboard**：核心注入轻量 `/admin/api/core/system-info/`（CPU/内存/磁盘/网络，仅依赖 psutil）；Dashboard 自动切换到该 API 并隐藏需 RBAC 的用户/角色统计卡片。
-【边界】主题-only 模式下不提供 RBAC 菜单、系统管理/主题编辑器、访问令牌、消息推送、组织人事等页面；仅支持内置主题切换（localStorage）与系统监控 Dashboard。若后续需要这些能力，再加入 `django_layuix.rbac` 并按"标准配置"设置 `AUTH_USER_MODEL`。
+1. `theme_only=True` 时，`LayuiAdminSite.each_context()` 与 `layui_config` 模板标签不会查询 `SystemConfig` 表，因此无需执行 `init_menu`、无需 `AUTH_USER_MODEL` 切换；Django 自带的用户/权限体系照常工作。
+2. 主题-only **包含 Dashboard**：核心注入轻量 `/admin/api/core/system-info/`（CPU/内存/磁盘/网络，仅依赖 psutil）；Dashboard 自动切换到该 API 并隐藏需 RBAC 的用户/角色统计卡片。
+3. 主题-only 模式下不提供 RBAC 菜单、系统管理/主题编辑器、访问令牌、消息推送、组织人事等页面；仅支持内置主题切换（localStorage）与系统监控 Dashboard。若后续需要这些能力，再加入 `django_layuix.rbac` 并按"标准配置"设置 `AUTH_USER_MODEL`。
 
 ### iframe 嵌入配置（显式开关）
 
-【事实】框架默认**不修改** Django 的 Cookie `SameSite` 配置——同站 iframe（同一域名）用默认的 `Lax` 即可正常工作。只有跨站嵌入时才需显式开启：
+框架默认**不修改** Django 的 Cookie `SameSite` 配置——同站 iframe（同一域名）用默认的 `Lax` 即可正常工作。只有跨站嵌入时才需显式开启：
 
 ```python
 LAYUIX_IFRAME_CROSS_ORIGIN = True   # 跨站 iframe 时才设 SameSite=None
 ```
 
-【事实】无 `Origin`/`Referer` 的写请求（登录/注册等公共接口）默认返回 403，避免 CSRF 绕过。非浏览器客户端需要这类请求时显式开启：
+无 `Origin`/`Referer` 的写请求（登录/注册等公共接口）默认返回 403，避免 CSRF 绕过。非浏览器客户端需要这类请求时显式开启：
 
 ```python
 LAYUIX_ALLOW_ORIGINLESS_PUBLIC_WRITES = True
@@ -250,7 +250,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.42',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.43',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -368,7 +368,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.42） |
+| `system_version` | 版本号 | 包版本（当前 3.1.43） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -1003,7 +1003,7 @@ LAYUI_PUBLIC_BASE_URL = ''             # OIDC 对外访问地址
 LAYUIX_OPS_AUDIT_OUTPUT_LIMIT = 2000
 ```
 
-【事实】完整配置项清单、默认值与文档覆盖状态见 [配置项参考](docs/CONFIG_REFERENCE.md)。展示类配置的优先级规则见该文档第 1.1 节。
+完整配置项清单、默认值与文档覆盖状态见 [配置项参考](docs/CONFIG_REFERENCE.md)。展示类配置的优先级规则见该文档第 1.1 节。
 
 ## 工作原理
 
@@ -1102,7 +1102,7 @@ django_layuix/templates/admin/change_form.html → 模型编辑页
 
 ## 从 django-layui 升级
 
-【判断】分发名已统一为 `django-layuix`，包名仍为 `django_layuix`。旧版本数据库中的应用标签为 `django_layui_rbac` / `django_layui_ops`，升级到新版本前请执行：
+分发名已统一为 `django-layuix`，包名仍为 `django_layuix`。旧版本数据库中的应用标签为 `django_layui_rbac` / `django_layui_ops`，升级到新版本前请执行：
 
 ```bash
 python manage.py rename_app_labels
@@ -1342,7 +1342,7 @@ python manage.py encrypt_ops_credentials --dry-run
 python manage.py encrypt_ops_credentials
 ```
 
-【事实】未配置密钥时，加密操作明确报错而不静默降级为明文；存量明文在读取时兼容，保存时自动加密。
+未配置密钥时，加密操作明确报错而不静默降级为明文；存量明文在读取时兼容，保存时自动加密。
 
 #### import_auth_users
 
@@ -1484,7 +1484,7 @@ django-layuix 支持中英文双语，分两层实现：
 
 ### 浅色/深色/高对比度三套主题
 
-> **版本**: 3.1.42+ | **更新**: 2026-12-09
+> **版本**: 3.1.43+ | **更新**: 2026-12-09
 
 django-layuix 内置浅色、深色、高对比度三套主题切换功能：
 

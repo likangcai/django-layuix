@@ -6,14 +6,14 @@
 
 ## 结论（TL;DR）
 
-【事实】本项目提供完整 OAuth2 服务端能力：授权码（含 PKCE）、隐式授权、客户端凭证、密码凭证、刷新令牌、令牌自省、令牌撤销与 RFC 8628 设备码流程。
-【事实】公开客户端以显式 `is_public=true` 标识（旧数据中空 `client_secret_hash` 由 0016 迁移回填，代码保留空 hash 兼容 fallback），其授权码流程强制 PKCE：缺少 `code_challenge` 返回 `invalid_request`，兑换时无 challenge 返回 `invalid_grant`；机密客户端维持原状。
-【事实】所有 OAuth2 专用端点均返回 RFC 标准顶层字段与标准 `error` / `error_description`，不再套项目内部 `{code, msg, data}`。
-【判断】OAuth2 access token 与项目自带 `AuthToken` 是两套凭证，`token_use` 严格隔离；默认不能用 OAuth2 token 调用既有 RBAC API。
-【事实】OpenID Connect 已实现：discovery、JWKS、RS256 `id_token` 与 RSA 密钥轮换；`access_token` / `refresh_token` 继续保持 HS256 与 `token_use` 隔离。
-【事实】授权码与设备码在授权/确认时记录租户；授权码兑换、设备轮询与 refresh 均沿用原租户声明，不随当前会话租户漂移。用户被禁用后 refresh 被拒绝；多租户开启且无租户上下文时，授权码请求被拒绝。
-【本期不做】动态客户端注册、租户级 OAuth2 客户端隔离。
-【边界】不存在 `/oauth/token` 路径；OIDC discovery 与 JWKS 位于 `/admin/api/rbac/oidc/` 前缀下。
+1. 本项目提供完整 OAuth2 服务端能力：授权码（含 PKCE）、隐式授权、客户端凭证、密码凭证、刷新令牌、令牌自省、令牌撤销与 RFC 8628 设备码流程。
+2. 公开客户端以显式 `is_public=true` 标识（旧数据中空 `client_secret_hash` 由 0016 迁移回填，代码保留空 hash 兼容 fallback），其授权码流程强制 PKCE：缺少 `code_challenge` 返回 `invalid_request`，兑换时无 challenge 返回 `invalid_grant`；机密客户端维持原状。
+3. 所有 OAuth2 专用端点均返回 RFC 标准顶层字段与标准 `error` / `error_description`，不再套项目内部 `{code, msg, data}`。
+4. OAuth2 access token 与项目自带 `AuthToken` 是两套凭证，`token_use` 严格隔离；默认不能用 OAuth2 token 调用既有 RBAC API。
+5. OpenID Connect 已实现：discovery、JWKS、RS256 `id_token` 与 RSA 密钥轮换；`access_token` / `refresh_token` 继续保持 HS256 与 `token_use` 隔离。
+6. 授权码与设备码在授权/确认时记录租户；授权码兑换、设备轮询与 refresh 均沿用原租户声明，不随当前会话租户漂移。用户被禁用后 refresh 被拒绝；多租户开启且无租户上下文时，授权码请求被拒绝。
+7. 动态客户端注册、租户级 OAuth2 客户端隔离。
+8. 不存在 `/oauth/token` 路径；OIDC discovery 与 JWKS 位于 `/admin/api/rbac/oidc/` 前缀下。
 
 ---
 
@@ -34,8 +34,8 @@
 | GET | `/admin/api/rbac/oidc/settings/` | OIDC 配置与密钥摘要（需 `oidc:manage`） |
 | POST | `/admin/api/rbac/oidc/keys/rotate/` | 轮换 RS256 签名密钥（需 `oidc:manage`） |
 
-【事实】OAuth2 协议端点自带客户端认证，已在 `rbac/urls.py` 中登记为公开写接口以避开后台 `AuthToken` 写保护；这并不代表端点免认证，所有 token/introspect/revoke/device_authorize 请求仍需按 OAuth2 规则认证客户端。
-【判断】`authorize` 使用前必须先完成 RBAC 登录；OAuth2 不重复实现资源所有者账号密码校验。`password` grant 属于可选后端能力，使用 Django `authenticate()` 校验。
+1. OAuth2 协议端点自带客户端认证，已在 `rbac/urls.py` 中登记为公开写接口以避开后台 `AuthToken` 写保护；这并不代表端点免认证，所有 token/introspect/revoke/device_authorize 请求仍需按 OAuth2 规则认证客户端。
+2. `authorize` 使用前必须先完成 RBAC 登录；OAuth2 不重复实现资源所有者账号密码校验。`password` grant 属于可选后端能力，使用 Django `authenticate()` 校验。
 
 ## 1. 通用约定
 
@@ -150,9 +150,9 @@ curl -X POST 'http://127.0.0.1:8000/admin/api/rbac/oauth2/token/' \
 }
 ```
 
-【判断】机密客户端应在服务端保存 `client_secret`；SPA 等公开客户端设 `is_public=true`，只使用 PKCE，不分发也不配置 `client_secret`，且授权码流程必须携带 `code_challenge`，兑换时 challenge 缺失或校验失败返回 `invalid_grant`。
+机密客户端应在服务端保存 `client_secret`；SPA 等公开客户端设 `is_public=true`，只使用 PKCE，不分发也不配置 `client_secret`，且授权码流程必须携带 `code_challenge`，兑换时 challenge 缺失或校验失败返回 `invalid_grant`。
 
-【事实】多租户开启时，授权码在 authorize 时记录当前用户已校验的租户 `tenant_id`；无租户上下文时 authorize 返回 `invalid_request`（`error_description: No tenant context`），不签发授权码。兑换时使用该授权码记录的租户，若该租户已不可访问则返回 `invalid_grant`；单租户下授权码租户为空。
+多租户开启时，授权码在 authorize 时记录当前用户已校验的租户 `tenant_id`；无租户上下文时 authorize 返回 `invalid_request`（`error_description: No tenant context`），不签发授权码。兑换时使用该授权码记录的租户，若该租户已不可访问则返回 `invalid_grant`；单租户下授权码租户为空。
 
 ### 2.4 读取用户信息
 
@@ -212,9 +212,9 @@ curl -u 'demo-spa:secret' -X POST '.../oauth2/token/' \
   --data-urlencode 'refresh_token=<REFRESH_TOKEN>'
 ```
 
-【事实】refresh token 必须验签并校验客户端、状态与有效期；成功后轮换新旧令牌。可通过 `scope` 缩小权限，但不得超出原授权范围。
+refresh token 必须验签并校验客户端、状态与有效期；成功后轮换新旧令牌。可通过 `scope` 缩小权限，但不得超出原授权范围。
 
-【事实】refresh 沿用原令牌中的 `tenant_id`，不重新读取当前会话租户；原租户不可访问时返回 `invalid_grant`。用户被禁用后 refresh 同样被拒绝，返回 `invalid_grant`（`error_description: Resource owner disabled`）。
+refresh 沿用原令牌中的 `tenant_id`，不重新读取当前会话租户；原租户不可访问时返回 `invalid_grant`。用户被禁用后 refresh 同样被拒绝，返回 `invalid_grant`（`error_description: Resource owner disabled`）。
 
 ## 5. 令牌自省与撤销
 
@@ -227,7 +227,7 @@ curl -u 'demo-spa:secret' -X POST '.../oauth2/introspect/' \
   --data-urlencode 'token_type_hint=access_token'
 ```
 
-【事实】`token_type_hint` 可为 `access_token`、`refresh_token` 或省略；省略时依次尝试。只能自省属于当前认证客户端的令牌。
+`token_type_hint` 可为 `access_token`、`refresh_token` 或省略；省略时依次尝试。只能自省属于当前认证客户端的令牌。
 
 ### 5.2 revoke
 
@@ -238,7 +238,7 @@ curl -u 'demo-spa:secret' -X POST '.../oauth2/revoke/' \
   --data-urlencode 'token_type_hint=refresh_token'
 ```
 
-【事实】撤销 refresh token 会级联撤销同族 access token 与 refresh token；成功返回 200 空响应体。客户端应立即清除本地缓存并跳转登录页。
+撤销 refresh token 会级联撤销同族 access token 与 refresh token；成功返回 200 空响应体。客户端应立即清除本地缓存并跳转登录页。
 
 ## 6. 设备码授权（RFC 8628）
 
@@ -270,7 +270,7 @@ curl -u 'device-app:secret' -X POST '.../oauth2/device_authorize/' \
 
 用户在浏览器登录后台后向 `/oauth2/device/confirm/` POST `user_code` 与 `action`（`approve` / `deny`）。确认成功后设备端再次轮询 token。
 
-【事实】设备码在用户确认时记录当前租户；多租户开启且确认用户无可访问租户时，设备确认返回 `invalid_request`。设备端轮询与后续 refresh 沿用该租户声明，不读取设备端自身的租户上下文。
+设备码在用户确认时记录当前租户；多租户开启且确认用户无可访问租户时，设备确认返回 `invalid_request`。设备端轮询与后续 refresh 沿用该租户声明，不读取设备端自身的租户上下文。
 
 ### 6.3 设备端轮询
 
@@ -285,9 +285,9 @@ curl -u 'device-app:secret' -X POST '.../oauth2/token/' \
 
 ### 6.4 OIDC discovery、JWKS 与 id_token
 
-【事实】`issuer` 默认按当前请求生成绝对 URL（路径为 `/admin/api/rbac/oidc`），可由 `settings.LAYUI_OIDC_ISSUER` 覆盖为绝对 URL；discovery 文档的 `issuer` 与 `id_token` 的 `iss` 使用同一解析结果，始终完全一致。无 request 的命令行/后台任务先使用 `LAYUI_PUBLIC_BASE_URL`，再回退 `LAYUIX_OIDC_FALLBACK_BASE_URL`（默认 `http://localhost:8000`）；生产环境应设置前者，避免把 localhost 写入 id_token。
-【事实】discovery 文档包含 `authorization_endpoint`、`token_endpoint`、`userinfo_endpoint`、`jwks_uri`、`revocation_endpoint`、`introspection_endpoint`、`device_authorization_endpoint`、`response_types_supported`、`grant_types_supported`、`subject_types_supported`、`id_token_signing_alg_values_supported`（仅 `RS256`）、`scopes_supported`（含 `openid` / `profile` / `email`）、`token_endpoint_auth_methods_supported`、`claims_supported` 与 `code_challenge_methods_supported`。
-【事实】仅当请求 `scope` 含 `openid` 时才签发 `id_token`；`access_token` / `refresh_token` 仍为 HS256，且 `token_use` 分别为 `oauth2_access` / `oauth2_refresh`，不会与 `id_token` 混用。
+1. `issuer` 默认按当前请求生成绝对 URL（路径为 `/admin/api/rbac/oidc`），可由 `settings.LAYUI_OIDC_ISSUER` 覆盖为绝对 URL；discovery 文档的 `issuer` 与 `id_token` 的 `iss` 使用同一解析结果，始终完全一致。无 request 的命令行/后台任务先使用 `LAYUI_PUBLIC_BASE_URL`，再回退 `LAYUIX_OIDC_FALLBACK_BASE_URL`（默认 `http://localhost:8000`）；生产环境应设置前者，避免把 localhost 写入 id_token。
+2. discovery 文档包含 `authorization_endpoint`、`token_endpoint`、`userinfo_endpoint`、`jwks_uri`、`revocation_endpoint`、`introspection_endpoint`、`device_authorization_endpoint`、`response_types_supported`、`grant_types_supported`、`subject_types_supported`、`id_token_signing_alg_values_supported`（仅 `RS256`）、`scopes_supported`（含 `openid` / `profile` / `email`）、`token_endpoint_auth_methods_supported`、`claims_supported` 与 `code_challenge_methods_supported`。
+3. 仅当请求 `scope` 含 `openid` 时才签发 `id_token`；`access_token` / `refresh_token` 仍为 HS256，且 `token_use` 分别为 `oauth2_access` / `oauth2_refresh`，不会与 `id_token` 混用。
 
 `id_token` 为 RS256 签名 JWT，头部包含 `alg=RS256`、`typ=JWT`、`kid`。claims 至少包含：
 
@@ -310,13 +310,13 @@ curl -u 'device-app:secret' -X POST '.../oauth2/token/' \
 
 【安全】RSA 私钥 PEM 只写入 `settings.LAYUI_OIDC_KEY_DIR` 指定目录（默认 `MEDIA_ROOT/oidc_keys`），文件权限尽量设置为 `0o600`；数据库只保存相对路径与公钥 PEM。`/oidc/jwks.json` 只返回 `kty` / `use` / `alg` / `kid` / `n` / `e`，`settings` / `rotate` 管理接口也不返回私钥内容或私钥路径。
 
-【事实】首次需要签名时自动创建 active key。`POST /oidc/keys/rotate/` 生成新的 RSA 2048 密钥并立即置为当前 active key；旧 key 变为 `retired`，但公钥仍保留在 JWKS 中，因此轮换前签发的 `id_token` 仍可通过对应 `kid` 验签。
+首次需要签名时自动创建 active key。`POST /oidc/keys/rotate/` 生成新的 RSA 2048 密钥并立即置为当前 active key；旧 key 变为 `retired`，但公钥仍保留在 JWKS 中，因此轮换前签发的 `id_token` 仍可通过对应 `kid` 验签。
 
 ## 7. 与现有认证体系的关系
 
-- 【事实】通用认证桥接 (`django_layuix.integrations.auth`) 的协议是 `func(request) -> user|None`，注册方式见 `INTEGRATION_GUIDE.md` 第 2 节。
-- 【判断】只有显式注册 OAuth2 token 认证器后，OAuth2 token 才能访问 `/admin/api/rbac/userinfo/` 等既有 API；否则这些接口仍只接受 Session 与项目自带 Bearer Token。
-- 【判断】不要在项目自带 Token 的 `Authorization: Bearer` 与 OAuth2 token 之间自动猜测类型；两类 token 的 `token_use` 分别为 `access`/`refresh` 与 `oauth2_access`/`oauth2_refresh`，误配会返回 401。
+- 通用认证桥接 (`django_layuix.integrations.auth`) 的协议是 `func(request) -> user|None`，注册方式见 `INTEGRATION_GUIDE.md` 第 2 节。
+- 只有显式注册 OAuth2 token 认证器后，OAuth2 token 才能访问 `/admin/api/rbac/userinfo/` 等既有 API；否则这些接口仍只接受 Session 与项目自带 Bearer Token。
+- 不要在项目自带 Token 的 `Authorization: Bearer` 与 OAuth2 token 之间自动猜测类型；两类 token 的 `token_use` 分别为 `access`/`refresh` 与 `oauth2_access`/`oauth2_refresh`，误配会返回 401。
 - 【安全】OAuth2 token 不要写入 localStorage；SPA 优先保存在内存，并在 `revoke` 或页面卸载时清理。
 
 ## 8. 错误约定
@@ -335,7 +335,7 @@ curl -u 'device-app:secret' -X POST '.../oauth2/token/' \
 | `userinfo` 缺少/无效 Bearer token | `invalid_token`（401，带 `WWW-Authenticate`） |
 | 设备未确认 / 轮询过快 / 过期 / 拒绝 | `authorization_pending` / `slow_down` / `expired_token` / `access_denied` |
 
-【事实】标准错误响应形如 `{"error": "invalid_grant", "error_description": "..."}`；不含 `code`、`msg`、`data`。
+标准错误响应形如 `{"error": "invalid_grant", "error_description": "..."}`；不含 `code`、`msg`、`data`。
 
 ## 9. 明确不做的边界
 
@@ -369,7 +369,7 @@ curl -u 'device-app:secret' -X POST '.../oauth2/token/' \
 
 管理端页面入口为「权限管理 → OAuth2 管理」，静态页面 `/static/layui/pages/oauth2-settings.html`；菜单前端路由 `/system/oauth2-settings` 由 `MENU_PATH_MAP` 与 SPA `menuPathMap` 同步映射。页面与全部管理 API 都要求 `oauth2:manage` 权限。
 
-【事实】管理 API 均使用 `{code, msg, data}` 包装，成功 `code` 为 200；写接口仍受后台 `AuthToken` 与同源 `Origin/Referer` 防护，未加入公开路径白名单。
+管理 API 均使用 `{code, msg, data}` 包装，成功 `code` 为 200；写接口仍受后台 `AuthToken` 与同源 `Origin/Referer` 防护，未加入公开路径白名单。
 
 | 方法 | 完整路径 | 说明 |
 |---|---|---|

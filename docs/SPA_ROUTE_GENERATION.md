@@ -6,10 +6,10 @@
 
 ## 结论（TL;DR）
 
-【事实】`/admin/api/rbac/userinfo/` 返回 `currentUser.menus`（已按后台可见性、角色与插件状态过滤的菜单树）和 `currentUser.permissions`（生效权限码数组）。
-【判断】前端仍应按 `menu.permission` 二次过滤，但服务端业务接口必须独立鉴权，前端过滤只用于路由可见性与体验。
-【本期不做】不改动后台菜单结构、不提供后端路由生成接口、不承诺 Vue 2 / Vue Router 3 兼容。
-【边界】本项目不规定 `component` 到前端组件的映射规则；后端仅透传字符串，由具体 SPA 项目自行约定。
+1. `/admin/api/rbac/userinfo/` 返回 `currentUser.menus`（已按后台可见性、角色与插件状态过滤的菜单树）和 `currentUser.permissions`（生效权限码数组）。
+2. 前端仍应按 `menu.permission` 二次过滤，但服务端业务接口必须独立鉴权，前端过滤只用于路由可见性与体验。
+3. 不改动后台菜单结构、不提供后端路由生成接口、不承诺 Vue 2 / Vue Router 3 兼容。
+4. 本项目不规定 `component` 到前端组件的映射规则；后端仅透传字符串，由具体 SPA 项目自行约定。
 
 ---
 

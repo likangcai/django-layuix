@@ -3,15 +3,15 @@
 版本：v4.80　适用版本：django-layuix 1.18.0+
 
 ## 结论（TL;DR）
-【事实】1.9.0 起，后台 API 的写请求默认必须使用显式 Token，登录/注册除外。
-【事实】`api_login_required` 与 `api_permission_required` 统一通过 `resolve_api_user()` 解析 Session 或 Bearer Token；显式 Token 优先于 Session。
-【事实】1.4.4 起签发标准 HS256 JWT，包含 `jti`，状态写入 `sys_auth_token` 与 Django cache（可配置为 Redis）。
-【判断】跨域前端推荐使用 Bearer Token，避免依赖会话 Cookie 的 SameSite 行为。
-【事实】1.22.0 起 OAuth2 / OpenID Connect 服务端已实现：项目自带 JWT（AuthToken）与 OAuth2 access token 两类凭证并存，`token_use` 严格隔离；端点见 `rbac/urls.py`，接入说明见 [OAUTH2_GUIDE.md](OAUTH2_GUIDE.md)。
-【事实】1.18.0 起登录签发 access/refresh 令牌对，支持刷新 Token 轮换。
-【事实】后台提供设备维度的 Token 管理页，用户可查看当前账户的令牌、设备、IP、User-Agent 并撤销指定令牌。
-【事实】过期 Token 可通过 management command、cron 或 Celery Beat 定期清理。
-【待确认】是否增加 `aud`/`nbf` 声明。
+1. 1.9.0 起，后台 API 的写请求默认必须使用显式 Token，登录/注册除外。
+2. `api_login_required` 与 `api_permission_required` 统一通过 `resolve_api_user()` 解析 Session 或 Bearer Token；显式 Token 优先于 Session。
+3. 1.4.4 起签发标准 HS256 JWT，包含 `jti`，状态写入 `sys_auth_token` 与 Django cache（可配置为 Redis）。
+4. 跨域前端推荐使用 Bearer Token，避免依赖会话 Cookie 的 SameSite 行为。
+5. 1.22.0 起 OAuth2 / OpenID Connect 服务端已实现：项目自带 JWT（AuthToken）与 OAuth2 access token 两类凭证并存，`token_use` 严格隔离；端点见 `rbac/urls.py`，接入说明见 [OAUTH2_GUIDE.md](OAUTH2_GUIDE.md)。
+6. 1.18.0 起登录签发 access/refresh 令牌对，支持刷新 Token 轮换。
+7. 后台提供设备维度的 Token 管理页，用户可查看当前账户的令牌、设备、IP、User-Agent 并撤销指定令牌。
+8. 过期 Token 可通过 management command、cron 或 Celery Beat 定期清理。
+9. 是否增加 `aud`/`nbf` 声明。
 
 ---
 
@@ -40,13 +40,13 @@ Token 为三段式标准 JWT：
 base64url(header).base64url(payload).base64url(HMAC-SHA256)
 ```
 
-access token 的 payload 包含 `sub / user_id / username / iat / exp / jti / token_use=access / iss`，以及可选 `active_roles`；多租户开启且有可用租户时还会写入可选 `tenant_id` 声明。【事实】多租户开启且用户无可用租户时不再回退首租户，令牌不含 `tenant_id`。`TOKEN_EXPIRE_SECONDS` 控制有效期，默认 24 小时；`iss` 由 `LAYUI_JWT_ISSUER` 配置。refresh token 使用独立 `jti`，payload 中 `token_use=refresh`，不能作为 access token 使用。
+access token 的 payload 包含 `sub / user_id / username / iat / exp / jti / token_use=access / iss`，以及可选 `active_roles`；多租户开启且有可用租户时还会写入可选 `tenant_id` 声明。多租户开启且用户无可用租户时不再回退首租户，令牌不含 `tenant_id`。`TOKEN_EXPIRE_SECONDS` 控制有效期，默认 24 小时；`iss` 由 `LAYUI_JWT_ISSUER` 配置。refresh token 使用独立 `jti`，payload 中 `token_use=refresh`，不能作为 access token 使用。
 
 每次签发都会在 `sys_auth_token` 写入 `jti`、签发/过期时间和来源信息，并同步写入 Django cache。配置为 Redis 后，多实例共享撤销状态。撤销操作先验签并绑定当前用户，防止伪造 `jti` 吊销他人 Token；旧版两段式 Token 的撤销指纹同样落库。退出登录撤销当前 Token；修改密码、管理员重置密码、禁用用户会撤销该用户全部 Token。
 
 ### 刷新 Token
 
-【事实】登录响应同时返回 `access_token`、`refresh_token`、`expires_in`、`refresh_expires_in`。`REFRESH_TOKEN_EXPIRE_SECONDS` 控制刷新令牌有效期，默认 30 天。
+登录响应同时返回 `access_token`、`refresh_token`、`expires_in`、`refresh_expires_in`。`REFRESH_TOKEN_EXPIRE_SECONDS` 控制刷新令牌有效期，默认 30 天。
 
 刷新接口：
 
@@ -59,13 +59,13 @@ Content-Type: application/json
 
 成功响应返回新的 `access_token` 与 `refresh_token`。刷新采用轮换策略：旧 access token 会被撤销，旧 refresh token 立即失效；`active_roles` 从旧 refresh token 继承。刷新接口无需携带 Bearer Token，但会验签、校验 `token_use=refresh`、检查数据库状态与过期时间。轮换使用数据库条件原子更新，避免并发重放。
 
-【事实】1.22.0 起内置后台会保存 `refresh_token`；API 返回 401 时自动刷新令牌对并重试原请求。退出登录会携带当前 access token 调用后端撤销，并清除本地访问/刷新令牌。
+1.22.0 起内置后台会保存 `refresh_token`；API 返回 401 时自动刷新令牌对并重试原请求。退出登录会携带当前 access token 调用后端撤销，并清除本地访问/刷新令牌。
 
 `cleanup_expired_tokens` 仅在 access token 与 refresh token 均已过期后清理记录，避免提前删除仍可刷新的会话。
 
 ### 设备维度管理
 
-【事实】签发时通过 `X-Device-ID` 请求头或 `device` 扩展数据记录设备名；未提供时按 User-Agent 推断为 Windows / Android / iOS / macOS / Linux / Unknown，并写入 `sys_auth_token.device`。
+签发时通过 `X-Device-ID` 请求头或 `device` 扩展数据记录设备名；未提供时按 User-Agent 推断为 Windows / Android / iOS / macOS / Linux / Unknown，并写入 `sys_auth_token.device`。
 
 - `GET /admin/api/rbac/tokens/`：查看当前账户的令牌列表，支持 `keyword`、`status`、`page`、`page_size`。
 - `POST /admin/api/rbac/tokens/<id>/revoke/`：撤销当前账户的指定令牌。

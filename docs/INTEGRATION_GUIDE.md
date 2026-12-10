@@ -1,11 +1,11 @@
 ﻿# 认证与权限桥接指南
 
-版本：v1.12　适用版本：django-layuix 3.1.42+
+版本：v1.12　适用版本：django-layuix 3.1.43+
 
 ## 1. 结论
 
-【事实】核心桥接层只依赖 Django，不依赖 DRF 或 Django Ninja；DRF/Ninja 均为可选适配器。
-【判断】认证/权限桥接应当是**通用能力**，不绑定任何第三方业务项目。核心层不引入第三方 Web 框架，而是提供两个标准入口：
+1. 核心桥接层只依赖 Django，不依赖 DRF 或 Django Ninja；DRF/Ninja 均为可选适配器。
+2. 认证/权限桥接应当是**通用能力**，不绑定任何第三方业务项目。核心层不引入第三方 Web 框架，而是提供两个标准入口：
 
 1. `django_layuix.integrations.auth`：通用认证桥接。
 2. `django_layuix.rbac.permissions.has_permission()`：统一权限判定。
@@ -126,14 +126,14 @@ def list_projects(request):
 - `ninja_permission_required(code)`：校验失败时抛 Ninja `HttpError`（401/403），同时支持同步与异步视图。
 - Ninja 未安装时，导入该模块会给出明确 `ImportError`，核心启动不受影响。
 
-【判断】不需要为 Ninja 单独维护第二套权限数据；它与 DRF、原生视图共用 `has_permission()` 与 RBAC3/RBAC4 引擎。
-- 【本期不做】独立 Ninja 示例项目：当前指南已给出可直接复用的配置片段。
-- 【本期不做】Ninja 对象级权限钩子：当前仅提供操作级权限装饰器。
-- 【本期不做】SimpleJWT 适配独立拆包：当前按需导入，不增加核心依赖。
+不需要为 Ninja 单独维护第二套权限数据；它与 DRF、原生视图共用 `has_permission()` 与 RBAC3/RBAC4 引擎。
+- 独立 Ninja 示例项目：当前指南已给出可直接复用的配置片段。
+- Ninja 对象级权限钩子：当前仅提供操作级权限装饰器。
+- SimpleJWT 适配独立拆包：当前按需导入，不增加核心依赖。
 
 ## 7. 是否需要引入 DRF
 
-【判断】不需要为了桥接而把 DRF 引入核心依赖：
+不需要为了桥接而把 DRF 引入核心依赖：
 
 - 当前 django-layuix 是轻量 Django App，核心 API 用原生视图已足够。
 - DRF 项目通过可选适配器接入，不污染非 DRF 用户。
@@ -147,9 +147,9 @@ def list_projects(request):
 
 适用版本：django-layuix 1.22.0+（原待确认能力落地）　作者：影子（Yingzi）
 
-【事实】既有接口 `/admin/api/rbac/login/`、`/admin/api/rbac/userinfo/`、`/admin/api/rbac/menus/frontend/` 已覆盖登录、用户信息与菜单数据；1.22.0+ 新增 `/admin/api/rbac/current-user/routes/`，直接返回当前用户可访问的 SPA 路由。
-【判断】服务端生成路由只用于入口可见性与体验；所有业务 API 仍必须由 `api_permission_required()` 或等价鉴权兜底。
-【事实】后台写请求默认要求显式 Token（`ApiOriginGuardMiddleware`），跨域 SPA 应使用 Bearer Token，不依赖会话 Cookie 的 SameSite 行为。
+1. 既有接口 `/admin/api/rbac/login/`、`/admin/api/rbac/userinfo/`、`/admin/api/rbac/menus/frontend/` 已覆盖登录、用户信息与菜单数据；1.22.0+ 新增 `/admin/api/rbac/current-user/routes/`，直接返回当前用户可访问的 SPA 路由。
+2. 服务端生成路由只用于入口可见性与体验；所有业务 API 仍必须由 `api_permission_required()` 或等价鉴权兜底。
+3. 后台写请求默认要求显式 Token（`ApiOriginGuardMiddleware`），跨域 SPA 应使用 Bearer Token，不依赖会话 Cookie 的 SameSite 行为。
 
 ### 8.1 新增路由接口契约（1.22.0+）
 
@@ -160,7 +160,7 @@ def list_projects(request):
 | `data.routes` | 当前用户可访问路由数组，节点含 `name`、`path`、`component`、`meta` |
 | `data.permissions` | 当前用户生效权限码，与 `/userinfo/` 一致 |
 
-【判断】`component` 是前端组件标识字符串，不是可执行的 import 路径；必须在 SPA 侧白名单映射，避免任意动态导入。
+`component` 是前端组件标识字符串，不是可执行的 import 路径；必须在 SPA 侧白名单映射，避免任意动态导入。
 
 ### 8.2 最小可运行示例
 
@@ -234,7 +234,7 @@ export async function applyLayuixRoutes() {
 export default router
 ```
 
-【边界】前端隐藏入口不代表接口安全；切换账号或租户后先 `removeRoute` 再 `addRoute`，并重新拉取 `/userinfo/` 与 `/current-user/routes/`（多租户见 `MULTI_TENANT_GUIDE.md`）。
+前端隐藏入口不代表接口安全；切换账号或租户后先 `removeRoute` 再 `addRoute`，并重新拉取 `/userinfo/` 与 `/current-user/routes/`（多租户见 `MULTI_TENANT_GUIDE.md`）。
 
 ---
 
@@ -242,28 +242,28 @@ export default router
 
 适用版本：django-layuix 1.22.0+（原待确认能力落地）　作者：影子（Yingzi）
 
-【事实】1.17.0～1.22.0 中 django-Q 监控页仅为 PoC，未进入正式菜单与权限体系；1.22.0+ 原待确认能力落地，采用“业务侧只读代理 + 权限码”的方式接入。
-【判断】iframe 直接嵌入 django-q 自带视图无法可靠携带 Bearer/X-Token；代理视图复用 `api_login_required` 与 `api_permission_required('task:q_monitor:view')`，只返回统计摘要。
-【处理】权限码 `task:q_monitor:view` 需先注册到权限目录并授权；菜单指向业务侧代理地址（如 `/admin/api/demo/q-monitor/summary/`），不要把 django-q 管理视图直接挂到 admin site。
-【边界】监控页只读，不提供任务重试、删除或调度编辑；完整配置、任务提交、进度接口与验收清单见 `DJANGO_Q_INTEGRATION.md`。
+1. 1.17.0～1.22.0 中 django-Q 监控页仅为 PoC，未进入正式菜单与权限体系；1.22.0+ 原待确认能力落地，采用“业务侧只读代理 + 权限码”的方式接入。
+2. iframe 直接嵌入 django-q 自带视图无法可靠携带 Bearer/X-Token；代理视图复用 `api_login_required` 与 `api_permission_required('task:q_monitor:view')`，只返回统计摘要。
+3. 权限码 `task:q_monitor:view` 需先注册到权限目录并授权；菜单指向业务侧代理地址（如 `/admin/api/demo/q-monitor/summary/`），不要把 django-q 管理视图直接挂到 admin site。
+4. 监控页只读，不提供任务重试、删除或调度编辑；完整配置、任务提交、进度接口与验收清单见 `DJANGO_Q_INTEGRATION.md`。
 
 
 ---
 
 ## 10. 用户模型集成边界
 
-【事实】启用 `django_layuix.rbac` 时，项目必须设置 `AUTH_USER_MODEL = 'django_layuix_rbac.UserProfile'`。`UserProfile` 继承 `AbstractUser`，Django 要求同一项目中只能有一个启用的 `AbstractUser` 具体子类。
+启用 `django_layuix.rbac` 时，项目必须设置 `AUTH_USER_MODEL = 'django_layuix_rbac.UserProfile'`。`UserProfile` 继承 `AbstractUser`，Django 要求同一项目中只能有一个启用的 `AbstractUser` 具体子类。
 
-【风险】如果宿主项目**保留自建的 `AbstractUser` 子类**（如 `users.User`）并同时启用 `django_layuix.rbac`，Django 的 `auth.E304` 检查会报错：两者都定义了 `groups` / `user_permissions` 反向访问器，且未定制 `related_name`。
+如果宿主项目**保留自建的 `AbstractUser` 子类**（如 `users.User`）并同时启用 `django_layuix.rbac`，Django 的 `auth.E304` 检查会报错：两者都定义了 `groups` / `user_permissions` 反向访问器，且未定制 `related_name`。
 
-【处理】二选一，不要共存：
+二选一，不要共存：
 
 1. **推荐**：采用 `django_layuix_rbac.UserProfile` 作为唯一用户模型，宿主业务表通过 `AUTH_USER_MODEL` 外键引用它；存量用户数据用数据迁移脚本导入（见下文）。
 2. 宿主必须保留自己的用户模型时：不要启用 `django_layuix.rbac`，只安装核心主题包。
 
-【事实】`OperationLog.user` 外键已设置 `related_name='+'`，不会在宿主项目产生 `operationlog_set` 反向访问器冲突。
+`OperationLog.user` 外键已设置 `related_name='+'`，不会在宿主项目产生 `operationlog_set` 反向访问器冲突。
 
-【边界】切换 `AUTH_USER_MODEL` 属于项目初始化期决策，运行中切换需要数据迁移。
+切换 `AUTH_USER_MODEL` 属于项目初始化期决策，运行中切换需要数据迁移。
 
 ### 10.1 存量用户导入
 
@@ -280,8 +280,8 @@ python manage.py import_auth_users --source-table auth_user --role admin
 python manage.py import_auth_users --source-table users_user --role-map 'is_staff=editor' --skip-existing
 ```
 
-【事实】命令直接拷贝 `password` 字段（不调用 `set_password`），旧系统密码哈希继续可用；`phone`、`create_time` 等 NOT NULL 列由模型默认值填充，不需要在 SQL 中显式指定。
-【边界】命令要求 `AUTH_USER_MODEL = django_layuix_rbac.UserProfile`；源表名与列名只允许字母数字下划线，防止 SQL 注入；导入前建议先 `--dry-run` 预览。
+1. 命令直接拷贝 `password` 字段（不调用 `set_password`），旧系统密码哈希继续可用；`phone`、`create_time` 等 NOT NULL 列由模型默认值填充，不需要在 SQL 中显式指定。
+2. 命令要求 `AUTH_USER_MODEL = django_layuix_rbac.UserProfile`；源表名与列名只允许字母数字下划线，防止 SQL 注入；导入前建议先 `--dry-run` 预览。
 
 如需手写 SQL（例如源表结构与 Django 完全不同），按以下模板处理 NOT NULL 列：
 
@@ -299,5 +299,5 @@ FROM auth_user
 WHERE username NOT IN (SELECT username FROM sys_user);
 ```
 
-【事实】`phone` 有 `default=''`、`theme`/`language` 有默认值、`create_time`/`update_time` 有 `auto_now_add/auto_now`，但直接写 INSERT ... SELECT 时这些列必须显式给值（MySQL 严格模式不隐式套默认值）。
+`phone` 有 `default=''`、`theme`/`language` 有默认值、`create_time`/`update_time` 有 `auto_now_add/auto_now`，但直接写 INSERT ... SELECT 时这些列必须显式给值（MySQL 严格模式不隐式套默认值）。
 

@@ -4,9 +4,9 @@
 
 ## 1. 结论（TL;DR）
 
-【事实】`django_layuix`（主题/Admin 皮肤）与 `django_layuix.rbac`（权限与业务底座）是两个独立 App；`django_layuix.ops`（运维）依赖 rbac 的 `pagination`/`permissions`/`serializers`；AI 分析代码（2.4.98+）已拆为独立 App `django_layuix.ai`，`AIModelConfig` 模型由 ops re-export 保持兼容。
-【判断】**rbac 不应做成与 ops 平级的可选项**——ops 依赖 rbac，技术上不可能平级。更准确的模型是三级安装：主题-only / 核心 RBAC / 完整套件。当前代码已经支持这三级，README 功能对照表与 FAQ 已按该口径更新。
-【决策】不拆包、不改 App 结构、不新增 extras 之外的依赖分组；用本文档定义职责边界，并同步修正 README 功能对照表。
+1. `django_layuix`（主题/Admin 皮肤）与 `django_layuix.rbac`（权限与业务底座）是两个独立 App；`django_layuix.ops`（运维）依赖 rbac 的 `pagination`/`permissions`/`serializers`；AI 分析代码（2.4.98+）已拆为独立 App `django_layuix.ai`，`AIModelConfig` 模型由 ops re-export 保持兼容。
+2. **rbac 不应做成与 ops 平级的可选项**——ops 依赖 rbac，技术上不可能平级。更准确的模型是三级安装：主题-only / 核心 RBAC / 完整套件。当前代码已经支持这三级，README 功能对照表与 FAQ 已按该口径更新。
+3. 不拆包、不改 App 结构、不新增 extras 之外的依赖分组；用本文档定义职责边界，并同步修正 README 功能对照表。
 
 ## 2. 三级安装模型
 
@@ -16,8 +16,8 @@
 | L2 核心 RBAC | `django_layuix` + `django_layuix.rbac` | `pip install django-layuix` | 必须设为 `django_layuix_rbac.UserProfile` | 需要用户/角色/菜单/权限、登录与 Token |
 | L3 完整套件 | L2 + `django_layuix.ops` | `pip install django-layuix[all]` | 同 L2 | 在 L2 之上需要服务器管理、Web SSH、AI 日志分析 |
 
-【事实】L1 实测：只装核心 App 并设 `LAYUI_CONFIG={'theme_only': True}` 时，`/admin/login/` 返回 200、Layui 主题正常渲染、使用 settings 配置、不查询任何 rbac 表。
-【事实】L2 是 L3 的前置：`ops/views.py` 从 rbac 导入 `paginate_list`、`has_permission`、`api_permission_required`、`field_whitelisted`；单独启用 ops 而不启用 rbac 会 ImportError。
+1. L1 实测：只装核心 App 并设 `LAYUI_CONFIG={'theme_only': True}` 时，`/admin/login/` 返回 200、Layui 主题正常渲染、使用 settings 配置、不查询任何 rbac 表。
+2. L2 是 L3 的前置：`ops/views.py` 从 rbac 导入 `paginate_list`、`has_permission`、`api_permission_required`、`field_whitelisted`；单独启用 ops 而不启用 rbac 会 ImportError。
 
 ## 3. 各层职责清单
 
@@ -25,7 +25,7 @@
 
 **包含**：Admin 站点替换（`LayuiAdminSite`）、Layui 资源、浅色/深色/高对比度三套主题、模板标签（`layui_config`、`layui_version` 等）、通用认证桥接（`integrations.auth`）、DRF/Ninja 可选适配器、**Dashboard 系统监控**（`/admin/api/core/system-info/`，CPU/内存/磁盘/网络）。
 
-【事实】Dashboard 在主题-only 下自动降级：通过父窗口 `LAYUI_CONFIG.theme_only` 判断，使用核心轻量 API，隐藏依赖 RBAC 表的用户/角色/菜单/日志统计卡片；不启用 SSE 轮询（改用 5 秒定时拉取）。
+Dashboard 在主题-only 下自动降级：通过父窗口 `LAYUI_CONFIG.theme_only` 判断，使用核心轻量 API，隐藏依赖 RBAC 表的用户/角色/菜单/日志统计卡片；不启用 SSE 轮询（改用 5 秒定时拉取）。
 
 **不包含**：用户/角色/菜单管理、权限判定、登录 Token、操作日志、系统配置存储、消息推送、OAuth2、多租户、组织人事、地区数据、运维能力。Dashboard 的 RBAC 统计卡片（用户/角色/菜单/日志数）也需 L2 才可用。
 
@@ -75,13 +75,13 @@
 | `pip install django-layuix[ai]` | 上述 + openai | 还需 `django_layuix.ai` | 只装库不启用 App 不会生效；AI 已拆为独立 App |
 | `pip install django-layuix[all]` | 上述全部 | 按需启用 | 完整依赖 |
 
-【判断】extras 只控制**依赖库**，App 是否启用由 `INSTALLED_APPS` 控制。二者是正交的两层，不应合并成单一开关。
+extras 只控制**依赖库**，App 是否启用由 `INSTALLED_APPS` 控制。二者是正交的两层，不应合并成单一开关。
 
 ## 5. 为什么不把 rbac 拆成更多可选 App
 
-- 【事实】`rbac/models.py` 有 11 处外键指向 `AUTH_USER_MODEL`；`permissions.py`/`engine.py` 统一用 `user.roles.has_perm` 判定；`OperationLogMiddleware` 全局注册。这些能力共享同一用户与权限底座，拆开会产生循环依赖。
-- 【事实】`ops` 对 `rbac` 是硬依赖（直接 import），`rbac` 对 `ops` 是软依赖（try/except import urls）。依赖方向是单向的：ops → rbac → core。
-- 【判断】当前三级模型已经覆盖"只要皮肤"和"要完整 RBAC"两类主流需求；继续拆分 rbac 的收益低于维护成本。
+- `rbac/models.py` 有 11 处外键指向 `AUTH_USER_MODEL`；`permissions.py`/`engine.py` 统一用 `user.roles.has_perm` 判定；`OperationLogMiddleware` 全局注册。这些能力共享同一用户与权限底座，拆开会产生循环依赖。
+- `ops` 对 `rbac` 是硬依赖（直接 import），`rbac` 对 `ops` 是软依赖（try/except import urls）。依赖方向是单向的：ops → rbac → core。
+- 当前三级模型已经覆盖"只要皮肤"和"要完整 RBAC"两类主流需求；继续拆分 rbac 的收益低于维护成本。
 
 ## 6. AI 拆分状态
 
