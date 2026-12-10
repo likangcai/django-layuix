@@ -9917,7 +9917,7 @@ class ReviewRegressionTests(TestCase):
 
 
 class ConfigurableLimitsTests(TestCase):
-    """3.1.39：原硬编码阈值可通过 settings 覆盖，默认值保持兼容。"""
+    """3.1.40：原硬编码阈值可通过 settings 覆盖，默认值保持兼容。"""
 
     def test_pagination_limits_follow_settings(self):
         from .pagination import paginate_list
@@ -9980,7 +9980,7 @@ class ConfigurableLimitsTests(TestCase):
 
 
 class HardeningRegressionTests(TestCase):
-    """3.1.39：fail-closed、错误回显与示例密钥加固。"""
+    """3.1.40：fail-closed、错误回显与示例密钥加固。"""
 
     def test_plugin_state_lookup_failure_hides_plugin_menus(self):
         from .engine import get_effective_permissions, visible_menu_queryset
@@ -10307,7 +10307,7 @@ class I18nCompletenessTests(TestCase):
                 continue
             for node in ast.walk(tree):
                 if (isinstance(node, ast.Call)
-                        and getattr(node.func, 'id', '') == '_'
+                        and getattr(node.func, 'id', '') in ('_', 'gettext')
                         and node.args
                         and isinstance(node.args[0], ast.Constant)
                         and isinstance(node.args[0].value, str)
@@ -10402,3 +10402,65 @@ class PageI18nRegressionTests(TestCase):
             content_type='application/json',
         )
         self.assertEqual(register(bad_email).status_code, 400)
+
+    def test_source_translation_layer_safe_invariants(self):
+        i18n_path = Path(__file__).resolve().parents[1] / 'static' / 'layui' / 'js' / 'i18n.js'
+        source = i18n_path.read_text(encoding='utf-8')
+        self.assertIn('new WeakMap()', source)
+        self.assertIn('parent.nodeName === "TEXTAREA"', source)
+        self.assertIn('data-i18n-ignore', source)
+        self.assertIn('if (key.length < 2) return;', source)
+        self.assertNotIn('"个": ""', source)
+
+    def test_save_callbacks_do_not_use_this_dataset(self):
+        pages_dir = Path(__file__).resolve().parents[1] / 'static' / 'layui' / 'pages'
+        for name in ('ai-capabilities', 'monitor'):
+            source = (pages_dir / ('%s.html' % name)).read_text(encoding='utf-8')
+            with self.subTest(page=name):
+                self.assertNotIn('this.dataset.saving', source)
+                self.assertIn('var saving = false', source)
+
+    def test_csrf_cookie_endpoint_sets_cookie(self):
+        from django.conf import settings
+
+        response = self.client.get('/admin/api/rbac/csrf/')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(settings.CSRF_COOKIE_NAME, response.cookies)
+
+    def test_register_requires_csrf_token(self):
+        import json
+
+        from django.test import Client
+
+        SystemConfig.objects.update_or_create(
+            key='allow_registration',
+            defaults={'value': 'true', 'config_type': 'boolean', 'is_default': False},
+        )
+        client = Client(enforce_csrf_checks=True)
+        response = client.post(
+            '/admin/api/rbac/register/',
+            data=json.dumps({'username': 'csrf-user', 'password': 'pass12345'}),
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_zh_catalog_translates_english_msgid(self):
+        from django.utils import translation
+        from django.utils.translation import gettext
+
+        with translation.override('zh-hans'):
+            self.assertEqual(gettext('success'), '成功')
+            self.assertEqual(gettext('Method not allowed'), '请求方法不允许')
+            self.assertNotEqual(gettext('Plugin enabled'), 'Plugin enabled')
+
+    def test_language_change_is_forwarded_to_iframes(self):
+        pages_dir = Path(__file__).resolve().parents[1] / 'static' / 'layui' / 'pages'
+        for name in (
+            'ai-capabilities', 'plugin-dependencies', 'register', 'monitor', 'ops-automation'
+        ):
+            source = (pages_dir / ('%s.html' % name)).read_text(encoding='utf-8')
+            with self.subTest(page=name):
+                self.assertIn('languageChange', source)
+                self.assertIn('I18N.setLang(e.data.lang)', source)
+        index_source = (Path(__file__).resolve().parents[1] / 'templates' / 'admin' / 'index.html').read_text(encoding='utf-8')
+        self.assertIn("type: 'languageChange', lang: data.lang", index_source)

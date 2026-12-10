@@ -54,6 +54,7 @@ var I18N = {
             'common.success': '操作成功',
             'common.fail': '操作失败',
             'common.loadFailed': '加载失败',
+            'common.loadMoreHint': '数据较多，仅显示前 {0} 条',
             'common.loadTimeout': '加载超时，请重试',
             'common.noData': '暂无数据',
             'common.close': '关闭当前',
@@ -1480,6 +1481,7 @@ var I18N = {
             'common.success': 'Operation successful',
             'common.fail': 'Operation failed',
             'common.loadFailed': 'Load failed',
+            'common.loadMoreHint': 'Many records found; only the first {0} are shown.',
             'common.loadTimeout': 'Load timed out, please retry',
             'common.noData': 'No data',
             'common.close': 'Close Current',
@@ -2905,6 +2907,7 @@ var I18N = {
         "卸载完成：代码已卸载=": "Unloaded: code unloaded=",
         "请输入邮箱地址（可选）": "Please enter your email address (optional)",
         "用户名至少需要3个字符": "Username must be at least 3 characters.",
+        "暂无监控平台配置，点击\"新增平台\"或\"初始化常用平台模板\"。": "No monitoring platforms configured. Click \"Add Platform\" or \"Initialize Common Platform Templates\".",
         "暂无监控平台配置，点击": "No monitoring platforms configured. Click ",
         "请填写名称、标识与地址": "Please enter the name, identifier and URL",
         "新增 MCP 客户端": "Add MCP Client",
@@ -2955,6 +2958,7 @@ var I18N = {
         "新增定时任务": "Add Scheduled Task",
         "审计详情 ·": "Audit Details ·",
         "审计详情 · ": "Audit Details · ",
+        "数据较多，仅显示前100条": "Many records found; only the first 100 are shown.",
         "张三": "Alice",
         "项失败": " failed items",
         "命令：": "Command: ",
@@ -3016,7 +3020,7 @@ var I18N = {
         "新增凭据": "Add Credential",
         "| 成功": " | Success",
         "最后执行": "Last Run",
-        "确认删除": "Delete",
+        "确认删除": "Confirm deletion of",
         "创建账户": "Create account",
         "新增技能": "Add Skill",
         "传输方式": "Transport",
@@ -3126,7 +3130,6 @@ var I18N = {
         "图标": "Icon",
         "是": "Yes",
         "否": "No",
-        "个": "",
         "或": " or "
     },
 
@@ -3136,43 +3139,65 @@ var I18N = {
         return this.zhToEn[source] || source;
     },
 
+    _convertSource: function (original) {
+        if (this.currentLang !== 'en') return original;
+        var map = this.zhToEn;
+        var punctuation = {
+            "。": ". ", "？": "?", "！": "!", "，": ", ",
+            "（": "(", "）": ")", "：": ": ", "；": "; "
+        };
+        if (map[original]) return map[original];
+        var result = original;
+        Object.keys(map).forEach(function (key) {
+            if (key.length < 2) return;
+            if (result.indexOf(key) >= 0) result = result.split(key).join(map[key]);
+        });
+        Object.keys(punctuation).forEach(function (key) {
+            result = result.split(key).join(punctuation[key]);
+        });
+        return result;
+    },
+
     applySourceTranslations: function (root) {
         var self = this;
-        var scope = root || document.body;
-        if (!scope) return;
-        if (!this._sourceOriginals) this._sourceOriginals = self.constructor === Object ? {} : new WeakMap();
-        var keys = Object.keys(this.zhToEn).sort(function (a, b) { return b.length - a.length; });
-        function convert(original) {
-            if (self.currentLang !== "en") return original;
-            var result = original;
-            for (var i = 0; i < keys.length; i++) {
-                if (result.indexOf(keys[i]) >= 0) result = result.split(keys[i]).join(self.zhToEn[keys[i]]);
+        var scope = root && root.nodeType === 1 ? root : (root || document.body);
+        if (!scope || typeof scope.querySelectorAll !== "function") return;
+        if (!this._sourceOriginals) this._sourceOriginals = new WeakMap();
+        function ignored(el) {
+            while (el && el.nodeType === 1) {
+                if (el.hasAttribute && el.hasAttribute("data-i18n-ignore")) return true;
+                if (el.classList && el.classList.contains("layui-table-body")) return true;
+                el = el.parentElement;
             }
-            return result;
+            return false;
         }
         var walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT, null, false);
         var nodes = [];
         while (walker.nextNode()) nodes.push(walker.currentNode);
         nodes.forEach(function (node) {
             var parent = node.parentNode;
-            if (!parent || parent.nodeName === "STYLE") return;
+            if (!parent || parent.nodeName === "STYLE" || parent.nodeName === "TEXTAREA") return;
             if (parent.nodeName === "SCRIPT" && parent.getAttribute("type") !== "text/html") return;
+            if (ignored(parent)) return;
             if (!node.nodeValue || !/[\u4e00-\u9fff]/.test(node.nodeValue)) return;
-            if (self._sourceOriginals.has) {
-                if (!self._sourceOriginals.has(node)) self._sourceOriginals.set(node, node.nodeValue);
-                node.nodeValue = convert(self._sourceOriginals.get(node));
-            } else {
-                node.nodeValue = convert(node.nodeValue);
-            }
+            var original = self._sourceOriginals.has(node) ? self._sourceOriginals.get(node) : node.nodeValue;
+            if (!self._sourceOriginals.has(node)) self._sourceOriginals.set(node, original);
+            var next = self._convertSource(original);
+            if (node.nodeValue !== next) node.nodeValue = next;
         });
-        var elements = scope.querySelectorAll ? scope.querySelectorAll("[placeholder],[title],[aria-label],[lay-text]") : [];
+        var selector = "[placeholder],[title],[aria-label],[lay-text]";
+        var elements = [];
+        if (scope.matches && scope.matches(selector)) elements.push(scope);
+        Array.prototype.push.apply(elements, scope.querySelectorAll(selector));
         Array.prototype.forEach.call(elements, function (el) {
+            if (ignored(el)) return;
             ["placeholder", "title", "aria-label", "lay-text"].forEach(function (attr) {
                 var value = el.getAttribute(attr);
                 if (!value || !/[\u4e00-\u9fff]/.test(value)) return;
                 if (!el.__layuiSourceAttrs) el.__layuiSourceAttrs = {};
                 if (!Object.prototype.hasOwnProperty.call(el.__layuiSourceAttrs, attr)) el.__layuiSourceAttrs[attr] = value;
-                el.setAttribute(attr, convert(el.__layuiSourceAttrs[attr]));
+                var next = self._convertSource(el.__layuiSourceAttrs[attr]);
+                if (el.getAttribute(attr) !== next) el.setAttribute(attr, next);
             });
         });
     },
@@ -3180,13 +3205,44 @@ var I18N = {
     watchSourceTranslations: function () {
         if (this._sourceObserver || typeof MutationObserver === "undefined") return;
         var self = this;
-        this._sourceObserver = new MutationObserver(function () {
-            var observer = self._sourceObserver;
-            observer.disconnect();
-            self.applySourceTranslations(document.body);
-            observer.observe(document.body, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["placeholder", "title", "aria-label", "lay-text"]});
+        var options = {
+            childList: true, subtree: true, characterData: true,
+            attributes: true, attributeFilter: ["placeholder", "title", "aria-label", "lay-text"]
+        };
+        this._sourceObserver = new MutationObserver(function (mutations) {
+            if (!self._sourceTargets) self._sourceTargets = [];
+            function add(el) {
+                if (el && el.nodeType === 1 && self._sourceTargets.indexOf(el) < 0) self._sourceTargets.push(el);
+            }
+            mutations.forEach(function (mutation) {
+                if (mutation.type === "childList") {
+                    Array.prototype.forEach.call(mutation.addedNodes, function (node) {
+                        add(node.nodeType === 1 ? node : node.parentElement);
+                    });
+                } else if (mutation.type === "characterData") {
+                    var node = mutation.target;
+                    if (self._sourceOriginals && self._sourceOriginals.has(node)) {
+                        var original = self._sourceOriginals.get(node);
+                        var expected = self._convertSource(original);
+                        if (node.nodeValue !== expected) self._sourceOriginals.delete(node);
+                    }
+                    add(node.parentElement);
+                } else {
+                    add(mutation.target);
+                }
+            });
+            if (!self._sourceTargets.length) self._sourceTargets.push(document.body);
+            if (self._sourceFrame) cancelAnimationFrame(self._sourceFrame);
+            self._sourceFrame = requestAnimationFrame(function () {
+                var observer = self._sourceObserver;
+                var targets = self._sourceTargets;
+                self._sourceTargets = [];
+                observer.disconnect();
+                targets.forEach(function (target) { self.applySourceTranslations(target); });
+                observer.observe(document.body, options);
+            });
         });
-        this._sourceObserver.observe(document.body, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["placeholder", "title", "aria-label", "lay-text"]});
+        this._sourceObserver.observe(document.body, options);
     },
 
     t: function(key, lang, params) {
@@ -3211,6 +3267,8 @@ var I18N = {
         try { localStorage.setItem('lang', lang); } catch(e) {}
         if (typeof document !== 'undefined') {
             document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+            var titleKey = document.documentElement.getAttribute('data-title-key');
+            if (titleKey) document.title = this.t(titleKey) + ' - ' + this.t('common.adminTitle');
             this.applySourceTranslations(document.body);
         }
     },

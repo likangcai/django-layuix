@@ -3,11 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ t('aiCapabilities.title') }} - {{ t('common.adminTitle') }}</title>
+    <title>AI 能力配置 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.39">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.39">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.40">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.40">
     <script>
         (function () {
             var mode = 'light';
@@ -21,6 +21,10 @@
         window.addEventListener('message', function (e) {
             if (e.data && e.data.type === 'themeChange') {
                 document.documentElement.setAttribute('data-theme-mode', e.data.themeMode);
+            }
+            if (e.data && e.data.type === 'languageChange'
+                    && (e.data.lang === 'zh-hans' || e.data.lang === 'en')) {
+                I18N.setLang(e.data.lang);
             }
         });
     </script>
@@ -130,10 +134,11 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.39"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.39"></script>
+<script src="/static/layui/js/common.js?v=3.1.40"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.40"></script>
 <script>
 I18N.getLang();
+document.documentElement.setAttribute('data-title-key', 'aiCapabilities.title');
 document.documentElement.lang = I18N.currentLang === 'en' ? 'en' : 'zh-CN';
 document.title = I18N.t('aiCapabilities.title') + ' - ' + I18N.t('common.adminTitle');
 if (typeof renderI18n === 'function') renderI18n();
@@ -161,11 +166,11 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
         }
         host.innerHTML = rows.map(function (row, i) {
             var body = '';
-            if (resource === 'prompts') body = '<pre>' + esc(row.content || '') + '</pre>';
-            else if (resource === 'skills') body = '<pre>' + esc(row.prompt || '（无技能提示词）') + '</pre>';
-            else body = '<pre>' + esc((row.transport || '') + ' · ' + (row.command || row.url || '')) + '</pre>';
+            if (resource === 'prompts') body = '<pre data-i18n-ignore>' + esc(row.content || '') + '</pre>';
+            else if (resource === 'skills') body = '<pre data-i18n-ignore>' + esc(row.prompt || I18N.trSource('（无技能提示词）')) + '</pre>';
+            else body = '<pre data-i18n-ignore>' + esc((row.transport || '') + ' · ' + (row.command || row.url || '')) + '</pre>';
             return '<article class="cap-card">'
-                + '<h3>' + esc(row.name) + '</h3>'
+                + '<h3 data-i18n-ignore>' + esc(row.name) + '</h3>'
                 + '<div class="cap-code">' + esc(row.code) + ' · ' + (row.is_active ? '启用' : '停用') + '</div>'
                 + body
                 + '<div class="cap-card-foot">'
@@ -174,18 +179,23 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
                 + (resource === 'prompts' ? '<button type="button" class="layui-btn layui-btn-xs layui-btn-normal" data-render="' + i + '" data-permission="ai_config:view">预览渲染</button>' : '')
                 + '</div></article>';
         }).join('');
+        if (typeof applyDataPermissions === 'function') applyDataPermissions(host);
     }
 
     function load(resource) {
         getApi('/admin/api/ai/' + resource + '/?page=1&page_size=100', function (res) {
             if (res.code !== 200) { layer.msg(res.msg || '加载失败', {icon: 2}); return; }
             rowsByResource[resource] = (res.data && res.data.list) || [];
+            if (res.data && res.data.total > rowsByResource[resource].length) {
+                layer.msg(t('common.loadMoreHint', [res.data.page_size]), {icon: 0});
+            }
             render(resource);
         });
     }
 
     function openForm(resource, row) {
         var html = $('#capFormTpl').html();
+        var saving = false;
         var index = layer.open({
             type: 1, title: row ? '编辑' : '新增', area: ['560px', '680px'], content: html,
             btn: ['保存', '取消'],
@@ -196,21 +206,20 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
                 if (row) form.val('capForm', row);
             },
             yes: function () {
-                if (this.dataset.saving === '1') return;
-                this.dataset.saving = '1';
+                if (saving) return;
+                saving = true;
                 var data = form.val('capForm');
                 data.name = String(data.name || '').trim();
                 data.code = String(data.code || '').trim();
                 if (!data.name || !data.code) {
-                    this.dataset.saving = '0';
+                    saving = false;
                     layer.msg('请填写名称与标识', {icon: 2}); return;
                 }
-                var dialog = this;
                 postApi('/admin/api/ai/' + resource + '/save/', data, function (res) {
-                    dialog.dataset.saving = '0';
+                    saving = false;
                     if (res.code !== 200) { layer.msg(res.msg || '保存失败', {icon: 2}); return; }
                     layer.close(index); layer.msg('保存成功', {icon: 1}); load(resource);
-                });
+                }).catch(function () { saving = false; });
             }
         });
     }
@@ -240,7 +249,7 @@ layui.use(['form', 'layer', 'jquery', 'element'], function () {
                     postApi('/admin/api/ai/prompts/' + row.id + '/render/', {variables: variables}, function (res) {
                         if (res.code !== 200) { layer.msg(res.msg || '渲染失败', {icon: 2}); return; }
                         layer.close(idx);
-                        layer.alert('<pre style="white-space:pre-wrap">' + esc(res.data.content) + '</pre>', {title: '渲染结果'});
+                        layer.alert('<pre data-i18n-ignore style="white-space:pre-wrap">' + esc(res.data.content) + '</pre>', {title: '渲染结果'});
                     });
                 });
             }

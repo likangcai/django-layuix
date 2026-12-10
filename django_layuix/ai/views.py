@@ -12,7 +12,9 @@ from django.views.decorators.csrf import csrf_exempt
 
 from django_layuix.rbac.permissions import has_permission
 from django_layuix.rbac.views import api_login_required, api_permission_required, get_request_body, success_response, error_response
-from django_layuix.rbac.pagination import get_int_setting, paginate_list
+from django_layuix.rbac.pagination import (
+    get_int_setting, paginate_list, paginate_queryset,
+)
 
 def fmt_time(dt, format_str='%Y-%m-%d %H:%M:%S'):
     from django.utils.timezone import localtime
@@ -461,9 +463,11 @@ def ai_config_test(request):
         elif 'timeout' in error_msg.lower() or 'timed out' in error_msg.lower():
             return error_response(_('连接超时，请检查网络或 Base URL 是否正确'), 408)
         elif 'connection' in error_msg.lower():
-            return error_response(f'无法连接到 API 服务端。请检查：\n1. Base URL 是否正确（当前：{config.get("base_url") or "默认"}）\n2. 网络连接是否正常\n3. 防火墙是否阻止了请求', 503)
+            return error_response(_('无法连接到 API 服务端（当前 Base URL：%(base)s）') % {
+                'base': config.get('base_url') or '默认',
+            }, 503)
         else:
-            return error_response(f'连接测试失败: {error_msg}', 500)
+            return error_response(_('连接测试失败: %(error)s') % {'error': error_msg}, 500)
 
 
 # ==================== 提示词 / Skill / MCP 通用 CRUD ====================
@@ -489,8 +493,7 @@ def _resource_list_response(model, request):
     active = request.GET.get('is_active', '')
     if active in ('0', '1'):
         queryset = queryset.filter(is_active=(active == '1'))
-    rows = []
-    for row in queryset:
+    def serialize(row):
         item = {
             'id': row.pk, 'name': row.name, 'code': row.code,
             'is_active': row.is_active,
@@ -507,8 +510,8 @@ def _resource_list_response(model, request):
             item.update({'transport': row.transport, 'command': row.command,
                          'url': row.url, 'timeout': row.timeout,
                          'headers_set': bool(row.headers), 'env_set': bool(row.env)})
-        rows.append(item)
-    return success_response(paginate_list(rows, request))
+        return item
+    return success_response(paginate_queryset(queryset, request, serialize))
 
 
 @csrf_exempt
@@ -613,7 +616,7 @@ def ai_analyze_log(request):
     # 获取 AI 配置（动态 JSON 文件优先于 settings.py）
     config = _get_default_ai_config()
     if not config.get('api_key'):
-        return JsonResponse({'code': 401, 'msg': '未配置 AI 模型', 'data': {'need_config': True}}, status=200)
+        return JsonResponse({'code': 401, 'msg': _('未配置 AI 模型'), 'data': {'need_config': True}}, status=200)
 
     try:
         from openai import OpenAI
@@ -649,4 +652,4 @@ def ai_analyze_log(request):
     except ImportError:
         return error_response(_('未安装 openai 库，请运行: pip install openai'), 400)
     except Exception as e:
-        return error_response(f'AI 分析失败: {str(e)}', 500)
+        return error_response(_('AI 分析失败: %(error)s') % {'error': str(e)}, 500)

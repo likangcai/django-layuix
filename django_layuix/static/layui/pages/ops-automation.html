@@ -3,14 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>{{ t('opsAutomation.title') }} - {{ t('common.adminTitle') }}</title>
+<title>运维自动化 - 软件测试管理后台</title>
 <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
 <link rel="stylesheet" href="/static/layui/lib/layui.css">
-<link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.39">
-<link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.39">
+<link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.40">
+<link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.40">
 <script>
 (function(){var m='light';try{if(window.parent&&window.parent.document)m=window.parent.document.documentElement.getAttribute('data-theme-mode')||'light';}catch(e){}document.documentElement.setAttribute('data-theme-mode',m);})();
-window.addEventListener('message',function(e){if(e.data&&e.data.type==='themeChange')document.documentElement.setAttribute('data-theme-mode',e.data.themeMode);});
+window.addEventListener('message',function(e){if(e.data&&e.data.type==='themeChange')document.documentElement.setAttribute('data-theme-mode',e.data.themeMode);if(e.data&&e.data.type==='languageChange'&&(e.data.lang==='zh-hans'||e.data.lang==='en'))I18N.setLang(e.data.lang);});
 </script>
 <style>
 body{padding:0;margin:0;background:var(--bg-primary);color:var(--text-primary);}
@@ -90,10 +90,11 @@ pre.result{margin:12px 0 0;padding:12px;background:var(--bg-secondary);border-ra
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.39"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.39"></script>
+<script src="/static/layui/js/common.js?v=3.1.40"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.40"></script>
 <script>
 I18N.getLang();
+document.documentElement.setAttribute('data-title-key', 'opsAutomation.title');
 document.documentElement.lang = I18N.currentLang === 'en' ? 'en' : 'zh-CN';
 document.title = I18N.t('opsAutomation.title') + ' - ' + I18N.t('common.adminTitle');
 if (typeof renderI18n === 'function') renderI18n();
@@ -105,7 +106,7 @@ layui.use(['form','layer','jquery','table','element'],function(){
 var form=layui.form,layer=layui.layer,$=layui.jquery,table=layui.table;
 var servers=[];
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
-function loadServers(cb){getApi('/admin/api/ops/servers/?page=1&page_size=100',function(res){if(res.code!==200){$('#serverChecks').text(I18N.trSource('加载失败'));return;}servers=(res.data&&res.data.list)||[];cb&&cb();});}
+function loadServers(cb){getApi('/admin/api/ops/servers/?page=1&page_size=100',function(res){if(res.code!==200){$('#serverChecks').text(I18N.trSource('加载失败'));return;}servers=(res.data&&res.data.list)||[];if(res.data&&res.data.total>servers.length){layer.msg(t('common.loadMoreHint',[res.data.page_size]),{icon:0});}cb&&cb();});}
 
 function renderChecks(){
 $('#serverChecks').html(servers.map(function(s){return '<label style="display:inline-flex;align-items:center;gap:4px;margin-right:14px;"><input type="checkbox" class="batch-srv" value="'+s.id+'"> '+esc(s.name)+'</label>';}).join('')||'暂无服务器');
@@ -127,19 +128,19 @@ $('#batchResult').text('批次 '+d.batch_id+' | 成功 '+d.success+'/'+d.total+'
 });
 });
 
-renderServerTable({elem:'#auditTable',cols:[[{field:'create_time',title:'时间',width:170},{field:'operator',title:'操作人',width:110},{field:'server',title:'服务器',width:160},{field:'command',title:'命令',minWidth:220},{field:'exit_code',title:'退出码',width:90},{field:'duration_ms',title:'耗时(ms)',width:100},{field:'success',title:'成功',width:80,templet:function(d){return d.success?'<span class="layui-badge layui-bg-green">是</span>':'<span class="layui-badge layui-bg-red">否</span>';}},{fixed:'right',title:'操作',width:90,templet:'<div><a class="layui-btn layui-btn-xs" lay-event="detail">详情</a></div>'}]],url:'/admin/api/ops/ssh-logs/',page:true,limit:20});
+renderServerTable({elem:'#auditTable',cols:[[{field:'create_time',title:'时间',width:170},{field:'operator',title:'操作人',width:110},{field:'server',title:'服务器',width:160},{field:'command',title:'命令',minWidth:220},{field:'exit_code',title:'退出码',width:90},{field:'duration_ms',title:'耗时(ms)',width:100},{field:'success',title:'成功',width:80,templet:function(d){return d.success?'<span class="layui-badge layui-bg-green">'+I18N.trSource('是')+'</span>':'<span class="layui-badge layui-bg-red">'+I18N.trSource('否')+'</span>';}},{fixed:'right',title:'操作',width:90,templet:'<div><a class="layui-btn layui-btn-xs" lay-event="detail">详情</a></div>'}]],url:'/admin/api/ops/ssh-logs/',page:true,limit:20});
 $('#refreshAuditBtn').on('click',function(){table.reload('auditTable');});
 
-renderServerTable({elem:'#schedTable',cols:[[{field:'name',title:'名称',width:150},{field:'cron_expression',title:'Cron',width:130},{field:'command',title:'命令',minWidth:200},{field:'is_active',title:'启用',width:80,templet:function(d){return d.is_active?'是':'否';}},{field:'last_run_at',title:'最后执行',width:170},{fixed:'right',title:'操作',width:140,templet:'<div><a class="layui-btn layui-btn-xs layui-btn-normal" lay-event="edit">编辑</a><a class="layui-btn layui-btn-xs layui-btn-danger" lay-event="del">删除</a></div>'}]],url:'/admin/api/ops/scheduled-commands/',page:true,limit:20});
+renderServerTable({elem:'#schedTable',cols:[[{field:'name',title:'名称',width:150},{field:'cron_expression',title:'Cron',width:130},{field:'command',title:'命令',minWidth:200},{field:'is_active',title:'启用',width:80,templet:function(d){return I18N.trSource(d.is_active?'是':'否');}},{field:'last_run_at',title:'最后执行',width:170},{fixed:'right',title:'操作',width:140,templet:'<div><a class="layui-btn layui-btn-xs layui-btn-normal" lay-event="edit">编辑</a><a class="layui-btn layui-btn-xs layui-btn-danger" lay-event="del">删除</a></div>'}]],url:'/admin/api/ops/scheduled-commands/',page:true,limit:20});
 $('#refreshSchedBtn').on('click',function(){table.reload('schedTable');});
-function openSched(row){var idx=layer.open({type:1,title:row?'编辑':'新增',area:['560px','560px'],content:$('#schedFormTpl').html(),btn:['保存','取消'],success:function(){form.render();if(row)form.val('schedForm',row);setTimeout(function(){var host=$('#schedServers');host.html(servers.map(function(s){var checked=row&&row.server_ids&&row.server_ids.indexOf(s.id)>=0;return '<label style="margin-right:12px;"><input type="checkbox" name="srv" value="'+s.id+'"'+(checked?' checked':'')+'> '+esc(s.name)+'</label>';}).join(''));form.render('checkbox');},50);},yes:function(){var d=form.val('schedForm');d.server_ids=$('input[name=srv]:checked').map(function(){return Number(this.value);}).get();postApi('/admin/api/ops/scheduled-commands/save/',d,function(res){if(res.code!==200){layer.msg(res.msg||'失败',{icon:2});return;}layer.close(idx);table.reload('schedTable');});}});}
+function openSched(row){var saving=false;var idx=layer.open({type:1,title:row?'编辑':'新增',area:['560px','560px'],content:$('#schedFormTpl').html(),btn:['保存','取消'],success:function(){form.render();if(row)form.val('schedForm',row);setTimeout(function(){var host=$('#schedServers');host.html(servers.map(function(s){var checked=row&&row.server_ids&&row.server_ids.indexOf(s.id)>=0;return '<label style="margin-right:12px;"><input type="checkbox" name="srv" value="'+esc(s.id)+'"'+(checked?' checked':'')+'> '+esc(s.name)+'</label>';}).join(''));form.render('checkbox');},50);},yes:function(){if(saving)return;saving=true;var d=form.val('schedForm');d.server_ids=$('input[name=srv]:checked').map(function(){return Number(this.value);}).get();postApi('/admin/api/ops/scheduled-commands/save/',d,function(res){saving=false;if(res.code!==200){layer.msg(res.msg||'失败',{icon:2});return;}layer.close(idx);table.reload('schedTable');}).catch(function(){saving=false;});}});}
 $('#addSchedBtn').on('click',function(){openSched(null);});
-table.on('tool(auditTable)',function(obj){var d=obj.data;if(obj.event==='detail'){getApi('/admin/api/ops/ssh-logs/'+d.id+'/',function(res){if(res.code!==200){layer.msg(res.msg||'加载失败',{icon:2});return;}var v=res.data;layer.alert('<b>命令：</b>'+esc(v.command)+'<br><br><b>输出摘要：</b><pre style="white-space:pre-wrap;max-height:360px;overflow:auto;">'+esc(v.output_excerpt||'（无）')+'</pre>',{title:'审计详情 · '+esc(v.server),area:'640px'});});}});
+table.on('tool(auditTable)',function(obj){var d=obj.data;if(obj.event==='detail'){getApi('/admin/api/ops/ssh-logs/'+d.id+'/',function(res){if(res.code!==200){layer.msg(res.msg||'加载失败',{icon:2});return;}var v=res.data;layer.alert('<b>命令：</b>'+esc(v.command)+'<br><br><b>输出摘要：</b><pre data-i18n-ignore style="white-space:pre-wrap;max-height:360px;overflow:auto;">'+esc(v.output_excerpt||I18N.trSource('（无）'))+'</pre>',{title:'审计详情 · '+esc(v.server),area:'640px'});});}});
 table.on('tool(schedTable)',function(obj){var d=obj.data;if(obj.event==='edit')openSched(d);else if(obj.event==='del')layer.confirm('确认删除？',function(i){deleteApi('/admin/api/ops/scheduled-commands/'+d.id+'/delete/',function(res){layer.close(i);layer.msg(res.msg||'删除成功',{icon:res.code===200?1:2});if(res.code===200)table.reload('schedTable');});});});
 
-renderServerTable({elem:'#credTable',cols:[[{field:'name',title:'名称',width:150},{field:'code',title:'标识',width:140},{field:'cred_type',title:'类型',width:100},{field:'password_set',title:'密码',width:80,templet:function(d){return d.password_set?'已配置':'-';}},{field:'private_key_set',title:'私钥',width:80,templet:function(d){return d.private_key_set?'已配置':'-';}},{field:'is_active',title:'启用',width:80},{fixed:'right',title:'操作',width:140,templet:'<div><a class="layui-btn layui-btn-xs layui-btn-normal" lay-event="edit">编辑</a><a class="layui-btn layui-btn-xs layui-btn-danger" lay-event="del">删除</a></div>'}]],url:'/admin/api/ops/credentials/',page:true,limit:20});
+renderServerTable({elem:'#credTable',cols:[[{field:'name',title:'名称',width:150},{field:'code',title:'标识',width:140},{field:'cred_type',title:'类型',width:100},{field:'password_set',title:'密码',width:80,templet:function(d){return d.password_set?I18N.trSource('已配置'):'-';}},{field:'private_key_set',title:'私钥',width:80,templet:function(d){return d.private_key_set?I18N.trSource('已配置'):'-';}},{field:'is_active',title:'启用',width:80},{fixed:'right',title:'操作',width:140,templet:'<div><a class="layui-btn layui-btn-xs layui-btn-normal" lay-event="edit">编辑</a><a class="layui-btn layui-btn-xs layui-btn-danger" lay-event="del">删除</a></div>'}]],url:'/admin/api/ops/credentials/',page:true,limit:20});
 $('#refreshCredBtn').on('click',function(){table.reload('credTable');});
-function openCred(row){var idx=layer.open({type:1,title:row?'编辑':'新增',area:['560px','520px'],content:$('#credFormTpl').html(),btn:['保存','取消'],success:function(){form.render();if(row)form.val('credForm',row);},yes:function(){var d=form.val('credForm');postApi('/admin/api/ops/credentials/save/',d,function(res){if(res.code!==200){layer.msg(res.msg||'失败',{icon:2});return;}layer.close(idx);table.reload('credTable');});}});}
+function openCred(row){var saving=false;var idx=layer.open({type:1,title:row?'编辑':'新增',area:['560px','520px'],content:$('#credFormTpl').html(),btn:['保存','取消'],success:function(){form.render();if(row)form.val('credForm',row);},yes:function(){if(saving)return;saving=true;var d=form.val('credForm');postApi('/admin/api/ops/credentials/save/',d,function(res){saving=false;if(res.code!==200){layer.msg(res.msg||'失败',{icon:2});return;}layer.close(idx);table.reload('credTable');}).catch(function(){saving=false;});}});}
 $('#addCredBtn').on('click',function(){openCred(null);});
 table.on('tool(credTable)',function(obj){var d=obj.data;if(obj.event==='edit')openCred(d);else if(obj.event==='del')layer.confirm('确认删除？',function(i){deleteApi('/admin/api/ops/credentials/'+d.id+'/delete/',function(res){layer.close(i);layer.msg(res.msg||'删除成功',{icon:res.code===200?1:2});if(res.code===200)table.reload('credTable');});});});
 

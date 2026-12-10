@@ -182,14 +182,14 @@ def system_info_view(request):
     """GET /api/core/system-info/ - 系统监控信息（CPU/内存/磁盘/网络）。"""
     if not request.user.is_authenticated:
         return JsonResponse({'code': 401, 'msg': gettext('未登录')}, status=401)
-    return JsonResponse({'code': 200, 'msg': 'success', 'data': system_info(request)})
+    return JsonResponse({'code': 200, 'msg': gettext('success'), 'data': system_info(request)})
 
 
 def core_mode_view(request):
     """GET /api/core/mode/ - 返回当前安装模式，供前端 Dashboard 降级。"""
     theme_only = bool(getattr(settings, 'LAYUI_CONFIG', {}).get('theme_only'))
     return JsonResponse({
-        'code': 200, 'msg': 'success',
+        'code': 200, 'msg': gettext('success'),
         'data': {
             'theme_only': theme_only,
             'rbac_available': not theme_only,

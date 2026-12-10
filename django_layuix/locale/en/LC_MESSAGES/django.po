@@ -897,3 +897,39 @@ msgstr "Username must be 3-20 characters long"
 
 msgid "请输入有效的邮箱地址"
 msgstr "Please enter a valid email address"
+
+msgid "不支持的 grant_types：%(types)s"
+msgstr "Unsupported grant_types: %(types)s"
+
+msgid "插件校验未通过，无法启用：%(detail)s"
+msgstr "Plugin validation failed; cannot enable: %(detail)s"
+
+msgid "依赖未满足，无法启用：%(detail)s"
+msgstr "Dependencies not satisfied; cannot enable: %(detail)s"
+
+msgid "存在已启用的依赖方插件：%(keys)s，请先停用依赖方"
+msgstr "Active dependent plugins exist: %(keys)s. Disable them first"
+
+msgid "插件代码重载失败：%(error)s"
+msgstr "Plugin code reload failed: %(error)s"
+
+msgid "未配置 AI 模型"
+msgstr "AI model is not configured"
+
+msgid "无法连接到 API 服务端（当前 Base URL：%(base)s）"
+msgstr "Cannot connect to the API server (current Base URL: %(base)s)"
+
+msgid "连接测试失败: %(error)s"
+msgstr "Connection test failed: %(error)s"
+
+msgid "AI 分析失败: %(error)s"
+msgstr "AI analysis failed: %(error)s"
+
+msgid "无效的配置类型: %(type)s，支持的类型: %(types)s"
+msgstr "Invalid config type: %(type)s; supported types: %(types)s"
+
+msgid "连接失败 (%(host)s): %(error)s"
+msgstr "Connection failed (%(host)s): %(error)s"
+
+msgid "获取日志失败: %(error)s"
+msgstr "Failed to retrieve logs: %(error)s"

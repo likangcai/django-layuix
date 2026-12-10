@@ -15,11 +15,14 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from django.utils.timezone import localtime
 
-from django_layuix.rbac.pagination import get_int_setting, paginate_list
+from django_layuix.rbac.pagination import (
+    get_int_setting, paginate_list, paginate_queryset,
+)
 from django_layuix.rbac.permissions import (
     api_login_required, api_permission_required, has_permission, resolve_api_user,
 )
 from django_layuix.rbac.serializers import field_whitelisted
+from django_layuix.rbac.views import error_response, success_response
 
 
 
@@ -38,14 +41,6 @@ def get_request_body(request):
         return dict(request.POST)
     except (json.JSONDecodeError, ValueError):
         return {}
-
-
-def success_response(data=None, msg='success'):
-    return JsonResponse({'code': 200, 'msg': msg, 'data': data})
-
-
-def error_response(msg='error', code=400):
-    return JsonResponse({'code': code, 'msg': msg}, status=code)
 
 
 # ==================== 服务器 CRUD ====================
@@ -305,7 +300,9 @@ def server_test(request, pk):
                 400
             )
         else:
-            return error_response(f'连接失败 ({host_info}): {error_msg}', 500)
+            return error_response(_('连接失败 (%(host)s): %(error)s') % {
+                'host': host_info, 'error': error_msg,
+            }, 500)
 
 
 @csrf_exempt
@@ -344,10 +341,10 @@ def server_log(request, pk):
         client.close()
 
         if error and not output:
-            return error_response(f'获取日志失败: {error}', 500)
+            return error_response(_('获取日志失败: %(error)s') % {'error': error}, 500)
         return success_response({'content': output})
     except Exception as e:
-        return error_response(f'获取日志失败: {str(e)}', 500)
+        return error_response(_('获取日志失败: %(error)s') % {'error': str(e)}, 500)
 
 
 DANGEROUS_COMMAND_PATTERNS = [
@@ -361,7 +358,7 @@ def check_command_safety(command):
     """返回 None 表示安全，否则返回拦截原因。"""
     for pattern in DANGEROUS_COMMAND_PATTERNS:
         if re.search(pattern, command, re.IGNORECASE):
-            return '该命令存在安全风险，已被拦截'
+            return _('该命令存在安全风险，已被拦截')
     return None
 
 
@@ -466,7 +463,7 @@ def server_exec(request, pk):
         return error_response(_('命令不能为空'), 400)
     reason = check_command_safety(command)
     if reason:
-        return error_response(_(reason), 403)
+        return error_response(reason, 403)
 
     result, err = execute_on_server(server, command, user=getattr(request, 'user', None))
     if err:
@@ -496,17 +493,18 @@ def monitor_platform_list(request):
             Q(name__icontains=keyword) | Q(code__icontains=keyword)
             | Q(platform_type__icontains=keyword)
         )
-    rows = [{
-        'id': row.pk, 'name': row.name, 'code': row.code,
-        'platform_type': row.platform_type, 'category': row.category,
-        'url': row.url, 'health_path': row.health_path,
-        'icon': row.icon, 'description': row.description,
-        'is_active': row.is_active, 'sort': row.sort,
-        'last_check_ok': row.last_check_ok,
-        'last_check_at': fmt_time(row.last_check_at),
-        'has_token': bool(row.auth_token),
-    } for row in queryset]
-    return success_response(paginate_list(rows, request))
+    def serialize(row):
+        return {
+            'id': row.pk, 'name': row.name, 'code': row.code,
+            'platform_type': row.platform_type, 'category': row.category,
+            'url': row.url, 'health_path': row.health_path,
+            'icon': row.icon, 'description': row.description,
+            'is_active': row.is_active, 'sort': row.sort,
+            'last_check_ok': row.last_check_ok,
+            'last_check_at': fmt_time(row.last_check_at),
+            'has_token': bool(row.auth_token),
+        }
+    return success_response(paginate_queryset(queryset, request, serialize))
 
 
 @csrf_exempt
@@ -631,13 +629,14 @@ from .models import Credential  # noqa: E402
 @api_permission_required('server:view')
 def credential_list(request):
     """GET /api/ops/credentials/ - 凭据列表（敏感字段不回显）。"""
-    rows = [{
-        'id': c.pk, 'name': c.name, 'code': c.code, 'cred_type': c.cred_type,
-        'is_active': c.is_active, 'description': c.description,
-        'password_set': bool(c.password), 'private_key_set': bool(c.private_key),
-        'create_time': fmt_time(c.create_time),
-    } for c in Credential.objects.all()]
-    return success_response(paginate_list(rows, request))
+    def serialize(c):
+        return {
+            'id': c.pk, 'name': c.name, 'code': c.code, 'cred_type': c.cred_type,
+            'is_active': c.is_active, 'description': c.description,
+            'password_set': bool(c.password), 'private_key_set': bool(c.private_key),
+            'create_time': fmt_time(c.create_time),
+        }
+    return success_response(paginate_queryset(Credential.objects.all(), request, serialize))
 
 
 @csrf_exempt
@@ -716,7 +715,7 @@ def batch_exec(request):
         return error_response(_('命令不能为空'), 400)
     reason = check_command_safety(command)
     if reason:
-        return error_response(_(reason), 403)
+        return error_response(reason, 403)
     default_timeout = get_int_setting('LAYUIX_OPS_SSH_TIMEOUT_SECONDS', 30)
     max_timeout = max(default_timeout, get_int_setting('LAYUIX_OPS_SSH_TIMEOUT_MAX_SECONDS', 300))
     try:
@@ -779,17 +778,18 @@ def ssh_operation_log_list(request):
     if success in ('0', '1'):
         queryset = queryset.filter(success=(success == '1'))
 
-    rows = [{
-        'id': log.pk,
-        'operator': log.user.username if log.user else '-',
-        'server': log.server.name if log.server else log.server_snapshot,
-        'command': log.command[:200],
-        'exit_code': log.exit_code, 'success': log.success,
-        'duration_ms': log.duration_ms, 'batch_id': log.batch_id,
-        'output_excerpt': log.output_excerpt[:200],
-        'create_time': fmt_time(log.create_time),
-    } for log in queryset]
-    return success_response(paginate_list(rows, request))
+    def serialize(log):
+        return {
+            'id': log.pk,
+            'operator': log.user.username if log.user else '-',
+            'server': log.server.name if log.server else log.server_snapshot,
+            'command': log.command[:200],
+            'exit_code': log.exit_code, 'success': log.success,
+            'duration_ms': log.duration_ms, 'batch_id': log.batch_id,
+            'output_excerpt': log.output_excerpt[:200],
+            'create_time': fmt_time(log.create_time),
+        }
+    return success_response(paginate_queryset(queryset, request, serialize))
 
 
 # ==================== ARQ 定时任务 ====================
@@ -801,14 +801,16 @@ def scheduled_command_list(request):
     """GET /api/ops/scheduled-commands/ - 定时任务列表。"""
     from .models import ScheduledCommand
 
-    rows = [{
-        'id': s.pk, 'name': s.name, 'code': s.code,
-        'cron_expression': s.cron_expression, 'command': s.command[:200],
-        'server_ids': list(s.servers.values_list('pk', flat=True)),
-        'timeout': s.timeout, 'is_active': s.is_active,
-        'last_run_at': fmt_time(s.last_run_at), 'description': s.description,
-    } for s in ScheduledCommand.objects.prefetch_related('servers').all()]
-    return success_response(paginate_list(rows, request))
+    def serialize(s):
+        return {
+            'id': s.pk, 'name': s.name, 'code': s.code,
+            'cron_expression': s.cron_expression, 'command': s.command[:200],
+            'server_ids': list(s.servers.values_list('pk', flat=True)),
+            'timeout': s.timeout, 'is_active': s.is_active,
+            'last_run_at': fmt_time(s.last_run_at), 'description': s.description,
+        }
+    queryset = ScheduledCommand.objects.prefetch_related('servers').all()
+    return success_response(paginate_queryset(queryset, request, serialize))
 
 
 @csrf_exempt
@@ -841,7 +843,7 @@ def scheduled_command_save(request):
         return error_response(_('命令不能为空'), 400)
     reason = check_command_safety(command)
     if reason:
-        return error_response(_(reason), 403)
+        return error_response(reason, 403)
 
     data = {
         'name': str(body.get('name') or '').strip(),

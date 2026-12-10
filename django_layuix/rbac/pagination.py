@@ -46,7 +46,10 @@ def get_page_args(request, default_size=None):
 def paginate_queryset(queryset, request, serializer, default_size=None):
     """对 QuerySet 执行服务端分页，返回统一 payload。"""
     page, page_size = get_page_args(request, default_size)
-    total = queryset.count()
+    try:
+        total = queryset.count()
+    except (AttributeError, TypeError):
+        total = len(queryset)
     start = (page - 1) * page_size
     rows = [serializer(row) for row in queryset[start:start + page_size]]
     return {

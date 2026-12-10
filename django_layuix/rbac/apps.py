@@ -76,9 +76,10 @@ class RbacConfig(AppConfig):
         if 'django_layuix' not in settings.INSTALLED_APPS:
             settings.INSTALLED_APPS.insert(0, 'django_layuix')
 
-        # Only provide a Chinese default when Django's built-in default is still in place.
-        # 已显式配置的语言（包括英文）保持不变。
-        if getattr(settings, 'LANGUAGE_CODE', 'en-us') == 'en-us':
+        # 兼容旧行为：未声明 LAYUIX_RESPECT_EXPLICIT_LANGUAGE 时仍把 Django 默认 en-us 改为中文。
+        # 新项目/模板显式开启该开关后，settings.py 中的 LANGUAGE_CODE 一律按原样生效。
+        if (not getattr(settings, 'LAYUIX_RESPECT_EXPLICIT_LANGUAGE', False)
+                and getattr(settings, 'LANGUAGE_CODE', 'en-us') == 'en-us'):
             settings.LANGUAGE_CODE = 'zh-hans'
         settings.USE_I18N = True
 

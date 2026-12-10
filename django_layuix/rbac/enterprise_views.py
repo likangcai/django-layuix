@@ -11,6 +11,7 @@ from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 from django.db import transaction
 from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
 from django.utils import timezone
+from django.utils.translation import gettext
 from django.views.decorators.csrf import csrf_exempt
 
 from django_layuix.templatetags.sidebar_menu import MENU_PATH_MAP
@@ -763,7 +764,7 @@ def oauth2_admin_clients(request):
         return error_response(str(exc), 400)
     invalid_grants = [item for item in grant_types if item not in _OAUTH2_ADMIN_GRANT_TYPES]
     if invalid_grants:
-        return error_response('不支持的 grant_types：%s' % ', '.join(invalid_grants), 400)
+        return error_response(gettext('不支持的 grant_types：%(types)s') % {'types': ', '.join(invalid_grants)}, 400)
     if is_public and OAUTH2_GRANT_CLIENT_CREDENTIALS in grant_types:
         return error_response('公开客户端不能使用 client_credentials', 400)
     status = _oauth2_admin_bool(body.get('status', True))
@@ -807,7 +808,7 @@ def oauth2_admin_client_update(request, client_id):
     if 'grant_types' in body:
         invalid_grants = [item for item in row.grant_types if item not in _OAUTH2_ADMIN_GRANT_TYPES]
         if invalid_grants:
-            return error_response('不支持的 grant_types：%s' % ', '.join(invalid_grants), 400)
+            return error_response(gettext('不支持的 grant_types：%(types)s') % {'types': ', '.join(invalid_grants)}, 400)
     if 'status' in body:
         status = _oauth2_admin_bool(body.get('status'))
         if status is None:
@@ -1032,20 +1033,22 @@ def _plugin_set_active(request, plugin_key, active):
         list_all_plugins, set_plugin_active, validate_plugin_dependencies,
     )
 
-    action = '启用' if active else '停用'
     if plugin_key in RESERVED_PLUGIN_KEYS:
-        return error_response('系统保留插件不可%s' % action, 400)
+        return error_response(
+            gettext('Reserved plugin cannot be enabled') if active
+            else gettext('Reserved plugin cannot be disabled'), 400,
+        )
     row = PluginRegistry.objects.filter(key=plugin_key).first()
     if not row:
         return error_response('插件不存在', 404)
     if active and row.validation_error:
-        return error_response('插件校验未通过，无法启用：%s' % row.validation_error, 400)
+        return error_response(gettext('插件校验未通过，无法启用：%(detail)s') % {'detail': row.validation_error}, 400)
     if active:
         dependency_errors = validate_plugin_dependencies(
             str(row.dependencies or '').splitlines()
         )
         if dependency_errors:
-            return error_response('依赖未满足，无法启用：%s' % '；'.join(dependency_errors), 400)
+            return error_response(gettext('依赖未满足，无法启用：%(detail)s') % {'detail': '；'.join(dependency_errors)}, 400)
     if not active:
         active_keys = {
             item.get('key') for item in list_all_plugins() if item.get('is_active')
@@ -1056,7 +1059,7 @@ def _plugin_set_active(request, plugin_key, active):
         if dependents:
             return JsonResponse({
                 'code': 400,
-                'msg': '存在已启用的依赖方插件：%s，请先停用依赖方' % ', '.join(dependents),
+                'msg': gettext('存在已启用的依赖方插件：%(keys)s，请先停用依赖方') % {'keys': ', '.join(dependents)},
                 'data': {'plugin_key': plugin_key, 'dependents': dependents},
             }, status=400)
 
@@ -1073,7 +1076,7 @@ def _plugin_set_active(request, plugin_key, active):
         'is_active': bool(row.is_active),
         'changed': True,
         'requires_restart': bool(row.requires_restart),
-    }, msg='插件已%s' % action)
+    }, msg=gettext('Plugin enabled') if active else gettext('Plugin disabled'))
 
 
 @csrf_exempt
@@ -1108,7 +1111,7 @@ def plugin_reload(request, plugin_key):
         try:
             reload_plugin_code(plugin_key)
         except Exception as exc:
-            return error_response('插件代码重载失败：%s' % exc, 400)
+            return error_response(gettext('插件代码重载失败：%(error)s') % {'error': exc}, 400)
         # 新类可能声明了新的菜单与 URL，重载后必须重新注册
         instance = get_plugin_instance(plugin_key)
         if instance is not None:

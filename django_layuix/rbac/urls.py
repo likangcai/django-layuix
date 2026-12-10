@@ -59,6 +59,7 @@ urlpatterns = [
     path('set-language/', views.set_language, name='rbac_set_language'),
 
     # 注册
+    path('csrf/', views.csrf_cookie, name='rbac_csrf_cookie'),
     path('register/', views.register, name='rbac_register'),
 
     # 登录（CSRF 豁免回退）

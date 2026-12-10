@@ -9,6 +9,16 @@
 
 ## [Unreleased]
 
+## [3.1.40] - 2026-12-09
+
+### 🧩 国际化与隐藏缺陷二次清零
+- 🔴 **保存弹窗阻断修复** — 监控平台与 AI 能力页的 `layer.yes` 回调不再错误使用 `this.dataset`，改为闭包保存锁并在失败分支复位
+- 🔴 **翻译层数据安全** — 源文案层使用 `WeakMap` 保存原文，支持中英往返；跳过 `TEXTAREA` 与 `data-i18n-ignore`，避免配置 JSON 与业务数据被改写
+- 🔴 **注册接口 CSRF** — 移除 `csrf_exempt`，新增 `GET /admin/api/rbac/csrf/` 下发 CSRF 与语言 Cookie；前端从响应读取 Cookie 名，不再硬编码
+- 🟠 **文案翻译收敛** — ops 响应函数统一走 rbac 翻译出口；enterprise_views 预格式化消息改为 gettext 模板；补齐 en/zh_Hans 双向 catalog 与动态消息译文
+- 🟠 **覆盖与健壮性** — 短键策略修复表单标签、增量 Observer、语言切换广播同步到所有 iframe、动态按钮权限门控、保存锁补齐；新增语言白名单与 CSRF 回归测试
+- 🟡 **配置与性能** — 新增 `LAYUIX_RESPECT_EXPLICIT_LANGUAGE`；ops/ai 列表改用 queryset 分页；提示按实际 `page_size` 生成；同步配置文档与变更日志
+
 ## [3.1.39] - 2026-12-09
 
 ### 🌐 页面级国际化清零与隐藏缺陷修复

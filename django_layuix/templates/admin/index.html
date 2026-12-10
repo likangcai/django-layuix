@@ -256,6 +256,11 @@
             updateLangUI(data.lang);
             window.LANG = data.lang;
             if (window.currentUser) window.currentUser.language = data.lang;
+            $('iframe[id^="iframe_"]').each(function () {
+                try {
+                    this.contentWindow.postMessage({type: 'languageChange', lang: data.lang}, '*');
+                } catch (e) {}
+            });
         });
 
         // Language switch

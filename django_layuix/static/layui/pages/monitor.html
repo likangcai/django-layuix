@@ -3,11 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ t('monitor.title') }} - {{ t('common.adminTitle') }}</title>
+    <title>监控平台集成 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.39">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.39">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.40">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.40">
     <script>
         (function () {
             var mode = 'light';
@@ -21,6 +21,10 @@
         window.addEventListener('message', function (e) {
             if (e.data && e.data.type === 'themeChange') {
                 document.documentElement.setAttribute('data-theme-mode', e.data.themeMode);
+            }
+            if (e.data && e.data.type === 'languageChange'
+                    && (e.data.lang === 'zh-hans' || e.data.lang === 'en')) {
+                I18N.setLang(e.data.lang);
             }
         });
     </script>
@@ -168,10 +172,11 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.39"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.39"></script>
+<script src="/static/layui/js/common.js?v=3.1.40"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.40"></script>
 <script>
 I18N.getLang();
+document.documentElement.setAttribute('data-title-key', 'monitor.title');
 document.documentElement.lang = I18N.currentLang === 'en' ? 'en' : 'zh-CN';
 document.title = I18N.t('monitor.title') + ' - ' + I18N.t('common.adminTitle');
 if (typeof renderI18n === 'function') renderI18n();
@@ -210,10 +215,10 @@ layui.use(['form', 'layer', 'jquery'], function () {
             return '<article class="monitor-card" role="listitem">'
                 + '<div class="monitor-card-head">'
                 + '<div class="monitor-icon"><i class="layui-icon ' + esc(row.icon || 'layui-icon-website') + '"></i></div>'
-                + '<div class="monitor-title"><h3>' + esc(row.name) + '</h3><span>' + esc(row.code) + ' · ' + esc(row.platform_type) + '</span></div>'
+                + '<div class="monitor-title"><h3 data-i18n-ignore>' + esc(row.name) + '</h3><span>' + esc(row.code) + ' · ' + esc(row.platform_type) + '</span></div>'
                 + badge + '</div>'
-                + '<div class="monitor-url"><a href="' + safeUrl(row.url) + '" target="_blank" rel="noopener noreferrer">' + esc(row.url) + '</a></div>'
-                + '<div class="monitor-desc">' + esc(row.description || '暂无描述') + '</div>'
+                + '<div class="monitor-url" data-i18n-ignore><a href="' + safeUrl(row.url) + '" target="_blank" rel="noopener noreferrer">' + esc(row.url) + '</a></div>'
+                + '<div class="monitor-desc" data-i18n-ignore>' + esc(row.description || I18N.trSource('暂无描述')) + '</div>'
                 + '<div class="monitor-card-foot">'
                 + '<a class="layui-btn layui-btn-xs" href="' + safeUrl(row.url) + '" target="_blank" rel="noopener noreferrer">打开平台</a>'
                 + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-check="' + i + '" data-permission="server:edit">检测连通</button>'
@@ -221,6 +226,7 @@ layui.use(['form', 'layer', 'jquery'], function () {
                 + '<button type="button" class="layui-btn layui-btn-xs layui-btn-danger" data-del="' + i + '" data-permission="server:delete">删除</button>'
                 + '</div></article>';
         }).join('');
+        if (typeof applyDataPermissions === 'function') applyDataPermissions(grid);
     }
 
     var currentRows = [];
@@ -241,6 +247,7 @@ layui.use(['form', 'layer', 'jquery'], function () {
 
     function openForm(row) {
         var html = $('#monitorFormTpl').html();
+        var saving = false;
         layer.open({
             type: 1, title: row ? '编辑平台' : '新增平台', area: ['560px', '640px'],
             content: html, btn: ['保存', '取消'],
@@ -249,19 +256,18 @@ layui.use(['form', 'layer', 'jquery'], function () {
                 if (row) form.val('monitorForm', row);
             },
             yes: function (index) {
-                if (this.dataset.saving === '1') return;
-                this.dataset.saving = '1';
+                if (saving) return;
+                saving = true;
                 var data = form.val('monitorForm');
                 if (!data.name || !data.code || !data.url) {
-                    this.dataset.saving = '0';
+                    saving = false;
                     layer.msg('请填写名称、标识与地址', {icon: 2}); return;
                 }
-                var dialog = this;
                 postApi('/admin/api/ops/monitor/save/', data, function (res) {
-                    dialog.dataset.saving = '0';
+                    saving = false;
                     if (res.code !== 200) { layer.msg(res.msg || '保存失败', {icon: 2}); return; }
                     layer.close(index); layer.msg('保存成功', {icon: 1}); load();
-                });
+                }).catch(function () { saving = false; });
             }
         });
     }

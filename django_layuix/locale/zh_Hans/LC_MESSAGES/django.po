@@ -224,3 +224,24 @@ msgstr "全选 %(total_count)s 个 %(module_name)s"
 
 msgid "共 %(total)s 条"
 msgstr "共 %(total)s 条"
+
+msgid "Reserved plugin cannot be enabled"
+msgstr "系统保留插件不可启用"
+
+msgid "Reserved plugin cannot be disabled"
+msgstr "系统保留插件不可停用"
+
+msgid "Plugin enabled"
+msgstr "插件已启用"
+
+msgid "Plugin disabled"
+msgstr "插件已停用"
+
+msgid "success"
+msgstr "成功"
+
+msgid "Method not allowed"
+msgstr "请求方法不允许"
+
+msgid "error"
+msgstr "错误"

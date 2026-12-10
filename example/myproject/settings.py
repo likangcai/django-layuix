@@ -133,6 +133,7 @@ else:
 
 
 LANGUAGE_CODE = 'zh-hans'
+LAYUIX_RESPECT_EXPLICIT_LANGUAGE = True
 TIME_ZONE = 'Asia/Shanghai'
 USE_I18N = True
 USE_TZ = True

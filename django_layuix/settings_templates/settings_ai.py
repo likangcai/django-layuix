@@ -117,6 +117,7 @@ AUTH_PASSWORD_VALIDATORS = [
 # https://docs.djangoproject.com/en/6.1/topics/i18n/
 
 LANGUAGE_CODE = 'zh-hans'
+LAYUIX_RESPECT_EXPLICIT_LANGUAGE = True
 
 TIME_ZONE = 'UTC'
 

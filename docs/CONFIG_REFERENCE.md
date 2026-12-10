@@ -2,7 +2,7 @@
 
 作者：影子（Yingzi）　版本：v1.3　日期：2026-12-09
 
-适用版本：django-layuix 3.1.39+
+适用版本：django-layuix 3.1.40+
 
 ## 1. 配置来源与优先级
 
@@ -43,6 +43,7 @@
 | `LAYUIX_DISABLE_API_ORIGIN_GUARD` | `False` | `django_layuix\rbac\middleware.py` | ✅ |
 | `LAYUIX_ENABLE_MULTI_TENANT` | `False` | `django_layuix\rbac\enterprise.py` | ✅ |
 | `LAYUIX_IFRAME_CROSS_ORIGIN` | `False` | `django_layuix\rbac\apps.py` | ✅ |
+| `LAYUIX_RESPECT_EXPLICIT_LANGUAGE` | `False` | `django_layuix\rbac\apps.py` | ✅ |
 | `LAYUIX_LOGIN_LOCK_SECONDS` | `300` | `django_layuix\rbac\views.py` | ✅ |
 | `LAYUIX_LOGIN_MAX_ATTEMPTS` | `5` | `django_layuix\rbac\views.py` | ✅ |
 | `LAYUIX_LOGIN_THROTTLE` | `True` | `django_layuix\rbac\views.py` | ✅ |
@@ -73,7 +74,7 @@
 | `LAYUI_RBAC_SEED_VILLAGES` | `False` | `django_layuix\rbac\management\commands\init_menu.py` | ✅ |
 | `LAYUI_VERSION` | `'2.13.9'` | `django_layuix\templatetags\layui_tags.py` | ✅ |
 
-### 3.1 可调阈值（3.1.39 新增，默认值与旧版本行为一致）
+### 3.1 可调阈值（3.1.40 新增，默认值与旧版本行为一致）
 
 | 配置项 | 默认值 | 用途 | 代码位置 |
 |---|---|---|---|
@@ -135,6 +136,10 @@
 4. `LAYUIX_OIDC_FALLBACK_BASE_URL`：上一项为空时使用，默认 `http://localhost:8000`，仅供本地/测试。
 
 【边界】该配置只影响无 request 的 issuer 生成；正常 Web 请求始终使用当前请求的绝对 URL，避免把 localhost 写入生产 id_token。
+
+### 3.3 显式语言优先
+
+`LAYUIX_RESPECT_EXPLICIT_LANGUAGE` 默认 `False`，保持历史行为：`LANGUAGE_CODE='en-us'` 会在 `RbacConfig.ready()` 中被改写为 `zh-hans`。设为 `True` 后，settings.py 中的 `LANGUAGE_CODE` 一律按原样生效；官方场景模板与示例工程默认开启该开关并显式写入 `zh-hans`。升级项目如需英文默认语言，应显式设置 `LANGUAGE_CODE='en'` 并开启本开关。
 
 ## 4. 环境变量（密钥类）
 

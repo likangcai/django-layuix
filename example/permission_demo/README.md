@@ -1,6 +1,6 @@
 # permission_demo 可复制示例应用
 
-该目录是一个最小可复制的 Django App，演示当前版本（3.1.39）兼容的：
+该目录是一个最小可复制的 Django App，演示当前版本（3.1.40）兼容的：
 
 - 数据范围过滤：`ScopedModelMixin.for_user()`
 - ABAC 行级过滤：`filter_queryset()`

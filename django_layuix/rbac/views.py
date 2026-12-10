@@ -6,8 +6,13 @@
 # -----------------------------
 """RBAC API 视图：用户信息、菜单数据、系统信息和个人资料管理。"""
 from django.utils.encoding import force_str
-from django.utils.translation import gettext
+from django.utils.functional import Promise
+import logging
+
+from django.utils.translation import get_language, gettext
 from django.utils.translation import gettext_lazy as _
+
+logger = logging.getLogger(__name__)
 import json
 import re
 import os
@@ -19,7 +24,7 @@ import time
 
 import django_layuix
 from django.http import JsonResponse, StreamingHttpResponse
-from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
 from django.conf import settings
 from django.contrib.auth import update_session_auth_hash
@@ -81,7 +86,14 @@ def parse_bool_value(value, default=None):
 def _response_message(msg):
     """统一翻译响应文案：兼容直接写的中文文案与已用 _() 包裹的惰性对象。"""
     text = force_str(msg)
-    return gettext(text) if text else text
+    if not text:
+        return text
+    translated = text if isinstance(msg, Promise) else gettext(text)
+    language = (get_language() or '').lower()
+    if (language.startswith('en') and translated == text
+            and re.search(r'[\u3400-\u9fff\uff01-\uff65]', text)):
+        logger.warning('Missing English translation for API message: %s', text)
+    return translated
 
 
 def success_response(data=None, msg='success'):
@@ -1652,7 +1664,26 @@ def set_language(request):
     return response
 
 
-@csrf_exempt
+@ensure_csrf_cookie
+def csrf_cookie(request):
+    """GET /api/rbac/csrf/ - 为静态注册页下发 CSRF 与语言 Cookie。"""
+    response = success_response({
+        'csrf': True,
+        'csrf_cookie_name': settings.CSRF_COOKIE_NAME,
+        'language_cookie_name': settings.LANGUAGE_COOKIE_NAME,
+    })
+    lang = request.GET.get('lang')
+    if lang in ('zh-hans', 'en'):
+        response.set_cookie(
+            settings.LANGUAGE_COOKIE_NAME, lang,
+            max_age=getattr(settings, 'LANGUAGE_COOKIE_AGE', None),
+            samesite=getattr(settings, 'LANGUAGE_COOKIE_SAMESITE', None),
+            secure=getattr(settings, 'LANGUAGE_COOKIE_SECURE', False),
+            httponly=getattr(settings, 'LANGUAGE_COOKIE_HTTPONLY', False),
+        )
+    return response
+
+
 def register(request):
     """POST /api/rbac/register/ - 用户注册（默认关闭）"""
     if request.method != 'POST':
@@ -3702,7 +3733,9 @@ def config_create(request):
     config_type = body.get('config_type', 'string')
     valid_types = [choice[0] for choice in SystemConfig.CONFIG_TYPE_CHOICES]
     if config_type not in valid_types:
-        return error_response(f'无效的配置类型: {config_type}，支持的类型: {", ".join(valid_types)}', 400)
+        return error_response(_('无效的配置类型: %(type)s，支持的类型: %(types)s') % {
+            'type': config_type, 'types': ', '.join(valid_types),
+        }, 400)
 
     # 按配置类型校验值
     error = _validate_config_value(config_type, body.get('value', ''))
@@ -3743,7 +3776,9 @@ def config_update(request, pk):
         config_type = body['config_type']
         valid_types = [choice[0] for choice in SystemConfig.CONFIG_TYPE_CHOICES]
         if config_type not in valid_types:
-            return error_response(f'无效的配置类型: {config_type}，支持的类型: {", ".join(valid_types)}', 400)
+            return error_response(_('无效的配置类型: %(type)s，支持的类型: %(types)s') % {
+            'type': config_type, 'types': ', '.join(valid_types),
+        }, 400)
         
         error = _validate_config_value(config_type, body.get('value', config.value))
         if error:
