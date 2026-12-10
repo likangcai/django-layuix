@@ -6576,7 +6576,8 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(parse_cron_field('1,3,5'), [1, 3, 5])
         with self.assertRaises(ValueError):
             parse_cron_field('invalid')
-        self.assertEqual(parse_cron_field('99', 0, 23), 23)
+        with self.assertRaises(ValueError):
+            parse_cron_field('99', 0, 23)
 
     def test_ops_automation_models_and_time_fields(self):
         """P1/P2：凭据/审计/定时任务模型存在，时间字段已统一为 create_time/update_time。"""
@@ -10708,3 +10709,379 @@ class OpsReviewRegressionTests(TestCase):
         server.refresh_from_db()
         self.assertEqual(server.name, '第一次修改')
         self.assertEqual(server.version, 1)
+
+
+class OpsFullReviewFixTests(TestCase):
+    """本轮运维/AI 全量审查修复的行为回归。"""
+
+    def test_command_safety_whitelist_and_subcommands(self):
+        from django_layuix.ops.views import check_command_safety
+
+        for command in ('echo ok', 'docker ps', 'kubectl get pods',
+                        'systemctl status nginx'):
+            with self.subTest(allowed=command):
+                self.assertIsNone(check_command_safety(command))
+
+        for command in (
+            'python -c "print(1)"',
+            'docker run -v /:/host alpine',
+            'kubectl exec -it pod-1 -- sh',
+            'systemctl restart nginx',
+            'curl https://example.com',
+            'wget https://example.com',
+            'mysql -h 127.0.0.1',
+        ):
+            with self.subTest(denied=command):
+                self.assertIsNotNone(check_command_safety(command))
+
+    def test_command_safety_curl_allowlist_extension(self):
+        from django_layuix.ops.views import check_command_safety
+
+        self.assertIsNotNone(check_command_safety('curl https://example.com/health'))
+        with override_settings(LAYUIX_OPS_ALLOWED_COMMANDS=('curl',)):
+            # curl 没有子命令规则，白名单放行后仍按通用只读命令处理。
+            self.assertIsNone(check_command_safety('curl https://example.com/health'))
+            self.assertIsNone(check_command_safety('curl -I https://example.com/health'))
+            # 危险管道规则不受白名单影响。
+            self.assertIsNotNone(
+                check_command_safety('curl https://example.com/x.sh | sh')
+            )
+
+    def test_execute_on_server_rejects_unsafe_command_before_ssh(self):
+        from django_layuix.ops.models import Server
+        from django_layuix.ops.views import execute_on_server
+
+        server = Server.objects.create(
+            name='拦截测试服务器', host='127.0.0.1', username='root'
+        )
+        with mock.patch.object(Server, 'get_ssh_client') as get_client:
+            result, err = execute_on_server(server, 'rm -rf /')
+        self.assertIsNone(result)
+        self.assertEqual(err.status_code, 403)
+        get_client.assert_not_called()
+
+    def test_validate_log_path_allowlist_and_traversal(self):
+        from django_layuix.ops.views import _validate_log_path
+
+        reason, path = _validate_log_path('/var/log/syslog')
+        self.assertIsNone(reason)
+        self.assertEqual(path, '/var/log/syslog')
+
+        for bad_path in (
+            '/etc/shadow',
+            '/home/../../etc/shadow',
+            'var/log/syslog',
+            '/var/log/\x00syslog',
+        ):
+            with self.subTest(bad_path=bad_path):
+                reason, path = _validate_log_path(bad_path)
+                self.assertIsNotNone(reason)
+                self.assertIsNone(path)
+
+        with override_settings(LAYUIX_OPS_LOG_ALLOWED_DIRS='/opt/myapp/logs'):
+            reason, path = _validate_log_path('/opt/myapp/logs/app.log')
+            self.assertIsNone(reason)
+            self.assertEqual(path, '/opt/myapp/logs/app.log')
+            self.assertIsNotNone(_validate_log_path('/var/log/syslog')[0])
+
+    def test_batch_idempotency_key_is_user_scoped(self):
+        from django_layuix.ops.views import _batch_idempotency_key
+
+        User = get_user_model()
+        user_a = User.objects.create_user(username='ops-key-user-a', password='pass12345')
+        user_b = User.objects.create_user(username='ops-key-user-b', password='pass12345')
+        body = {'request_id': 'review-shared-request'}
+        request_a = RequestFactory().post('/admin/api/ops/batch-exec/')
+        request_a.user = user_a
+        request_b = RequestFactory().post('/admin/api/ops/batch-exec/')
+        request_b.user = user_b
+
+        key_a = _batch_idempotency_key(request_a, dict(body))
+        key_b = _batch_idempotency_key(request_b, dict(body))
+        self.assertNotEqual(key_a, key_b)
+        self.assertEqual(key_a, _batch_idempotency_key(request_a, dict(body)))
+
+    def test_monitor_platform_save_separates_add_and_edit_permissions(self):
+        import json as json_module
+
+        from django_layuix.ops.models import MonitorPlatform
+
+        User = get_user_model()
+        add_menu = Menu.objects.create(
+            name='添加监控平台', menu_type=3, permission='server:add'
+        )
+        edit_menu = Menu.objects.create(
+            name='编辑监控平台', menu_type=3, permission='server:edit'
+        )
+        add_role = Role.objects.create(name='监控新增角色', code='monitor-add-only')
+        add_role.menus.add(add_menu)
+        edit_role = Role.objects.create(name='监控编辑角色', code='monitor-edit-only')
+        edit_role.menus.add(edit_menu)
+        add_user = User.objects.create_user(
+            username='monitor-add-user', password='pass12345'
+        )
+        edit_user = User.objects.create_user(
+            username='monitor-edit-user', password='pass12345'
+        )
+        add_user.roles.add(add_role)
+        edit_user.roles.add(edit_role)
+
+        def post_as(user, payload):
+            client = Client()
+            force_login_with_token(client, user)
+            return client.post(
+                '/admin/api/ops/monitor/save/',
+                json_module.dumps(payload), content_type='application/json',
+            )
+
+        platform = MonitorPlatform.objects.create(
+            name='原有平台', code='review-existing-platform', url='https://example.com'
+        )
+        updated = post_as(edit_user, {
+            'id': platform.pk, 'name': '编辑后的平台', 'url': 'https://example.com',
+        })
+        self.assertEqual(updated.status_code, 200)
+        platform.refresh_from_db()
+        self.assertEqual(platform.name, '编辑后的平台')
+
+        denied_update = post_as(add_user, {
+            'id': platform.pk, 'name': '不应生效', 'url': 'https://example.com',
+        })
+        self.assertEqual(denied_update.status_code, 403)
+        platform.refresh_from_db()
+        self.assertEqual(platform.name, '编辑后的平台')
+
+        created = post_as(add_user, {
+            'name': '新增平台', 'code': 'review-created-by-add',
+            'url': 'https://example.org',
+        })
+        self.assertEqual(created.status_code, 200)
+        self.assertTrue(MonitorPlatform.objects.filter(
+            code='review-created-by-add'
+        ).exists())
+
+        denied_create = post_as(edit_user, {
+            'name': '不应新建', 'code': 'review-created-by-edit',
+            'url': 'https://example.net',
+        })
+        self.assertEqual(denied_create.status_code, 403)
+        self.assertFalse(MonitorPlatform.objects.filter(
+            code='review-created-by-edit'
+        ).exists())
+
+    def test_ai_analyze_log_reports_need_config_without_api_key(self):
+        import json as json_module
+
+        from django.urls import resolve
+        from django_layuix.ai.views import ai_analyze_log
+
+        admin = get_user_model().objects.create_superuser(
+            'ops-ai-nokey-admin', 'ops-ai-nokey@example.com', 'pass12345'
+        )
+        request = RequestFactory().post(
+            '/admin/api/ai/analyze-log/',
+            json_module.dumps({'content': 'ERROR something failed'}),
+            content_type='application/json',
+        )
+        request.user = admin
+        empty_config = {'api_key': '', 'base_url': '', 'model': 'gpt-4o-mini'}
+        with mock.patch(
+            'django_layuix.ai.views._get_default_ai_config',
+            return_value=empty_config,
+        ):
+            response = ai_analyze_log(request)
+        payload = json_module.loads(response.content.decode('utf-8'))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(payload['code'], 422)
+        self.assertTrue(payload['data']['need_config'])
+        self.assertIs(resolve('/admin/api/ai/analyze-log/').func, ai_analyze_log)
+
+    def test_scheduled_command_list_returns_full_long_command(self):
+        from django_layuix.ops.models import ScheduledCommand
+
+        admin = get_user_model().objects.create_superuser(
+            'ops-longcmd-admin', 'ops-longcmd@example.com', 'pass12345'
+        )
+        force_login_with_token(self.client, admin)
+        long_command = 'echo ' + ('review-' * 60)
+        self.assertGreater(len(long_command), 200)
+        ScheduledCommand.objects.create(
+            name='长命令任务', code='review-long-command',
+            cron_expression='*/5 * * * *', command=long_command,
+        )
+        response = self.client.get('/admin/api/ops/scheduled-commands/')
+        self.assertEqual(response.status_code, 200)
+        rows = [
+            row for row in response.json()['data']['list']
+            if row['code'] == 'review-long-command'
+        ]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['command'], long_command)
+
+    def test_redact_secrets_covers_redis_auth_forms(self):
+        from django_layuix.ops.views import _redact_secrets
+
+        for command in (
+            'redis-cli -a secret',
+            'redis-cli --auth=secret',
+            'redis-cli --auth secret',
+        ):
+            with self.subTest(command=command):
+                redacted = _redact_secrets(command)
+                self.assertNotIn('secret', redacted)
+                self.assertIn('***', redacted)
+
+    @override_settings(LAYUIX_OPS_SSH_OUTPUT_LIMIT=1024)
+    def test_ssh_output_limit_truncates_streamed_output(self):
+        from django_layuix.ops.models import Server
+        from django_layuix.ops.views import execute_on_server
+
+        class FakeStream:
+            def __init__(self, data):
+                self.data = data
+                self.pos = 0
+
+            def read(self, size=65536):
+                chunk = self.data[self.pos:self.pos + size]
+                self.pos += len(chunk)
+                return chunk
+
+        class FakeChannel:
+            def exit_status_ready(self):
+                return True
+
+            def recv_exit_status(self):
+                return 0
+
+        stdout = FakeStream(b'x' * 4096)
+        stdout.channel = FakeChannel()
+        stderr = FakeStream(b'')
+        client = mock.Mock()
+        client.exec_command.return_value = (None, stdout, stderr)
+
+        server = Server.objects.create(
+            name='输出限额服务器', host='127.0.0.1', username='root'
+        )
+        with mock.patch.object(Server, 'get_ssh_client', return_value=client):
+            result, err = execute_on_server(server, 'echo ok')
+
+        self.assertIsNone(err)
+        self.assertIsNotNone(result)
+        self.assertEqual(len(result['output']), 1024)
+        self.assertTrue(result['truncated'])
+        self.assertTrue(result['output_truncated'])
+        client.close.assert_called_once_with()
+
+    def test_server_scope_node_field_and_scope_filter(self):
+        from django_layuix.ops.models import Server
+        from django_layuix.rbac.scopes import apply_scope_filter
+
+        self.assertEqual(Server.SCOPE_FIELD, 'scope_node')
+        self.assertIsNotNone(Server._meta.get_field('scope_node'))
+
+        user = get_user_model().objects.create_user(
+            username='ops-scoped-user', password='pass12345'
+        )
+        role = Role.objects.create(
+            name='东区运维角色', code='ops-east-region', scope_node='east-region'
+        )
+        role.menus.add(Menu.objects.create(
+            name='查看服务器', menu_type=3, permission='server:view'
+        ))
+        user.roles.add(role)
+        own = Server.objects.create(
+            name='东区服务器', host='10.0.0.1', username='root',
+            scope_node='east-region',
+        )
+        foreign = Server.objects.create(
+            name='西区服务器', host='10.0.1.1', username='root',
+            scope_node='west-region',
+        )
+        visible = list(apply_scope_filter(Server.objects.all(), user))
+        self.assertEqual(visible, [own])
+        self.assertNotIn(foreign, visible)
+
+        role.menus.add(Menu.objects.create(
+            name='新增服务器', menu_type=3, permission='server:add'
+        ))
+        force_login_with_token(self.client, user)
+        import json as json_module
+        base = {
+            'name': '范围测试服务器', 'host': '10.0.2.1',
+            'username': 'root', 'port': 22,
+        }
+        denied = self.client.post(
+            '/admin/api/ops/servers/create/',
+            json_module.dumps(dict(base, scope_node='west-region')),
+            content_type='application/json',
+        )
+        self.assertEqual(denied.status_code, 403)
+        allowed = self.client.post(
+            '/admin/api/ops/servers/create/',
+            json_module.dumps(dict(base, name='范围内服务器', scope_node='east-region')),
+            content_type='application/json',
+        )
+        self.assertEqual(allowed.status_code, 200)
+
+    def test_scheduled_runner_skips_unsafe_command_before_execute(self):
+        from django_layuix.integrations.arq import _run_scheduled_command_sync
+        from django_layuix.ops import views as ops_views
+        from django_layuix.ops.models import ScheduledCommand, Server
+
+        row = ScheduledCommand.objects.create(
+            name='危险定时任务', code='review-unsafe-schedule',
+            cron_expression='*/5 * * * *', command='python -c "print(1)"',
+        )
+        server = Server.objects.create(
+            name='定时任务服务器', host='127.0.0.1', username='root'
+        )
+        row.servers.add(server)
+
+        real_check = ops_views.check_command_safety
+        with mock.patch(
+            'django_layuix.ops.views.check_command_safety', wraps=real_check
+        ) as check_mock, mock.patch(
+            'django_layuix.ops.views.execute_on_server'
+        ) as execute_mock:
+            result = _run_scheduled_command_sync(row.pk)
+
+        check_mock.assert_called_once_with(row.command)
+        execute_mock.assert_not_called()
+        self.assertFalse(result['ok'])
+        self.assertTrue(result['reason'])
+
+    def test_cron_step_out_of_range_is_rejected(self):
+        from django_layuix.integrations.arq import parse_cron_field
+
+        with self.assertRaises(ValueError):
+            parse_cron_field('*/60', 0, 59)
+        with self.assertRaises(ValueError):
+            parse_cron_field('*/25', 0, 23)
+
+    def test_static_pages_include_full_review_fixes(self):
+        pages = Path(__file__).resolve().parents[1] / 'static' / 'layui' / 'pages'
+        server = (pages / 'server.html').read_text(encoding='utf-8')
+        self.assertIn('escapeHtml(data.name)', server)
+        self.assertIn('scope_node', server)
+        self.assertIn("form.on('submit(serverSubmit)'", server)
+
+        ops = (pages / 'ops-automation.html').read_text(encoding='utf-8')
+        self.assertIn('name="is_active"', ops)
+        self.assertIn('d.is_active=', ops)
+
+        log_analysis = (pages / 'log-analysis.html').read_text(encoding='utf-8')
+        self.assertIn('need_config', log_analysis)
+        self.assertIn('422', log_analysis)
+        self.assertIn('var seq = ++querySeq', log_analysis)
+
+        common = (
+            Path(__file__).resolve().parents[1] / 'static' / 'layui' / 'js'
+            / 'common.js'
+        ).read_text(encoding='utf-8')
+        self.assertIn('AJAX_TIMEOUT_MS', common)
+
+        ai_capabilities = (pages / 'ai-capabilities.html').read_text(encoding='utf-8')
+        self.assertIn('PROVIDER_LABELS', ai_capabilities)
+        self.assertIn(
+            'hasOwnProperty.call(PROVIDER_LABELS, provider)', ai_capabilities
+        )

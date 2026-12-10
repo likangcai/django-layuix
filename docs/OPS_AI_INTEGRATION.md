@@ -34,7 +34,7 @@ pip install django-layuix[ai]     # 只装 openai 依赖
 - SSH 默认启用严格主机密钥校验（`LAYUIX_OPS_STRICT_HOST_KEY_CHECKING=True`），可通过 `LAYUIX_OPS_KNOWN_HOSTS_FILE` 指定额外 known_hosts；关闭严格校验属于兼容旧环境，不推荐
 - 命令执行日志入库前会对密码、Bearer Token、`token=`、`api_key=` 和私钥块脱敏；危险命令黑名单只作辅助纵深防御，不能替代目标机 sudoers 权限约束
 - ARQ 定时任务支持标准五段 cron：日/月字段在触发时过滤，分钟/小时/星期由 arq 调度
-- 默认启用命令白名单，仅允许常见只读运维命令与 `LAYUIX_OPS_ALLOWED_COMMANDS` 中追加的命令；白名单模式拒绝管道、`;`、`&`、反引号、`$()` 等 Shell 语法。存量环境可显式设置 `LAYUIX_OPS_COMMAND_WHITELIST=False` 退回黑名单模式，但不推荐
+- 默认启用命令白名单，仅允许常见只读运维命令与 `LAYUIX_OPS_ALLOWED_COMMANDS` 中追加的命令；3.1.50 起内置集合进一步收紧，不再默认放行 `curl`/`wget`/`mysql` 等可发起网络访问或数据导出的命令，`docker`/`kubectl`/`systemctl` 仅放行只读子命令（详见 10.3）。白名单模式拒绝管道、`;`、`&`、反引号、`$()` 等 Shell 语法。存量环境可显式设置 `LAYUIX_OPS_COMMAND_WHITELIST=False` 退回黑名单模式，但不推荐
 - 批量执行支持 `request_id` 或 `X-Idempotency-Key` 幂等键；前端按用户、目标、命令和 10 秒窗口生成稳定键，重复请求直接返回首次结果，结果缓存 TTL 由 `LAYUIX_OPS_IDEMPOTENCY_TTL` 控制
 - Server、Credential、ScheduledCommand 新增 `version` 乐观锁字段；编辑提交会携带版本，版本过期返回 409，提示刷新后重试
 - WebSSH 跳转只传递主机、端口和用户名，不再把密码或私钥放进 URL；用户需在 WebSSH 页面手工输入凭据，避免浏览器历史与代理日志记录秘密
@@ -169,3 +169,32 @@ arq myproject.arq_worker.WorkerSettings
 `ops.ScheduledCommand` 通过后台配置 cron（5 段）、命令、目标服务器；`build_worker_settings()` 自动把启用的任务转成 arq cron_jobs。
 【Cron 支持】遵循**标准 cron 语义**：分钟/小时/星期字段支持 `*`、数字、`*/n`（如 `*/5` 每 5 分钟）、区间 `1-5`、列表 `1,3,5` 及组合 `1-5/2`。星期字段 `0`/`7` 均为周日、`1`~`6` 为周一至周六，内部自动转换为 arq 的 `datetime.weekday()` 编号（0=周一…6=周日）。日/月字段保留在表达式中但不参与调度（arq cron 不直接支持 day/month）。
 **未启动 worker 时任务不会执行**：这是 ARQ 的架构——Web 界面保存的是**配置**，到点执行命令的是独立后台进程（worker）。必须在项目里建 `arq_worker.py` 并常驻运行 `arq myproject.arq_worker.WorkerSettings`，定时任务才会真正触发。
+
+## 10. 3.1.50 安全收紧与数据范围节点
+
+本节汇总 3.1.50 对运维链路的四项加固。其中配置项均在 settings.py 中读取（需重启），默认值与包内一致；README、示例工程与 `ops`/`all`/`rbac`/`ai` 四套场景模板已同步。
+
+### 10.1 日志目录白名单
+
+`LAYUIX_OPS_LOG_ALLOWED_DIRS`（默认 `'/var/log,/var/logs,/home,/data/logs,/opt/logs'`）限制远程日志查看可访问的目录。调用 `POST /admin/api/ops/servers/<id>/log/` 时，`log_path` 必须落在白名单目录或其子目录下；白名单外的绝对路径与 `../` 目录穿越一律返回 400，不再只靠 Shell 特殊字符过滤。取值支持逗号分隔字符串（如示例默认值）或字符串序列（如 `('/var/log', '/data/logs')`）。部署时按实际日志落盘位置收窄，例如只保留 `'/var/log,/data/logs'`；修改后需重启进程。
+
+### 10.2 SSH 输出总字节上限
+
+`LAYUIX_OPS_SSH_OUTPUT_LIMIT`（默认 `1048576` 字节，即 1 MiB；取值范围钳制到 `1024`–`10485760`）限制单机与批量 SSH 命令执行读取的输出体积，达到上限即截断（截断后仍继续排空通道，避免远端因缓冲区写满而阻塞），避免 `cat` 大文件、`find /` 等把内存、响应体与审计链路撑满。它与 `LAYUIX_OPS_AUDIT_OUTPUT_LIMIT` 是两个独立层次：前者约束传输和入库前的原始输出体积，后者约束审计表落库的摘要字符数；两者同时生效。需要调大时显式设置该值，但不得超过硬上限。
+
+### 10.3 命令白名单收紧
+
+3.1.50 起 `LAYUIX_OPS_COMMAND_WHITELIST=True`（默认）下的内置只读集合进一步收紧：
+
+- 不再默认放行 `curl`、`wget`、`mysql`、`psql` 等可发起网络访问或导出数据的命令；
+- `docker`、`kubectl`、`systemctl` 仅放行只读子命令（如 `ps`/`logs`/`inspect`、`get`/`describe`/`logs`、`status`/`list-units`/`show`），重启、删除、exec 等写操作默认拒绝；
+- 危险命令黑名单与子命令级约束始终独立生效，白名单只在其之上叠加，不能用 `LAYUIX_OPS_ALLOWED_COMMANDS` 绕过；
+- 确有运维需要时，用 `LAYUIX_OPS_ALLOWED_COMMANDS = ('mytool',)` 显式追加（逗号字符串也可以）；存量环境虽可设 `LAYUIX_OPS_COMMAND_WHITELIST=False` 退回仅黑名单模式，但不推荐。
+
+### 10.4 Server.scope_node 数据范围节点
+
+3.1.50 起 `ops.Server` 声明 `SCOPE_FIELD = 'scope_node'`，通过 `scope_node` 字段接入 RBAC 数据范围层：
+
+- `scope_node` 取值为后台「数据范围节点」（`sys_scope_node.code`）或 `LAYUIX_SCOPE_TREE` 中定义的节点编码；节点层级由 `LAYUIX_SCOPE_HIERARCHY` / `LAYUIX_SCOPE_TREE` 与节点表共同决定，详见 `RBAC3_GUIDE.md` 与 `CONFIG_REFERENCE.md` 第 3.1 节；
+- 服务器列表、详情、测试连接、日志查看与单机执行等查询统一经 `apply_scope_filter(queryset, request.user)` 过滤，字段解析优先级为 `LAYUIX_SCOPE_FIELDS` 注册表、再回退模型 `SCOPE_FIELD`：超级管理员、以及未配置任何生效角色 `scope_node` 的用户看到全量；配置了的普通用户只能看到自己角色节点及其按 `scope_depth` 展开的后代节点；角色节点全部失效时返回空结果，不会退回全量；
+- 存量服务器的 `scope_node` 为空，过滤不生效，行为与旧版本一致；需要按地域/团队隔离 SSH 目标机时，再为服务器和角色填写相同编码的节点。

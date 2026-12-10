@@ -12,7 +12,10 @@
 
 Redis 地址：环境变量 LAYUIX_ARQ_REDIS_URL，默认 redis://127.0.0.1:6379/0。
 """
+import logging
 import os
+
+logger = logging.getLogger(__name__)
 
 REDIS_URL_ENV = 'LAYUIX_ARQ_REDIS_URL'
 
@@ -25,13 +28,19 @@ def parse_cron_field(value, min_value=0, max_value=59):
     """解析单个 cron 字段，返回 int/list/None（None 表示任意值）。
 
     支持：*、5、*/5、1-5、1,3,5 及组合（如 1-5/2）。
-    超出范围的数值会被裁剪，避免 arq cron 抛异常。
+    start/end/step 必须落在 [min_value, max_value] 内，越界直接抛 ValueError，
+    不再静默裁剪（例如 99 分不能被当成 59 分）。
     """
     if not value or value == '*':
         return None
 
-    def clamp(number):
-        return max(min_value, min(max_value, number))
+    def validate(number):
+        if not min_value <= number <= max_value:
+            raise ValueError(
+                'cron 数值 %s 超出范围 [%s,%s]：%s'
+                % (number, min_value, max_value, value)
+            )
+        return number
 
     values = set()
     for part in value.split(','):
@@ -40,7 +49,7 @@ def parse_cron_field(value, min_value=0, max_value=59):
             base, step_text = part.split('/', 1)
             if not step_text.isdigit() or int(step_text) <= 0:
                 raise ValueError('非法 cron 步长：%s' % value)
-            step = int(step_text)
+            step = validate(int(step_text))
         else:
             base = part
         if base == '*':
@@ -54,9 +63,11 @@ def parse_cron_field(value, min_value=0, max_value=59):
             start = end = int(base)
         else:
             raise ValueError('非法 cron 字段：%s' % value)
+        validate(start)
+        validate(end)
         if start > end:
             raise ValueError('非法 cron 区间（起大于止）：%s' % value)
-        values.update(range(clamp(start), clamp(end) + 1, step))
+        values.update(range(start, end + 1, step))
 
     if not values:
         return None
@@ -75,8 +86,13 @@ def build_cron_jobs(rows):
 
     jobs = []
     for row in rows:
-        parts = (row.cron_expression or '').split()
+        expression = row.cron_expression or ''
+        parts = expression.split()
         if len(parts) != 5:
+            logger.warning(
+                '跳过定时任务 %s：Cron 表达式不是 5 段：%r',
+                getattr(row, 'pk', None), expression,
+            )
             continue
         minute, hour, dom, month, dow = parts
         try:
@@ -87,8 +103,13 @@ def build_cron_jobs(rows):
             # 标准 cron 星期：0/7=周日，1=周一 ... 6=周六
             # arq 用 Python datetime.weekday()：0=周一 ... 6=周日
             weekday = parse_cron_field(dow, 0, 7)
-        except ValueError:
-            # 任一段非法（含 */0）都跳过，避免 worker 启动失败或退化为高频任务
+        except ValueError as exc:
+            # 任一段非法（含 */0、越界值）都跳过：避免 worker 启动失败或退化为高频任务，
+            # 但必须留下带任务 id 与原始表达式的告警，不能静默吞掉。
+            logger.warning(
+                '跳过定时任务 %s：非法 Cron 表达式 %r（%s）',
+                getattr(row, 'pk', None), expression, exc,
+            )
             continue
         # 映射公式：(standard + 6) % 7 —— 0→6(周日), 1→0(周一), ..., 7→6(周日)
         if isinstance(weekday, list):
@@ -109,11 +130,28 @@ def _run_scheduled_command_sync(scheduled_command_id):
     """同步执行体：Django ORM 与 SSH 都是阻塞调用，必须在 worker 线程中运行。"""
     from django.utils import timezone
     from django_layuix.ops.models import ScheduledCommand
-    from django_layuix.ops.views import execute_on_server
+    from django_layuix.ops.views import check_command_safety, execute_on_server
 
     row = ScheduledCommand.objects.filter(pk=scheduled_command_id, is_active=True).first()
     if not row:
         return {'ok': False, 'reason': '任务不存在或已停用'}
+    # 与 Web 执行路径共用同一套命令安全检查，且必须在连接任何服务器之前执行。
+    # 任务可能由旧版本或接口外写入，worker 不能假定保存时已校验过命令。
+    reason = check_command_safety(row.command)
+    if reason:
+        logger.warning(
+            '定时任务 %s 命令未通过安全检查，跳过全部目标服务器：%s', row.pk, reason,
+        )
+        return {
+            'ok': False,
+            'task_id': row.pk,
+            'reason': reason,
+            'results': [{
+                'server_id': None,
+                'success': False,
+                'error': reason,
+            }],
+        }
     results = []
     for server in row.servers.filter(is_active=True):
         result, err = execute_on_server(
@@ -164,7 +202,9 @@ def build_worker_settings(rows=None):
         from django_layuix.ops.models import ScheduledCommand
         rows = list(rows) + list(ScheduledCommand.objects.filter(is_active=True))
     except Exception:
-        pass
+        # 任务表暂不可用时仍用显式传入的任务启动 worker，但必须留下完整堆栈，
+        # 不能静默吞掉异常导致定时任务凭空消失且无法排查。
+        logger.exception('加载 ScheduledCommand 定时任务失败，本次仅使用显式传入的任务')
 
     return type('WorkerSettings', (), {
         'functions': [run_scheduled_command],

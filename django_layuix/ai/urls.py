@@ -17,10 +17,12 @@ urlpatterns = [
     path('config/<str:config_id>/delete/', views.ai_config_delete, name='ai_config_delete'),
     path('config/<str:config_id>/set-default/', views.ai_config_set_default, name='ai_config_set_default'),
 
+    # 固定路由必须先于 <str:resource>/，否则会被通用资源路由吞掉。
+    path('analyze-log/', views.ai_analyze_log, name='ai_analyze_log'),
+    path('prompts/<int:pk>/render/', views.ai_prompt_render, name='ai_prompt_render'),
+
     # 提示词 / 技能 / MCP 客户端
     path('<str:resource>/', views.ai_resource_list, name='ai_resource_list'),
     path('<str:resource>/save/', views.ai_resource_save, name='ai_resource_save'),
     path('<str:resource>/<int:pk>/delete/', views.ai_resource_delete, name='ai_resource_delete'),
-    path('prompts/<int:pk>/render/', views.ai_prompt_render, name='ai_prompt_render'),
-    path('analyze-log/', views.ai_analyze_log, name='ai_analyze_log'),
 ]

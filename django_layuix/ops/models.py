@@ -64,6 +64,9 @@ class Credential(models.Model):
 
 class Server(models.Model):
     """服务器模型"""
+    # 可选数据范围层通过该字段做服务器级行过滤；未配置范围时不影响任何查询。
+    SCOPE_FIELD = 'scope_node'
+
     name = models.CharField(max_length=100, verbose_name='服务器名称')
     host = models.CharField(max_length=200, verbose_name='主机地址')
     port = models.IntegerField(default=22, verbose_name='SSH端口')
@@ -79,6 +82,7 @@ class Server(models.Model):
     password = models.CharField(max_length=500, blank=True, default='', verbose_name='密码')
     private_key = models.TextField(blank=True, default='', verbose_name='私钥')
     description = models.TextField(blank=True, default='', verbose_name='描述')
+    scope_node = models.CharField(max_length=100, blank=True, default='', verbose_name='数据范围节点')
     is_active = models.BooleanField(default=True, verbose_name='状态')
     version = models.PositiveIntegerField(default=0, verbose_name='乐观锁版本')
     create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')

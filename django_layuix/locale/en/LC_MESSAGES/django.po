@@ -984,3 +984,27 @@ msgstr "Invalid idempotency key"
 
 msgid "相同请求正在处理中，请稍后刷新结果"
 msgstr "An identical request is still processing; refresh later"
+
+msgid "命令缺少子命令：%(command)s"
+msgstr "Command requires a subcommand: %(command)s"
+
+msgid "禁止执行危险子命令：%(command)s %(subcommand)s"
+msgstr "Dangerous subcommand is not allowed: %(command)s %(subcommand)s"
+
+msgid "子命令不在允许列表中：%(command)s %(subcommand)s"
+msgstr "Subcommand is not allowed: %(command)s %(subcommand)s"
+
+msgid "docker stats 必须使用 --no-stream"
+msgstr "docker stats requires --no-stream"
+
+msgid "日志路径不合法"
+msgstr "Invalid log path"
+
+msgid "日志路径不在允许的目录内"
+msgstr "Log path is outside allowed directories"
+
+msgid "日志路径必须在允许的目录内"
+msgstr "Log path must be inside an allowed directory"
+
+msgid "服务器范围节点不在允许范围内"
+msgstr "Server scope node is outside allowed scopes"

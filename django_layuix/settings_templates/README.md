@@ -54,6 +54,7 @@ python manage.py runserver
   ```bash
   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
   ```
+- 命令与输出安全（3.1.50+）：默认 `LAYUIX_OPS_COMMAND_WHITELIST=True`，可用 `LAYUIX_OPS_ALLOWED_COMMANDS` 追加例外；日志查看仅允许 `LAYUIX_OPS_LOG_ALLOWED_DIRS` 列出的目录，SSH 输出按 `LAYUIX_OPS_SSH_OUTPUT_LIMIT` 截断，批量幂等缓存由 `LAYUIX_OPS_IDEMPOTENCY_TTL` 控制。四套含运维配置块的模板均已写入包内默认值，按需覆盖并重启生效
 - 定时任务：需单独启动 ARQ worker，见 `../../docs/OPS_AI_INTEGRATION.md` 第 9.4 节
 - WebSSH：需运行 wssh 服务（可选）
 

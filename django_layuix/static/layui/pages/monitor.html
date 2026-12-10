@@ -7,9 +7,9 @@
     <title>监控平台集成 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.49">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.49">
-    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.49">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.50">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.50">
+    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.50">
     <script>
         (function () {
             var mode = 'light';
@@ -174,8 +174,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.49"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.49"></script>
+<script src="/static/layui/js/common.js?v=3.1.50"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.50"></script>
 <script>
 I18N.getLang();
 document.documentElement.setAttribute('data-title-key', 'monitor.title');
@@ -249,6 +249,7 @@ layui.use(['form', 'layer', 'jquery'], function () {
 
     function openForm(row) {
         var saving = false;
+        var formLayero = null;
         LayuiUI.dialog({
             title: row ? '编辑平台' : '新增平台',
             area: ['620px', 'auto'],
@@ -259,6 +260,7 @@ layui.use(['form', 'layer', 'jquery'], function () {
             data: row || {},
             btn: [t('common.save'), t('common.cancel')],
             success: function (layero) {
+                formLayero = layero;
                 form.render(null, 'monitorForm');
                 I18N.applySourceTranslations(layero && layero[0] ? layero[0] : layero);
             },
@@ -266,6 +268,8 @@ layui.use(['form', 'layer', 'jquery'], function () {
                 if (saving) return;
                 saving = true;
                 var data = form.val('monitorForm');
+                // form.val() 会省略未选中的 checkbox，显式写入开关状态，避免停用静默失败。
+                data.is_active = formLayero ? $(formLayero).find('input[name="is_active"]').is(':checked') : true;
                 if (!data.name || !data.code || !data.url) {
                     saving = false;
                     layer.msg('请填写名称、标识与地址', {icon: 2}); return;

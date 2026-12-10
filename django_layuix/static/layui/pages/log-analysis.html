@@ -6,8 +6,8 @@
     <title>{{ t('server.logAnalysis') }}</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.49">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.49">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.50">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.50">
     <script>
         (function() {
             var mode = localStorage.getItem('theme') || 'light';
@@ -146,8 +146,8 @@
 </div>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.49"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.49"></script>
+<script src="/static/layui/js/common.js?v=3.1.50"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.50"></script>
 <script>
 inheritTheme();
 I18N.getLang();
@@ -162,6 +162,11 @@ layui.use(['form', 'layer'], function() {
     var currentLogPath = '/var/log/syslog';
     var matchIndex = -1;
     var matchTotal = 0;
+    // 防止重复点击导致重复计费，并丢弃过期响应。
+    var queryBusy = false;
+    var querySeq = 0;
+    var aiBusy = false;
+    var aiSeq = 0;
 
     try {
         context = JSON.parse(sessionStorage.getItem('layuix_log_analysis_context') || 'null');
@@ -242,14 +247,19 @@ layui.use(['form', 'layer'], function() {
     }
 
     function queryLog() {
-        if (!context || !context.server || !context.server.id) return;
+        if (!context || !context.server || !context.server.id || queryBusy) return;
         currentLogPath = $('[name="log_path"]').val().trim() || '/var/log/syslog';
         var lines = parseInt($('[name="lines"]').val(), 10) || 200;
+        var seq = ++querySeq;
+        var $btn = $('#queryLogBtn');
+        queryBusy = true;
+        $btn.prop('disabled', true).addClass('layui-btn-disabled');
         $('#logContent').html('<div class="log-empty">' + t('server.log.loading') + '</div>');
         postApi('/admin/api/ops/servers/' + context.server.id + '/log/', {
             log_path: currentLogPath,
             lines: lines
         }, function(res) {
+            if (seq !== querySeq) return;
             if (res.code === 200 || res.code === 0) {
                 var data = res.data;
                 if (typeof data === 'string') {
@@ -269,6 +279,11 @@ layui.use(['form', 'layer'], function() {
                 updateMatchCount();
                 $('#logContent').html('<div class="log-empty" style="color:var(--danger-color);">' + escapeHtml(res.msg || t('common.fail')) + '</div>');
             }
+        }).always(function() {
+            // finally：仅最后一次请求负责恢复按钮，避免旧响应提前解锁。
+            if (seq !== querySeq) return;
+            queryBusy = false;
+            $btn.prop('disabled', false).removeClass('layui-btn-disabled');
         });
     }
 
@@ -288,10 +303,15 @@ layui.use(['form', 'layer'], function() {
     }
 
     function analyzeWithAI() {
+        if (aiBusy) return;
         if (!currentLogContent) {
             layer.msg(t('server.log.queryFirst'), {icon: 0});
             return;
         }
+        var seq = ++aiSeq;
+        var $btn = $('#aiAnalyzeBtn');
+        aiBusy = true;
+        $btn.prop('disabled', true).addClass('layui-btn-disabled');
         $('#aiStatus').text(t('server.aiAnalyzing'));
         $('#aiContent').html('<div class="log-empty">' + t('server.aiAnalyzing') + '</div>');
         postApi('/admin/api/ai/analyze-log/', {
@@ -299,7 +319,9 @@ layui.use(['form', 'layer'], function() {
             server_name: (context.server.name || '') + ' (' + context.server.host + ')',
             log_path: currentLogPath
         }, function(res) {
-            if (res.code === 401 && res.data && res.data.need_config) {
+            if (seq !== aiSeq) return;
+            // 后端已将“未配置”改为业务码 422（兼容历史 401）；优先展示去配置提示，不走登出。
+            if ((res.code === 422 || res.code === 401) && res.data && res.data.need_config) {
                 $('#aiStatus').text('');
                 layer.confirm(
                     '<p style="text-align:center;font-size:15px;">' + t('server.ai.notConfigured') + '</p>' +
@@ -324,6 +346,11 @@ layui.use(['form', 'layer'], function() {
                 $('#aiContent').html('<div class="log-empty" style="color:var(--danger-color);">' + escapeHtml(res.msg || t('server.ai.fail')) + '</div>');
                 $('#aiStatus').text(t('server.ai.fail'));
             }
+        }).always(function() {
+            // finally：仅最后一次请求负责恢复按钮，避免旧响应提前解锁。
+            if (seq !== aiSeq) return;
+            aiBusy = false;
+            $btn.prop('disabled', false).removeClass('layui-btn-disabled');
         });
     }
 

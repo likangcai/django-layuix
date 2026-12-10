@@ -102,6 +102,19 @@ function _getLayui() {
     return null;
 }
 
+// 统一 AJAX 超时：页面初始化模板等请求不应永久挂起。
+var AJAX_TIMEOUT_MS = 30000;
+function applyAjaxTimeout($) {
+    if ($ && typeof $.ajaxSetup === 'function') {
+        $.ajaxSetup({timeout: AJAX_TIMEOUT_MS});
+    }
+}
+(function initAjaxTimeout() {
+    applyAjaxTimeout(window.jQuery || window.$);
+    var layuiApi = _getLayui();
+    if (layuiApi) applyAjaxTimeout(layuiApi.$);
+})();
+
 // 统一弹窗关闭行为：确保 X、底部取消按钮以及只有单个取消按钮的场景都能关闭。
 // layui 模块可能在 common.js 之后异步加载，因此这里做有限次探测。
 function patchLayerCloseDefaults() {
@@ -285,11 +298,13 @@ function api(method, url, data, callback) {
     var $ = _layui ? _layui.$ : (window.jQuery || window.$);
     var layer = _layui ? _layui.layer : null;
 
+    applyAjaxTimeout($);
     var options = {
         method: method,
         url: url,
         dataType: 'json',
         contentType: 'application/json',
+        timeout: AJAX_TIMEOUT_MS,
         data: data ? JSON.stringify(data) : null,
         beforeSend: function(xhr) {
             // Token认证（优先级更高）
@@ -313,6 +328,11 @@ function api(method, url, data, callback) {
             }
         },
         success: function(res) {
+            // need_config 是业务提示（AI 未配置），不能触发统一登录过期流程。
+            if (res.code === 401 && res.data && res.data.need_config) {
+                if (callback) callback(res);
+                return;
+            }
             if (res.code === 401) {
                 handleApiUnauthorized(options, url, res, callback);
                 return;
@@ -329,6 +349,10 @@ function api(method, url, data, callback) {
             if (xhr && xhr.status === 401) {
                 var expiredRes = {code: 401, msg: '未登录'};
                 try { expiredRes = JSON.parse(xhr.responseText) || expiredRes; } catch (e) {}
+                if (expiredRes.data && expiredRes.data.need_config) {
+                    if (callback) callback(expiredRes);
+                    return;
+                }
                 handleApiUnauthorized(options, url, expiredRes, callback);
                 return;
             }
@@ -1017,9 +1041,10 @@ function renderRowActions(actions) {
         var cls = action.className || 'layui-btn-primary';
         var label = action.shortLabel || action.label || '';
         var title = action.title || action.label || '';
-        return '<a class="layui-btn layui-btn-xs ' + cls + '" lay-event="' + escapeHtml(action.event) + '"'
+        // 使用原生 button 以支持 Enter/Space 键盘触发，外观仍由 layui-btn 保持。
+        return '<button type="button" class="layui-btn layui-btn-xs ' + cls + '" lay-event="' + escapeHtml(action.event) + '"'
             + ' title="' + escapeHtml(title) + '"'
-            + (hidden ? ' tabindex="-1"' : '') + '>' + escapeHtml(label) + '</a>';
+            + (hidden ? ' tabindex="-1"' : '') + '>' + escapeHtml(label) + '</button>';
     }
 
     primary.forEach(function(action) { html += actionLink(action, false); });
@@ -2107,6 +2132,7 @@ var SSEManager = {
             url: url,
             method: 'GET',
             headers: headers,
+            timeout: AJAX_TIMEOUT_MS,
             success: function(res) {
                 if (res.code === 200 && res.data) {
                     onMessage(res.data);

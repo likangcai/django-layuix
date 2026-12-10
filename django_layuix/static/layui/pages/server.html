@@ -3,11 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ t('server.title') }} - {{ t('common.adminTitle') }}</title>
+    <title>服务器管理 - 后台管理</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.49">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.49">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.50">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.50">
     <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=6">
     <script>
         function syncParentTheme() {
@@ -135,6 +135,12 @@
             </div>
         </div>
         <div class="layui-form-item">
+            <label class="layui-form-label">数据范围节点</label>
+            <div class="layui-input-block">
+                <input type="text" name="scope_node" placeholder="例如 east_region，留空表示不限制" autocomplete="off" class="layui-input">
+            </div>
+        </div>
+        <div class="layui-form-item">
             <label class="layui-form-label">{{ t('common.status') }}</label>
             <div class="layui-input-block">
                 <input type="checkbox" name="is_active" lay-skin="switch" data-hint="{{ t('common.switchHint') }}" lay-text="{{ t('common.enable') }}|{{ t('common.disable') }}" checked>
@@ -151,8 +157,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.49"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.49"></script>
+<script src="/static/layui/js/common.js?v=3.1.50"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.50"></script>
 <script>
 inheritTheme();
 
@@ -177,6 +183,7 @@ layui.use(['table', 'form', 'layer'], function(){
     // 初始化 data-i18n 和 {{ t() }} 占位符
     $('[data-i18n]').each(function(){ var key = $(this).attr('data-i18n'); $(this).text(t(key)); });
     renderI18n();
+    document.title = t('server.title') + ' - ' + t('common.adminTitle');
     form.render('select');
 
     function currentWhere() {
@@ -209,6 +216,11 @@ layui.use(['table', 'form', 'layer'], function(){
                 {field: 'host', title: t('server.host'), minWidth: 140},
                 {field: 'port', title: t('server.port'), width: 100, align: 'center'},
                 {field: 'username', title: t('server.username'), minWidth: 130},
+                {field: 'scope_node', title: '数据范围节点', minWidth: 130, templet: function(d) {
+                    return d.scope_node
+                        ? '<span style="color:var(--text-secondary);">' + escapeHtml(d.scope_node) + '</span>'
+                        : '<span style="color:var(--text-muted);">-</span>';
+                }},
                 {field: 'auth_type', title: t('server.authType'), width: 110, align: 'center', templet: function(d) {
                     var type = d.auth_type || 'password';
                     if (type === 'password') {
@@ -258,16 +270,20 @@ layui.use(['table', 'form', 'layer'], function(){
     }
 
     // ==================== 新增/编辑服务器 ====================
+    // 弹窗互斥：双击编辑等连续触发只打开一个表单弹窗。
+    var serverDialogOpen = false;
+
     function openServerForm(editData) {
+        if (serverDialogOpen) return;
         var isEdit = !!editData;
-        var title = isEdit ? t('server.editForm.title') : t('server.addForm.title');
-        
+        serverDialogOpen = true;
         // 如果是编辑模式，先获取服务器详情
         if (isEdit) {
             getApi('/admin/api/ops/servers/' + editData.id + '/detail/', function(res) {
                 if (res.code === 200 && res.data) {
                     openServerFormDialog(res.data, true);
                 } else {
+                    serverDialogOpen = false;
                     layer.msg(res.msg || t('common.fail'), {icon: 2});
                 }
             });
@@ -283,20 +299,18 @@ layui.use(['table', 'form', 'layer'], function(){
             type: 1,
             title: title,
             area: ['560px', 'auto'],
+            // 弹窗关闭（X/取消/保存成功）后复位互斥标志
+            end: function() {
+                serverDialogOpen = false;
+            },
             content: renderTpl('serverFormTpl'),
             success: function(layero, index) {
                 var formFilter = 'serverForm';
-                // 保存编辑时的原始数据
-                var originalData = isEdit ? {
-                    id: editData.id,
-                    host: editData.host || '',
-                    port: editData.port || 22,
-                    username: editData.username || '',
-                    auth_type: editData.auth_type || 'password'
-                } : null;
-                layero.data('originalData', originalData);
-                layero.data('editData', editData);
+                var $layero = $(layero);
+                layero.data('editData', editData || {});
                 layero.data('isEdit', isEdit);
+                layero.data('dialogIndex', index);
+                layero.data('formFilter', formFilter);
 
                 if (isEdit) {
                     form.val(formFilter, {
@@ -311,6 +325,7 @@ layui.use(['table', 'form', 'layer'], function(){
                         password: '',
                         private_key: '',
                         description: editData.description || '',
+                        scope_node: editData.scope_node || '',
                         is_active: editData.is_active !== false
                     });
                     if (editData.auth_type === 'key') {
@@ -331,113 +346,116 @@ layui.use(['table', 'form', 'layer'], function(){
                     }
                 });
 
-                // 测试连接按钮
+                // 测试连接按钮：读取当前表单值，保存成功后再用新数据测试。
                 layero.find('#testConnectBtn').on('click', function() {
                     var formData = form.val(formFilter);
-                    var serverData = {
+                    var currentData = {
                         id: formData.id,
+                        name: formData.name,
                         host: formData.host,
                         port: parseInt(formData.port) || 22,
                         username: formData.username,
-                        auth_type: formData.auth_type || 'password'
+                        auth_type: formData.auth_type || 'password',
+                        description: formData.description || '',
+                        scope_node: formData.scope_node || '',
+                        is_active: $layero.find('input[name="is_active"]').is(':checked')
                     };
-                    
-                    // 如果是新增，先验证必填字段
-                    if (!serverData.host || !serverData.username) {
+                    if (!currentData.name || !currentData.host || !currentData.username) {
                         layer.msg(t('server.testConnect.fillFirst'), {icon: 0});
                         return;
                     }
-                    
-                    // 如果是新增，需要先保存才能测试
-                    if (!serverData.id) {
-                        layer.confirm(t('server.testConnect.needSave'), {
-                            icon: 0,
-                            title: t('common.tips'),
-                            btn: [t('common.confirm'), t('common.cancel')],
-                            area: ['400px']
-                        }, function(confirmIndex) {
-                            layer.close(confirmIndex);
-                            // 触发表单提交保存
-                            layero.find('[lay-filter="serverSubmit"]').click();
-                        });
-                        return;
-                    }
-                    
-                    // 编辑模式，使用数据库中已保存的服务器信息进行测试
-                    testConnection(layero.data('originalData'));
+                    var runTestAfterSave = function(res, savedData) {
+                        var savedId = (res.data && (res.data.id || res.data.server_id)) || savedData.id;
+                        if (!savedId) {
+                            layer.msg(t('common.fail'), {icon: 2});
+                            return;
+                        }
+                        testConnection(Object.assign({}, savedData, {id: savedId}));
+                    };
+                    var confirmText = isEdit
+                        ? (I18N.trSource ? I18N.trSource('测试连接前需要先保存当前修改，是否立即保存？') : '测试连接前需要先保存当前修改，是否立即保存？')
+                        : t('server.testConnect.needSave');
+                    layer.confirm(confirmText, {
+                        icon: 0,
+                        title: t('common.tips'),
+                        btn: [t('common.confirm'), t('common.cancel')],
+                        area: ['400px']
+                    }, function(confirmIndex) {
+                        layer.close(confirmIndex);
+                        // 保存动作走 form.on('submit')，会先完成 lay-verify 原生校验。
+                        layero.data('afterSave', runTestAfterSave);
+                        layero.find('[lay-filter="serverSubmit"]').trigger('click');
+                    });
                 });
 
                 layero.find('#cancelServerForm').off('click.serverForm').on('click.serverForm', function() {
                     layer.close(index);
                 });
-
-                layero.find('[lay-filter="serverSubmit"]').off('click.serverSubmit').on('click.serverSubmit', function(event) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    var $submitLayer = $(layero);
-                    var currentEdit = !!$submitLayer.data('isEdit');
-                    var currentEditData = $submitLayer.data('editData') || {};
-                    var field = form.val(formFilter);
-                    var submitData = {
-                        version: currentEdit ? (Number(field.version) || 0) : 0,
-                        name: field.name,
-                        host: field.host,
-                        port: parseInt(field.port) || 22,
-                        username: field.username,
-                        auth_type: field.auth_type || 'password',
-                        description: field.description || '',
-                        is_active: field.is_active === 'on'
-                    };
-                    if (submitData.auth_type === 'password') {
-                        // 编辑模式下，如果密码框为空，不发送 password 字段（保留原密码）
-                        if (currentEdit && !field.password) {
-                            // 不更新密码，只更新其他字段
-                            submitData.password = undefined;
-                        } else {
-                            submitData.password = field.password || '';
-                        }
-                        submitData.private_key = '';
-                    } else {
-                        submitData.private_key = field.private_key || '';
-                        submitData.password = '';
-                    }
-
-                    // 获取提交按钮并添加动画
-                    var $btn = $(this);
-                    $btn.prop('disabled', true).addClass('layui-btn-disabled').html('<i class="layui-icon layui-icon-loading-1 layui-anim layui-anim-rotate layui-anim-loop"></i> ' + (t('common.submitting') || '提交中...'));
-
-                    if (currentEdit) {
-                        putApi('/admin/api/ops/servers/' + currentEditData.id + '/update/', submitData, function(res) {
-                            // 恢复按钮状态
-                            $btn.prop('disabled', false).removeClass('layui-btn-disabled').text(t('common.save') || '保存');
-                            
-                            if (res.code === 200) {
-                                layer.msg(t('common.updateSuccess'), {icon: 1});
-                                layer.close(index);
-                                loadTable();
-                            } else {
-                                layer.msg(res.msg || t('common.fail'), {icon: 2});
-                            }
-                        });
-                    } else {
-                        postApi('/admin/api/ops/servers/create/', submitData, function(res) {
-                            // 恢复按钮状态
-                            $btn.prop('disabled', false).removeClass('layui-btn-disabled').text(t('common.save') || '保存');
-                            
-                            if (res.code === 200) {
-                                layer.msg(t('common.addSuccess'), {icon: 1});
-                                layer.close(index);
-                                loadTable();
-                            } else {
-                                layer.msg(res.msg || t('common.fail'), {icon: 2});
-                            }
-                        });
-                    }
-                    return false;
-                });
             }
         });
+        return layerIndex;
     }
+
+    // 使用 form.on 承接提交：layui 先执行 lay-verify，再进入这里，不阻断原生校验。
+    form.on('submit(serverSubmit)', function(data) {
+        var $layer = $(data.elem).closest('.layui-layer');
+        if (!$layer.length) return false;
+        // 回车提交时 data.elem 可能是 form，统一取实际的提交按钮。
+        var $btn = $(data.elem).is('[lay-submit]') ? $(data.elem) : $layer.find('[lay-filter="serverSubmit"]');
+        var index = $layer.data('dialogIndex');
+        if (typeof index !== 'number') return false;
+        var formFilter = $layer.data('formFilter') || 'serverForm';
+        var currentEdit = !!$layer.data('isEdit');
+        var currentEditData = $layer.data('editData') || {};
+        var afterSave = $layer.data('afterSave');
+        $layer.removeData('afterSave');
+        var field = form.val(formFilter);
+        var submitData = {
+            version: currentEdit ? (Number(field.version) || 0) : 0,
+            name: field.name,
+            host: field.host,
+            port: parseInt(field.port) || 22,
+            username: field.username,
+            auth_type: field.auth_type || 'password',
+            description: field.description || '',
+            scope_node: field.scope_node || '',
+            // form.val() 可能省略未选中的 checkbox，显式读取开关状态。
+            is_active: $layer.find('input[name="is_active"]').is(':checked')
+        };
+        if (submitData.auth_type === 'password') {
+            // 编辑模式下，如果密码框为空，不发送 password 字段（保留原密码）
+            if (currentEdit && !field.password) {
+                submitData.password = undefined;
+            } else {
+                submitData.password = field.password || '';
+            }
+            submitData.private_key = '';
+        } else {
+            submitData.private_key = field.private_key || '';
+            submitData.password = '';
+        }
+
+        $btn.prop('disabled', true).addClass('layui-btn-disabled').html('<i class="layui-icon layui-icon-loading-1 layui-anim layui-anim-rotate layui-anim-loop"></i> ' + (t('common.submitting') || '提交中...'));
+
+        var onSaved = function(res) {
+            $btn.prop('disabled', false).removeClass('layui-btn-disabled').text(t('common.save') || '保存');
+            if (res.code !== 200) {
+                layer.msg(res.msg || t('common.fail'), {icon: 2});
+                return;
+            }
+            layer.msg(currentEdit ? t('common.updateSuccess') : t('common.addSuccess'), {icon: 1});
+            layer.close(index);
+            loadTable();
+            // 测试连接流程：保存成功后再用刚保存的数据发起测试。
+            if (typeof afterSave === 'function') afterSave(res, submitData);
+        };
+        if (currentEdit) {
+            putApi('/admin/api/ops/servers/' + currentEditData.id + '/update/', submitData, onSaved);
+        } else {
+            postApi('/admin/api/ops/servers/create/', submitData, onSaved);
+        }
+        return false;
+    });
 
     // ==================== 测试连接 ====================
     function testConnection(serverData) {
@@ -560,6 +578,18 @@ layui.use(['table', 'form', 'layer'], function(){
     if (!LayuiUI.hasPerm('server:add')) $('#addServerBtn').addClass('layui-hide');
     $('#addServerBtn').on('click', function() { openServerForm(null); });
 
+    // 批量执行 / 自动化审计：沿用项目 openParentTab 打开运维自动化页对应 Tab
+    function openOpsTab(hash) {
+        var url = '/static/layui/pages/ops-automation.html' + hash;
+        if (window.openParentTab) {
+            openParentTab(t('server.automation'), url);
+        } else {
+            window.open(url, '_blank');
+        }
+    }
+    $('#batchExecBtn').on('click', function() { openOpsTab('#batch'); });
+    $('#automationBtn').on('click', function() { openOpsTab('#audit'); });
+
     // ==================== 操作列事件 ====================
     table.on('tool(serverTable)', function(obj) {
         var data = obj.data;
@@ -575,7 +605,7 @@ layui.use(['table', 'form', 'layer'], function(){
                 '</div>';
             LayuiUI.dialog({
                 type: 1,
-                title: t('common.view') + ' ' + t('server.title') + ' - ' + data.name,
+                title: t('common.view') + ' ' + t('server.title') + ' - ' + escapeHtml(data.name || ''),
                 area: ['550px', '450px'],
                 content: content,
                 btn: [t('common.cancel')]

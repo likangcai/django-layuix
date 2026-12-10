@@ -10,6 +10,7 @@ from django.core.cache import cache
 from django.utils.translation import gettext_lazy as _
 import hashlib
 import os
+import posixpath
 import re
 import shlex
 import json
@@ -28,6 +29,7 @@ from django_layuix.rbac.pagination import (
 from django_layuix.rbac.permissions import (
     api_login_required, api_permission_required, has_permission, resolve_api_user,
 )
+from django_layuix.rbac.scopes import apply_scope_filter, get_user_scope_nodes
 from django_layuix.rbac.serializers import field_whitelisted
 from django_layuix.rbac.views import error_response, success_response
 
@@ -50,6 +52,15 @@ def get_request_body(request):
         return {}
 
 
+def _ensure_server_scope_allowed(request, scope_node):
+    """限定带数据范围的用户不能创建/迁移到自身可见范围外的服务器。"""
+    nodes = get_user_scope_nodes(getattr(request, 'user', None))
+    if nodes is None:
+        return True
+    value = str(scope_node or '').strip()
+    return bool(value) and value in nodes
+
+
 # ==================== 服务器 CRUD ====================
 
 @csrf_exempt
@@ -68,7 +79,7 @@ def server_list(request):
         page = 1
         page_size = get_int_setting('LAYUIX_DEFAULT_PAGE_SIZE', 20)
 
-    queryset = Server.objects.all()
+    queryset = apply_scope_filter(Server.objects.all(), request.user)
     keyword = str(request.GET.get('keyword') or '').strip()
     if keyword:
         queryset = queryset.filter(
@@ -97,6 +108,7 @@ def server_list(request):
         'username': s.username,
         'auth_type': s.auth_type,
         'description': s.description,
+        'scope_node': s.scope_node,
         'is_active': s.is_active,
         'version': s.version,
         'create_time': fmt_time(s.create_time),
@@ -123,6 +135,9 @@ def server_create(request):
         return error_response(_('端口无效'), 400)
     if not name or not host or not username:
         return error_response(_('名称、主机地址和用户名不能为空'), 400)
+    scope_node = str(body.get('scope_node') or '').strip()
+    if not _ensure_server_scope_allowed(request, scope_node):
+        return error_response(_('服务器范围节点不在允许范围内'), 403)
 
     server = Server.objects.create(
         name=name,
@@ -133,6 +148,7 @@ def server_create(request):
         password=body.get('password', ''),
         private_key=body.get('private_key', ''),
         description=body.get('description', ''),
+        scope_node=scope_node,
         is_active=_parse_bool(body.get('is_active'), True),
     )
     return success_response({'id': server.id}, '创建成功')
@@ -150,7 +166,9 @@ def server_update(request, pk):
     body = get_request_body(request)
     try:
         with transaction.atomic():
-            server = Server.objects.select_for_update().filter(pk=pk).first()
+            server = apply_scope_filter(
+                Server.objects.all(), request.user
+            ).select_for_update().filter(pk=pk).first()
             if not server:
                 return error_response(_('服务器不存在'), 404)
             expected_version = _parse_version(body.get('version'), server.version)
@@ -166,6 +184,11 @@ def server_update(request, pk):
             for field in ['name', 'host', 'username', 'description']:
                 if field in body:
                     setattr(server, field, body[field])
+            if 'scope_node' in body:
+                next_scope = str(body['scope_node'] or '').strip()
+                if not _ensure_server_scope_allowed(request, next_scope):
+                    return error_response(_('服务器范围节点不在允许范围内'), 403)
+                server.scope_node = next_scope
             if 'auth_type' in body:
                 server.auth_type = _parse_choice(
                     body['auth_type'], ('password', 'key'), server.auth_type
@@ -191,8 +214,10 @@ def server_detail(request, pk):
     """获取服务器详情；绝不返回凭据字段。"""
     from .models import Server
     try:
-        server = Server.objects.get(pk=pk)
-    except Server.DoesNotExist:
+        server = apply_scope_filter(Server.objects.all(), request.user).filter(pk=pk).first()
+    except (ValueError, TypeError):
+        server = None
+    if not server:
         return error_response(_('服务器不存在'), 404)
 
     return success_response({
@@ -206,6 +231,7 @@ def server_detail(request, pk):
         'password_set': bool(server.password),
         'private_key_set': bool(server.private_key),
         'description': server.description,
+        'scope_node': server.scope_node,
         'is_active': server.is_active,
         'version': server.version,
     })
@@ -220,10 +246,12 @@ def server_delete(request, pk):
         return error_response('Method not allowed', 405)
     from .models import Server
     try:
-        server = Server.objects.get(pk=pk)
+        server = apply_scope_filter(Server.objects.all(), request.user).filter(pk=pk).first()
+        if not server:
+            return error_response(_('服务器不存在'), 404)
         server.delete()
         return success_response(msg=_('删除成功'))
-    except Server.DoesNotExist:
+    except (ValueError, TypeError):
         return error_response(_('服务器不存在'), 404)
 
 
@@ -238,7 +266,9 @@ def server_test(request, pk):
         return error_response('Method not allowed', 405)
     from .models import Server
     try:
-        server = Server.objects.filter(pk=pk, is_active=True).first()
+        server = apply_scope_filter(
+            Server.objects.filter(is_active=True), request.user
+        ).filter(pk=pk).first()
     except (ValueError, TypeError):
         server = None
     if not server:
@@ -329,6 +359,47 @@ def server_test(request, pk):
             }, 500)
 
 
+DEFAULT_LOG_ALLOWED_DIRS = '/var/log,/var/logs,/home,/data/logs,/opt/logs'
+
+
+def _allowed_log_dirs():
+    """读取日志目录白名单；配置项为空表示不允许任何目录。"""
+    configured = getattr(settings, 'LAYUIX_OPS_LOG_ALLOWED_DIRS', DEFAULT_LOG_ALLOWED_DIRS)
+    if isinstance(configured, str):
+        items = configured.split(',')
+    else:
+        try:
+            items = list(configured)
+        except TypeError:
+            items = []
+    dirs = []
+    for item in items:
+        value = str(item or '').strip()
+        if not value or '\x00' in value:
+            continue
+        normalized = posixpath.normpath(value)
+        if posixpath.isabs(normalized):
+            dirs.append(normalized.rstrip('/') or '/')
+    return dirs
+
+
+def _validate_log_path(log_path):
+    """返回 (错误文案, 规范化路径)；拒绝越权目录、空字节与 .. 跳转。"""
+    if '\x00' in log_path or any(ord(char) < 32 for char in log_path):
+        return _('日志路径包含非法字符'), None
+    if re.search(r'[;&|`$]', log_path):
+        return _('日志路径包含非法字符'), None
+    if '..' in re.split(r'[/\\]', log_path):
+        return _('日志路径不合法'), None
+    normalized = posixpath.normpath(log_path)
+    if not posixpath.isabs(normalized):
+        return _('日志路径必须在允许的目录内'), None
+    for directory in _allowed_log_dirs():
+        if normalized == directory or normalized.startswith(directory.rstrip('/') + '/'):
+            return None, normalized
+    return _('日志路径不在允许的目录内'), None
+
+
 @csrf_exempt
 @api_login_required
 @api_permission_required('server:view_log')
@@ -338,7 +409,9 @@ def server_log(request, pk):
         return error_response('Method not allowed', 405)
     from .models import Server
     try:
-        server = Server.objects.filter(pk=pk, is_active=True).first()
+        server = apply_scope_filter(
+            Server.objects.filter(is_active=True), request.user
+        ).filter(pk=pk).first()
     except (ValueError, TypeError):
         server = None
     if not server:
@@ -353,18 +426,19 @@ def server_log(request, pk):
     if not 1 <= lines <= 10000:
         return error_response(_('行数无效'), 400)
 
-    # 安全校验：验证日志路径
-    if re.search(r'[;&|`$]', log_path):
-        return error_response(_('日志路径包含非法字符'), 400)
+    # 安全校验：Shell 元字符之外，还限制到管理员配置的日志目录
+    reason, safe_path = _validate_log_path(log_path)
+    if reason:
+        return error_response(reason, 400)
 
     client = None
     try:
         client = server.get_ssh_client()
         # 使用 tail 命令并按行数截取；exec_command 的 timeout 限制命令启动阶段。
-        safe_path = shlex.quote(log_path)
+        quoted_path = shlex.quote(safe_path)
         timeout = get_int_setting('LAYUIX_OPS_SSH_TIMEOUT_SECONDS', 30)
         stdin, stdout, stderr = client.exec_command(
-            f'tail -n {lines} {safe_path}', timeout=timeout
+            f'tail -n {lines} {quoted_path}', timeout=timeout
         )
         output = stdout.read().decode('utf-8', errors='replace')
         error = stderr.read().decode('utf-8', errors='replace')
@@ -391,18 +465,120 @@ DANGEROUS_COMMAND_PATTERNS = [
     r'nc\s+-[el]', r'ncat\s+-[el]',
 ]
 
+# 只读子命令白名单：即使 LAYUIX_OPS_ALLOWED_COMMANDS 追加了命令名，
+# 这些命令的写操作子命令也一律拒绝。
+READ_ONLY_SUBCOMMANDS = {
+    'systemctl': {
+        'status', 'list-units', 'list-unit-files', 'is-active', 'is-enabled',
+        'is-failed', 'show', 'cat', 'list-sockets', 'list-timers', 'version',
+    },
+    'docker': {'ps', 'images', 'logs', 'inspect', 'stats', 'info', 'version'},
+    'kubectl': {
+        'get', 'describe', 'logs', 'top', 'explain', 'api-resources',
+        'api-versions', 'cluster-info', 'version',
+    },
+}
+
+DENIED_SUBCOMMANDS = {
+    'systemctl': {
+        'start', 'stop', 'restart', 'reload', 'enable', 'disable', 'mask',
+        'unmask', 'daemon-reload', 'daemon-reexec', 'set-default', 'isolate',
+        'edit', 'link', 'unlink', 'preset', 'reenable', 'kill', 'reset-failed',
+    },
+    'docker': {
+        'run', 'exec', 'start', 'stop', 'restart', 'kill', 'rm', 'rmi',
+        'build', 'commit', 'cp', 'create', 'deploy', 'prune', 'pull', 'push',
+        'rename', 'save', 'load', 'service', 'stack', 'swarm', 'update',
+    },
+    'kubectl': {
+        'exec', 'apply', 'delete', 'create', 'edit', 'patch', 'replace',
+        'scale', 'rollout', 'set', 'run', 'expose', 'autoscale', 'drain',
+        'cordon', 'uncordon', 'taint', 'label', 'annotate', 'wait', 'cp',
+        'port-forward', 'proxy', 'auth', 'config',
+    },
+}
+
+# 部分选项需要吞掉下一个参数，否则参数值会被误识别成子命令。
+_SUBCOMMAND_VALUE_OPTIONS = {
+    'systemctl': {'-H', '--host', '-L', '--root', '--pager'},
+    'docker': {
+        '-H', '--host', '--config', '--context', '--log-level', '-l',
+        '--tls-ca', '--tls-cert', '--tls-key', '--tail', '-n', '--since',
+        '--until', '--format', '--filter', '--max-count',
+    },
+    'kubectl': {
+        '-n', '--namespace', '--context', '--cluster', '--user',
+        '--kubeconfig', '--server', '-s', '--token', '--as', '--as-group',
+        '--as-uid', '-o', '--output', '--tail', '--since', '--sort-by',
+    },
+}
+
+# docker 的子命令分组写法（docker container exec 等）也要识别真实子命令。
+_SUBCOMMAND_GROUPS = {'container': 'ps', 'image': 'images'}
+
+
+def _subcommand_operands(parts, base):
+    """跳过全局选项后取前几个非选项参数作为子命令。"""
+    operands = []
+    skip_next = False
+    value_options = _SUBCOMMAND_VALUE_OPTIONS.get(base, ())
+    for token in parts[1:]:
+        if skip_next:
+            skip_next = False
+            continue
+        if token == '--':
+            continue
+        if token.startswith('-'):
+            name = token.split('=', 1)[0]
+            if '=' not in token and name in value_options:
+                skip_next = True
+            continue
+        operands.append(token.lower())
+        if len(operands) >= 3:
+            break
+    return operands
+
+
+def _check_subcommand_safety(base, parts):
+    """对运维类命令做子命令/参数级校验；返回错误文案或 None。"""
+    if base not in READ_ONLY_SUBCOMMANDS and base not in DENIED_SUBCOMMANDS:
+        return None
+    operands = _subcommand_operands(parts, base)
+    if not operands:
+        return _('命令缺少子命令：%(command)s') % {'command': base}
+    denied = DENIED_SUBCOMMANDS.get(base, set())
+    for operand in operands:
+        if operand in denied:
+            return _('禁止执行危险子命令：%(command)s %(subcommand)s') % {
+                'command': base, 'subcommand': operand,
+            }
+    allowed = READ_ONLY_SUBCOMMANDS.get(base)
+    if not allowed:
+        return None
+    subcommand = operands[0]
+    if subcommand in _SUBCOMMAND_GROUPS and len(operands) > 1:
+        subcommand = _SUBCOMMAND_GROUPS[subcommand]
+    if subcommand not in allowed:
+        return _('子命令不在允许列表中：%(command)s %(subcommand)s') % {
+            'command': base, 'subcommand': operands[0],
+        }
+    if base == 'docker' and subcommand == 'stats' and '--no-stream' not in parts:
+        return _('docker stats 必须使用 --no-stream')
+    return None
+
 
 def check_command_safety(command):
-    """返回 None 表示安全，否则返回拦截原因。"""
+    """返回 None 表示安全，否则返回拦截原因（命令名 + 子命令/参数级校验）。"""
+    text = str(command or '')
     for pattern in DANGEROUS_COMMAND_PATTERNS:
-        if re.search(pattern, command, re.IGNORECASE):
+        if re.search(pattern, text, re.IGNORECASE):
             return _('该命令存在安全风险，已被拦截')
     if not getattr(settings, 'LAYUIX_OPS_COMMAND_WHITELIST', True):
         return None
-    if re.search(r'[;&|`$<>\n\r]', command):
+    if re.search(r'[;&|`$<>\n\r]', text):
         return _('命令包含不允许的 Shell 语法')
     try:
-        parts = shlex.split(command)
+        parts = shlex.split(text)
     except ValueError:
         return _('命令格式无效')
     if not parts:
@@ -410,18 +586,28 @@ def check_command_safety(command):
     base = os.path.basename(parts[0]).lower()
     if base not in _allowed_commands():
         return _('命令不在允许列表中：%(command)s') % {'command': base}
-    return None
+    return _check_subcommand_safety(base, parts)
 
 
 def execute_on_server(server, command, user=None, batch_id='', timeout=None):
     """在单台服务器执行命令并写审计日志。返回 (result_dict, error_response_or_None)。"""
+    # 所有调用点（HTTP、批量、定时任务/worker）统一在这里做安全校验，
+    # 防止历史危险命令绕过视图层检查被重新执行。
+    reason = check_command_safety(command)
+    if reason:
+        return None, error_response(reason, 403)
+
     import time
     from .models import SshOperationLog
 
     timeout = timeout or get_int_setting('LAYUIX_OPS_SSH_TIMEOUT_SECONDS', 30)
+    output_limit = get_int_setting(
+        'LAYUIX_OPS_SSH_OUTPUT_LIMIT', 1048576, minimum=1024, maximum=10485760
+    )
 
     started = time.monotonic()
     exit_code, output, error, failure = -1, '', '', None
+    truncated = {'out': False, 'err': False}
     client = None
     try:
         client = server.get_ssh_client()
@@ -431,13 +617,28 @@ def execute_on_server(server, command, user=None, batch_id='', timeout=None):
         # 通道窗口填满后远端阻塞，客户端又等 recv_exit_status → 死锁。
         import threading
 
-        chunks = {'out': b'', 'err': b''}
+        chunks = {'out': bytearray(), 'err': bytearray()}
 
         def _drain(stream, key):
+            """分块读取，超限后继续排空通道但丢弃数据，避免远端阻塞。"""
             try:
-                chunks[key] = stream.read()
+                while True:
+                    try:
+                        chunk = stream.read(65536)
+                    except TypeError:
+                        # 兼容只支持无参 read() 的测试替身
+                        chunk = stream.read()
+                    if not chunk:
+                        break
+                    if isinstance(chunk, str):
+                        chunk = chunk.encode('utf-8', errors='replace')
+                    remaining = output_limit - len(chunks[key])
+                    if remaining > 0:
+                        chunks[key].extend(chunk[:remaining])
+                    if len(chunk) > max(remaining, 0):
+                        truncated[key] = True
             except Exception:
-                chunks[key] = b''
+                pass
 
         t_out = threading.Thread(target=_drain, args=(stdout, 'out'), daemon=True)
         t_err = threading.Thread(target=_drain, args=(stderr, 'err'), daemon=True)
@@ -449,8 +650,8 @@ def execute_on_server(server, command, user=None, batch_id='', timeout=None):
         # 只影响 read/write；这里主动轮询退出状态，避免长期运行的远端命令挂死 worker。
         while not channel.exit_status_ready() and time.monotonic() < deadline:
             time.sleep(0.05)
-        output = chunks['out'].decode('utf-8', errors='replace')
-        error = chunks['err'].decode('utf-8', errors='replace')
+        output = bytes(chunks['out']).decode('utf-8', errors='replace')
+        error = bytes(chunks['err']).decode('utf-8', errors='replace')
         if channel.exit_status_ready():
             exit_code = channel.recv_exit_status()
         else:
@@ -469,20 +670,18 @@ def execute_on_server(server, command, user=None, batch_id='', timeout=None):
             except Exception:
                 pass
 
-    from django.conf import settings
-
     duration_ms = int((time.monotonic() - started) * 1000)
     success = failure is None and exit_code == 0
     # 审计日志只保留摘要：SSH 输出可能极大（cat 大文件/日志 tail），全量入库会
     # 撑爆表并拖慢列表；摘要也降低密码/令牌回显的泄露面。
     # 0 表示不截断，由管理员按存储与合规要求自行决定。
-    limit = getattr(settings, 'LAYUIX_OPS_AUDIT_OUTPUT_LIMIT', 2000)
+    audit_limit = getattr(settings, 'LAYUIX_OPS_AUDIT_OUTPUT_LIMIT', 2000)
     try:
-        limit = int(limit)
+        audit_limit = int(audit_limit)
     except (TypeError, ValueError):
-        limit = 2000
+        audit_limit = 2000
     def _trim(value):
-        return value if limit <= 0 else value[:limit]
+        return value if audit_limit <= 0 else value[:audit_limit]
 
     SshOperationLog.objects.create(
         user=user if getattr(user, 'is_authenticated', False) else None,
@@ -497,10 +696,14 @@ def execute_on_server(server, command, user=None, batch_id='', timeout=None):
     )
     if failure is not None:
         return None, error_response(_('命令执行失败: %s') % failure, 500)
+    was_truncated = truncated['out'] or truncated['err']
     return {
         'server_id': server.pk, 'server_name': server.name,
         'output': output, 'error': error, 'exit_code': exit_code,
         'success': success, 'duration_ms': duration_ms,
+        'truncated': was_truncated,
+        'output_truncated': truncated['out'],
+        'error_truncated': truncated['err'],
     }, None
 
 
@@ -513,13 +716,15 @@ def server_exec(request, pk):
         return error_response('Method not allowed', 405)
     from .models import Server
     try:
-        server = Server.objects.filter(pk=pk, is_active=True).first()
+        server = apply_scope_filter(
+            Server.objects.filter(is_active=True), request.user
+        ).filter(pk=pk).first()
     except (ValueError, TypeError):
         server = None
     if not server:
         return error_response(_('服务器不存在'), 404)
 
-    command = get_request_body(request).get('command', '').strip()
+    command = str(get_request_body(request).get('command') or '').strip()
     if not command:
         return error_response(_('命令不能为空'), 400)
     reason = check_command_safety(command)
@@ -570,7 +775,6 @@ def monitor_platform_list(request):
 
 @csrf_exempt
 @api_login_required
-@api_permission_required('server:add')
 def monitor_platform_save(request):
     """POST /api/ops/monitor/save/ - 新建或更新监控平台。"""
     if request.method != 'POST':
@@ -579,6 +783,10 @@ def monitor_platform_save(request):
     pk = _parse_pk(body.get('id'))
     if pk == 0:
         return error_response(_('平台 ID 无效'), 400)
+    # 新建与更新分别要求 add / edit 权限，避免只具备编辑权的用户新建平台。
+    required = 'server:edit' if pk else 'server:add'
+    if not has_permission(request.user, required, request):
+        return error_response(_('无权限'), 403)
     fields = ('name', 'code', 'platform_type', 'category', 'url', 'health_path',
               'auth_token', 'icon', 'description', 'is_active', 'sort')
     data = {k: body[k] for k in fields if k in body}
@@ -724,6 +932,15 @@ def _redact_secrets(value):
         r'(--password(?:=|\s+)|-p)([^\s\x27\x22]+)',
         r'\1***', text, flags=re.IGNORECASE,
     )
+    # redis-cli 支持 -a / --auth 两种写法，历史脱敏规则会漏掉它们。
+    text = re.sub(
+        r'((?<![\w-])-a(?:=|\s+))([^\s\x27\x22]+)',
+        r'\1***', text, flags=re.IGNORECASE,
+    )
+    text = re.sub(
+        r'(--auth(?:=|\s+))([^\s\x27\x22]+)',
+        r'\1***', text, flags=re.IGNORECASE,
+    )
     text = re.sub(
         r'(Authorization\s*[:=]\s*)(?:Bearer\s+)?([A-Za-z0-9._\-+/=]+)',
         r'\1***', text, flags=re.IGNORECASE,
@@ -760,16 +977,18 @@ def _parse_version(value, current):
 
 
 def _batch_idempotency_key(request, body):
-    """生成批量执行的幂等键：优先显式请求 ID，否则按用户+参数+10秒窗口派生。"""
+    """生成批量执行的幂等键：显式键按用户命名空间隔离，派生键仍含用户维度。"""
+    user = getattr(request, 'user', None)
+    user_pk = getattr(user, 'pk', None) or 'anonymous'
     explicit = request.headers.get('X-Idempotency-Key') or body.get('request_id')
     if explicit:
         normalized = str(explicit).strip()
-        if re.fullmatch(r'[A-Za-z0-9_.:-]{8,128}', normalized):
-            return normalized
-        return None
-    user = getattr(request, 'user', None)
+        if not re.fullmatch(r'[A-Za-z0-9_.:-]{8,128}', normalized):
+            return None
+        namespaced = 'explicit:%s:%s' % (user_pk, normalized)
+        return hashlib.sha256(namespaced.encode('utf-8')).hexdigest()
     raw = json.dumps({
-        'user': getattr(user, 'pk', None),
+        'user': user_pk,
         'server_ids': body.get('server_ids'),
         'command': body.get('command'),
         'timeout': body.get('timeout'),
@@ -782,11 +1001,12 @@ def _allowed_commands():
     configured = getattr(settings, 'LAYUIX_OPS_ALLOWED_COMMANDS', ())
     if isinstance(configured, str):
         configured = [item.strip() for item in configured.split(',') if item.strip()]
+    # curl/wget/mysql/psql/redis-cli 等默认移出白名单；管理员可通过
+    # LAYUIX_OPS_ALLOWED_COMMANDS 追加命令名，但不能绕过子命令级规则。
     default_commands = (
         'echo', 'uptime', 'df', 'free', 'ls', 'pwd', 'whoami', 'id',
         'hostname', 'date', 'uname', 'ps', 'tail', 'head', 'cat', 'grep',
-        'systemctl', 'journalctl', 'docker', 'kubectl', 'redis-cli',
-        'mysql', 'psql', 'curl', 'wget',
+        'systemctl', 'journalctl', 'docker', 'kubectl',
     )
     commands = set(default_commands)
     commands.update(str(item).strip().lower() for item in configured if str(item).strip())
@@ -916,7 +1136,9 @@ def batch_exec(request):
     except (TypeError, ValueError):
         return error_response(_('超时时间无效'), 400)
 
-    servers = list(Server.objects.filter(pk__in=server_ids, is_active=True))
+    servers = list(apply_scope_filter(
+        Server.objects.filter(pk__in=server_ids, is_active=True), request.user
+    ))
     if not servers:
         return error_response(_('没有可用的目标服务器'), 404)
 
@@ -938,38 +1160,39 @@ def batch_exec(request):
                 return success_response({**cached, 'idempotent_replay': True})
         return error_response(_('相同请求正在处理中，请稍后刷新结果'), 409)
 
-    batch_id = 'batch-' + uuid.uuid4().hex[:16]
-    results = []
-    max_workers = get_int_setting('LAYUIX_OPS_BATCH_MAX_WORKERS', 10, maximum=50)
-    with ThreadPoolExecutor(max_workers=min(max_workers, len(servers))) as pool:
-        futures = {
-            pool.submit(execute_on_server, srv, command,
-                        getattr(request, 'user', None), batch_id, timeout): srv
-            for srv in servers
-        }
-        for future in as_completed(futures):
-            srv = futures[future]
-            try:
-                result, err = future.result()
-                results.append(result or {
-                    'server_id': srv.pk, 'server_name': srv.name,
-                    'success': False, 'exit_code': -1,
-                    'output': '', 'error': (err.content.decode() if err else '执行失败'),
-                })
-            except Exception as exc:
-                results.append({
-                    'server_id': srv.pk, 'server_name': srv.name,
-                    'success': False, 'exit_code': -1,
-                    'output': '', 'error': str(exc)[:200],
-                })
-
-    results.sort(key=lambda item: item.get('server_id', 0))
-    success_count = sum(1 for item in results if item.get('success'))
-    payload = {
-        'batch_id': batch_id, 'total': len(results), 'success': success_count,
-        'results': results, 'idempotency_key': idempotency_key,
-    }
+    # 锁获取之后的所有路径（含异常）都必须释放，否则幂等请求会永久 409。
     try:
+        batch_id = 'batch-' + uuid.uuid4().hex[:16]
+        results = []
+        max_workers = get_int_setting('LAYUIX_OPS_BATCH_MAX_WORKERS', 10, maximum=50)
+        with ThreadPoolExecutor(max_workers=min(max_workers, len(servers))) as pool:
+            futures = {
+                pool.submit(execute_on_server, srv, command,
+                            getattr(request, 'user', None), batch_id, timeout): srv
+                for srv in servers
+            }
+            for future in as_completed(futures):
+                srv = futures[future]
+                try:
+                    result, err = future.result()
+                    results.append(result or {
+                        'server_id': srv.pk, 'server_name': srv.name,
+                        'success': False, 'exit_code': -1,
+                        'output': '', 'error': (err.content.decode() if err else '执行失败'),
+                    })
+                except Exception as exc:
+                    results.append({
+                        'server_id': srv.pk, 'server_name': srv.name,
+                        'success': False, 'exit_code': -1,
+                        'output': '', 'error': str(exc)[:200],
+                    })
+
+        results.sort(key=lambda item: item.get('server_id', 0))
+        success_count = sum(1 for item in results if item.get('success'))
+        payload = {
+            'batch_id': batch_id, 'total': len(results), 'success': success_count,
+            'results': results, 'idempotency_key': idempotency_key,
+        }
         cache.set(result_key, payload, timeout=ttl)
         return success_response({**payload, 'idempotent_replay': False})
     finally:
@@ -1020,7 +1243,7 @@ def scheduled_command_list(request):
     def serialize(s):
         return {
             'id': s.pk, 'name': s.name, 'code': s.code,
-            'cron_expression': s.cron_expression, 'command': s.command[:200],
+            'cron_expression': s.cron_expression, 'command': s.command,
             'server_ids': list(s.servers.values_list('pk', flat=True)),
             'timeout': s.timeout, 'is_active': s.is_active, 'version': s.version,
             'last_run_at': fmt_time(s.last_run_at), 'description': s.description,
@@ -1088,7 +1311,9 @@ def scheduled_command_save(request):
             parsed_ids.append(int(sid))
         except (TypeError, ValueError):
             return error_response(_('服务器 ID 无效'), 400)
-    servers = list(Server.objects.filter(pk__in=parsed_ids, is_active=True))
+    servers = list(apply_scope_filter(
+        Server.objects.filter(pk__in=parsed_ids, is_active=True), request.user
+    ))
     if len(servers) != len(set(parsed_ids)):
         return error_response(_('服务器 ID 无效'), 400)
     with transaction.atomic():

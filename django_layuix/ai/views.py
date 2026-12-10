@@ -8,6 +8,7 @@
 import uuid as _uuid
 from django.conf import settings
 from django.utils.translation import gettext as _
+from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
 from django_layuix.rbac.permissions import has_permission
@@ -616,7 +617,8 @@ def ai_analyze_log(request):
     # 获取 AI 配置（动态 JSON 文件优先于 settings.py）
     config = _get_default_ai_config()
     if not config.get('api_key'):
-        return JsonResponse({'code': 401, 'msg': _('未配置 AI 模型'), 'data': {'need_config': True}}, status=200)
+        # 422 是业务码：status 仍为 200，避免前端全局拦截器把“未配置”误判为登录失效。
+        return JsonResponse({'code': 422, 'msg': _('未配置 AI 模型'), 'data': {'need_config': True}}, status=200)
 
     try:
         from openai import OpenAI

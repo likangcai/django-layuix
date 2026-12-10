@@ -2,7 +2,7 @@
 
 作者：影子（Yingzi）　版本：v1.3　日期：2026-12-09
 
-适用版本：django-layuix 3.1.49+
+适用版本：django-layuix 3.1.50+
 
 ## 1. 配置来源与优先级
 
@@ -97,6 +97,8 @@
 | `LAYUIX_OPS_COMMAND_WHITELIST` | `True` | 启用命令白名单；关闭后退化为仅黑名单 | `django_layuix\ops\views.py` |
 | `LAYUIX_OPS_ALLOWED_COMMANDS` | `()` | 额外允许的命令名，逗号字符串或序列；与内置只读命令集合并 | `django_layuix\ops\views.py` |
 | `LAYUIX_OPS_IDEMPOTENCY_TTL` | `300` | 批量执行幂等结果缓存秒数（30–3600） | `django_layuix\ops\views.py` |
+| `LAYUIX_OPS_LOG_ALLOWED_DIRS` | `'/var/log,/var/logs,/home,/data/logs,/opt/logs'` | 远程日志查看允许访问的目录白名单，逗号分隔字符串或序列；白名单外的路径与 `../` 穿越被拒绝 | `django_layuix\ops\views.py` |
+| `LAYUIX_OPS_SSH_OUTPUT_LIMIT` | `1048576` | SSH 命令输出总字节上限（钳制 1024–10485760），超出部分截断 | `django_layuix\ops\views.py` |
 | `LAYUIX_MESSAGE_MAX_CONNECTIONS` | `100` | 推送连接池上限（硬上限 1000） | `django_layuix\rbac\message_push.py` |
 | `LAYUIX_MESSAGE_KEEPALIVE_CONNECTIONS` | `20` | 推送长连接保留数（硬上限 200） | `django_layuix\rbac\message_push.py` |
 | `LAYUIX_MESSAGE_KEEPALIVE_EXPIRY_SECONDS` | `30` | 长连接保活秒数 | `django_layuix\rbac\message_push.py` |

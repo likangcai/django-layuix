@@ -11,6 +11,12 @@
 
 ## [Unreleased]
 
+### 3.1.50 高危/中危/低危闭环
+- 🔴 **高危** — 远程日志查看增加目录白名单 `LAYUIX_OPS_LOG_ALLOWED_DIRS`，拦截白名单外路径与 `../` 穿越；SSH 命令输出按 `LAYUIX_OPS_SSH_OUTPUT_LIMIT` 限制 stdout/stderr 每路字节（1024–10485760，默认 1048576），避免超大输出拖垮内存、响应体与审计链路
+- 🔴 **高危** — 命令白名单收紧，内置集合不再默认包含 `curl`/`wget`/`mysql` 等可发起网络访问或数据导出的命令，`docker`/`kubectl`/`systemctl` 仅放行只读子命令；需要额外命令时用 `LAYUIX_OPS_ALLOWED_COMMANDS` 显式追加，危险命令黑名单始终独立生效
+- 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
+- 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
+
 ## [3.1.49] - 2026-12-10
 
 ### 🔒 运维低风险项闭环
