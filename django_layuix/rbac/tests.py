@@ -11085,3 +11085,180 @@ class OpsFullReviewFixTests(TestCase):
         self.assertIn(
             'hasOwnProperty.call(PROVIDER_LABELS, provider)', ai_capabilities
         )
+
+
+class OpsTerminalTests(TestCase):
+    """后台内终端：短期票据、权限/范围、WebSocket 路由与静态页回归。"""
+
+    def _create_server(self, **kwargs):
+        from django_layuix.ops.models import Server
+
+        values = {'name': '终端测试服务器', 'host': '10.99.0.1',
+                  'port': 2222, 'username': 'secretuser'}
+        values.update(kwargs)
+        return Server.objects.create(**values)
+
+    def test_ticket_response_is_credential_free_and_cache_is_bound(self):
+        import json as json_module
+        import os
+        from cryptography.fernet import Fernet
+        from django.core.cache import cache
+
+        cache.clear()
+        key = Fernet.generate_key().decode()
+        with mock.patch.dict(os.environ, {'LAYUIX_OPS_FERNET_KEY': key}):
+            server = self._create_server(
+                password='plaintext-secret',
+                private_key='-----BEGIN PRIVATE KEY-----\nsecret-key\n-----END PRIVATE KEY-----',
+            )
+        admin = get_user_model().objects.create_superuser(
+            'ops-terminal-admin', 'ops-terminal@example.com', 'pass12345'
+        )
+        force_login_with_token(self.client, admin)
+
+        response = self.client.post(
+            '/admin/api/ops/servers/%s/terminal-ticket/' % server.pk,
+            json_module.dumps({'cols': 100, 'rows': 40}),
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()['data']
+        self.assertTrue(data['ticket'])
+        self.assertIn('/ws/ops/ssh/%s/' % server.pk, data['ws_url'])
+        self.assertEqual(data['server_id'], server.pk)
+        self.assertEqual(data['expires_in'], 60)
+        for secret in ('10.99.0.1', '2222', 'secretuser',
+                       'plaintext-secret', 'secret-key'):
+            with self.subTest(secret=secret):
+                self.assertNotIn(secret, data['ws_url'])
+
+        cached = cache.get('layuix:ops:terminal:%s' % data['ticket'])
+        self.assertIsNotNone(cached)
+        self.assertEqual(cached['user_id'], admin.pk)
+        self.assertEqual(cached['server_id'], server.pk)
+        self.assertEqual(cached['cols'], 100)
+        self.assertEqual(cached['rows'], 40)
+        self.assertGreater(cached['exp'], int(time.time()))
+        cache.clear()
+
+    def test_ticket_denied_without_terminal_permission(self):
+        user = get_user_model().objects.create_user(
+            username='ops-terminal-no-perm', password='pass12345'
+        )
+        force_login_with_token(self.client, user)
+        server = self._create_server()
+        response = self.client.post(
+            '/admin/api/ops/servers/%s/terminal-ticket/' % server.pk,
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_ticket_returns_404_for_out_of_scope_server(self):
+        user = get_user_model().objects.create_user(
+            username='ops-terminal-scoped', password='pass12345'
+        )
+        role = Role.objects.create(
+            name='东区终端角色', code='ops-terminal-east', scope_node='east-region'
+        )
+        role.menus.add(Menu.objects.create(
+            name='服务器终端', menu_type=3, permission='server:terminal'
+        ))
+        user.roles.add(role)
+        server = self._create_server(scope_node='west-region')
+        force_login_with_token(self.client, user)
+
+        response = self.client.post(
+            '/admin/api/ops/servers/%s/terminal-ticket/' % server.pk,
+        )
+        self.assertEqual(response.status_code, 404)
+
+    def test_ticket_endpoint_rejects_get(self):
+        admin = get_user_model().objects.create_superuser(
+            'ops-terminal-get', 'ops-terminal-get@example.com', 'pass12345'
+        )
+        force_login_with_token(self.client, admin)
+        server = self._create_server()
+        response = self.client.get(
+            '/admin/api/ops/servers/%s/terminal-ticket/' % server.pk,
+        )
+        self.assertEqual(response.status_code, 405)
+
+    @override_settings(LAYUIX_OPS_TERMINAL_WS_BASE_URL='wss://ops.example.com')
+    def test_custom_ws_base_url_is_used(self):
+        admin = get_user_model().objects.create_superuser(
+            'ops-terminal-base-url', 'ops-terminal-base@example.com', 'pass12345'
+        )
+        force_login_with_token(self.client, admin)
+        server = self._create_server()
+        response = self.client.post(
+            '/admin/api/ops/servers/%s/terminal-ticket/' % server.pk,
+        )
+        self.assertEqual(response.status_code, 200)
+        ws_url = response.json()['data']['ws_url']
+        self.assertTrue(ws_url.startswith(
+            'wss://ops.example.com/ws/ops/ssh/%s/?ticket=' % server.pk
+        ))
+
+    def test_verify_terminal_ticket_handles_valid_missing_and_expired(self):
+        from django.core.cache import cache
+        from django_layuix.ops.terminal_tickets import verify_terminal_ticket
+
+        cache.clear()
+        cache.set('layuix:ops:terminal:valid', {
+            'user_id': 7, 'server_id': 9, 'exp': time.time() + 60,
+        }, 60)
+        self.assertEqual(verify_terminal_ticket('valid')['server_id'], 9)
+        self.assertIsNone(verify_terminal_ticket('missing'))
+        self.assertIsNone(verify_terminal_ticket(''))
+
+        cache.set('layuix:ops:terminal:expired', {
+            'user_id': 7, 'server_id': 9, 'exp': time.time() - 1,
+        }, 60)
+        self.assertIsNone(verify_terminal_ticket('expired'))
+        cache.clear()
+
+    def test_terminal_origin_allowlist(self):
+        from django_layuix.ops.terminal_tickets import is_terminal_origin_allowed
+
+        scope = {'headers': [(b'host', b'example.com:8000')]}
+        self.assertTrue(is_terminal_origin_allowed(
+            'http://example.com:9000', scope
+        ))
+        self.assertFalse(is_terminal_origin_allowed(
+            'http://evil.com', scope
+        ))
+        with override_settings(
+            LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS=('https://ops.example.com',)
+        ):
+            self.assertTrue(is_terminal_origin_allowed(
+                'https://ops.example.com', scope
+            ))
+            self.assertFalse(is_terminal_origin_allowed(
+                'http://example.com:9000', scope
+            ))
+
+    def test_channels_asgi_routing_and_settings(self):
+        project = Path(__file__).resolve().parents[2] / 'example' / 'myproject'
+
+        asgi = (project / 'asgi.py').read_text(encoding='utf-8')
+        self.assertIn('ProtocolTypeRouter', asgi)
+        self.assertIn('websocket', asgi)
+
+        routing = (project / 'routing.py').read_text(encoding='utf-8')
+        self.assertIn(r'ws/ops/ssh/(?P<server_id>\d+)/', routing)
+
+        settings_text = (project / 'settings.py').read_text(encoding='utf-8')
+        self.assertIn('ASGI_APPLICATION', settings_text)
+        self.assertIn('CHANNEL_LAYERS', settings_text)
+
+    def test_static_pages_use_ticket_flow(self):
+        pages = Path(__file__).resolve().parents[1] / 'static' / 'layui' / 'pages'
+        server = (pages / 'server.html').read_text(encoding='utf-8')
+        self.assertIn('/terminal-ticket/', server)
+        self.assertIn('/server-terminal.html?id=', server)
+        self.assertNotIn('hostname=', server)
+
+        terminal = (pages / 'server-terminal.html').read_text(encoding='utf-8')
+        self.assertIn('new WebSocket', terminal)
+        self.assertIn("type: 'input'", terminal)
+        self.assertIn("type: 'resize'", terminal)
+        self.assertIn('cdn.jsdelivr.net/npm/@xterm/xterm', terminal)

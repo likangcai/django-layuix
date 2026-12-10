@@ -17,6 +17,14 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.51] - 2026-12-11
+
+### 🖥 后台内终端（WebSocket）
+- 🟠 服务器列表「终端」改为在后台 Tab 打开独立终端页：先向 `/admin/api/ops/servers/<id>/terminal-ticket/` 申请短期票据（默认 60 秒），再连接 `/ws/ops/ssh/<server_id>/`；主机、端口、用户名与密码/私钥不再写入 URL，凭据只在服务端解析
+- 🟡 终端链路改为 Django Channels Consumer + Paramiko，ASGI 服务器使用 Daphne，同端口提供 HTTP+WS；启动命令 `daphne -b 0.0.0.0 -p 8000 myproject.asgi:application`，示例工程提供 `asgi.py` / `routing.py` 与 `ASGI_APPLICATION` / `CHANNEL_LAYERS` 配置；同源请求按主机名放行，跨域场景需显式配置 `LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS`；终端页通过 jsdelivr CDN 引入 xterm.js
+- 🟡 终端配置收敛为 4 项（`LAYUIX_OPS_TERMINAL_WS_BASE_URL` / `TICKET_TTL_SECONDS` / `MAX_SECONDS` / `ALLOWED_ORIGINS`），默认 `ws_url` 使用当前 host 与同端口，同步 README、示例工程与 ops/all/rbac/ai 四套模板、`CONFIG_REFERENCE.md` 和 `OPS_AI_INTEGRATION.md`
+- 🟡 `ops` / `all` extras 显式声明 `channels>=4.0` 与 `daphne>=4.0`；静态页缓存参数统一升到 3.1.51；新增 `OpsTerminalTests` 覆盖票据、权限、范围、Origin 校验、ASGI/路由配置与静态页断言
+
 ## [3.1.49] - 2026-12-10
 
 ### 🔒 运维低风险项闭环

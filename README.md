@@ -250,7 +250,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.50',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.51',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -368,7 +368,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.50） |
+| `system_version` | 版本号 | 包版本（当前 3.1.51） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -881,6 +881,18 @@ LAYUI_CONFIG = {
 
 > **注意**：密码和私钥在传输过程中使用双重编码（URL编码 + Base64），符合 [webssh 官方规范](https://github.com/huashengdun/webssh)。
 
+### 6.1 后台内终端（3.1.51+，推荐）
+
+3.1.51 起，在服务器列表点击「终端」会在后台打开一个新 Tab（`/static/layui/pages/server-terminal.html?id=<服务器ID>`）：页面先申请 60 秒有效的短期票据，再连接 WebSocket 服务，主机、用户名与密码/私钥不再出现在 URL 中，凭据只在服务端解析。
+
+终端由 Django Channels Consumer + Paramiko 承载，ASGI 服务器使用 Daphne；Daphne 在同一端口同时提供 HTTP 与 WebSocket，不需要另起独立 WS 进程。示例工程配置 `ASGI_APPLICATION = 'myproject.asgi.application'` 与 `CHANNEL_LAYERS` 后启动：
+
+```bash
+daphne -b 0.0.0.0 -p 8000 myproject.asgi:application
+```
+
+浏览器终端页通过 jsdelivr CDN 引入 xterm.js 与 xterm-addon-fit；内网无法访问公网 CDN 时，请自行替换页面中的静态资源地址。`LAYUIX_OPS_TERMINAL_WS_BASE_URL = ''` 时默认使用当前请求的 host 与协议（HTTP 用 `ws://`，HTTPS 用 `wss://`）生成 `ws_url`，同源按主机名放行；跨域部署还需显式配置 `LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS`。详见 [运维监控与 AI 集成指南](docs/OPS_AI_INTEGRATION.md) 第 11 节。
+
 ### 7. 启用 AI 日志分析（可选）
 
 支持所有 **OpenAI 兼容协议**的服务（OpenAI、智谱AI、DeepSeek、通义千问、Moonshot 等）：
@@ -934,7 +946,7 @@ LAYUI_AI_BASE_URL = ''                # API 地址（OpenAI 可留空）
 
 ## 运维自动化（可选 App `django_layuix.ops`）
 
-启用方式：`INSTALLED_APPS` 加入 `django_layuix.ops`，安装 `pip install django-layuix[ops]`（含 paramiko/webssh/arq）。
+启用方式：`INSTALLED_APPS` 加入 `django_layuix.ops`，安装 `pip install django-layuix[ops]`（含 paramiko/webssh/arq/channels/daphne）。
 
 | 能力 | 页面/API | 说明 |
 |------|---------|------|
@@ -960,6 +972,10 @@ LAYUIX_OPS_ALLOWED_COMMANDS = ()       # 额外允许的命令名，逗号字符
 LAYUIX_OPS_IDEMPOTENCY_TTL = 300       # 批量执行幂等结果缓存秒数（30-3600）
 LAYUIX_OPS_LOG_ALLOWED_DIRS = '/var/log,/var/logs,/home,/data/logs,/opt/logs'  # 日志查看目录白名单
 LAYUIX_OPS_SSH_OUTPUT_LIMIT = 1048576  # SSH 输出总字节上限（钳制 1024-10485760）
+LAYUIX_OPS_TERMINAL_WS_BASE_URL = ''            # 留空时使用当前 host/协议生成 ws_url；可设为 wss://ops.example.com
+LAYUIX_OPS_TERMINAL_TICKET_TTL_SECONDS = 60     # 终端票据有效期（秒，30-3600）
+LAYUIX_OPS_TERMINAL_MAX_SECONDS = 3600          # 单个终端连接最长存活秒数
+LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS = ()        # 额外放行的跨域 Origin，同源默认放行
 ```
 
 生成加密密钥：

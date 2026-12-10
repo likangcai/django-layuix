@@ -33,6 +33,7 @@ from django_layuix.rbac.scopes import apply_scope_filter, get_user_scope_nodes
 from django_layuix.rbac.serializers import field_whitelisted
 from django_layuix.rbac.views import error_response, success_response
 
+from .terminal_tickets import get_ticket_ttl_seconds, issue_terminal_ticket
 
 
 def fmt_time(dt, format_str='%Y-%m-%d %H:%M:%S'):
@@ -735,6 +736,46 @@ def server_exec(request, pk):
     if err:
         return err
     return success_response(result)
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('server:terminal')
+def server_terminal_ticket(request, pk):
+    """POST /admin/api/ops/servers/<id>/terminal-ticket/ - 签发 WebSSH 短期票据。"""
+    if request.method != 'POST':
+        return error_response(_('Method not allowed'), 405)
+    from .models import Server
+
+    server = apply_scope_filter(
+        Server.objects.filter(pk=pk, is_active=True), request.user
+    ).first()
+    if not server:
+        return error_response(_('服务器不存在'), 404)
+
+    body = get_request_body(request)
+    cols = _parse_int(body.get('cols', 120), 120, 20, 300)
+    rows = _parse_int(body.get('rows', 30), 30, 5, 120)
+    ttl = get_ticket_ttl_seconds()
+    ticket = issue_terminal_ticket(request.user, server, cols, rows, ttl)
+
+    ws_base = str(
+        getattr(settings, 'LAYUIX_OPS_TERMINAL_WS_BASE_URL', '') or ''
+    ).strip().rstrip('/')
+    if ws_base:
+        ws_url = '%s/ws/ops/ssh/%s/?ticket=%s' % (ws_base, pk, ticket)
+    else:
+        scheme = 'wss' if request.is_secure() else 'ws'
+        host = request.get_host()
+        ws_url = '%s://%s/ws/ops/ssh/%s/?ticket=%s' % (scheme, host, pk, ticket)
+
+    return success_response({
+        'ticket': ticket,
+        'ws_url': ws_url,
+        'expires_in': ttl,
+        'server_id': pk,
+        'server_name': server.name,
+    })
 
 
 # ==================== 第三方监控平台集成 ====================

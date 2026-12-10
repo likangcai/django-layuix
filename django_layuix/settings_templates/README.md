@@ -1,6 +1,6 @@
 ﻿# django-layuix 分场景配置模板
 
-作者：影子（Yingzi）　版本：v1.2　日期：2026-12-09
+作者：影子（Yingzi）　版本：v1.3　日期：2026-12-11
 
 ## 快速开始（单文件，复制即用）
 
@@ -56,7 +56,8 @@ python manage.py runserver
   ```
 - 命令与输出安全（3.1.50+）：默认 `LAYUIX_OPS_COMMAND_WHITELIST=True`，可用 `LAYUIX_OPS_ALLOWED_COMMANDS` 追加例外；日志查看仅允许 `LAYUIX_OPS_LOG_ALLOWED_DIRS` 列出的目录，SSH 输出按 `LAYUIX_OPS_SSH_OUTPUT_LIMIT` 截断，批量幂等缓存由 `LAYUIX_OPS_IDEMPOTENCY_TTL` 控制。四套含运维配置块的模板均已写入包内默认值，按需覆盖并重启生效
 - 定时任务：需单独启动 ARQ worker，见 `../../docs/OPS_AI_INTEGRATION.md` 第 9.4 节
-- WebSSH：需运行 wssh 服务（可选）
+- 后台内终端（3.1.51+）：四套模板已写入 4 项 `LAYUIX_OPS_TERMINAL_*` 配置（`WS_BASE_URL` / `TICKET_TTL_SECONDS` / `MAX_SECONDS` / `ALLOWED_ORIGINS`）；Daphne 同端口提供 HTTP+WS，用 `daphne -b 0.0.0.0 -p 8000 myproject.asgi:application` 启动，默认 `ws_url` 使用当前 host，跨域时显式配置 `LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS`
+- WebSSH：旧跳转模式需运行 wssh 服务（可选）
 
 ### AI / 全部
 

@@ -1,0 +1,421 @@
+# -*- coding: utf-8 -*-
+"""Django Channels WebSocket consumer：WebSSH 交互式终端。
+
+浏览器凭短期票据连接 ``ws/ops/ssh/<server_id>/``，consumer 校验票据、用户权限
+和数据范围后通过 Paramiko 打开交互式 shell。凭据只在服务端解析。
+"""
+import asyncio
+import base64
+import binascii
+import json
+import logging
+import time
+from urllib.parse import parse_qs
+
+from asgiref.sync import sync_to_async
+from channels.generic.websocket import AsyncWebsocketConsumer
+from django.conf import settings
+
+from .terminal_tickets import is_terminal_origin_allowed, verify_terminal_ticket
+
+logger = logging.getLogger(__name__)
+
+WS_PATH = '/ws/ops/ssh/<server_id>/'
+SHELL_TERM = 'xterm-256color'
+DEFAULT_COLS = 80
+DEFAULT_ROWS = 24
+MAX_TERMINAL_DIMENSION = 1000
+
+CHANNEL_READ_SIZE = 4096
+AUDIT_BUFFER_BYTES = 8192
+AUDIT_OUTPUT_CHARS = 2000
+AUDIT_COMMAND = '<interactive shell>'
+
+MAX_SECONDS_SETTING = 'LAYUIX_OPS_TERMINAL_MAX_SECONDS'
+DEFAULT_MAX_SECONDS = 3600
+MIN_MAX_SECONDS = 60
+MAX_CONNECTION_SECONDS = 86400
+
+
+def has_permission(user, permission_code, request=None):
+    """调用时才导入实现，便于按部署版本替换权限实现。"""
+    from django_layuix.rbac.permissions import has_permission as impl
+    return impl(user, permission_code, request)
+
+
+def apply_scope_filter(queryset, user, resource=None):
+    from django_layuix.rbac.scopes import apply_scope_filter as impl
+    return impl(queryset, user, resource)
+
+
+def _redact_secrets(value):
+    from .views import _redact_secrets as impl
+    return impl(value)
+
+
+def get_max_seconds():
+    """终端连接最长存活秒数，钳制在 60-86400 之间。"""
+    raw = getattr(settings, MAX_SECONDS_SETTING, DEFAULT_MAX_SECONDS)
+    try:
+        seconds = int(raw)
+    except (TypeError, ValueError):
+        seconds = DEFAULT_MAX_SECONDS
+    return max(MIN_MAX_SECONDS, min(MAX_CONNECTION_SECONDS, seconds))
+
+
+def _get_active_user(user_id):
+    from django.contrib.auth import get_user_model
+    return get_user_model().objects.filter(pk=user_id, is_active=True).first()
+
+
+def _get_server(server_id, user):
+    from .models import Server
+    return apply_scope_filter(
+        Server.objects.select_related('credential').filter(
+            pk=server_id, is_active=True
+        ),
+        user,
+    ).first()
+
+
+def _close_resources(client, channel):
+    if channel is not None:
+        try:
+            channel.close()
+        except Exception:
+            pass
+    if client is not None:
+        try:
+            client.close()
+        except Exception:
+            pass
+
+
+def _positive_int(value, default=0):
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return default
+    return max(1, min(MAX_TERMINAL_DIMENSION, number))
+
+
+class SshTerminalConsumer(AsyncWebsocketConsumer):
+    """单个 SSH 交互式终端的 WebSocket 端点。"""
+
+    def _ensure_state(self):
+        defaults = {
+            '_terminal_state_ready': True,
+            '_started': time.monotonic(),
+            '_ticket': '',
+            '_user': None,
+            '_server': None,
+            '_client': None,
+            '_channel': None,
+            '_reader_task': None,
+            '_timeout_task': None,
+            '_audit_output': bytearray(),
+            '_closed': False,
+            '_cleanup_done': False,
+            '_audit_written': False,
+            '_success': True,
+            '_status_message': '',
+            '_cols': DEFAULT_COLS,
+            '_rows': DEFAULT_ROWS,
+        }
+        for name, value in defaults.items():
+            if not hasattr(self, name):
+                setattr(self, name, value)
+
+    @staticmethod
+    def _origin_from_scope(scope):
+        for key, value in (scope.get('headers') or ()):
+            if isinstance(key, bytes) and key.lower() == b'origin':
+                if isinstance(value, bytes):
+                    return value.decode('latin-1')
+                return str(value)
+            if str(key).lower() == 'origin':
+                if isinstance(value, bytes):
+                    return value.decode('latin-1')
+                return str(value)
+        return str(scope.get('origin') or '')
+
+    @staticmethod
+    def _ticket_from_scope(scope):
+        query_string = scope.get('query_string') or b''
+        if isinstance(query_string, bytes):
+            query_string = query_string.decode('utf-8', 'replace')
+        values = parse_qs(query_string).get('ticket') or ()
+        if values:
+            return values[0]
+        params = scope.get('query_params') or {}
+        value = params.get('ticket', '')
+        if isinstance(value, (list, tuple)):
+            value = value[0] if value else ''
+        return str(value or '')
+
+    # -------------------- 握手与鉴权 --------------------
+    async def connect(self):
+        self._ensure_state()
+        scope = getattr(self, 'scope', None) or {}
+        if not is_terminal_origin_allowed(self._origin_from_scope(scope), scope):
+            await self.close(code=1008)
+            return False
+
+        self._ticket = self._ticket_from_scope(scope)
+        data = await sync_to_async(verify_terminal_ticket)(self._ticket)
+        if not isinstance(data, dict):
+            await self.close(code=1008)
+            return False
+
+        route_kwargs = (scope.get('url_route') or {}).get('kwargs') or {}
+        server_id = route_kwargs.get('server_id', scope.get('server_id'))
+        try:
+            expected_id = int(server_id)
+            ticket_server_id = int(data.get('server_id'))
+            user_id = int(data.get('user_id'))
+        except (TypeError, ValueError):
+            await self.close(code=1008)
+            return False
+        if ticket_server_id != expected_id:
+            await self.close(code=1008)
+            return False
+
+        user = await sync_to_async(_get_active_user)(user_id)
+        if user is None:
+            await self.close(code=1008)
+            return False
+        self._user = user
+        allowed = await sync_to_async(has_permission)(user, 'server:terminal')
+        if not allowed:
+            await self.close(code=1008)
+            return False
+
+        server = await sync_to_async(_get_server)(expected_id, user)
+        if server is None:
+            await self.close(code=1008)
+            return False
+        self._server = server
+        self._cols = _positive_int(data.get('cols'), DEFAULT_COLS)
+        self._rows = _positive_int(data.get('rows'), DEFAULT_ROWS)
+
+        await self.accept()
+
+        client = None
+        try:
+            client = await sync_to_async(
+                server.get_ssh_client, thread_sensitive=False
+            )()
+            if client is None:
+                raise RuntimeError('ssh client unavailable')
+            channel = await sync_to_async(
+                self._open_shell, thread_sensitive=False
+            )(client, self._cols, self._rows)
+        except Exception:
+            if client is not None:
+                await sync_to_async(_close_resources, thread_sensitive=False)(client, None)
+            self._success = False
+            self._status_message = 'ssh connect failed'
+            await self._send_status('error', 'ssh connect failed')
+            await self.close(code=1011)
+            return False
+
+        self._client = client
+        self._channel = channel
+        self._started = time.monotonic()
+        await self._send_status('connected')
+        self._reader_task = asyncio.create_task(self._read_shell(channel))
+        self._timeout_task = asyncio.create_task(
+            self._enforce_timeout(get_max_seconds())
+        )
+        return True
+
+    @staticmethod
+    def _open_shell(client, cols, rows):
+        """打开交互式 shell；凭据由 Server 自身解析。"""
+        try:
+            return client.invoke_shell(term=SHELL_TERM, width=cols, height=rows)
+        except Exception:
+            try:
+                client.close()
+            except Exception:
+                pass
+            raise
+
+    # -------------------- 双向数据通道 --------------------
+    async def _read_shell(self, channel):
+        loop = asyncio.get_running_loop()
+        try:
+            while not self._closed:
+                try:
+                    data = await loop.run_in_executor(
+                        None, channel.recv, CHANNEL_READ_SIZE
+                    )
+                except Exception:
+                    break
+                if not data:
+                    break
+                self._append_audit_output(data)
+                await self.send(text_data=json.dumps({
+                    'type': 'output',
+                    'data': base64.b64encode(data).decode('ascii'),
+                }))
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.debug('Failed to send terminal output', exc_info=True)
+        if not self._closed:
+            await self._finish('closed', 'remote closed', success=True, code=1000)
+
+    async def receive(self, text_data=None, bytes_data=None):
+        self._ensure_state()
+        if self._closed:
+            return
+        try:
+            payload = json.loads(text_data)
+        except (TypeError, ValueError):
+            await self._send_status('error', 'invalid message')
+            return
+        if not isinstance(payload, dict):
+            await self._send_status('error', 'invalid message')
+            return
+
+        message_type = payload.get('type')
+        if message_type == 'input':
+            encoded = payload.get('data')
+            if not isinstance(encoded, str):
+                await self._send_status('error', 'invalid input')
+                return
+            try:
+                raw = base64.b64decode(encoded, validate=True)
+            except (binascii.Error, ValueError):
+                await self._send_status('error', 'invalid input')
+                return
+            if not raw or self._channel is None:
+                return
+            try:
+                await sync_to_async(
+                    self._channel.send, thread_sensitive=False
+                )(raw)
+            except Exception:
+                self._success = False
+                await self._finish('error', 'shell write failed', success=False, code=1011)
+            return
+
+        if message_type == 'resize':
+            cols = _positive_int(payload.get('cols'))
+            rows = _positive_int(payload.get('rows'))
+            if not cols or not rows or self._channel is None:
+                await self._send_status('error', 'invalid resize')
+                return
+            try:
+                await sync_to_async(
+                    self._channel.resize_pty, thread_sensitive=False
+                )(width=cols, height=rows)
+            except Exception:
+                # resize 失败不应终止会话，仅放弃本次调整。
+                logger.debug('Failed to resize terminal PTY', exc_info=True)
+            return
+
+        await self._send_status('error', 'unknown message type')
+
+    # -------------------- 关闭、超时与审计 --------------------
+    async def _enforce_timeout(self, seconds):
+        try:
+            await asyncio.sleep(seconds)
+        except asyncio.CancelledError:
+            return
+        if not self._closed:
+            self._success = False
+            await self._finish('error', 'session timeout', success=False, code=1000)
+
+    async def _send_status(self, status, message=''):
+        if self._closed:
+            return
+        try:
+            await self.send(text_data=json.dumps({
+                'type': 'status',
+                'status': status,
+                'message': message or '',
+            }))
+        except Exception:
+            logger.debug('Failed to send terminal status frame', exc_info=True)
+
+    async def _finish(self, status, message='', success=True, code=1000):
+        if self._closed:
+            return
+        self._success = bool(success)
+        self._status_message = message or ''
+        await self._send_status(status, message)
+        self._closed = True
+        try:
+            await self.close(code=code, reason=(message or status)[:100])
+        except Exception:
+            logger.debug('Failed to close terminal WebSocket', exc_info=True)
+
+    @staticmethod
+    async def _cancel_task(task):
+        if task is None:
+            return
+        if not task.done():
+            task.cancel()
+        try:
+            await task
+        except (asyncio.CancelledError, Exception):
+            pass
+
+    async def disconnect(self, code=None):
+        self._ensure_state()
+        if self._cleanup_done:
+            return
+        self._cleanup_done = True
+        self._closed = True
+
+        await self._cancel_task(getattr(self, '_timeout_task', None))
+        await self._cancel_task(getattr(self, '_reader_task', None))
+
+        client, channel = self._client, self._channel
+        self._client = None
+        self._channel = None
+        if client is not None or channel is not None:
+            try:
+                await sync_to_async(
+                    _close_resources, thread_sensitive=False
+                )(client, channel)
+            except Exception:
+                logger.debug('Failed to close SSH terminal resources', exc_info=True)
+        await self._write_audit_log()
+
+    def _append_audit_output(self, data):
+        buffer = self._audit_output
+        buffer.extend(data)
+        if len(buffer) > AUDIT_BUFFER_BYTES:
+            del buffer[:-AUDIT_BUFFER_BYTES]
+
+    async def _write_audit_log(self):
+        if self._audit_written:
+            return
+        self._audit_written = True
+        user, server = self._user, self._server
+        if user is None or server is None:
+            return
+        try:
+            raw = bytes(self._audit_output[-AUDIT_BUFFER_BYTES:])
+            text = raw.decode('utf-8', errors='replace')[-AUDIT_OUTPUT_CHARS:]
+            excerpt = _redact_secrets(text)[-AUDIT_OUTPUT_CHARS:]
+            duration_ms = max(0, int((time.monotonic() - self._started) * 1000))
+            from .models import SshOperationLog
+
+            await sync_to_async(SshOperationLog.objects.create)(
+                user=user,
+                server=server,
+                server_snapshot='%s:%s' % (server.host, server.port),
+                command=AUDIT_COMMAND,
+                exit_code=0 if self._success else 1,
+                output_excerpt=excerpt,
+                duration_ms=duration_ms,
+                success=bool(self._success),
+                # 只保留票据前缀用于聚合；完整 ticket 不进入任何日志。
+                batch_id='terminal-' + str(self._ticket or '')[:8],
+            )
+        except Exception:
+            logger.warning('Failed to write SSH terminal audit log', exc_info=True)

@@ -1,6 +1,6 @@
 ﻿# 运维监控与 AI 能力集成指南
 
-作者：影子（Yingzi）　版本：v1.9　日期：2026-12-09
+作者：影子（Yingzi）　版本：v2.0　日期：2026-12-11
 
 ## 1. 结论（TL;DR）
 
@@ -198,3 +198,41 @@ arq myproject.arq_worker.WorkerSettings
 - `scope_node` 取值为后台「数据范围节点」（`sys_scope_node.code`）或 `LAYUIX_SCOPE_TREE` 中定义的节点编码；节点层级由 `LAYUIX_SCOPE_HIERARCHY` / `LAYUIX_SCOPE_TREE` 与节点表共同决定，详见 `RBAC3_GUIDE.md` 与 `CONFIG_REFERENCE.md` 第 3.1 节；
 - 服务器列表、详情、测试连接、日志查看与单机执行等查询统一经 `apply_scope_filter(queryset, request.user)` 过滤，字段解析优先级为 `LAYUIX_SCOPE_FIELDS` 注册表、再回退模型 `SCOPE_FIELD`：超级管理员、以及未配置任何生效角色 `scope_node` 的用户看到全量；配置了的普通用户只能看到自己角色节点及其按 `scope_depth` 展开的后代节点；角色节点全部失效时返回空结果，不会退回全量；
 - 存量服务器的 `scope_node` 为空，过滤不生效，行为与旧版本一致；需要按地域/团队隔离 SSH 目标机时，再为服务器和角色填写相同编码的节点。
+
+## 11. 后台内终端（3.1.51+）
+
+服务器列表点击「终端」后，在后台打开新 Tab（`/static/layui/pages/server-terminal.html?id=<服务器ID>`），使用 xterm.js 提供交互式 Shell。该方案由 Django Channels Consumer + Paramiko 实现，ASGI 服务器使用 Daphne；Daphne 在同一端口同时提供 HTTP 与 WebSocket，不需要另起独立 WS 进程。
+
+### 11.1 启动 Daphne
+
+示例工程需配置 `ASGI_APPLICATION = 'myproject.asgi.application'` 与 `CHANNEL_LAYERS`（如 `channels.layers.InMemoryChannelLayer`），然后通过 Daphne 启动：
+
+```bash
+daphne -b 0.0.0.0 -p 8000 myproject.asgi:application
+```
+
+Daphne 同端口处理页面请求与终端 WebSocket；生产环境放在反向代理后时，需确保代理转发 `Upgrade` / `Connection` 头。
+
+### 11.2 架构与数据流
+
+```text
+浏览器 xterm.js -> WebSocket /ws/ops/ssh/<id>/ -> Channels Consumer -> Paramiko -> SSH
+```
+
+1. 浏览器先 `POST /admin/api/ops/servers/<id>/terminal-ticket/`（需 `server:terminal` 权限且服务器在数据范围内）申请短期票据；票据有效期默认 60 秒（由 `LAYUIX_OPS_TERMINAL_TICKET_TTL_SECONDS` 控制，钳制 30–3600），缓存值绑定 `user_id`、`server_id`、`cols`、`rows` 与 `exp`。
+2. 响应只返回 `ticket`、`ws_url` 等字段，不含 `host`、`username`、`password` 或 `private_key`；`LAYUIX_OPS_TERMINAL_WS_BASE_URL` 留空时默认使用当前请求的 host 与协议（HTTP 对应 `ws://`，HTTPS 对应 `wss://`）生成 `ws(s)://<当前主机>/ws/ops/ssh/<server_id>/?ticket=<ticket>`，与页面共用 Daphne 的同一端口；也可用 `LAYUIX_OPS_TERMINAL_WS_BASE_URL` 覆盖基址。
+3. Channels Consumer 校验票据、用户权限与服务器范围后，由服务端通过 `Server.get_ssh_client()` / `resolve_credentials()` 解析凭据并建立 SSH 连接；凭据只在服务端解析，前端只收发 Base64 编码的 `input` / `resize` / `output` 消息，无法传入凭据。连接最长存活 `LAYUIX_OPS_TERMINAL_MAX_SECONDS` 秒（默认 3600）。
+4. 浏览器终端页的 xterm.js 与 xterm-addon-fit 通过 jsdelivr CDN 引入；内网环境无法访问公网 CDN 时，需自行替换页面中的静态资源地址。
+
+### 11.3 Origin 校验与跨域
+
+WebSocket 握手时，同源请求按**主机名**放行（页面与 WebSocket 由同一 Daphne 进程在同一端口提供）。其余 Origin 默认拒绝；确需跨域部署时，显式配置：
+
+```python
+LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS = (
+    'https://admin.example.com',
+    'https://ops.example.com',
+)
+```
+
+该配置支持逗号分隔字符串或字符串序列，元素为完整 Origin（scheme + host + port），修改后需重启 Daphne 进程。同源放行不会读取此配置，不要用它替代票据鉴权、权限与数据范围校验。

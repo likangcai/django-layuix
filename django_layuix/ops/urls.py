@@ -20,6 +20,8 @@ urlpatterns = [
     path('servers/<int:pk>/test/', views.server_test, name='ops_server_test'),
     path('servers/<int:pk>/log/', views.server_log, name='ops_server_log'),
     path('servers/<int:pk>/exec/', views.server_exec, name='ops_server_exec'),
+    path('servers/<int:pk>/terminal-ticket/', views.server_terminal_ticket,
+         name='ops_server_terminal_ticket'),
 
     # ARQ 定时任务
     path('scheduled-commands/', views.scheduled_command_list, name='ops_scheduled_list'),

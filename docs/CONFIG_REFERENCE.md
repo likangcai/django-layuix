@@ -1,8 +1,8 @@
 ﻿# 配置项参考
 
-作者：影子（Yingzi）　版本：v1.3　日期：2026-12-09
+作者：影子（Yingzi）　版本：v1.4　日期：2026-12-11
 
-适用版本：django-layuix 3.1.50+
+适用版本：django-layuix 3.1.51+
 
 ## 1. 配置来源与优先级
 
@@ -99,6 +99,10 @@
 | `LAYUIX_OPS_IDEMPOTENCY_TTL` | `300` | 批量执行幂等结果缓存秒数（30–3600） | `django_layuix\ops\views.py` |
 | `LAYUIX_OPS_LOG_ALLOWED_DIRS` | `'/var/log,/var/logs,/home,/data/logs,/opt/logs'` | 远程日志查看允许访问的目录白名单，逗号分隔字符串或序列；白名单外的路径与 `../` 穿越被拒绝 | `django_layuix\ops\views.py` |
 | `LAYUIX_OPS_SSH_OUTPUT_LIMIT` | `1048576` | SSH 命令输出总字节上限（钳制 1024–10485760），超出部分截断 | `django_layuix\ops\views.py` |
+| `LAYUIX_OPS_TERMINAL_WS_BASE_URL` | `''` | 自定义 WebSocket 基址（如 `wss://ops.example.com`）；留空时按当前请求的 host 与协议（`ws`/`wss`）拼接 `ws_url`，Daphne 与 HTTP 共用同一端口 | `django_layuix\ops\views.py` |
+| `LAYUIX_OPS_TERMINAL_TICKET_TTL_SECONDS` | `60` | 终端票据有效期（钳制 30–3600），缺省回退 `LAYUIX_STREAM_TICKET_TTL_SECONDS` | `django_layuix\ops\views.py` |
+| `LAYUIX_OPS_TERMINAL_MAX_SECONDS` | `3600` | 单个终端连接最长存活秒数（钳制 60–86400） | `django_layuix\ops\consumers.py` |
+| `LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS` | `()` | 显式放行的跨域 Origin，逗号分隔字符串或序列；同源（按主机名）默认放行 | `django_layuix\ops\terminal_tickets.py` |
 | `LAYUIX_MESSAGE_MAX_CONNECTIONS` | `100` | 推送连接池上限（硬上限 1000） | `django_layuix\rbac\message_push.py` |
 | `LAYUIX_MESSAGE_KEEPALIVE_CONNECTIONS` | `20` | 推送长连接保留数（硬上限 200） | `django_layuix\rbac\message_push.py` |
 | `LAYUIX_MESSAGE_KEEPALIVE_EXPIRY_SECONDS` | `30` | 长连接保活秒数 | `django_layuix\rbac\message_push.py` |

@@ -267,6 +267,11 @@ LAYUIX_OPS_ALLOWED_COMMANDS = ()
 LAYUIX_OPS_IDEMPOTENCY_TTL = 300
 LAYUIX_OPS_LOG_ALLOWED_DIRS = '/var/log,/var/logs,/home,/data/logs,/opt/logs'
 LAYUIX_OPS_SSH_OUTPUT_LIMIT = 1048576
+# 后台内终端（WebSocket）：票据有效期、连接上限与跨域放行（Daphne 同端口提供）
+LAYUIX_OPS_TERMINAL_WS_BASE_URL = ''
+LAYUIX_OPS_TERMINAL_TICKET_TTL_SECONDS = 60
+LAYUIX_OPS_TERMINAL_MAX_SECONDS = 3600
+LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS = ()
 LAYUIX_MESSAGE_MAX_CONNECTIONS = 100
 LAYUIX_MESSAGE_KEEPALIVE_CONNECTIONS = 20
 LAYUIX_MESSAGE_KEEPALIVE_EXPIRY_SECONDS = 30
@@ -279,3 +284,13 @@ LAYUIX_OIDC_FALLBACK_BASE_URL = 'http://localhost:8000'
 LAYUIX_JWT_CLOCK_SKEW_SECONDS = 60
 LAYUIX_STREAM_TICKET_TTL_SECONDS = 60
 OAUTH2_AUTH_CODE_EXPIRE_SECONDS = 600
+
+# ============================================================
+# ⑨ ASGI / Channels：用 Daphne 在同端口提供 HTTP 与 WebSSH WebSocket
+# ============================================================
+ASGI_APPLICATION = 'myproject.asgi.application'
+CHANNEL_LAYERS = {
+    'default': {
+        'BACKEND': 'channels.layers.InMemoryChannelLayer',
+    },
+}
