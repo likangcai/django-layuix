@@ -12565,3 +12565,19 @@ class FinalHardeningRegressionTests(TestCase):
         self.assertIn('from .server_views import', ops_views_source)
         self.assertIn('from .security import', ops_views_source)
         self.assertLess(len(ops_views_source.splitlines()), 120)
+
+
+class OpsWorkbenchToolbarTests(TestCase):
+    """统一运维工作台工具栏回归。"""
+
+    def test_add_server_button_is_bound_and_shortcuts_removed(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                  / 'server.html').read_text(encoding='utf-8')
+        self.assertIn('id="addServerBtn"', source)
+        self.assertIn(
+            "$('#addServerBtn').on('click', function () { openServerForm(null); });",
+            source,
+        )
+        self.assertNotIn('id="batchExecBtn"', source)
+        self.assertNotIn('id="automationBtn"', source)
