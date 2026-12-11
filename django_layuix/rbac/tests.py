@@ -13097,8 +13097,10 @@ class OpsBatchResultTableTests(SimpleTestCase):
                   / 'server.html').read_text(encoding='utf-8')
         for token in (
             'class="layui-form ops-form-grid ops-batch-form"',
-            '.ops-batch-form { grid-template-columns: minmax(0, 2fr) 160px auto;',
-            '.ops-batch-form .ops-field-full { grid-column: 1 / -1; }',
+            '.ops-batch-form { grid-template-columns: minmax(0, 1fr) 180px;',
+            'class="layui-form-item ops-batch-target"',
+            'class="layui-form-item ops-batch-timeout"',
+            'class="layui-form-item ops-batch-command"',
             'class="layui-form-item ops-batch-action"',
             'id="runBatchBtn"',
             'id="batchSummary"',
@@ -13113,6 +13115,9 @@ class OpsBatchResultTableTests(SimpleTestCase):
             with self.subTest(token=token):
                 self.assertIn(token, source)
         self.assertNotIn('<pre class="result" id="batchResult">', source)
+        self.assertNotIn(
+            '.ops-batch-form .ops-batch-action .layui-btn { min-width:', source
+        )
 
 
 class OpsListFilterTests(TestCase):
