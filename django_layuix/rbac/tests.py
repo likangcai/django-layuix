@@ -13069,3 +13069,30 @@ class DashboardRealtimeTests(SimpleTestCase):
         self.assertIn('if (realtimeStarted) return;', source)
         self.assertIn("new EventSource('/admin/api/rbac/system/info/stream/')", source)
         self.assertIn('setInterval(function()', source)
+
+
+class OpsBatchResultTableTests(SimpleTestCase):
+    """批量执行两行表单与结果列表契约回归。"""
+
+    def test_batch_form_uses_two_rows_and_result_table(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                  / 'server.html').read_text(encoding='utf-8')
+        for token in (
+            'class="layui-form ops-form-grid ops-batch-form"',
+            '.ops-batch-form { grid-template-columns: minmax(0, 2fr) 160px auto;',
+            '.ops-batch-form .ops-field-full { grid-column: 1 / -1; }',
+            'class="layui-form-item ops-batch-action"',
+            'id="runBatchBtn"',
+            'id="batchSummary"',
+            'id="batchResultTable"',
+            'lay-filter="batchResultTable"',
+            "table.on('tool(batchResultTable)'",
+            'function openBatchResultDetail',
+            'ops-batch-detail__warning',
+            "postApi('/admin/api/ops/batch-exec/'",
+            "$('.batch-srv:checked')",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, source)
+        self.assertNotIn('<pre class="result" id="batchResult">', source)

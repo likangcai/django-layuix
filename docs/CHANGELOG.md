@@ -17,6 +17,15 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.67] - 2026-12-11
+
+作者：影子（Yingzi）
+
+### 🎨 批量执行布局优化
+- 🟢 批量执行表单收敛为两行：第一行目标服务器，第二行执行命令、超时(秒)与执行按钮，减少纵向占用并对齐工作台其他 Tab
+- 🟢 执行结果由纯文本面板改为统一 Layui 列表，展示批次、服务器、命令、成功状态、退出码与耗时；操作列提供“详情”按钮查看完整 stdout/stderr、截断提示与执行元数据
+- 🟡 新增 `OpsBatchResultTableTests`，固化表单栅格、结果表格与详情入口契约；静态资源缓存版本同步到 3.1.67
+
 ## [3.1.66] - 2026-12-11
 
 作者：影子（Yingzi）

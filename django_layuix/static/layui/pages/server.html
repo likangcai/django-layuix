@@ -6,9 +6,9 @@
     <title>运维工作台 - 后台管理</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.66">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.66">
-    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.66">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.67">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.67">
+    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.67">
     <script>
         function syncParentTheme() {
             var themeMode = 'light';
@@ -82,7 +82,30 @@
         .ops-form-grid .ops-field-full { grid-column: 1 / -1; }
         .ops-form-grid .layui-form-label { width: 96px; padding: 9px 12px 9px 0; }
         .ops-form-grid .layui-input-block { margin-left: 96px; min-height: 36px; }
-        .ops-batch-actions { margin-top: 0; }
+        .ops-batch-form { grid-template-columns: minmax(0, 2fr) 160px auto; align-items: end; gap: 12px 16px; }
+        .ops-batch-form .ops-field-full { grid-column: 1 / -1; }
+        .ops-batch-form .ops-batch-action { margin-bottom: 0; }
+        .ops-batch-form .ops-batch-action .layui-btn { min-width: 88px; }
+        .ops-batch-result-wrap { border: 0; border-top: 1px solid var(--card-border); border-radius: 0; }
+        .ops-batch-detail { padding: 16px 20px 20px; }
+        .ops-batch-detail__meta {
+            display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px 16px; margin-bottom: 14px;
+        }
+        .ops-batch-detail__label { display: block; margin-bottom: 4px; color: var(--text-muted); font-size: 12px; }
+        .ops-batch-detail__value { display: block; color: var(--text-primary); font-size: 13px; overflow-wrap: anywhere; }
+        .ops-batch-detail__section { margin-top: 12px; }
+        .ops-batch-detail__warning {
+            margin-top: 10px; padding: 8px 10px; border-radius: 6px;
+            background: rgba(255, 184, 0, 0.12); color: var(--text-warning, #b8860b); font-size: 12px;
+        }
+        .ops-batch-detail pre.result {
+            margin: 4px 0 0; padding: 10px 12px; max-height: 220px; overflow: auto;
+            border: 1px solid var(--card-border); border-radius: 6px;
+            background: var(--bg-secondary); color: var(--text-secondary);
+            font-family: var(--ops-mono); font-size: 12px; line-height: 1.6;
+            white-space: pre-wrap; overflow-wrap: anywhere;
+        }
 
         /* 服务器多选：带边框的 chip/checklist 容器 */
         .ops-checklist, #schedServers {
@@ -130,18 +153,14 @@
         }
         .ops-panel-title .layui-icon { color: var(--primary-color); font-size: 14px; }
         .ops-empty-hint { color: var(--text-muted); font-size: 12px; font-weight: 400; }
-        pre.result {
-            margin: 0; padding: 12px 14px; min-height: 88px; max-height: 280px; overflow: auto;
-            background: var(--card-bg); color: var(--text-secondary);
-            font-family: var(--ops-mono); font-size: 12px; line-height: 1.6;
-            white-space: pre-wrap; overflow-wrap: anywhere;
-        }
-
         .auth-tag { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 500; }
         .auth-tag.password { background: rgba(30, 159, 255, 0.1); color: var(--primary-color); }
         .auth-tag.key { background: rgba(24, 144, 255, 0.1); color: var(--primary-color); }
 
-        @media (max-width: 860px) { .ops-form-grid { grid-template-columns: minmax(0, 1fr); } }
+        @media (max-width: 860px) {
+            .ops-form-grid, .ops-batch-form { grid-template-columns: minmax(0, 1fr); }
+            .ops-batch-detail__meta { grid-template-columns: minmax(0, 1fr); }
+        }
         @media (max-width: 768px) {
             .page-container { padding: 16px; }
             .ops-workbench-header.layui-card-header { flex-wrap: wrap; }
@@ -203,7 +222,7 @@
                     <!-- 批量执行 -->
                     <div class="layui-tab-item" data-tab-panel="batch">
                         <div class="ops-section">
-                            <div class="layui-form ops-form-grid">
+                            <div class="layui-form ops-form-grid ops-batch-form">
                                 <div class="layui-form-item ops-field-full">
                                     <span class="layui-form-label" id="serverChecksLabel">目标服务器</span>
                                     <div class="layui-input-block">
@@ -218,13 +237,18 @@
                                     <label class="layui-form-label" for="batchTimeout">超时(秒)</label>
                                     <div class="layui-input-block"><input id="batchTimeout" type="number" class="layui-input" value="30" min="1" max="300"></div>
                                 </div>
-                            </div>
-                            <div class="data-toolbar ops-batch-actions">
-                                <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="runBatchBtn">执行</button>
+                                <div class="layui-form-item ops-batch-action">
+                                    <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="runBatchBtn">执行</button>
+                                </div>
                             </div>
                             <section class="ops-result-panel" aria-label="执行结果">
-                                <div class="ops-panel-head"><h3 class="ops-panel-title"><i class="layui-icon layui-icon-console"></i>执行结果</h3></div>
-                                <pre class="result" id="batchResult"><span class="ops-empty-hint">结果将显示在这里。</span></pre>
+                                <div class="ops-panel-head">
+                                    <h3 class="ops-panel-title"><i class="layui-icon layui-icon-console"></i>执行结果</h3>
+                                    <span class="ops-empty-hint" id="batchSummary">暂无执行记录</span>
+                                </div>
+                                <div class="ops-table-wrap ops-batch-result-wrap">
+                                    <table id="batchResultTable" lay-filter="batchResultTable"></table>
+                                </div>
                             </section>
                         </div>
                     </div>
@@ -379,8 +403,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.66"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.66"></script>
+<script src="/static/layui/js/common.js?v=3.1.67"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.67"></script>
 <script>
 inheritTheme();
 
@@ -780,20 +804,107 @@ layui.use(['table', 'form', 'layer', 'element'], function(){
     }
     loadServers(renderChecks);
 
-    $('#runBatchBtn').on('click',function(){
-        var ids=$('.batch-srv:checked').map(function(){return Number(this.value);}).get();
-        var cmd=$('#batchCommand').val().trim();
-        if(!ids.length){layer.msg('请选择服务器',{icon:2});return;}
-        if(!cmd){layer.msg('请输入命令',{icon:2});return;}
-        var $btn=$(this);$btn.prop('disabled',true);
-        $('#batchResult').text('执行中...');
-        var timeout=Number($('#batchTimeout').val())||30;
-        var batchPayload={server_ids:ids,command:cmd,timeout:timeout};batchPayload.request_id=opsIdempotencyKey(batchPayload);postApi('/admin/api/ops/batch-exec/',batchPayload,function(res){
-        $btn.prop('disabled',false);
-        if(res.code!==200){$('#batchResult').text(res.msg||'执行失败');return;}
-        var d=res.data;
-        $('#batchResult').text('批次 '+d.batch_id+' | 成功 '+d.success+'/'+d.total+'\n\n'+d.results.map(function(r){return (r.success?'[OK] ':'[FAIL] ')+r.server_name+' (exit '+r.exit_code+')\n'+(r.output||r.error||'');}).join('\n---\n'));
-        },Math.max(30000, timeout*1000+10000));
+    var batchTableReady = false;
+
+    function openBatchResultDetail(row) {
+        const meta = [
+            ['批次', row.batch_id || '-'],
+            ['服务器', row.server_name || '-'],
+            ['命令', row.command || '-'],
+            ['超时', (row.timeout || 30) + ' 秒'],
+            ['退出码', row.exit_code == null ? '-' : row.exit_code],
+            ['状态', row.success ? I18N.trSource('成功') : I18N.trSource('失败')],
+            ['耗时', (row.duration_ms || 0) + ' ms']
+        ].map(function(item) {
+            return '<div><span class="ops-batch-detail__label">' + esc(item[0]) + '</span>'
+                + '<span class="ops-batch-detail__value">' + esc(item[1]) + '</span></div>';
+        }).join('');
+        const warning = row.truncated
+            ? '<div class="ops-batch-detail__warning">' + I18N.trSource('输出已达到服务端限制并被截断，完整内容请到目标服务器查看。') + '</div>'
+            : '';
+        const content = '<div class="ops-batch-detail">'
+            + '<div class="ops-batch-detail__meta">' + meta + '</div>'
+            + '<section class="ops-batch-detail__section"><span class="ops-batch-detail__label">' + I18N.trSource('标准输出') + '</span>'
+            + '<pre class="result">' + esc(row.output || I18N.trSource('（无）')) + '</pre></section>'
+            + '<section class="ops-batch-detail__section"><span class="ops-batch-detail__label">' + I18N.trSource('错误输出') + '</span>'
+            + '<pre class="result">' + esc(row.error || I18N.trSource('（无）')) + '</pre></section>'
+            + warning + '</div>';
+        LayuiUI.dialog({
+            type: 1,
+            title: I18N.trSource('执行详情') + ' · ' + esc(row.server_name || ''),
+            area: ['720px', '80vh'],
+            content: content
+        });
+    }
+
+    function renderBatchResults(rows, summary) {
+        $('#batchSummary').text(summary || I18N.trSource('暂无执行记录'));
+        const cols = [[
+            {field: 'batch_id', title: I18N.trSource('批次'), width: 160},
+            {field: 'server_name', title: I18N.trSource('服务器'), width: 150},
+            {field: 'command', title: I18N.trSource('命令'), minWidth: 200},
+            {field: 'success', title: I18N.trSource('成功'), width: 90, templet: function(d) {
+                return d.success
+                    ? '<span class="layui-badge layui-bg-green">' + I18N.trSource('是') + '</span>'
+                    : '<span class="layui-badge layui-bg-red">' + I18N.trSource('否') + '</span>';
+            }},
+            {field: 'exit_code', title: I18N.trSource('退出码'), width: 90},
+            {field: 'duration_ms', title: I18N.trSource('耗时(ms)'), width: 110},
+            {fixed: 'right', title: t('common.operation'), width: 90, templet: function() {
+                return LayuiUI.rowActions([{event: 'detail', label: t('common.view'), className: 'layui-btn-primary'}]);
+            }}
+        ]];
+        if (batchTableReady) {
+            table.reload('batchResultTable', {data: rows});
+            return;
+        }
+        renderStandardTable({
+            elem: '#batchResultTable', id: 'batchResultTable',
+            data: rows, cols: cols, page: false, defaultToolbar: []
+        });
+        batchTableReady = true;
+    }
+    renderBatchResults([], I18N.trSource('暂无执行记录'));
+
+    $('#runBatchBtn').on('click', function() {
+        const ids = $('.batch-srv:checked').map(function() { return Number(this.value); }).get();
+        const cmd = $('#batchCommand').val().trim();
+        if (!ids.length) { layer.msg('请选择服务器', {icon: 2}); return; }
+        if (!cmd) { layer.msg('请输入命令', {icon: 2}); return; }
+        const $btn = $(this);
+        $btn.prop('disabled', true);
+        $('#batchSummary').text(I18N.trSource('执行中...'));
+        const timeout = Number($('#batchTimeout').val()) || 30;
+        const batchPayload = {server_ids: ids, command: cmd, timeout: timeout};
+        batchPayload.request_id = opsIdempotencyKey(batchPayload);
+        postApi('/admin/api/ops/batch-exec/', batchPayload, function(res) {
+            $btn.prop('disabled', false);
+            if (res.code !== 200) {
+                const message = res.msg || I18N.trSource('执行失败');
+                $('#batchSummary').text(message);
+                layer.msg(message, {icon: 2});
+                return;
+            }
+            const data = res.data || {};
+            const items = (data.results || []).map(function(item, index) {
+                return Object.assign({}, item, {
+                    id: item.server_id || index + 1,
+                    batch_id: data.batch_id || '',
+                    command: cmd,
+                    timeout: timeout
+                });
+            });
+            renderBatchResults(
+                items,
+                I18N.trSource('批次') + ' ' + (data.batch_id || '-')
+                    + ' · ' + I18N.trSource('成功') + ' ' + (data.success || 0)
+                    + '/' + (data.total || items.length)
+            );
+        }, Math.max(30000, timeout * 1000 + 10000));
+    });
+
+    table.on('tool(batchResultTable)', function(obj) {
+        if (obj.event === 'detail') openBatchResultDetail(obj.data);
     });
 
     renderServerTable({elem:'#auditTable',cols:[[{field:'create_time',title:'时间',width:170},{field:'operator',title:'操作人',width:110},{field:'server',title:'服务器',width:160},{field:'command',title:'命令',minWidth:220},{field:'exit_code',title:'退出码',width:90},{field:'duration_ms',title:'耗时(ms)',width:100},{field:'success',title:'成功',width:80,templet:function(d){return d.success?'<span class="layui-badge layui-bg-green">'+I18N.trSource('是')+'</span>':'<span class="layui-badge layui-bg-red">'+I18N.trSource('否')+'</span>';}},{fixed:'right',title:t('common.operation'),width:90,templet:function(d){var actions=[{event:'detail',label:t('common.view'),className:'layui-btn-primary'}];return LayuiUI.rowActions(actions,d);}}]],url:'/admin/api/ops/ssh-logs/',page:true,limit:20});
