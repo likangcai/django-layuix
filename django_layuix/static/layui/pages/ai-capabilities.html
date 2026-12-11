@@ -7,9 +7,9 @@
     <title>AI 能力 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.60">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.60">
-    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.60">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.62">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.62">
+    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.62">
     <script>
         (function () {
             var mode = 'light';
@@ -37,54 +37,75 @@
         .layui-card-header { border-bottom: 1px solid var(--card-border); }
         .ai-page-title { display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; color: var(--text-primary); }
         .ai-page-desc { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
-        .ai-resource-panel { min-height: 260px; }
-        .resource-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; padding: 4px 0; }
-        .resource-toolbar__heading h2 { margin: 0; font-size: 1rem; font-weight: 600; color: var(--text-primary); }
-        .resource-toolbar__heading p { margin: 4px 0 0; font-size: 0.75rem; color: var(--text-secondary); }
-        .ai-row-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-        .ai-tag { display: inline-block; max-width: 100%; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; line-height: 1.5; color: var(--text-secondary); background: var(--bg-secondary); border: 1px solid var(--border-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
-        .ai-tag--active { color: var(--success-color); border-color: var(--success-color); }
-        .ai-tag--inactive, .ai-tag--muted { color: var(--text-muted); }
-        .ai-tag--category, .ai-tag--stdio { color: var(--primary-color); border-color: var(--primary-color); background: var(--primary-light-bg, var(--bg-secondary)); }
-        .ai-tag--http { color: var(--warning-color); border-color: var(--warning-color); background: var(--bg-secondary); }
-        .ai-resource-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 40px 16px; text-align: center; color: var(--text-secondary); border: 1px dashed var(--border-color); border-radius: 12px; background: var(--card-bg); }
-        .ai-resource-empty strong { color: var(--text-primary); font-size: 0.875rem; }
-        .ai-resource-empty small { color: var(--text-muted); font-size: 0.75rem; }
-        .ai-resource-empty__icon { font-size: 24px; line-height: 1; color: var(--primary-color); }
-        .prompt-table { display: flex; flex-direction: column; gap: 8px; }
-        .prompt-table__head, .prompt-row { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(110px, 0.9fr) minmax(80px, 0.65fr) minmax(180px, 2fr) minmax(64px, 0.5fr) minmax(190px, 1.1fr); gap: 12px; align-items: center; }
-        .prompt-table__head { padding: 8px 14px; font-size: 0.75rem; font-weight: 600; color: var(--text-secondary); background: var(--bg-secondary); border: 1px solid var(--card-border); border-radius: 8px; }
-        .prompt-row { padding: 14px; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 10px; box-shadow: var(--shadow-sm); transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease; }
-        .prompt-row:hover { border-color: var(--primary-color); box-shadow: var(--shadow-md, var(--shadow-sm)); transform: translateY(-1px); }
-        .prompt-row__name { font-weight: 600; overflow-wrap: anywhere; }
-        .prompt-row__code code, .mcp-card__code { font-size: 0.75rem; color: var(--text-secondary); overflow-wrap: anywhere; }
-        .prompt-row__content { display: -webkit-box; max-height: 3em; overflow: hidden; font-size: 0.8125rem; line-height: 1.5; color: var(--text-secondary); -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-        .skill-list, .mcp-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
-        .skill-card { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px; padding: 16px; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 12px; box-shadow: var(--shadow-sm); transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease; }
-        .skill-card:hover, .mcp-card:hover { border-color: var(--primary-color); box-shadow: var(--shadow-md, var(--shadow-sm)); transform: translateY(-1px); }
-        .skill-card__order { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 10px; background: var(--primary-light-bg, var(--bg-secondary)); color: var(--primary-color); font-size: 1rem; font-weight: 700; }
-        .skill-card__title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-        .skill-card__title h3, .mcp-card__title h3 { margin: 0; font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; }
-        .skill-card__title code { font-size: 0.75rem; color: var(--text-secondary); }
-        .skill-card__prompt { display: -webkit-box; margin: 8px 0; overflow: hidden; font-size: 0.8125rem; line-height: 1.6; color: var(--text-secondary); -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-        .skill-card__config, .mcp-card__meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-        .skill-card__actions, .mcp-card__actions { justify-content: flex-end; padding-top: 8px; border-top: 1px solid var(--card-border); }
-        .mcp-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 12px; box-shadow: var(--shadow-sm); transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease; }
-        .mcp-card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-        .mcp-card__title { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-        .mcp-card__endpoint { padding: 10px 12px; background: var(--bg-secondary); border: 1px solid var(--card-border); border-radius: 8px; }
-        .mcp-card__endpoint-label { display: block; margin-bottom: 4px; font-size: 0.75rem; color: var(--text-muted); }
-        .mcp-card__endpoint code { display: block; font-size: 0.8125rem; color: var(--text-primary); overflow-wrap: anywhere; }
-        .ai-form-hint { margin-bottom: 14px; padding: 10px 12px; background: var(--bg-secondary); border: 1px solid var(--card-border); border-radius: 8px; color: var(--text-secondary); font-size: 0.8125rem; line-height: 1.5; }
-        .ai-resource-form .layui-form-label { width: 110px; padding: 9px 12px 9px 0; }
-        .ai-resource-form .layui-input-block { margin-left: 130px; }
-        .ai-resource-form textarea { min-height: 96px; font-family: inherit; }
-        .ai-resource-form textarea[name="config"], .ai-resource-form textarea[name="headers"], .ai-resource-form textarea[name="env"] { font-family: monospace; font-size: 0.8125rem; }
+        .cap-panel { display: flex; flex-direction: column; gap: 16px; min-height: 260px; }
+        .cap-hero { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+        .cap-hero__title { margin: 0; font-size: 1.125rem; font-weight: 600; color: var(--text-primary); }
+        .cap-hero__lead { margin: 5px 0 0; font-size: 0.8rem; line-height: 1.5; color: var(--text-secondary); }
+        .cap-hero__actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+        .cap-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+        .cap-stat { padding: 14px 16px; background: var(--card-bg); border: 1px solid var(--card-border); border-left: 3px solid var(--primary-color); border-radius: 10px; box-shadow: var(--shadow-sm); }
+        .cap-stat__label { margin: 0; font-size: 0.75rem; color: var(--text-secondary); }
+        .cap-stat__value { margin: 6px 0 0; font-size: 1.5rem; font-weight: 700; line-height: 1.2; color: var(--text-primary); }
+        .cap-stat__hint { margin: 4px 0 0; font-size: 0.72rem; color: var(--text-muted); }
+        .cap-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; padding: 14px; background: var(--bg-secondary); border: 1px solid var(--card-border); border-radius: 10px; }
+        .cap-filter { display: flex; flex-direction: column; gap: 6px; min-width: 160px; }
+        .cap-filter--grow { flex: 1 1 220px; }
+        .cap-filter__label { font-size: 0.75rem; color: var(--text-secondary); }
+        .cap-filter__control { width: 100%; }
+        .cap-filter__actions { display: flex; gap: 8px; margin-left: auto; }
+        .cap-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+        .cap-tab { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 1px solid var(--border-color); border-radius: 999px; background: var(--card-bg); color: var(--text-secondary); font-size: 0.8rem; cursor: pointer; transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease; }
+        .cap-tab:hover { border-color: var(--primary-color); color: var(--primary-color); }
+        .cap-tab--active { border-color: var(--primary-color); color: var(--primary-color); background: var(--primary-light-bg, var(--bg-secondary)); font-weight: 600; }
+        .cap-tab__count { min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--bg-secondary); color: var(--text-muted); font-size: 0.7rem; text-align: center; }
+        .cap-card__actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        .cap-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+        .cap-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 12px; box-shadow: var(--shadow-sm); transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease; }
+        .cap-card--interactive { cursor: pointer; }
+        .cap-card:hover { border-color: var(--primary-color); box-shadow: var(--shadow-md, var(--shadow-sm)); transform: translateY(-1px); }
+        .cap-card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+        .cap-card__title { min-width: 0; }
+        .cap-card__title h3 { margin: 0; font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; color: var(--text-primary); }
+        .cap-card__subtitle { margin: 4px 0 0; font-size: 0.75rem; color: var(--text-muted); overflow-wrap: anywhere; }
+        .cap-card__order { display: flex; flex: 0 0 44px; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 10px; background: var(--primary-light-bg, var(--bg-secondary)); color: var(--primary-color); font-size: 1rem; font-weight: 700; }
+        .cap-card__body { display: flex; flex-direction: column; gap: 8px; flex: 1 1 auto; }
+        .cap-card__excerpt { display: -webkit-box; margin: 0; overflow: hidden; font-size: 0.8125rem; line-height: 1.6; color: var(--text-secondary); -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+        .cap-card__meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+        .cap-card__footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 10px; border-top: 1px solid var(--card-border); }
+        .cap-card__endpoint { padding: 10px 12px; background: var(--bg-secondary); border: 1px solid var(--card-border); border-radius: 8px; }
+        .cap-card__endpoint-label { display: block; margin-bottom: 4px; font-size: 0.72rem; color: var(--text-muted); }
+        .cap-card__endpoint code { display: block; font-size: 0.8125rem; color: var(--text-primary); overflow-wrap: anywhere; }
+        .cap-tag { display: inline-block; max-width: 100%; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; line-height: 1.5; color: var(--text-secondary); background: var(--bg-secondary); border: 1px solid var(--border-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+        .cap-tag--active { color: var(--success-color); border-color: var(--success-color); }
+        .cap-tag--inactive, .cap-tag--muted { color: var(--text-muted); }
+        .cap-tag--category, .cap-tag--stdio { color: var(--primary-color); border-color: var(--primary-color); background: var(--primary-light-bg, var(--bg-secondary)); }
+        .cap-tag--http { color: var(--warning-color); border-color: var(--warning-color); background: var(--bg-secondary); }
+        .cap-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 40px 16px; text-align: center; color: var(--text-secondary); border: 1px dashed var(--border-color); border-radius: 12px; background: var(--card-bg); }
+        .cap-empty strong { color: var(--text-primary); font-size: 0.875rem; }
+        .cap-empty small { color: var(--text-muted); font-size: 0.75rem; }
+        .cap-empty__icon { font-size: 24px; line-height: 1; color: var(--primary-color); }
+        .cap-guide { display: grid; grid-template-columns: minmax(180px, 0.6fr) minmax(0, 1.4fr); gap: 16px; padding: 16px; background: var(--bg-secondary); border: 1px solid var(--card-border); border-radius: 12px; }
+        .cap-guide__title { margin: 0; font-size: 0.95rem; font-weight: 600; color: var(--text-primary); }
+        .cap-guide__lead { margin: 6px 0 0; font-size: 0.78rem; color: var(--text-secondary); }
+        .cap-guide__list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin: 0; padding-left: 18px; color: var(--text-secondary); font-size: 0.8125rem; line-height: 1.6; }
+        .cap-detail { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px; background: var(--card-bg); color: var(--text-primary); }
+        .cap-detail__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+        .cap-detail__head h3 { margin: 0; font-size: 1rem; }
+        .cap-detail__meta { display: flex; flex-wrap: wrap; gap: 6px; }
+        .cap-detail__section { padding: 12px; background: var(--bg-secondary); border: 1px solid var(--card-border); border-radius: 8px; }
+        .cap-detail__label { display: block; margin-bottom: 6px; font-size: 0.75rem; color: var(--text-muted); }
+        .cap-detail__pre { max-height: 46vh; margin: 0; overflow: auto; white-space: pre-wrap; word-break: break-word; font-family: monospace; font-size: 0.8125rem; line-height: 1.6; color: var(--text-primary); }
+        .cap-form__hint { margin-bottom: 14px; padding: 10px 12px; background: var(--bg-secondary); border: 1px solid var(--card-border); border-radius: 8px; color: var(--text-secondary); font-size: 0.8125rem; line-height: 1.5; }
+        .cap-form__static { margin: 0; padding: 9px 0; color: var(--text-secondary); font-size: 0.8125rem; }
+        .cap-form .layui-form-label { width: 110px; padding: 9px 12px 9px 0; }
+        .cap-form .layui-input-block { margin-left: 130px; }
+        .cap-form textarea { min-height: 96px; font-family: inherit; }
+        .cap-form textarea[name="config"], .cap-form textarea[name="headers"], .cap-form textarea[name="env"] { font-family: monospace; font-size: 0.8125rem; }
         .layui-form-item [title] { cursor: help; }
-        .ai-resource-panel :focus-visible, .ai-resource-form :focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+        .cap-panel :focus-visible, .cap-form :focus-visible, .cap-detail :focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
         @media (prefers-reduced-motion: reduce) {
-            .prompt-row, .skill-card, .mcp-card { transition: none; }
-            .prompt-row:hover, .skill-card:hover, .mcp-card:hover { transform: none; }
+            .cap-tab, .cap-card { transition: none; }
+            .cap-card:hover { transform: none; }
         }
 
         .provider-tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 500; }
@@ -107,13 +128,15 @@
         @media (max-width: 768px) {
             .page-container { padding: 16px; }
             .data-toolbar .data-keyword { width: 100%; }
-            .resource-toolbar { flex-direction: column; align-items: stretch; }
-            .prompt-table__head { display: none; }
-            .prompt-row { grid-template-columns: 1fr; gap: 8px; }
-            .prompt-row__content { max-height: none; display: block; }
-            .ai-row-actions, .skill-card__actions, .mcp-card__actions { justify-content: flex-start; }
-            .ai-resource-form .layui-form-label { width: 100%; padding: 0 0 6px; text-align: left; }
-            .ai-resource-form .layui-input-block { margin-left: 0; }
+            .cap-hero { flex-direction: column; }
+            .cap-hero__actions { justify-content: flex-start; }
+            .cap-filters { flex-direction: column; align-items: stretch; }
+            .cap-filter, .cap-filter--grow { width: 100%; min-width: 0; }
+            .cap-filter__actions { margin-left: 0; }
+            .cap-card__actions, .cap-card__footer { justify-content: flex-start; }
+            .cap-guide { grid-template-columns: 1fr; }
+            .cap-form .layui-form-label { width: 100%; padding: 0 0 6px; text-align: left; }
+            .cap-form .layui-input-block { margin-left: 0; }
         }
     </style>
 </head>
@@ -123,16 +146,15 @@
         <div class="layui-card-header">
             <div>
                 <div class="ai-page-title"><i class="layui-icon layui-icon-light" style="color:var(--primary-color);"></i> <span data-i18n="aiCapabilities.title">AI 能力</span></div>
-                <div class="ai-page-desc" data-i18n="aiCapabilities.pageDesc">在一个页面管理模型配置、提示词、Skill 技能与 MCP 客户端，模型配置可作为其他能力的后端。</div>
+                <div class="ai-page-desc">在一个页面管理模型配置、Skill 技能与 MCP 客户端，模型配置可作为其他能力的后端。</div>
             </div>
         </div>
         <div class="layui-card-body">
             <div class="layui-tab layui-tab-card" lay-filter="capTab">
                 <ul class="layui-tab-title">
-                    <li class="layui-this" data-tab="config"><span data-i18n="aiCapabilities.tab.config">模型配置</span></li>
-                    <li data-tab="prompts">提示词</li>
-                    <li data-tab="skills">Skill 技能</li>
-                    <li data-tab="mcp-servers">MCP 客户端</li>
+                    <li class="layui-this" data-tab="config" lay-id="config"><span data-i18n="aiCapabilities.tab.config">模型配置</span></li>
+                    <li data-tab="skills" lay-id="skills">Skill 技能</li>
+                    <li data-tab="mcp-servers" lay-id="mcp-servers">MCP 客户端</li>
                 </ul>
                 <div class="layui-tab-content">
                     <div class="layui-tab-item layui-show">
@@ -145,39 +167,78 @@
                         <table id="aiConfigTable" lay-filter="aiConfigTable"></table>
                     </div>
                     <div class="layui-tab-item">
-                        <section class="ai-resource-panel" aria-labelledby="promptPanelTitle">
-                            <div class="resource-toolbar">
-                                <div class="resource-toolbar__heading">
-                                    <h2 id="promptPanelTitle">提示词库</h2>
-                                    <p>管理可复用提示词模板，支持变量占位符与渲染预览。</p>
+                        <section class="cap-panel" aria-labelledby="skillPanelTitle">
+                            <header class="cap-hero">
+                                <div>
+                                    <h2 class="cap-hero__title" id="skillPanelTitle">技能库</h2>
+                                    <p class="cap-hero__lead">按分类浏览可注入会话的技能；分类优先取配置 category，否则按 code 前缀推断。</p>
                                 </div>
-                                <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" data-add="prompts" data-permission="ai_config:add" title="新增提示词模板">{{ t('common.add') }} 提示词</button>
-                            </div>
-                            <div class="prompt-table" id="grid-prompts" role="list" aria-label="提示词列表"></div>
+                                <div class="cap-hero__actions">
+                                    <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" data-add="skills" data-permission="ai_config:add" title="新建技能">新建技能</button>
+                                </div>
+                            </header>
+                            <div class="cap-stat-grid" id="stats-skills" aria-label="技能统计"></div>
+                            <div class="cap-tabs" id="skillTabs" role="tablist" aria-label="技能分类"></div>
+                            <form class="cap-filters" id="filter-skills" aria-label="技能筛选">
+                                <label class="cap-filter cap-filter--grow">
+                                    <span class="cap-filter__label">关键字</span>
+                                    <input type="search" id="skillKeyword" class="layui-input cap-filter__control" placeholder="搜索名称、标识或提示词" autocomplete="off">
+                                </label>
+                                <div class="cap-filter__actions">
+                                    <button type="button" id="skillReset" class="layui-btn layui-btn-sm layui-btn-primary">重置</button>
+                                    <button type="button" id="skillQuery" class="layui-btn layui-btn-sm">查询</button>
+                                </div>
+                            </form>
+                            <div class="cap-grid" id="grid-skills" role="list" aria-label="技能列表"></div>
                         </section>
                     </div>
                     <div class="layui-tab-item">
-                        <section class="ai-resource-panel" aria-labelledby="skillPanelTitle">
-                            <div class="resource-toolbar">
-                                <div class="resource-toolbar__heading">
-                                    <h2 id="skillPanelTitle">Skill 技能</h2>
-                                    <p>按排序展示可注入会话的技能说明与参数配置。</p>
+                        <section class="cap-panel" aria-labelledby="mcpPanelTitle">
+                            <header class="cap-hero">
+                                <div>
+                                    <h2 class="cap-hero__title" id="mcpPanelTitle">MCP 服务市场</h2>
+                                    <p class="cap-hero__lead">配置 STDIO 命令或 HTTP/SSE 服务；分类按 transport 统计，摘要取 description。</p>
                                 </div>
-                                <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" data-add="skills" data-permission="ai_config:add" title="新增 Skill 技能">{{ t('common.add') }} 技能</button>
-                            </div>
-                            <div class="skill-list" id="grid-skills" role="list" aria-label="技能列表"></div>
-                        </section>
-                    </div>
-                    <div class="layui-tab-item">
-                        <section class="ai-resource-panel" aria-labelledby="mcpPanelTitle">
-                            <div class="resource-toolbar">
-                                <div class="resource-toolbar__heading">
-                                    <h2 id="mcpPanelTitle">MCP 客户端</h2>
-                                    <p>配置 STDIO 命令或 HTTP/SSE 服务地址及连接参数。</p>
+                                <div class="cap-hero__actions">
+                                    <button type="button" id="mcpImportBtn" class="layui-btn layui-btn-sm layui-btn-primary" data-permission="ai_config:add" title="从 JSON 文件导入 MCP 配置">导入</button>
+                                    <button type="button" id="mcpRefreshBtn" class="layui-btn layui-btn-sm layui-btn-primary" data-permission="ai_config:view" title="刷新 MCP 列表">刷新</button>
+                                    <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" data-add="mcp-servers" data-permission="ai_config:add" title="新建 MCP 客户端">新建 MCP</button>
+                                    <input type="file" id="mcpImportInput" accept="application/json,.json" hidden>
                                 </div>
-                                <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" data-add="mcp-servers" data-permission="ai_config:add" title="新增 MCP 客户端">{{ t('common.add') }} MCP</button>
-                            </div>
-                            <div class="mcp-list" id="grid-mcp-servers" role="list" aria-label="MCP 客户端列表"></div>
+                            </header>
+                            <div class="cap-stat-grid" id="stats-mcp" aria-label="MCP 统计"></div>
+                            <div class="cap-tabs" id="mcpTabs" role="tablist" aria-label="MCP 分类"></div>
+                            <form class="cap-filters" id="filter-mcp" aria-label="MCP 筛选">
+                                <label class="cap-filter cap-filter--grow">
+                                    <span class="cap-filter__label">名称</span>
+                                    <input type="search" id="mcpKeyword" class="layui-input cap-filter__control" placeholder="搜索名称或标识" autocomplete="off">
+                                </label>
+                                <label class="cap-filter">
+                                    <span class="cap-filter__label">分类/传输</span>
+                                    <select id="mcpTransport" class="cap-filter__control"><option value="">全部类型</option><option value="stdio">STDIO</option><option value="http">HTTP/SSE</option></select>
+                                </label>
+                                <label class="cap-filter">
+                                    <span class="cap-filter__label">状态</span>
+                                    <select id="mcpStatus" class="cap-filter__control"><option value="">全部状态</option><option value="active">已启用</option><option value="inactive">未启用</option></select>
+                                </label>
+                                <div class="cap-filter__actions">
+                                    <button type="button" id="mcpReset" class="layui-btn layui-btn-sm layui-btn-primary">重置</button>
+                                    <button type="button" id="mcpQuery" class="layui-btn layui-btn-sm">查询</button>
+                                </div>
+                            </form>
+                            <div class="cap-grid" id="grid-mcp-servers" role="list" aria-label="MCP 客户端列表"></div>
+                            <footer class="cap-guide" id="mcpGuide">
+                                <div>
+                                    <h3 class="cap-guide__title">使用指南</h3>
+                                    <p class="cap-guide__lead">从左侧菜单进入会话能力配置后，客户端会自动加载已启用的 MCP 服务。</p>
+                                </div>
+                                <ol class="cap-guide__list">
+                                    <li>STDIO 类型需填写启动命令，命令中的路径以运行服务的机器为准。</li>
+                                    <li>HTTP/SSE 类型需填写可访问的服务地址，并按实际情况设置超时秒数。</li>
+                                    <li>请求头与环境变量不明文回显；编辑时留空表示不修改，填 &#123;&#125; 表示清空。</li>
+                                    <li>导入文件支持数组或 &#123;"list":[...]&#125; 结构，只会写入后端已存在的字段。</li>
+                                </ol>
+                            </footer>
                         </section>
                     </div>
                 </div>
@@ -186,36 +247,9 @@
     </div>
 </div>
 
-<script type="text/html" id="promptFormTpl">
-    <form class="layui-form admin-dialog-form ai-resource-form" lay-filter="promptForm">
-        <div class="ai-form-hint">提示词支持 &#123;&#123;变量名&#125;&#125; 占位符，保存后可点击“预览渲染”验证变量替换。</div>
-        <input type="hidden" name="id">
-        <div class="layui-form-item">
-            <label class="layui-form-label">提示词名称</label>
-            <div class="layui-input-block"><input name="name" required class="layui-input" placeholder="例如：日志分析助手" title="提示词的可读名称"></div>
-        </div>
-        <div class="layui-form-item">
-            <label class="layui-form-label">标识</label>
-            <div class="layui-input-block"><input name="code" required class="layui-input" placeholder="例如：log-analysis" title="全局唯一标识"></div>
-        </div>
-        <div class="layui-form-item">
-            <label class="layui-form-label">分类</label>
-            <div class="layui-input-block"><input name="category" class="layui-input" value="general" placeholder="general" title="用于归类提示词"></div>
-        </div>
-        <div class="layui-form-item">
-            <label class="layui-form-label">提示词内容</label>
-            <div class="layui-input-block"><textarea name="content" required rows="8" class="layui-textarea" placeholder="支持 &#123;&#123;变量名&#125;&#125;" title="提示词正文，支持变量占位符"></textarea></div>
-        </div>
-        <div class="layui-form-item">
-            <label class="layui-form-label">启用</label>
-            <div class="layui-input-block"><input type="checkbox" name="is_active" lay-skin="switch" lay-text="是|否" checked title="停用后不参与能力调用"></div>
-        </div>
-    </form>
-</script>
-
 <script type="text/html" id="skillFormTpl">
-    <form class="layui-form admin-dialog-form ai-resource-form" lay-filter="skillForm">
-        <div class="ai-form-hint">技能提示词会注入 AI 会话；配置必须使用 JSON 对象格式。</div>
+    <form class="layui-form cap-form" lay-filter="skillForm">
+        <div class="cap-form__hint">技能提示词会注入 AI 会话；配置必须使用 JSON 对象格式，可在 config.category 中声明分类。</div>
         <input type="hidden" name="id">
         <div class="layui-form-item">
             <label class="layui-form-label">技能名称</label>
@@ -235,7 +269,7 @@
         </div>
         <div class="layui-form-item">
             <label class="layui-form-label">配置 JSON</label>
-            <div class="layui-input-block"><textarea name="config" rows="4" class="layui-textarea" placeholder='{"timeout":30,"format":"json"}' title="技能参数，必须是 JSON 对象">{}</textarea></div>
+            <div class="layui-input-block"><textarea name="config" rows="4" class="layui-textarea" placeholder='{"category":"开发工具","version":"1.0","tags":["api"]}' title="技能参数，必须是 JSON 对象">{}</textarea></div>
         </div>
         <div class="layui-form-item">
             <label class="layui-form-label">启用</label>
@@ -245,8 +279,8 @@
 </script>
 
 <script type="text/html" id="mcpFormTpl">
-    <form class="layui-form admin-dialog-form ai-resource-form" lay-filter="mcpForm">
-        <div class="ai-form-hint">请求头与环境变量不会明文回显；编辑时留空表示不修改，填 &#123;&#125; 表示清空。</div>
+    <form class="layui-form cap-form" lay-filter="mcpForm">
+        <div class="cap-form__hint">分类/传输使用后端 transport；请求头与环境变量不会明文回显，编辑时留空表示不修改，填 &#123;&#125; 表示清空。</div>
         <input type="hidden" name="id">
         <div class="layui-form-item">
             <label class="layui-form-label">客户端名称</label>
@@ -257,8 +291,16 @@
             <div class="layui-input-block"><input name="code" required class="layui-input" placeholder="例如：filesystem-mcp" title="全局唯一标识"></div>
         </div>
         <div class="layui-form-item">
-            <label class="layui-form-label">传输方式</label>
+            <label class="layui-form-label">分类/传输</label>
             <div class="layui-input-block"><select name="transport" title="STDIO 或 HTTP/SSE"><option value="stdio">STDIO</option><option value="http">HTTP/SSE</option></select></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">类型</label>
+            <div class="layui-input-block"><p class="cap-form__static" data-mcp-type-label>STDIO 命令型</p></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">摘要</label>
+            <div class="layui-input-block"><textarea name="description" rows="3" class="layui-textarea" placeholder="简要说明该客户端提供的能力" title="对应列表卡片摘要"></textarea></div>
         </div>
         <div class="layui-form-item" data-mcp-field="command">
             <label class="layui-form-label">启动命令</label>
@@ -338,8 +380,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.60"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.60"></script>
+<script src="/static/layui/js/common.js?v=3.1.62"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.62"></script>
 <script>
 I18N.getLang();
 document.documentElement.setAttribute('data-title-key', 'aiCapabilities.title');
@@ -352,8 +394,6 @@ I18N.watchSourceTranslations();
 <script>
 layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
     var form = layui.form, table = layui.table, layer = layui.layer, $ = layui.jquery, element = layui.element;
-    var rowsByResource = {prompts: [], skills: [], 'mcp-servers': []};
-    var resourceLoaded = {prompts: false, skills: false, 'mcp-servers': false};
     var configLoaded = false;
     var searchParams = {keyword: ''};
 
@@ -554,339 +594,601 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
         }
     });
 
-    var RESOURCE_META = {
-        prompts: {
-            label: '提示词', tplId: 'promptFormTpl', filter: 'promptForm',
-            area: ['680px', 'auto'], empty: '暂无提示词'
-        },
-        skills: {
-            label: 'Skill 技能', tplId: 'skillFormTpl', filter: 'skillForm',
-            area: ['680px', 'auto'], empty: '暂无 Skill 技能'
-        },
-        'mcp-servers': {
-            label: 'MCP 客户端', tplId: 'mcpFormTpl', filter: 'mcpForm',
-            area: ['720px', 'auto'], empty: '暂未添加 MCP 客户端'
-        }
+    const CAPABILITY_RESOURCES = ['skills', 'mcp-servers'];
+    const CAPABILITY_META = {
+        skills: { label: '技能', tplId: 'skillFormTpl', filter: 'skillForm', area: ['680px', 'auto'], empty: '暂无 Skill 技能' },
+        'mcp-servers': { label: 'MCP 客户端', tplId: 'mcpFormTpl', filter: 'mcpForm', area: ['720px', 'auto'], empty: '暂未添加 MCP 客户端' }
     };
-    var INVALID_JSON = {};
+    const capabilityState = {
+        skills: { rows: [], loaded: false, filters: { keyword: '', category: '' } },
+        'mcp-servers': { rows: [], loaded: false, filters: { keyword: '', transport: '', status: '', category: '' } }
+    };
+    const INVALID_JSON = {};
+    const SUMMARY_LIMIT = 48;
+    const SKILL_CATEGORY_ORDER = ['文档分析', '开发工具', '数据分析', '客服', '翻译', '其他'];
+    const SKILL_CATEGORY_RULES = [
+        { name: '文档分析', pattern: /(doc|document|report|file|文档|报告)/i },
+        { name: '开发工具', pattern: /(dev|api|code|tool|git|开发|接口|工具)/i },
+        { name: '数据分析', pattern: /(data|sql|analysis|chart|数据|分析|报表)/i },
+        { name: '客服', pattern: /(cs|service|support|客服|售后)/i },
+        { name: '翻译', pattern: /(trans|translate|i18n|翻译)/i }
+    ];
 
-    function excerpt(value, max) {
-        var text = String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
+    const escapeCapabilityHtml = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (char) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[char]));
+    const compactText = (value) => String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
+    const excerpt = (value, max = SUMMARY_LIMIT) => {
+        const text = compactText(value);
         if (!text) return '—';
-        return text.length > max ? text.slice(0, max) + '…' : text;
-    }
-
-    function asJsonObject(value) {
+        return text.length > max ? `${text.slice(0, max)}…` : text;
+    };
+    const asJsonObject = (value) => {
         if (value && typeof value === 'object' && !Array.isArray(value)) return value;
         if (typeof value === 'string' && value.trim()) {
             try {
-                var parsed = JSON.parse(value);
+                const parsed = JSON.parse(value);
                 if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
-            } catch (e) {}
+            } catch (error) {}
         }
         return null;
-    }
-
-    function configChips(config) {
-        var obj = asJsonObject(config);
-        if (!obj || !Object.keys(obj).length) {
-            return '<span class="ai-tag ai-tag--muted" title="未配置参数">无配置</span>';
-        }
-        return Object.keys(obj).slice(0, 4).map(function (key) {
-            var raw = obj[key];
-            var text = raw && typeof raw === 'object' ? JSON.stringify(raw) : String(raw == null ? '' : raw);
-            return '<span class="ai-tag" title="' + esc(key + ': ' + text) + '">' + esc(key) + ': ' + esc(excerpt(text, 24)) + '</span>';
+    };
+    const getApiResult = (url) => new Promise((resolve) => { getApi(url, resolve); });
+    const postApiResult = (url, data) => new Promise((resolve) => { postApi(url, data, resolve); });
+    const deleteApiResult = (url) => new Promise((resolve) => { deleteApi(url, resolve); });
+    const normalizeTransport = (value) => value === 'http' ? 'http' : 'stdio';
+    const transportLabel = (value) => normalizeTransport(value) === 'http' ? 'HTTP/SSE' : 'STDIO';
+    const transportTypeLabel = (value) => normalizeTransport(value) === 'http' ? 'HTTP/SSE 服务型' : 'STDIO 命令型';
+    const transportTag = (value) => {
+        const transport = normalizeTransport(value);
+        return `<span class="cap-tag cap-tag--${transport}" title="分类/传输">${transportLabel(transport)}</span>`;
+    };
+    const statusTag = (row) => {
+        const active = !!row.is_active;
+        return `<span class="cap-tag ${active ? 'cap-tag--active' : 'cap-tag--inactive'}" title="${active ? '当前已启用' : '当前已停用'}">${active ? '启用' : '停用'}</span>`;
+    };
+    const inferSkillCategory = (row) => {
+        const config = asJsonObject(row.config) || {};
+        const declared = compactText(config.category || config.type || config.group);
+        if (declared) return declared;
+        const source = `${row.code || ''} ${row.name || ''}`;
+        const matched = SKILL_CATEGORY_RULES.find((rule) => rule.pattern.test(source));
+        return matched ? matched.name : '其他';
+    };
+    const skillVersion = (config) => compactText(config.version || config.ver) || 'v1';
+    const skillTags = (config) => {
+        const raw = config.tags || config.tag;
+        const list = Array.isArray(raw) ? raw : String(raw == null ? '' : raw).split(/[,，\s]+/).filter(Boolean);
+        if (!list.length) return '<span class="cap-tag cap-tag--muted">无标签</span>';
+        return list.slice(0, 4).map((tag) => `<span class="cap-tag cap-tag--category">#${escapeCapabilityHtml(tag)}</span>`).join('');
+    };
+    const skillOwner = (config) => compactText(config.creator || config.owner || config.author) || '未记录';
+    const skillCreatedAt = (config) => compactText(config.create_time || config.created_at || config.createdAt) || '未记录';
+    const configChips = (config) => {
+        const obj = asJsonObject(config);
+        if (!obj || !Object.keys(obj).length) return '<span class="cap-tag cap-tag--muted" title="未配置参数">无配置</span>';
+        return Object.keys(obj).slice(0, 4).map((key) => {
+            const raw = obj[key];
+            const text = raw && typeof raw === 'object' ? JSON.stringify(raw) : String(raw == null ? '' : raw);
+            const title = escapeCapabilityHtml(`${key}: ${text}`);
+            return `<span class="cap-tag" title="${title}">${escapeCapabilityHtml(key)}: ${escapeCapabilityHtml(excerpt(text, 24))}</span>`;
         }).join('');
-    }
-
-    function statusTag(row) {
-        var active = !!row.is_active;
-        return '<span class="ai-tag ' + (active ? 'ai-tag--active' : 'ai-tag--inactive') + '" title="'
-            + (active ? '当前已启用' : '当前已停用') + '">' + (active ? '启用' : '停用') + '</span>';
-    }
-
-    function transportTag(transport) {
-        var isHttp = transport === 'http';
-        return '<span class="ai-tag ai-tag--' + (isHttp ? 'http' : 'stdio') + '" title="传输方式">'
-            + (isHttp ? 'HTTP/SSE' : 'STDIO') + '</span>';
-    }
-
-    function emptyState(message) {
-        return '<div class="ai-resource-empty" role="status">'
-            + '<span class="ai-resource-empty__icon" aria-hidden="true">◇</span>'
-            + '<strong>' + esc(message) + '</strong><small>点击上方按钮新增。</small></div>';
-    }
-
-    function applyResourcePermissions(host) {
+    };
+    const emptyState = (message) => `<div class="cap-empty" role="status"><span class="cap-empty__icon" aria-hidden="true">◇</span><strong>${escapeCapabilityHtml(message)}</strong><small>可调整筛选条件或点击上方按钮新建。</small></div>`;
+    const applyCapabilityPermissions = (host) => {
         if (typeof applyDataPermissions === 'function') applyDataPermissions(host);
-    }
-
-    function renderPrompts(rows) {
-        var host = document.getElementById('grid-prompts');
-        if (!rows.length) {
-            host.innerHTML = emptyState(RESOURCE_META.prompts.empty);
+    };
+    const renderStats = (hostId, items) => {
+        const host = document.getElementById(hostId);
+        if (!host) return;
+        host.innerHTML = items.map((item) => `<article class="cap-stat"><p class="cap-stat__label">${escapeCapabilityHtml(item.label)}</p><p class="cap-stat__value">${escapeCapabilityHtml(item.value)}</p><p class="cap-stat__hint">${escapeCapabilityHtml(item.hint)}</p></article>`).join('');
+    };
+    const renderSkillStats = (rows) => {
+        const active = rows.filter((row) => !!row.is_active).length;
+        const categories = new Set(rows.map(inferSkillCategory)).size;
+        const configured = rows.filter((row) => {
+            const config = asJsonObject(row.config);
+            return !!config && Object.keys(config).length > 0;
+        }).length;
+        renderStats('stats-skills', [
+            { label: '技能总数', value: rows.length, hint: '全部已登记技能' },
+            { label: '已启用', value: active, hint: '当前可注入会话' },
+            { label: '分类覆盖', value: categories, hint: '已使用分类数' },
+            { label: '配置完整', value: configured, hint: 'config 含有效参数' }
+        ]);
+    };
+    const renderMcpStats = (rows) => {
+        const active = rows.filter((row) => !!row.is_active).length;
+        const transports = new Set(rows.map((row) => normalizeTransport(row.transport))).size;
+        renderStats('stats-mcp', [
+            { label: '全部', value: rows.length, hint: '已登记 MCP 客户端' },
+            { label: '已启用', value: active, hint: '当前可参与能力调用' },
+            { label: '未启用', value: rows.length - active, hint: '配置保留但暂不加载' },
+            { label: '分类数', value: transports, hint: '按 transport 统计' }
+        ]);
+    };
+    const renderSkillTabs = (rows) => {
+        const host = document.getElementById('skillTabs');
+        if (!host) return;
+        const counts = rows.reduce((acc, row) => {
+            const category = inferSkillCategory(row);
+            acc[category] = (acc[category] || 0) + 1;
+            return acc;
+        }, {});
+        const categories = [
+            ...SKILL_CATEGORY_ORDER.filter((category) => counts[category]),
+            ...Object.keys(counts).filter((category) => !SKILL_CATEGORY_ORDER.includes(category)).sort()
+        ];
+        const selected = capabilityState.skills.filters.category;
+        const items = [{ value: '', label: '全部类型', count: rows.length }, ...categories.map((category) => ({ value: category, label: category, count: counts[category] }))];
+        host.innerHTML = items.map((item) => {
+            const active = item.value === selected;
+            return `<button type="button" class="cap-tab${active ? ' cap-tab--active' : ''}" role="tab" aria-selected="${active}" data-skill-category="${escapeCapabilityHtml(item.value)}"><span>${escapeCapabilityHtml(item.label)}</span><span class="cap-tab__count">${item.count}</span></button>`;
+        }).join('');
+        applyCapabilityPermissions(host);
+    };
+    const renderMcpTabs = (rows) => {
+        const host = document.getElementById('mcpTabs');
+        if (!host) return;
+        const counts = rows.reduce((acc, row) => {
+            const transport = normalizeTransport(row.transport);
+            acc[transport] = (acc[transport] || 0) + 1;
+            return acc;
+        }, {});
+        const selected = capabilityState['mcp-servers'].filters.category;
+        const items = [
+            { value: '', label: '全部', count: rows.length },
+            { value: 'stdio', label: 'STDIO', count: counts.stdio || 0 },
+            { value: 'http', label: 'HTTP/SSE', count: counts.http || 0 }
+        ];
+        host.innerHTML = items.map((item) => {
+            const active = item.value === selected;
+            return `<button type="button" class="cap-tab${active ? ' cap-tab--active' : ''}" role="tab" aria-selected="${active}" data-mcp-category="${item.value}"><span>${item.label}</span><span class="cap-tab__count">${item.count}</span></button>`;
+        }).join('');
+        applyCapabilityPermissions(host);
+    };
+    const renderSkills = (rows) => {
+        const host = document.getElementById('grid-skills');
+        const filters = capabilityState.skills.filters;
+        const keyword = filters.keyword.trim().toLowerCase();
+        const visibleRows = rows.map((row, index) => ({ row, index })).filter(({ row }) => {
+            const haystack = `${row.name || ''} ${row.code || ''} ${row.prompt || ''}`.toLowerCase();
+            return (!keyword || haystack.includes(keyword)) && (!filters.category || inferSkillCategory(row) === filters.category);
+        });
+        if (!visibleRows.length) {
+            host.innerHTML = emptyState('没有符合条件的技能');
+            applyCapabilityPermissions(host);
             return;
         }
-        host.innerHTML = '<div class="prompt-table__head" aria-hidden="true">'
-            + '<span>名称</span><span>标识</span><span>分类</span><span>内容摘要</span><span>状态</span><span>操作</span></div>'
-            + rows.map(function (row, i) {
-                return '<article class="prompt-row" role="listitem">'
-                    + '<div class="prompt-row__name" data-i18n-ignore title="' + esc(row.name || '') + '">' + esc(row.name) + '</div>'
-                    + '<div class="prompt-row__code" data-i18n-ignore><code>' + esc(row.code) + '</code></div>'
-                    + '<div><span class="ai-tag ai-tag--category" title="分类">' + esc(row.category || 'general') + '</span></div>'
-                    + '<div class="prompt-row__content" data-i18n-ignore title="' + esc(row.content || '') + '">' + esc(excerpt(row.content, 90)) + '</div>'
-                    + '<div>' + statusTag(row) + '</div>'
-                    + '<div class="ai-row-actions">'
-                    + '<button type="button" class="layui-btn layui-btn-xs layui-btn-normal" data-render="' + i + '" data-permission="ai_config:view" title="按变量预览渲染结果">预览渲染</button>'
-                    + '<button type="button" class="layui-btn layui-btn-xs" data-edit="' + i + '" data-permission="ai_config:edit" title="编辑提示词">编辑</button>'
-                    + '<button type="button" class="layui-btn layui-btn-xs layui-btn-danger" data-del="' + i + '" data-permission="ai_config:delete" title="删除提示词">删除</button>'
-                    + '</div></article>';
-            }).join('');
-        applyResourcePermissions(host);
-    }
-
-    function renderSkills(rows) {
-        var host = document.getElementById('grid-skills');
-        if (!rows.length) {
-            host.innerHTML = emptyState(RESOURCE_META.skills.empty);
+        host.innerHTML = visibleRows.map(({ row, index }) => {
+            const config = asJsonObject(row.config) || {};
+            const sort = row.sort == null ? 0 : row.sort;
+            const category = inferSkillCategory(row);
+            return `<article class="cap-card cap-card--interactive" role="listitem" tabindex="0" data-skill-detail="${index}" aria-label="查看 ${escapeCapabilityHtml(row.name)} 详情">
+                <header class="cap-card__head">
+                    <div class="cap-card__title">
+                        <h3 data-i18n-ignore title="${escapeCapabilityHtml(row.name || '')}">${escapeCapabilityHtml(row.name)}</h3>
+                        <p class="cap-card__subtitle" data-i18n-ignore><code>${escapeCapabilityHtml(row.code)}</code> · ${escapeCapabilityHtml(category)}</p>
+                    </div>
+                    <span class="cap-card__order" title="排序值 ${escapeCapabilityHtml(sort)}">${escapeCapabilityHtml(sort)}</span>
+                </header>
+                <div class="cap-card__body">
+                    <p class="cap-card__excerpt" data-i18n-ignore title="${escapeCapabilityHtml(row.prompt || '')}">${escapeCapabilityHtml(excerpt(row.prompt || '（无技能提示词）', 110))}</p>
+                    <div class="cap-card__meta"><span class="cap-tag cap-tag--category">v${escapeCapabilityHtml(skillVersion(config))}</span>${statusTag(row)}${skillTags(config)}</div>
+                    <div class="cap-card__meta"><span class="cap-tag cap-tag--muted">创建人：${escapeCapabilityHtml(skillOwner(config))}</span><span class="cap-tag cap-tag--muted">创建时间：${escapeCapabilityHtml(skillCreatedAt(config))}</span></div>
+                    <div class="cap-card__meta">${configChips(row.config)}</div>
+                </div>
+                <footer class="cap-card__footer">
+                    <span class="cap-tag cap-tag--muted">点击卡片查看详情</span>
+                    <div class="cap-card__actions">
+                        <button type="button" class="layui-btn layui-btn-xs layui-btn-normal" data-detail="${index}" data-permission="ai_config:view" title="查看完整提示词与配置">详情</button>
+                        <button type="button" class="layui-btn layui-btn-xs" data-edit="${index}" data-permission="ai_config:edit" title="编辑技能">编辑</button>
+                        <button type="button" class="layui-btn layui-btn-xs layui-btn-danger" data-del="${index}" data-permission="ai_config:delete" title="删除技能">删除</button>
+                    </div>
+                </footer>
+            </article>`;
+        }).join('');
+        applyCapabilityPermissions(host);
+    };
+    const renderMcp = (rows) => {
+        const host = document.getElementById('grid-mcp-servers');
+        const filters = capabilityState['mcp-servers'].filters;
+        const keyword = filters.keyword.trim().toLowerCase();
+        const selectedTransport = filters.category || filters.transport;
+        const visibleRows = rows.map((row, index) => ({ row, index })).filter(({ row }) => {
+            const transport = normalizeTransport(row.transport);
+            const haystack = `${row.name || ''} ${row.code || ''} ${row.description || ''}`.toLowerCase();
+            const active = !!row.is_active;
+            return (!keyword || haystack.includes(keyword))
+                && (!selectedTransport || selectedTransport === transport)
+                && (!filters.status || (filters.status === 'active' ? active : !active));
+        });
+        if (!visibleRows.length) {
+            host.innerHTML = emptyState('没有符合条件的 MCP 客户端');
+            applyCapabilityPermissions(host);
             return;
         }
-        var noPrompt = typeof I18N !== 'undefined' && I18N.trSource
-            ? I18N.trSource('（无技能提示词）') : '（无技能提示词）';
-        host.innerHTML = '<div class="skill-list">'
-            + rows.map(function (row, i) {
-                var sort = row.sort == null ? 0 : row.sort;
-                return '<article class="skill-card" role="listitem">'
-                    + '<div class="skill-card__order" title="排序值 ' + esc(sort) + '">' + esc(sort) + '</div>'
-                    + '<div class="skill-card__main">'
-                    + '<div class="skill-card__title">'
-                    + '<h3 data-i18n-ignore title="' + esc(row.name || '') + '">' + esc(row.name) + '</h3>'
-                    + '<code data-i18n-ignore>' + esc(row.code) + '</code>'
-                    + statusTag(row)
-                    + '</div>'
-                    + '<p class="skill-card__prompt" data-i18n-ignore title="' + esc(row.prompt || '') + '">'
-                    + esc(excerpt(row.prompt || noPrompt, 110)) + '</p>'
-                    + '<div class="skill-card__config" aria-label="技能配置摘要">' + configChips(row.config) + '</div>'
-                    + '</div>'
-                    + '<div class="ai-row-actions skill-card__actions">'
-                    + '<button type="button" class="layui-btn layui-btn-xs" data-edit="' + i + '" data-permission="ai_config:edit" title="编辑技能">编辑</button>'
-                    + '<button type="button" class="layui-btn layui-btn-xs layui-btn-danger" data-del="' + i + '" data-permission="ai_config:delete" title="删除技能">删除</button>'
-                    + '</div></article>';
-            }).join('') + '</div>';
-        applyResourcePermissions(host);
-    }
-
-    function renderMcp(rows) {
-        var host = document.getElementById('grid-mcp-servers');
-        if (!rows.length) {
-            host.innerHTML = emptyState(RESOURCE_META['mcp-servers'].empty);
-            return;
+        host.innerHTML = visibleRows.map(({ row, index }) => {
+            const transport = normalizeTransport(row.transport);
+            const endpoint = transport === 'http' ? row.url : row.command;
+            return `<article class="cap-card" role="listitem">
+                <header class="cap-card__head">
+                    <div class="cap-card__title">
+                        <h3 data-i18n-ignore title="${escapeCapabilityHtml(row.name || '')}">${escapeCapabilityHtml(row.name)}</h3>
+                        <p class="cap-card__subtitle" data-i18n-ignore><code>${escapeCapabilityHtml(row.code)}</code></p>
+                    </div>
+                    <div class="cap-card__meta">${transportTag(transport)}${statusTag(row)}</div>
+                </header>
+                <div class="cap-card__body">
+                    <p class="cap-card__excerpt" data-i18n-ignore title="${escapeCapabilityHtml(row.description || '')}">${escapeCapabilityHtml(excerpt(row.description || '未填写摘要', 110))}</p>
+                    <div class="cap-card__endpoint">
+                        <span class="cap-card__endpoint-label">${transport === 'http' ? '服务地址' : '启动命令'}</span>
+                        <code data-i18n-ignore title="${escapeCapabilityHtml(endpoint || '')}">${escapeCapabilityHtml(endpoint || '未配置')}</code>
+                    </div>
+                    <div class="cap-card__meta">
+                        <span class="cap-tag cap-tag--muted" title="类型">${transportTypeLabel(transport)}</span>
+                        <span class="cap-tag cap-tag--muted" title="连接超时">超时 ${escapeCapabilityHtml(row.timeout == null ? 30 : row.timeout)} 秒</span>
+                        <span class="cap-tag${row.headers_set ? '' : ' cap-tag--muted'}" title="请求头不明文回显">请求头${row.headers_set ? '已配置' : '未配置'}</span>
+                        <span class="cap-tag${row.env_set ? '' : ' cap-tag--muted'}" title="环境变量不明文回显">环境变量${row.env_set ? '已配置' : '未配置'}</span>
+                    </div>
+                </div>
+                <footer class="cap-card__footer">
+                    <span class="cap-tag cap-tag--muted">记录 ID ${escapeCapabilityHtml(row.id)}</span>
+                    <div class="cap-card__actions">
+                        <button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-detail="${index}" data-permission="ai_config:view" title="查看更多连接信息">更多</button>
+                        <button type="button" class="layui-btn layui-btn-xs" data-edit="${index}" data-permission="ai_config:edit" title="编辑 MCP 客户端">编辑</button>
+                        <button type="button" class="layui-btn layui-btn-xs layui-btn-danger" data-del="${index}" data-permission="ai_config:delete" title="删除 MCP 客户端">删除</button>
+                    </div>
+                </footer>
+            </article>`;
+        }).join('');
+        applyCapabilityPermissions(host);
+    };
+    const renderResource = (resource) => {
+        const state = capabilityState[resource];
+        if (!state) return;
+        if (resource === 'skills') {
+            renderSkillStats(state.rows);
+            renderSkillTabs(state.rows);
+            renderSkills(state.rows);
+        } else {
+            renderMcpStats(state.rows);
+            renderMcpTabs(state.rows);
+            renderMcp(state.rows);
         }
-        host.innerHTML = '<div class="mcp-list">'
-            + rows.map(function (row, i) {
-                var isHttp = row.transport === 'http';
-                var endpoint = isHttp ? row.url : row.command;
-                return '<article class="mcp-card" role="listitem">'
-                    + '<div class="mcp-card__head">'
-                    + '<div class="mcp-card__title">'
-                    + '<h3 data-i18n-ignore title="' + esc(row.name || '') + '">' + esc(row.name) + '</h3>'
-                    + '<code class="mcp-card__code" data-i18n-ignore>' + esc(row.code) + '</code>'
-                    + '</div>' + transportTag(row.transport) + '</div>'
-                    + '<div class="mcp-card__endpoint">'
-                    + '<span class="mcp-card__endpoint-label">' + (isHttp ? '服务地址' : '启动命令') + '</span>'
-                    + '<code data-i18n-ignore title="' + esc(endpoint || '') + '">' + esc(endpoint || '未配置') + '</code>'
-                    + '</div>'
-                    + '<div class="mcp-card__meta">'
-                    + '<span class="ai-tag" title="连接超时">超时 ' + esc(row.timeout == null ? 30 : row.timeout) + ' 秒</span>'
-                    + '<span class="ai-tag ' + (row.headers_set ? '' : 'ai-tag--muted') + '" title="请求头不明文回显">'
-                    + (row.headers_set ? '请求头已配置' : '请求头未配置') + '</span>'
-                    + '<span class="ai-tag ' + (row.env_set ? '' : 'ai-tag--muted') + '" title="环境变量不明文回显">'
-                    + (row.env_set ? '环境变量已配置' : '环境变量未配置') + '</span>'
-                    + statusTag(row)
-                    + '</div>'
-                    + '<div class="ai-row-actions mcp-card__actions">'
-                    + '<button type="button" class="layui-btn layui-btn-xs" data-edit="' + i + '" data-permission="ai_config:edit" title="编辑 MCP 客户端">编辑</button>'
-                    + '<button type="button" class="layui-btn layui-btn-xs layui-btn-danger" data-del="' + i + '" data-permission="ai_config:delete" title="删除 MCP 客户端">删除</button>'
-                    + '</div></article>';
-            }).join('') + '</div>';
-        applyResourcePermissions(host);
-    }
-
-    function renderResource(resource) {
-        var rows = rowsByResource[resource] || [];
-        if (resource === 'prompts') renderPrompts(rows);
-        else if (resource === 'skills') renderSkills(rows);
-        else renderMcp(rows);
-    }
-
-    function loadResource(resource) {
-        getApi('/admin/api/ai/' + resource + '/?page=1&page_size=100', function (res) {
-            if (res.code !== 200) { layer.msg(res.msg || '加载失败', {icon: 2}); return; }
-            rowsByResource[resource] = (res.data && res.data.list) || [];
-            if (res.data && res.data.total > rowsByResource[resource].length) {
-                layer.msg(t('common.loadMoreHint', [res.data.page_size]), {icon: 0});
+    };
+    const loadResource = async (resource, force = false) => {
+        const state = capabilityState[resource];
+        if (!state || (state.loaded && !force)) return;
+        const loadingIndex = layer.load(1);
+        try {
+            const res = await getApiResult(`/admin/api/ai/${resource}/?page=1&page_size=100`);
+            if (res.code !== 200) {
+                layer.msg(res.msg || '加载失败', { icon: 2 });
+                return;
+            }
+            state.rows = (res.data && res.data.list) || [];
+            state.loaded = true;
+            if (res.data && res.data.total > state.rows.length) {
+                layer.msg(t('common.loadMoreHint', [res.data.page_size]), { icon: 0 });
             }
             renderResource(resource);
-        });
-    }
-
-    function openCapForm(resource, row) {
-        var saving = false;
-        var meta = RESOURCE_META[resource];
-        if (!meta) return;
-        var formFilter = meta.filter;
-
-        function parseOptionalJson(text, label) {
-            var trimmed = String(text == null ? '' : text).trim();
-            if (!trimmed) return undefined;
-            var parsed;
-            try { parsed = JSON.parse(trimmed); } catch (e) {
-                layer.msg(label + '必须为合法 JSON 对象', {icon: 2});
-                return INVALID_JSON;
-            }
-            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-                layer.msg(label + '必须为合法 JSON 对象', {icon: 2});
-                return INVALID_JSON;
-            }
-            return parsed;
+        } finally {
+            layer.close(loadingIndex);
         }
-
+    };
+    const parseRequiredJson = (text, label) => {
+        const trimmed = String(text == null ? '' : text).trim() || '{}';
+        let parsed;
+        try { parsed = JSON.parse(trimmed); } catch (error) {
+            layer.msg(`${label}必须为合法 JSON 对象`, { icon: 2 });
+            return INVALID_JSON;
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            layer.msg(`${label}必须为合法 JSON 对象`, { icon: 2 });
+            return INVALID_JSON;
+        }
+        return parsed;
+    };
+    const parseOptionalJson = (text, label) => {
+        const trimmed = String(text == null ? '' : text).trim();
+        if (!trimmed) return undefined;
+        return parseRequiredJson(trimmed, label);
+    };
+    const openSkillDetail = (row) => {
+        const config = asJsonObject(row.config) || {};
+        const content = `<section class="cap-detail" aria-label="技能详情">
+            <header class="cap-detail__head"><h3>${escapeCapabilityHtml(row.name)}</h3><div class="cap-detail__meta">${statusTag(row)}<span class="cap-tag cap-tag--category">${escapeCapabilityHtml(inferSkillCategory(row))}</span><span class="cap-tag">v${escapeCapabilityHtml(skillVersion(config))}</span></div></header>
+            <section class="cap-detail__section"><span class="cap-detail__label">标识 / 排序 / 配置标签</span><p class="cap-detail__pre">${escapeCapabilityHtml(row.code)} · sort ${escapeCapabilityHtml(row.sort == null ? 0 : row.sort)}\n${escapeCapabilityHtml(skillTags(config).replace(/<[^>]*>/g, ''))}</p></section>
+            <section class="cap-detail__section"><span class="cap-detail__label">完整技能提示词</span><pre class="cap-detail__pre" data-i18n-ignore>${escapeCapabilityHtml(row.prompt || '—')}</pre></section>
+            <section class="cap-detail__section"><span class="cap-detail__label">完整配置 JSON</span><pre class="cap-detail__pre" data-i18n-ignore>${escapeCapabilityHtml(JSON.stringify(config, null, 2) || '{}')}</pre></section>
+        </section>`;
+        LayuiUI.dialog({ type: 1, title: `技能详情 - ${escapeCapabilityHtml(row.name || '')}`, area: ['520px', '100%'], offset: 'r', shadeClose: true, content });
+    };
+    const openMcpDetail = (row) => {
+        const transport = normalizeTransport(row.transport);
+        const content = `<section class="cap-detail" aria-label="MCP 详情">
+            <header class="cap-detail__head"><h3>${escapeCapabilityHtml(row.name)}</h3><div class="cap-detail__meta">${transportTag(transport)}${statusTag(row)}</div></header>
+            <section class="cap-detail__section"><span class="cap-detail__label">摘要</span><pre class="cap-detail__pre" data-i18n-ignore>${escapeCapabilityHtml(row.description || '未填写摘要')}</pre></section>
+            <section class="cap-detail__section"><span class="cap-detail__label">连接端点（${transport === 'http' ? '服务地址' : '启动命令'}）</span><pre class="cap-detail__pre" data-i18n-ignore>${escapeCapabilityHtml((transport === 'http' ? row.url : row.command) || '未配置')}</pre></section>
+            <section class="cap-detail__section"><span class="cap-detail__label">连接配置</span><pre class="cap-detail__pre" data-i18n-ignore>${escapeCapabilityHtml(`标识: ${row.code || ''}\n类型: ${transportTypeLabel(transport)}\n超时: ${row.timeout == null ? 30 : row.timeout} 秒\n请求头: ${row.headers_set ? '已配置' : '未配置'}\n环境变量: ${row.env_set ? '已配置' : '未配置'}`)}</pre></section>
+        </section>`;
+        LayuiUI.dialog({ type: 1, title: `MCP 详情 - ${escapeCapabilityHtml(row.name || '')}`, area: ['520px', '100%'], offset: 'r', shadeClose: true, content });
+    };
+    const openCapabilityForm = (resource, row) => {
+        const meta = CAPABILITY_META[resource];
+        if (!meta) return;
+        let saving = false;
         LayuiUI.dialog({
-            title: (row ? '编辑' : '新增') + ' ' + meta.label,
+            title: `${row ? '编辑' : '新建'}${meta.label}`,
             area: meta.area,
             maxHeight: '80vh',
             standard: true,
             tplId: meta.tplId,
-            filter: formFilter,
+            filter: meta.filter,
             data: row || {},
             btn: [t('common.save'), t('common.cancel')],
-            success: function (layero) {
-                var $layero = $(layero);
+            success: (layero) => {
+                const $layero = $(layero);
                 $layero.find('[name="is_active"]').prop('checked', row ? row.is_active !== false : true);
                 if (resource === 'skills') {
-                    var config = asJsonObject(row && row.config);
+                    const config = asJsonObject(row && row.config);
                     $layero.find('[name="config"]').val(config ? JSON.stringify(config, null, 2) : '{}');
                 }
                 if (resource === 'mcp-servers') {
-                    // headers/env 不回显明文：留空表示不修改，填 {} 表示清空。
                     $layero.find('[name="headers"]').val('');
                     $layero.find('[name="env"]').val('');
-                    function syncMcpFields() {
-                        var transport = $layero.find('[name="transport"]').val();
+                    const syncMcpFields = () => {
+                        const transport = normalizeTransport($layero.find('[name="transport"]').val());
                         $layero.find('[data-mcp-field="command"]').toggle(transport === 'stdio');
                         $layero.find('[data-mcp-field="url"]').toggle(transport === 'http');
-                    }
-                    $layero.find('[name="transport"]').off('change.capTransport').on('change.capTransport', function () {
-                        form.render('select', formFilter);
+                        $layero.find('[data-mcp-type-label]').text(transportTypeLabel(transport));
+                    };
+                    $layero.find('[name="transport"]').off('change.capTransport').on('change.capTransport', () => {
+                        form.render('select', meta.filter);
                         syncMcpFields();
                     });
                     syncMcpFields();
                 }
-                form.render(null, formFilter);
+                form.render(null, meta.filter);
                 I18N.applySourceTranslations(layero && layero[0] ? layero[0] : layero);
             },
-            yes: function (index, layero) {
+            yes: async (index, layero) => {
                 if (saving) return;
-                var $layero = $(layero);
-                var data = form.val(formFilter);
-                // form.val 对未选中的 switch 可能漏传 is_active，显式按弹窗勾选状态写入。
+                const $layero = $(layero);
+                const data = form.val(meta.filter);
                 data.is_active = $layero.find('[name="is_active"]').is(':checked');
                 data.name = String(data.name || '').trim();
                 data.code = String(data.code || '').trim();
                 if (!data.name || !data.code) {
-                    layer.msg('请填写名称与标识', {icon: 2}); return;
+                    layer.msg('请填写名称与标识', { icon: 2 });
+                    return;
                 }
-
                 if (resource === 'skills') {
-                    var configText = String(data.config || '').trim() || '{}';
-                    var config;
-                    try { config = JSON.parse(configText); } catch (e) { layer.msg('配置必须为合法 JSON 对象', {icon: 2}); return; }
-                    if (!config || typeof config !== 'object' || Array.isArray(config)) { layer.msg('配置必须为合法 JSON 对象', {icon: 2}); return; }
+                    const config = parseRequiredJson(data.config, '配置');
+                    if (config === INVALID_JSON) return;
                     data.config = config;
                     data.sort = Number(data.sort || 0);
                     if (!Number.isFinite(data.sort)) data.sort = 0;
                 }
-
                 if (resource === 'mcp-servers') {
-                    data.transport = data.transport === 'http' ? 'http' : 'stdio';
+                    data.transport = normalizeTransport(data.transport);
+                    data.description = String(data.description || '').trim();
                     data.timeout = Number(data.timeout);
-                    if (!Number.isInteger(data.timeout) || data.timeout < 1) { layer.msg('超时需为正整数秒', {icon: 2}); return; }
-                    if (data.transport === 'stdio' && !String(data.command || '').trim()) { layer.msg('STDIO 方式请填写启动命令', {icon: 2}); return; }
-                    if (data.transport === 'http' && !String(data.url || '').trim()) { layer.msg('HTTP/SSE 方式请填写服务地址', {icon: 2}); return; }
+                    if (!Number.isInteger(data.timeout) || data.timeout < 1) {
+                        layer.msg('超时需为正整数秒', { icon: 2 });
+                        return;
+                    }
+                    if (data.transport === 'stdio' && !String(data.command || '').trim()) {
+                        layer.msg('STDIO 方式请填写启动命令', { icon: 2 });
+                        return;
+                    }
+                    if (data.transport === 'http' && !String(data.url || '').trim()) {
+                        layer.msg('HTTP/SSE 方式请填写服务地址', { icon: 2 });
+                        return;
+                    }
                     data[data.transport === 'stdio' ? 'url' : 'command'] = '';
-                    var jsonInvalid = false;
-                    ['headers', 'env'].forEach(function (key) {
-                        var label = key === 'headers' ? '请求头' : '环境变量';
-                        var parsed = parseOptionalJson(data[key], label);
-                        if (parsed === INVALID_JSON) { jsonInvalid = true; return; }
+                    let jsonInvalid = false;
+                    ['headers', 'env'].forEach((key) => {
+                        const parsed = parseOptionalJson(data[key], key === 'headers' ? '请求头' : '环境变量');
+                        if (parsed === INVALID_JSON) {
+                            jsonInvalid = true;
+                            return;
+                        }
                         if (parsed === undefined) delete data[key];
                         else data[key] = parsed;
                     });
                     if (jsonInvalid) return;
                 }
-
                 saving = true;
-                postApi('/admin/api/ai/' + resource + '/save/', data, function (res) {
-                    saving = false;
-                    if (res.code !== 200) { layer.msg(res.msg || '保存失败', {icon: 2}); return; }
-                    layer.close(index); layer.msg('保存成功', {icon: 1}); loadResource(resource);
-                }).catch(function () { saving = false; });
+                const res = await postApiResult(`/admin/api/ai/${resource}/save/`, data);
+                saving = false;
+                if (res.code !== 200) {
+                    layer.msg(res.msg || '保存失败', { icon: 2 });
+                    return;
+                }
+                layer.close(index);
+                layer.msg('保存成功', { icon: 1 });
+                await loadResource(resource, true);
             }
         });
-    }
-
-    $('[data-add]').on('click', function () { openCapForm($(this).data('add'), null); });
-
-    ['prompts', 'skills', 'mcp-servers'].forEach(function (r) {
-        document.getElementById('grid-' + r).addEventListener('click', function (e) {
-            var btn = e.target.closest('button');
-            if (!btn) return;
-            var row = rowsByResource[r][Number(btn.getAttribute('data-edit') || btn.getAttribute('data-del') || btn.getAttribute('data-render'))];
-            if (!row) return;
-            if (btn.hasAttribute('data-edit')) openCapForm(r, row);
-            else if (btn.hasAttribute('data-del')) {
-                layer.confirm(
-                    t('common.deleteConfirmObject', [esc(row.name)]),
-                    {icon: 3, title: t('common.deleteConfirmTitle'), btn: [t('common.confirm'), t('common.cancel')]},
-                    function (idx) {
-                    deleteApi('/admin/api/ai/' + r + '/' + row.id + '/delete/', function (res) {
-                        layer.close(idx);
-                        layer.msg(res.msg || '已删除', {icon: res.code === 200 ? 1 : 2});
-                        if (res.code === 200) loadResource(r);
-                    });
-                });
-            } else if (btn.hasAttribute('data-render')) {
-                layer.prompt({title: '输入变量 JSON（如 {"name":"张三"}）', formType: 2, value: '{}'}, function (text, idx) {
-                    var variables;
-                    try { variables = JSON.parse(text); } catch (err) { layer.msg('JSON 格式错误', {icon: 2}); return; }
-                    if (!variables || typeof variables !== 'object' || Array.isArray(variables)) { layer.msg('JSON 格式错误', {icon: 2}); return; }
-                    postApi('/admin/api/ai/prompts/' + row.id + '/render/', {variables: variables}, function (res) {
-                        if (res.code !== 200) { layer.msg(res.msg || '渲染失败', {icon: 2}); return; }
-                        layer.close(idx);
-                        layer.alert('<pre data-i18n-ignore style="white-space:pre-wrap">' + esc(res.data.content) + '</pre>', {title: '渲染结果'});
-                    });
-                });
+    };
+    const deleteCapabilityResource = async (resource, row) => {
+        layer.confirm(
+            t('common.deleteConfirmObject', [escapeCapabilityHtml(row.name)]),
+            { icon: 3, title: t('common.deleteConfirmTitle'), btn: [t('common.confirm'), t('common.cancel')] },
+            async (idx) => {
+                const res = await deleteApiResult(`/admin/api/ai/${resource}/${row.id}/delete/`);
+                layer.close(idx);
+                layer.msg(res.msg || '已删除', { icon: res.code === 200 ? 1 : 2 });
+                if (res.code === 200) await loadResource(resource, true);
             }
+        );
+    };
+    const normalizeImportJson = (value, label) => {
+        if (value == null || value === '') return undefined;
+        let parsed = value;
+        if (typeof value === 'string') {
+            try { parsed = JSON.parse(value); } catch (error) {
+                throw new Error(`${label}必须是合法 JSON 对象`);
+            }
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            throw new Error(`${label}必须是合法 JSON 对象`);
+        }
+        return parsed;
+    };
+    const parseMcpImport = (text) => {
+        const parsed = JSON.parse(text);
+        const list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.list) ? parsed.list : []);
+        if (!list.length) throw new Error('文件中没有可导入的服务');
+        return list.map((item) => {
+            const transport = normalizeTransport(item.transport);
+            const row = {
+                name: String(item.name || '').trim(),
+                code: String(item.code || '').trim(),
+                transport,
+                description: String(item.description || '').trim(),
+                command: String(item.command || ''),
+                url: String(item.url || ''),
+                timeout: Number(item.timeout || 30),
+                is_active: item.is_active !== false
+            };
+            const headers = normalizeImportJson(item.headers, '请求头');
+            const env = normalizeImportJson(item.env, '环境变量');
+            if (headers !== undefined) row.headers = headers;
+            if (env !== undefined) row.env = env;
+            if (!row.name || !row.code) throw new Error('每条记录都必须包含 name 与 code');
+            if (!Number.isInteger(row.timeout) || row.timeout < 1) throw new Error('timeout 必须是正整数秒');
+            if (transport === 'stdio' && !row.command.trim()) throw new Error('STDIO 记录必须包含 command');
+            if (transport === 'http' && !row.url.trim()) throw new Error('HTTP/SSE 记录必须包含 url');
+            row[transport === 'stdio' ? 'url' : 'command'] = '';
+            return row;
         });
+    };
+
+    $('[data-add]').on('click', function () { openCapabilityForm($(this).data('add'), null); });
+    $('#skillQuery').on('click', () => {
+        capabilityState.skills.filters.keyword = $('#skillKeyword').val();
+        renderResource('skills');
+    });
+    $('#skillReset').on('click', () => {
+        $('#skillKeyword').val('');
+        capabilityState.skills.filters = { keyword: '', category: '' };
+        renderResource('skills');
+    });
+    $('#skillKeyword').on('keypress', (event) => {
+        if (event.which === 13) $('#skillQuery').trigger('click');
+    });
+    $('#skillTabs').on('click', 'button[data-skill-category]', (event) => {
+        capabilityState.skills.filters.category = event.currentTarget.getAttribute('data-skill-category') || '';
+        renderResource('skills');
+    });
+    $('#mcpQuery').on('click', () => {
+        capabilityState['mcp-servers'].filters = {
+            keyword: $('#mcpKeyword').val(),
+            transport: $('#mcpTransport').val(),
+            status: $('#mcpStatus').val(),
+            category: capabilityState['mcp-servers'].filters.category
+        };
+        renderResource('mcp-servers');
+    });
+    $('#mcpReset').on('click', () => {
+        $('#mcpKeyword').val('');
+        $('#mcpTransport').val('');
+        $('#mcpStatus').val('');
+        capabilityState['mcp-servers'].filters = { keyword: '', transport: '', status: '', category: '' };
+        renderResource('mcp-servers');
+    });
+    $('#mcpKeyword').on('keypress', (event) => {
+        if (event.which === 13) $('#mcpQuery').trigger('click');
+    });
+    $('#mcpTransport, #mcpStatus').on('change', () => $('#mcpQuery').trigger('click'));
+    $('#mcpTabs').on('click', 'button[data-mcp-category]', (event) => {
+        const category = event.currentTarget.getAttribute('data-mcp-category') || '';
+        capabilityState['mcp-servers'].filters.category = category;
+        $('#mcpTransport').val(category);
+        renderResource('mcp-servers');
+    });
+    $('#mcpRefreshBtn').on('click', async () => {
+        await loadResource('mcp-servers', true);
+        layer.msg('已刷新', { icon: 1 });
+    });
+    $('#mcpImportBtn').on('click', () => $('#mcpImportInput').trigger('click'));
+    $('#mcpImportInput').on('change', async (event) => {
+        const file = event.target.files && event.target.files[0];
+        if (!file) return;
+        try {
+            const rows = parseMcpImport(await file.text());
+            let successCount = 0;
+            let lastMessage = '';
+            for (const row of rows) {
+                const res = await postApiResult('/admin/api/ai/mcp-servers/save/', row);
+                if (res.code === 200) successCount += 1;
+                else lastMessage = res.msg || '保存失败';
+            }
+            layer.msg(`成功导入 ${successCount}/${rows.length} 条${lastMessage ? `；${lastMessage}` : ''}`, { icon: successCount ? 1 : 2 });
+            await loadResource('mcp-servers', true);
+        } catch (error) {
+            layer.msg(`导入失败：${error.message}`, { icon: 2 });
+        } finally {
+            event.target.value = '';
+        }
     });
 
-    var tabIndex = {config: 0, prompts: 1, skills: 2, 'mcp-servers': 3};
-    function activateTab(key) {
+    CAPABILITY_RESOURCES.forEach((resource) => {
+        const host = document.getElementById(`grid-${resource}`);
+        host.addEventListener('click', async (event) => {
+            const button = event.target.closest('button');
+            if (!button) return;
+            const attr = ['data-edit', 'data-del', 'data-detail'].find((name) => button.hasAttribute(name));
+            if (!attr) return;
+            const row = capabilityState[resource].rows[Number(button.getAttribute(attr))];
+            if (!row) return;
+            if (attr === 'data-edit') openCapabilityForm(resource, row);
+            else if (attr === 'data-del') await deleteCapabilityResource(resource, row);
+            else if (resource === 'skills') openSkillDetail(row);
+            else openMcpDetail(row);
+        });
+    });
+    const skillGrid = document.getElementById('grid-skills');
+    skillGrid.addEventListener('click', (event) => {
+        if (event.target.closest('button')) return;
+        const card = event.target.closest('[data-skill-detail]');
+        if (!card) return;
+        const row = capabilityState.skills.rows[Number(card.getAttribute('data-skill-detail'))];
+        if (row) openSkillDetail(row);
+    });
+    skillGrid.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        if (event.target.closest('button')) return;
+        const card = event.target.closest('[data-skill-detail]');
+        if (!card) return;
+        event.preventDefault();
+        const row = capabilityState.skills.rows[Number(card.getAttribute('data-skill-detail'))];
+        if (row) openSkillDetail(row);
+    });
+
+    const VALID_TABS = ['config', 'skills', 'mcp-servers'];
+    const activateCapabilityTab = (key) => {
         if (key === 'config') {
-            if (!configLoaded) { loadConfigTable(); configLoaded = true; }
+            if (!configLoaded) {
+                loadConfigTable();
+                configLoaded = true;
+            }
             return;
         }
-        if (!resourceLoaded[key]) { loadResource(key); resourceLoaded[key] = true; }
-    }
+        loadResource(key);
+    };
     element.on('tab(capTab)', function () {
-        var key = $(this).attr('data-tab') || 'config';
-        activateTab(key);
-        if (location.hash !== '#' + key) history.replaceState(null, '', '#' + key);
+        const key = $(this).attr('data-tab') || 'config';
+        activateCapabilityTab(key);
+        if (location.hash !== `#${key}`) history.replaceState(null, '', `#${key}`);
     });
-    var initial = (location.hash || '#config').replace('#', '');
-    if (!tabIndex[initial]) initial = 'config';
-    element.tabChange('capTab', tabIndex[initial]);
-    activateTab(initial);
+    let initialTab = (location.hash || '#config').replace('#', '').split('?')[0];
+    if (!VALID_TABS.includes(initialTab)) initialTab = 'config';
+    element.tabChange('capTab', initialTab);
+    activateCapabilityTab(initialTab);
     if (typeof applyDataPermissions === 'function') applyDataPermissions(document.body);
 });
 </script>

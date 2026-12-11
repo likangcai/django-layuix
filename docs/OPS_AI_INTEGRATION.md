@@ -4,7 +4,7 @@
 
 ## 1. 结论（TL;DR）
 
-2.4.98 起：AI 能力从 `django_layuix.ops` 拆为独立 `django_layuix.ai` App（`db_table` 保持 `ops_ai_model_config`，**零数据迁移**）；新增监控平台集成（11 类预置模板 + 连通性探测）；新增提示词/Skill/MCP 客户端配置。
+2.4.98 起：AI 能力从 `django_layuix.ops` 拆为独立 `django_layuix.ai` App（`db_table` 保持 `ops_ai_model_config`，**零数据迁移**）；新增监控平台集成（11 类预置模板 + 连通性探测）；新增 Skill/MCP 客户端配置。3.1.62 起提示词（PromptTemplate）功能已移除，迁移 `ai.0005_delete_prompt_template` 以 state-only 方式移除模型状态，物理表 `ai_prompt_template` 保留但不执行 DDL。
 
 `ai` 可单独启用（只需 `openai` 依赖），无需 `ops`（paramiko/arq/channels/daphne）；`ops` 仅保留 `AIModelConfig` 模型 re-export，AI 视图与旧路由已移除。
 
@@ -16,7 +16,7 @@
 INSTALLED_APPS = [
     'django_layuix',
     'django_layuix.rbac',
-    'django_layuix.ai',      # 新增：AI 能力（模型配置/日志分析/提示词/Skill/MCP）
+    'django_layuix.ai',      # 新增：AI 能力（模型配置/日志分析/Skill/MCP）
     # 'django_layuix.ops',   # 可选：服务器管理与后台终端（需要 paramiko/arq/channels/daphne）
     ...
 ]
@@ -43,20 +43,21 @@ pip install django-layuix[ai]     # 只装 openai 依赖
 
 ## 3. AI 能力配置
 
-页面：`/static/layui/pages/ai-capabilities.html`，菜单名为“AI 能力”。模型配置、提示词、Skill 和 MCP 客户端分别对应页面的四个 Tab，默认打开“模型配置”。
+页面：`/static/layui/pages/ai-capabilities.html`，菜单名为“AI 能力”。模型配置、Skill 和 MCP 客户端分别对应页面的三个 Tab，默认打开“模型配置”。
 
 旧地址 `/static/layui/pages/ai-config.html` 仅保留兼容跳转，自动进入统一页面的 `#config`；旧“AI 配置”菜单已移除。后端接口和数据模型没有合并。
 
 | Tab | 模型 / 接口 | 说明 |
 |---|---|---|
 | 模型配置 | `AIModelConfig` / `/admin/api/ai/config/*` | 管理模型供应商、API Key、Base URL、默认模型与连通性测试 |
-| 提示词 | `PromptTemplate` / `/admin/api/ai/prompts/` | 支持 `{{变量}}`，`/render/` 端点预览渲染结果 |
 | Skill | `SkillDefinition` / `/admin/api/ai/skills/` | 技能提示词 + JSON 配置 + 启停 |
 | MCP 客户端 | `MCPServer` / `/admin/api/ai/mcp-servers/` | STDIO 命令 / HTTP URL；列表不回传请求头与环境变量明文 |
 
-页面通过 hash 定位 Tab：`#config`、`#prompts`、`#skills`、`#mcp-servers`。权限码保持 `ai_config:view/add/edit/delete/test/set_default`，本期不新增权限码。
+页面通过 hash 定位 Tab：`#config`、`#skills`、`#mcp-servers`。权限码保持 `ai_config:view/add/edit/delete/test/set_default`，本期不新增权限码。
 
-> 概念区分：`/ai-code-review`、`/pm-master`、`/Frontend Design Optimizer` 是开发工具侧提供的辅助 Skill，用于代码审查、产品分析和前端设计优化；它们不是本后台页面中的业务提示词、Skill 记录或 MCP 客户端。后台“AI 能力”页管理的是业务数据，不会自动把开发侧 Skill 注册为页面记录。
+> AI 日志分析在服务端使用内置 `system_prompt` 约定分析角色与输出格式，这是日志分析的实现细节，不是可配置的提示词功能。
+
+> 概念区分：`/ai-code-review`、`/pm-master`、`/Frontend Design Optimizer` 是开发工具侧提供的辅助 Skill，用于代码审查、产品分析和前端设计优化；它们不是本后台页面中的 Skill 记录或 MCP 客户端。后台“AI 能力”页管理的是业务数据，不会自动把开发侧 Skill 注册为页面记录。
 
 ## 4. 运维监控平台集成
 
@@ -96,8 +97,7 @@ pip install django-layuix[ai]     # 只装 openai 依赖
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/admin/api/ai/config/list/` | AI 模型配置列表 |
-| GET/POST/DELETE | `/admin/api/ai/prompts/`、`/skills/`、`/mcp-servers/` | AI 资源 CRUD |
-| POST | `/admin/api/ai/prompts/<id>/render/` | 提示词变量渲染 |
+| GET/POST/DELETE | `/admin/api/ai/skills/`、`/mcp-servers/` | AI 资源 CRUD |
 | GET | `/admin/api/ops/monitor/list/` | 监控平台列表 |
 | POST | `/admin/api/ops/monitor/save/` | 保存监控平台 |
 | DELETE | `/admin/api/ops/monitor/<id>/delete/` | 删除监控平台 |
@@ -105,9 +105,9 @@ pip install django-layuix[ai]     # 只装 openai 依赖
 
 ## 6. 数据库设计说明
 
-- `ai_prompt_template`、`ai_skill_definition`、`ai_mcp_server`：`code` 唯一、启用状态索引、JSON 配置字段
+- `ai_skill_definition`、`ai_mcp_server`：`code` 唯一、启用状态索引、JSON 配置字段
 - `ops_monitor_platform`：`code` 唯一、`(is_active,category)` 组合索引、记录最近检查结果
-- 拆 App 未新增数据迁移：AI 物理表沿用原名，ops 迁移中的 DeleteModel 与 ai 迁移的 CreateModel 均为 state-only，不执行 DDL
+- 拆 App 未新增数据迁移：AI 物理表沿用原名，ops 迁移中的 DeleteModel 与 ai 迁移的 CreateModel 均为 state-only，不执行 DDL；3.1.62 起 `ai.0005_delete_prompt_template` 同样以 state-only 方式移除 `PromptTemplate` 模型状态，物理表 `ai_prompt_template` 保留但不执行 DDL
 
 ## 7. 运维凭据加密（2.4.99+）
 

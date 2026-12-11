@@ -532,12 +532,12 @@ def ai_config_test(request):
             return error_response(_('连接测试失败: %(error)s') % {'error': error_msg}, 500)
 
 
-# ==================== 提示词 / Skill / MCP 通用 CRUD ====================
+# ==================== Skill / MCP 通用 CRUD ====================
 
-from .models import PromptTemplate, SkillDefinition, MCPServer  # noqa: E402
+from .models import SkillDefinition, MCPServer  # noqa: E402
 
+# 仅允许白名单内的通用资源；未知 resource 统一返回 404。
 _RESOURCE_MODELS = {
-    'prompts': PromptTemplate,
     'skills': SkillDefinition,
     'mcp-servers': MCPServer,
 }
@@ -562,10 +562,7 @@ def _resource_list_response(model, request):
             'description': getattr(row, 'description', ''),
             'create_time': fmt_time(getattr(row, 'create_time', None)),
         }
-        if isinstance(row, PromptTemplate):
-            item.update({'category': row.category, 'content': row.content,
-                         'variables': row.variables})
-        elif isinstance(row, SkillDefinition):
+        if isinstance(row, SkillDefinition):
             item.update({'prompt': row.prompt, 'config': row.config, 'sort': row.sort})
         elif isinstance(row, MCPServer):
             # headers/env 常含 Authorization、API Key 等凭据，只回显是否已配置。
@@ -580,7 +577,7 @@ def _resource_list_response(model, request):
 @api_login_required
 @api_permission_required('ai_config:view')
 def ai_resource_list(request, resource):
-    """GET /api/ai/<resource>/ - 提示词/技能/MCP 列表。"""
+    """GET /api/ai/<resource>/ - 技能/MCP 列表。"""
     model = _RESOURCE_MODELS.get(resource)
     if not model:
         return error_response(_('资源不存在'), 404)
@@ -604,9 +601,7 @@ def ai_resource_save(request, resource):
     if not has_permission(request.user, required, request):
         return error_response(_('无权限'), 403)
     fields = {'name', 'code', 'description', 'is_active'}
-    if model is PromptTemplate:
-        fields |= {'category', 'content', 'variables'}
-    elif model is SkillDefinition:
+    if model is SkillDefinition:
         fields |= {'prompt', 'config', 'sort'}
     elif model is MCPServer:
         fields |= {'transport', 'command', 'url', 'headers', 'env', 'timeout'}
@@ -639,18 +634,6 @@ def ai_resource_delete(request, resource, pk):
     if not deleted:
         return error_response(_('资源不存在'), 404)
     return success_response(msg=_('删除成功'))
-
-
-@csrf_exempt
-@api_login_required
-@api_permission_required('ai_config:view')
-def ai_prompt_render(request, pk):
-    """POST /api/ai/prompts/<id>/render/ - 按变量渲染提示词。"""
-    prompt = PromptTemplate.objects.filter(pk=pk).first()
-    if not prompt:
-        return error_response(_('提示词不存在'), 404)
-    body = get_request_body(request) if request.method == 'POST' else {}
-    return success_response({'content': prompt.render(body.get('variables') or {})})
 
 
 # ==================== AI 日志分析 ====================

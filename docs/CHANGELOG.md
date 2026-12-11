@@ -17,6 +17,31 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.62] - 2026-12-11
+
+作者：影子（Yingzi）
+
+### 🧹 提示词功能移除
+- 🔴 提示词（PromptTemplate）功能彻底移除：AI 页面只保留模型配置、Skill 技能、MCP 客户端三个 Tab，提示词 Tab、表单、渲染接口与相关权限注册一并删除
+- 🟠 新增 `django_layuix_ai.0005_delete_prompt_template`（依赖 `0004_fix_ordering`），以 state-only 方式移除 `PromptTemplate` 模型状态，物理表 `ai_prompt_template` 保留且不执行 DDL；Skill 自身的「技能提示词」字段与 AI 日志分析内置 `system_prompt` 实现细节不受影响
+
+### 📚 文档与版本同步
+- 🟡 README、`docs/OPS_AI_INTEGRATION.md`、`docs/DOCS_INDEX.md` 删除提示词功能说明，API 表只保留 Skill 与 MCP 资源；配置模板与示例工程注释同步移除提示词表述
+- 🟡 包版本、uv.lock、文档当前版本说明与静态资源缓存参数统一到 3.1.62
+
+## [3.1.61] - 2026-12-11
+
+作者：影子（Yingzi）
+
+### 🎨 AI 能力页三类资源 UI 定稿
+- 🟡 提示词：补齐统计卡、关键字/类型筛选与列表展示，列表与新建表单沿用既有 `ai_config` 权限码和后端接口
+- 🟡 Skill：按分类展示技能统计卡与技能卡片，补充技能详情和配置说明（提示词需为 JSON 对象，分类取 `config.category`）
+- 🟡 MCP 服务：按传输方式/启用状态展示统计卡与筛选，服务以卡片呈现并附分类标签，新增使用指南与 JSON 配置导入入口
+- 🟠 修复 Tab 的 `lay-id` 缺失导致 hash 初始化与切换失效：四个 Tab 补齐 `lay-id`，初始激活改为按 `location.hash` 对应的 `lay-id` 调用 `element.tabChange`，`#prompts` / `#skills` / `#mcp-servers` 深链可正常定位
+
+### 📚 文档与版本同步
+- 🟡 README、文档索引与配置参考的当前版本说明、静态资源缓存参数统一到 3.1.61
+
 ## [3.1.60] - 2026-12-11
 
 作者：影子（Yingzi）

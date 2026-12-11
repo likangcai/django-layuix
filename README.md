@@ -278,7 +278,7 @@ arq myproject.arq_worker.WorkerSettings
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.60',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.62',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -395,7 +395,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.60） |
+| `system_version` | 版本号 | 包版本（当前 3.1.62） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -605,7 +605,7 @@ INSTALLED_APPS = [
 
 > ops 模块的 API 路由会自动注册到 `/admin/api/ops/`，无需手动配置 urls.py。
 
-安装后可在「菜单管理」中查看运维管理相关菜单项（服务器管理、操作日志）；AI 能力属于 AI 可选能力，模型配置、提示词、Skill 与 MCP 客户端在同一页面管理。
+安装后可在「菜单管理」中查看运维管理相关菜单项（服务器管理、操作日志）；AI 能力属于 AI 可选能力，模型配置、Skill 与 MCP 客户端在同一页面管理。
 
 **功能说明：**
 - **服务器管理**：添加/编辑/删除服务器（SSH 连接信息）
@@ -941,6 +941,8 @@ LAYUI_AI_BASE_URL = ''                # API 地址（OpenAI 可留空）
 - 异常检测（错误、警告、异常模式）
 - 根因分析
 - 修复建议和命令
+
+> 日志分析在服务端使用内置的 `system_prompt` 约定分析角色与输出格式，这是日志分析的实现细节，不是可配置的提示词功能。
 
 ---
 

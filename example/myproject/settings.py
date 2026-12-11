@@ -61,7 +61,7 @@ INSTALLED_APPS = [
     'django_layuix',           # 必须放在 django.contrib.admin 之前！
     'django_layuix.rbac',      # RBAC 扩展（用户/角色/菜单/操作日志/系统配置）
     'django_layuix.ops',       # 运维管理扩展（服务器管理），可选
-    'django_layuix.ai',        # AI 能力扩展（模型配置/日志分析/提示词/Skill/MCP），可选
+    'django_layuix.ai',        # AI 能力扩展（模型配置/日志分析/Skill/MCP），可选
     'store.apps.StoreConfig',  # 演示应用：商品管理（必须在 admin 之前，确保在 django_layuix ready() 前导入 admin.py）
     'permission_demo.apps.PermissionDemoConfig',  # 可复制的权限示例应用
     'django.contrib.admin',

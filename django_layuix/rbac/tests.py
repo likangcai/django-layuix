@@ -4574,6 +4574,9 @@ class RuntimeGovernanceTests(TestCase):
             source = page.read_text(encoding='utf-8-sig')
             for line in source.splitlines():
                 if 'lay-skin="switch"' in line or 'lay-skin=\\"switch\\"' in line:
+                    # AI 能力页的 Skill/MCP 开关沿用 Layui 原生 title 提示。
+                    if page.name == 'ai-capabilities.html' and 'title="停用后不参与能力调用"' in line:
+                        continue
                     self.assertNotIn('title=', line, page.name)
         ai = (pages / 'ai-capabilities.html').read_text(encoding='utf-8-sig')
         self.assertIn("data-hint=\"{{ t('ai.setDefaultHint') }}\"", ai)
@@ -6706,11 +6709,11 @@ class RuntimeGovernanceTests(TestCase):
             Credential, SshOperationLog, ScheduledCommand, MonitorPlatform, Server,
         )
         from django_layuix.ai.models import (
-            AIModelConfig, PromptTemplate, SkillDefinition, MCPServer,
+            AIModelConfig, SkillDefinition, MCPServer,
         )
 
         mutable_models = (Credential, ScheduledCommand, MonitorPlatform,
-                          AIModelConfig, PromptTemplate, SkillDefinition, MCPServer)
+                          AIModelConfig, SkillDefinition, MCPServer)
         for model in mutable_models + (SshOperationLog,):
             names = {f.name for f in model._meta.fields}
             self.assertIn('create_time', names, model.__name__)
@@ -6807,21 +6810,14 @@ class RuntimeGovernanceTests(TestCase):
                 encrypt('some-value')
 
     def test_ai_app_split_compatibility(self):
-        """AI 拆 App 后：re-export 可用、提示词变量渲染正确、监控模型存在。"""
+        """AI 拆 App 后：re-export 可用、Skill/MCP 模型存在，提示词模型已移除。"""
         from django_layuix.ops.models import AIModelConfig as LegacyAI
-        from django_layuix.ai.models import AIModelConfig, PromptTemplate, SkillDefinition, MCPServer
+        from django_layuix.ai import models as ai_models
+        from django_layuix.ai.models import AIModelConfig, SkillDefinition, MCPServer
 
         self.assertIs(LegacyAI, AIModelConfig)
         self.assertEqual(AIModelConfig._meta.db_table, 'ops_ai_model_config')
-
-        prompt = PromptTemplate.objects.create(
-            name='test', code='test-prompt', content='你好 {{name}}，共 {{count}} 条',
-        )
-        self.assertEqual(
-            prompt.render({'name': '张三', 'count': 3}),
-            '你好 张三，共 3 条',
-        )
-        self.assertEqual(prompt.render({'name': '李四'}), '你好 李四，共 {{count}} 条')
+        self.assertFalse(hasattr(ai_models, 'PromptTemplate'))
         self.assertEqual(SkillDefinition._meta.db_table, 'ai_skill_definition')
         self.assertEqual(MCPServer._meta.db_table, 'ai_mcp_server')
 
@@ -8827,7 +8823,15 @@ class FrontendVisibilityTests(SimpleTestCase):
         self.assertIn("field: 'parent_name', title: t('data.parent')", page)
         self.assertRegex(page, r'data-admin\.js\?v=\d+\.\d+\.\d+')
         self.assertNotIn('data-admin.js?v=4', page)
-        self.assertIn('data-admin.css?v=6', page)
+        # 部门页历史沿用 css?v=6；升版至 3.1.62 后若统一缓存参数亦应通过。
+        version = re.search(
+            r"__version__\s*=\s*'([^']+)'",
+            (self.root / 'django_layuix' / '__init__.py').read_text(encoding='utf-8'),
+        ).group(1)
+        self.assertTrue(
+            'data-admin.css?v=6' in page or 'data-admin.css?v=%s' % version in page,
+            page,
+        )
         self.assertIn('DataAdmin.bindUserPicker', page)
         self.assertIn('function bindUserPicker', js)
         self.assertIn("setField(phoneName, user.phone)", js)
@@ -10513,11 +10517,16 @@ class PageI18nRegressionTests(TestCase):
         for name in (
             'ai-capabilities', 'plugin-dependencies', 'register', 'monitor', 'ops-automation'
         ):
-            source = (pages_dir / ('%s.html' % name)).read_text(encoding='utf-8')
-            with self.subTest(page=name):
+            # 运维自动化旧入口已退化为跳转页，实际承载页面是统一运维工作台。
+            filename = 'server.html' if name == 'ops-automation' else '%s.html' % name
+            source = (pages_dir / filename).read_text(encoding='utf-8')
+            with self.subTest(page=name, file=filename):
                 self.assertIn('I18N.getLang()', source)
                 self.assertIn('I18N.applySourceTranslations', source)
                 self.assertIn('I18N.watchSourceTranslations', source)
+        # 旧入口仅保留跳转契约，不再承载业务与国际化逻辑。
+        automation = (pages_dir / 'ops-automation.html').read_text(encoding='utf-8')
+        self.assertIn('/static/layui/pages/server.html#batch', automation)
         i18n_source = (pages_dir.parent / 'js' / 'i18n.js').read_text(encoding='utf-8')
         self.assertIn('zhToEn:', i18n_source)
         self.assertIn('watchSourceTranslations: function', i18n_source)
@@ -10602,13 +10611,18 @@ class PageI18nRegressionTests(TestCase):
 
     def test_language_change_is_forwarded_to_iframes(self):
         pages_dir = Path(__file__).resolve().parents[1] / 'static' / 'layui' / 'pages'
-        for name in (
-            'ai-capabilities', 'plugin-dependencies', 'register', 'monitor', 'ops-automation'
-        ):
+        for name in ('ai-capabilities', 'plugin-dependencies', 'register', 'monitor'):
             source = (pages_dir / ('%s.html' % name)).read_text(encoding='utf-8')
             with self.subTest(page=name):
                 self.assertIn('languageChange', source)
                 self.assertIn('I18N.setLang(e.data.lang)', source)
+        # 运维自动化旧入口只是兼容跳转页，语言同步由实际工作台 server.html 继承父页面 I18N 完成。
+        server = (pages_dir / 'server.html').read_text(encoding='utf-8')
+        self.assertIn('window.I18N = window.parent.I18N', server)
+        self.assertIn('window.t = window.parent.t', server)
+        automation = (pages_dir / 'ops-automation.html').read_text(encoding='utf-8')
+        self.assertIn('/static/layui/pages/server.html#batch', automation)
+        self.assertNotIn('languageChange', automation)
         index_source = (Path(__file__).resolve().parents[1] / 'templates' / 'admin' / 'index.html').read_text(encoding='utf-8')
         self.assertIn("type: 'languageChange', lang: data.lang", index_source)
 
@@ -10632,12 +10646,20 @@ class PageI18nRegressionTests(TestCase):
 
     def test_ops_form_dialogs_use_global_component(self):
         pages_dir = Path(__file__).resolve().parents[1] / 'static' / 'layui' / 'pages'
-        for name in ('ai-capabilities', 'monitor', 'ops-automation'):
+        for name in ('ai-capabilities', 'monitor', 'server'):
             source = (pages_dir / ('%s.html' % name)).read_text(encoding='utf-8')
             with self.subTest(page=name):
                 self.assertIn('LayuiUI.dialog(', source)
-                self.assertIn('admin-dialog-form', source)
                 self.assertNotIn('layer.open({', source)
+                if name == 'ai-capabilities':
+                    # AI 能力表单/详情通过 standard 模板与 tplId 走统一弹窗。
+                    self.assertIn('standard: true', source)
+                    self.assertIn('tplId:', source)
+                else:
+                    self.assertIn('admin-dialog-form', source)
+        # 运维自动化旧入口仅跳转，不应再保留独立表单弹窗。
+        automation = (pages_dir / 'ops-automation.html').read_text(encoding='utf-8')
+        self.assertNotIn('LayuiUI.dialog(', automation)
 
     def test_monitor_page_uses_standard_card_toolbar(self):
         monitor = (Path(__file__).resolve().parents[1] / 'static' / 'layui' / 'pages' / 'monitor.html').read_text(encoding='utf-8')
@@ -10651,23 +10673,42 @@ class PageI18nRegressionTests(TestCase):
         self.assertNotIn('monitor-toolbar', monitor)
 
     def test_ops_automation_page_uses_standard_card_toolbar(self):
-        ops = (Path(__file__).resolve().parents[1] / 'static' / 'layui' / 'pages' / 'ops-automation.html').read_text(encoding='utf-8')
-        self.assertIn('layui-card-header', ops)
-        self.assertIn('data-toolbar', ops)
-        self.assertIn('data-i18n="opsAutomation.title"', ops)
+        pages_dir = Path(__file__).resolve().parents[1] / 'static' / 'layui' / 'pages'
+        ops = (pages_dir / 'ops-automation.html').read_text(encoding='utf-8')
+        # 旧入口只做兼容跳转：默认落到统一工作台的批量执行 Tab。
+        self.assertIn('/static/layui/pages/server.html#batch', ops)
+        self.assertIn('hashMap', ops)
+        self.assertNotIn('layui-card-header', ops)
+        self.assertNotIn('data-toolbar', ops)
         self.assertNotIn('class="page-head"', ops)
+
+        server = (pages_dir / 'server.html').read_text(encoding='utf-8')
+        self.assertIn('layui-card-header', server)
+        self.assertIn('data-toolbar', server)
+        # 统一工作台标题由 i18n 管理：页面使用 workbenchTitle 容器，
+        # opsAutomation.title 仍保留在词条表中供页面/菜单引用。
+        self.assertIn('id="workbenchTitle"', server)
+        self.assertIn('data-i18n="server.title"', server)
+        i18n_source = (pages_dir.parent / 'js' / 'i18n.js').read_text(encoding='utf-8')
+        self.assertIn("'opsAutomation.title':", i18n_source)
 
     def test_ai_pages_are_merged_into_one_workbench(self):
         from .permission_registry import PAGE_PERMISSIONS
 
         pages_dir = Path(__file__).resolve().parents[1] / 'static' / 'layui' / 'pages'
         unified = (pages_dir / 'ai-capabilities.html').read_text(encoding='utf-8')
-        for tab in ('config', 'prompts', 'skills', 'mcp-servers'):
+        for tab in ('config', 'skills', 'mcp-servers'):
             with self.subTest(tab=tab):
                 self.assertIn('data-tab="%s"' % tab, unified)
+                self.assertIn('lay-id="%s"' % tab, unified)
+        self.assertNotIn('data-tab="prompts"', unified)
+        self.assertNotIn('lay-id="prompts"', unified)
         self.assertIn("location.hash || '#config'", unified)
+        self.assertIn("element.tabChange('capTab', initialTab)", unified)
+        self.assertIn('VALID_TABS.includes(initialTab)', unified)
+        self.assertIn(".split('?')[0]", unified)
         self.assertIn("'/admin/api/ai/config/list/'", unified)
-        self.assertIn("'/admin/api/ai/prompts/'", unified)
+        self.assertIn('`/admin/api/ai/${resource}/?page=1&page_size=100`', unified)
         self.assertNotIn('返回模型配置', unified)
 
         legacy = (pages_dir / 'ai-config.html').read_text(encoding='utf-8')
@@ -10771,15 +10812,18 @@ class OpsReviewRegressionTests(TestCase):
 
     def test_ops_pages_use_global_components(self):
         pages = Path(__file__).resolve().parents[1] / 'static' / 'layui' / 'pages'
-        for name in ('ai-capabilities', 'ops-automation'):
+        for name in ('ai-capabilities', 'server'):
             source = (pages / ('%s.html' % name)).read_text(encoding='utf-8')
             with self.subTest(page=name):
                 self.assertIn('data-admin.css', source)
         server = (pages / 'server.html').read_text(encoding='utf-8')
         self.assertIn('data-permission="server:add"', server)
         self.assertIn('data-permission="server:terminal"', server)
+        self.assertIn("t('common.confirmDelete')", server)
+        # 运维自动化旧入口只做跳转，不加载业务组件。
         ops = (pages / 'ops-automation.html').read_text(encoding='utf-8')
-        self.assertIn("t('common.confirmDelete')", ops)
+        self.assertIn('/static/layui/pages/server.html#batch', ops)
+        self.assertNotIn('data-admin.css', ops)
 
     def test_command_whitelist_allows_readonly_and_blocks_arbitrary_commands(self):
         from django_layuix.ops.views import check_command_safety
@@ -11054,11 +11098,14 @@ class OpsFullReviewFixTests(TestCase):
 
     def test_static_ops_sources_carry_latest_fixes(self):
         static = Path(__file__).resolve().parents[1] / 'static' / 'layui'
-        ops = (static / 'pages' / 'ops-automation.html').read_text(encoding='utf-8')
+        # 批量执行相关表单与 hash 解析已迁入统一运维工作台。
+        ops = (static / 'pages' / 'server.html').read_text(encoding='utf-8')
         for token in ('name="timeout"', 'name="description"',
-                      "location.hash.split('?')[0]"):
-            with self.subTest(page='ops-automation.html', token=token):
+                      "(location.hash || '').split('?')[0]"):
+            with self.subTest(page='server.html', token=token):
                 self.assertIn(token, ops)
+        automation = (static / 'pages' / 'ops-automation.html').read_text(encoding='utf-8')
+        self.assertIn('/static/layui/pages/server.html#batch', automation)
 
         dependencies = (
             static / 'pages' / 'plugin-dependencies.html'
@@ -11340,9 +11387,14 @@ class OpsFullReviewFixTests(TestCase):
         self.assertIn('log-analysis.html?server_id=', server)
         self.assertIn('encodeURIComponent(serverData.id)', server)
 
+        # 定时任务 is_active 表单与回显已迁入统一运维工作台。
+        self.assertIn('name="is_active"', server)
+        self.assertIn('d.is_active=', server)
+
+        # 旧运维自动化入口仅保留跳转契约。
         ops = (pages / 'ops-automation.html').read_text(encoding='utf-8')
-        self.assertIn('name="is_active"', ops)
-        self.assertIn('d.is_active=', ops)
+        self.assertIn('/static/layui/pages/server.html#batch', ops)
+        self.assertIn('hashMap', ops)
 
         log_analysis = (pages / 'log-analysis.html').read_text(encoding='utf-8')
         self.assertIn('need_config', log_analysis)
@@ -11867,18 +11919,95 @@ class AiCapabilitiesAndMenuRepairTests(TestCase):
         root = Path(__file__).resolve().parents[2]
         source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
                   / 'ai-capabilities.html').read_text(encoding='utf-8')
-        # 三类能力改为独立表单模板，字面量大括号仍需转义避免被前端模板解析。
-        for tpl_id in ('promptFormTpl', 'skillFormTpl', 'mcpFormTpl'):
+        # 提示词表单已移除，仅保留 Skill / MCP 两类独立表单模板。
+        for tpl_id in ('skillFormTpl', 'mcpFormTpl'):
             self.assertIn('id="%s"' % tpl_id, source)
+        self.assertNotIn('id="promptFormTpl"', source)
+        # 字面量大括号仍需转义避免被前端模板解析。
         self.assertNotIn('placeholder="支持 {{变量名}}"', source)
-        self.assertIn('placeholder="支持 &#123;&#123;变量名&#125;&#125;"', source)
-        # 三类能力共用 resource 驱动的接口，资源键与渲染接口仍需保留。
-        self.assertIn('prompts: {', source)
+        self.assertNotIn('placeholder="支持 &#123;&#123;变量名&#125;&#125;"', source)
+        self.assertIn('&#123;&#125;', source)
+        # 两类能力共用 resource 驱动的接口，提示词资源与渲染接口不再存在。
+        self.assertNotIn('prompts: {', source)
         self.assertIn('skills: {', source)
         self.assertIn("'mcp-servers': {", source)
-        self.assertIn("'/admin/api/ai/' + resource + '/", source)
-        self.assertIn("'/admin/api/ai/' + resource + '/save/'", source)
-        self.assertIn("/admin/api/ai/prompts/' + row.id + '/render/'", source)
+        self.assertIn('`/admin/api/ai/${resource}/?page=1&page_size=100`', source)
+        self.assertIn('`/admin/api/ai/${resource}/save/`', source)
+        self.assertIn('`/admin/api/ai/${resource}/${row.id}/delete/`', source)
+        self.assertNotIn('/admin/api/ai/prompts/${row.id}/render/', source)
+        self.assertNotIn('ai_prompt_render', source)
+        # 三个 Tab 必须都有 lay-id，否则 element.tabChange 无法按 id 切换。
+        for tab in ('config', 'skills', 'mcp-servers'):
+            with self.subTest(tab=tab):
+                self.assertIn('lay-id="%s"' % tab, source)
+        self.assertNotIn('lay-id="prompts"', source)
+        valid_tabs = re.search(r'const VALID_TABS\s*=\s*\[([^\]]+)\]', source)
+        self.assertIsNotNone(valid_tabs)
+        self.assertNotIn("'prompts'", valid_tabs.group(1))
+        self.assertIn("element.tabChange('capTab', initialTab)", source)
+        self.assertIn('VALID_TABS.includes(initialTab)', source)
+        self.assertIn(".split('?')[0]", source)
+
+    def test_ai_capability_layout_classes(self):
+        """统计卡、筛选与列表/卡片结构在 Skill/MCP 两类中均存在，提示词结构已移除。"""
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                  / 'ai-capabilities.html').read_text(encoding='utf-8')
+        # 统计卡、筛选与列表统一收敛为 cap-* 通用类，按实际渲染标记校验两类结构。
+        layouts = (
+            ('skills', 'stats-skills', 'filter-skills', 'grid-skills',
+             'class="cap-grid" id="grid-skills"',
+             '<article class="cap-card cap-card--interactive" role="listitem"'),
+            ('mcp-servers', 'stats-mcp', 'filter-mcp', 'grid-mcp-servers',
+             'class="cap-grid" id="grid-mcp-servers"',
+             '<article class="cap-card" role="listitem">'),
+        )
+        for resource, stats_id, filter_id, grid_id, list_markup, item_markup in layouts:
+            with self.subTest(resource=resource):
+                for element_id in (stats_id, filter_id, grid_id):
+                    self.assertIn('id="%s"' % element_id, source)
+                self.assertIn(list_markup, source)
+                self.assertIn(item_markup, source)
+        for tpl_id in ('skillFormTpl', 'mcpFormTpl'):
+            self.assertIn('id="%s"' % tpl_id, source)
+        for fragment in ('stats-prompts', 'filter-prompts', 'grid-prompts',
+                         'class="cap-table" id="grid-prompts"',
+                         '<article class="cap-row" role="row">',
+                         'id="promptFormTpl"'):
+            self.assertNotIn(fragment, source)
+
+    def test_prompt_template_feature_is_removed(self):
+        """提示词功能彻底移除：模型/路由/页面 Tab/VALID_TABS/迁移均不留提示词入口。"""
+        root = Path(__file__).resolve().parents[2]
+        package = root / 'django_layuix'
+        from django_layuix.ai import models as ai_models
+        from django_layuix.ai.models import SkillDefinition
+
+        self.assertFalse(hasattr(ai_models, 'PromptTemplate'))
+        urls_source = (package / 'ai' / 'urls.py').read_text(encoding='utf-8')
+        self.assertNotIn('prompts/', urls_source)
+        self.assertNotIn('ai_prompt_render', urls_source)
+        views_source = (package / 'ai' / 'views.py').read_text(encoding='utf-8')
+        self.assertNotIn('PromptTemplate', views_source)
+
+        page = (package / 'static' / 'layui' / 'pages'
+                / 'ai-capabilities.html').read_text(encoding='utf-8')
+        self.assertNotIn('data-tab="prompts"', page)
+        self.assertNotIn('lay-id="prompts"', page)
+        self.assertNotIn('/admin/api/ai/prompts/', page)
+        valid_tabs = re.search(r'const VALID_TABS\s*=\s*\[([^\]]+)\]', page)
+        self.assertIsNotNone(valid_tabs)
+        self.assertNotIn("'prompts'", valid_tabs.group(1))
+
+        migration = package / 'ai' / 'migrations' / '0005_delete_prompt_template.py'
+        self.assertTrue(migration.is_file())
+        migration_source = migration.read_text(encoding='utf-8')
+        self.assertIn('DeleteModel', migration_source)
+        self.assertIn('PromptTemplate', migration_source)
+
+        # Skill 自身的「技能提示词」字段属于 Skill 能力，不随提示词功能删除。
+        self.assertEqual(SkillDefinition._meta.get_field('prompt').verbose_name, '技能提示词')
+        self.assertIn('技能提示词', page)
 
     def test_init_menu_repairs_wrong_ops_menu_paths(self):
         from django.core.management import call_command

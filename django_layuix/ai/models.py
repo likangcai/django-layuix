@@ -60,44 +60,6 @@ class AIModelConfig(models.Model):
         return config
 
 
-class PromptTemplate(models.Model):
-    """AI 提示词模板，支持 {{变量}} 占位符。"""
-    name = models.CharField('提示词名称', max_length=100)
-    code = models.CharField('标识', max_length=100, unique=True)
-    category = models.CharField('分类', max_length=50, default='general')
-    content = models.TextField('提示词内容', help_text='支持 {{变量名}} 占位符')
-    variables = models.JSONField('变量列表', default=list, blank=True)
-    is_active = models.BooleanField('启用', default=True)
-    description = models.TextField('描述', blank=True, default='')
-    create_time = models.DateTimeField('创建时间', auto_now_add=True)
-    update_time = models.DateTimeField('更新时间', auto_now=True)
-
-    class Meta:
-        db_table = 'ai_prompt_template'
-        verbose_name = 'AI提示词'
-        verbose_name_plural = verbose_name
-        ordering = ['category', 'code']
-        indexes = [
-            models.Index(fields=['is_active', 'category'], name='idx_ai_prompt_active_cat'),
-        ]
-
-    def __str__(self):
-        return self.name
-
-    def render(self, context=None):
-        """用 context 渲染 {{变量}} 占位符，未提供的变量保留原样。"""
-        import re
-        result = self.content
-        for key in re.findall(r'\{\{\s*(\w+)\s*\}\}', result):
-            if context and key in context:
-                result = re.sub(
-                    r'\{\{\s*%s\s*\}\}' % re.escape(key),
-                    lambda _m, v=str(context[key]): v,
-                    result,
-                )
-        return result
-
-
 class SkillDefinition(models.Model):
     """AI Skill 定义：可复用的工具能力描述与配置。"""
     name = models.CharField('技能名称', max_length=100)

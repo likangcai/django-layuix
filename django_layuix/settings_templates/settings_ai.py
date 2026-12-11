@@ -3,7 +3,7 @@
 django-layuix 配置模板：AI 能力（ai）
 
 【用法】复制本文件的全部内容替换你项目的 settings.py，修改「必改」项即可运行。
-RBAC + AI 模型配置/日志分析/提示词/Skill/MCP。依赖：pip install django-layuix[ai]
+RBAC + AI 模型配置/日志分析/Skill/MCP。依赖：pip install django-layuix[ai]
 
 【必改】ROOT_URLCONF / WSGI_APPLICATION；密钥与域名通过环境变量提供
 （本文件以 django-admin startproject 官方配置为基准，只在必要处做最小改动。）
