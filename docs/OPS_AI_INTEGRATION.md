@@ -38,7 +38,7 @@ pip install django-layuix[ai]     # 只装 openai 依赖
 - 批量执行支持 `request_id` 或 `X-Idempotency-Key` 幂等键；3.1.52 起不再按 10 秒时间桶生成键，同一键在 `LAYUIX_OPS_IDEMPOTENCY_TTL` 内复用首次结果
 - Server、Credential、ScheduledCommand 新增 `version` 乐观锁字段；编辑提交会携带版本，版本过期返回 409，提示刷新后重试
 - `server:terminal` 仅用于连接测试与白名单命令执行；完整交互 Shell 需单独的 `server:terminal_shell`，票据 API 与 WebSocket 均校验该权限（3.1.52+）
-- 后台终端的票据一次性、默认 60 秒有效；旧 `/webssh/` 与 `webssh_url` 仅为历史部署兼容项，3.1.52 终端不依赖独立 wssh 服务
+- 后台终端的票据一次性、默认 60 秒有效；旧终端跳转兼容项已移除，3.1.53 起不再保留兼容入口，完整终端由 Channels/Daphne 承载
 - 【迁移】`ai.0001_initial` 为 state-only 迁移（`SeparateDatabaseAndState`），不执行 DDL
 
 ## 3. AI 能力配置
@@ -227,7 +227,7 @@ Daphne 同端口处理页面请求与终端 WebSocket；生产环境放在反向
 3. WebSocket 握手缺少 `Origin` 头时直接拒绝（close 1008）；随后 Consumer 消费票据（校验后立即删除缓存键）、恢复角色快照、复核 `server:terminal_shell` 与服务器数据范围。
 4. 服务端通过 `Server.get_ssh_client()` / `resolve_credentials()` 解析凭据并建立 SSH 连接；凭据只在服务端解析，前端只收发 Base64 编码的 `input` / `resize` / `output` 消息，无法传入凭据。连接最长存活 `LAYUIX_OPS_TERMINAL_MAX_SECONDS` 秒（默认 3600）。
 5. 审计记录命令 `<interactive shell> | input: ...`，输入 transcript 经脱敏后仅保留最近 4000 字符；输出摘要仍按 `LAYUIX_OPS_AUDIT_OUTPUT_LIMIT` 截断，不写完整票据。
-6. 浏览器终端页的 xterm.js 与 xterm-addon-fit 通过 jsdelivr CDN 引入；内网环境无法访问公网 CDN 时，需自行替换页面中的静态资源地址。
+6. 浏览器终端页使用包内本地 xterm 资源：`/static/layui/lib/xterm/xterm.js`、`xterm.css` 与 `/static/layui/lib/xterm/addon-fit.js`；部署时需确保这些静态文件随 `collectstatic` 发布，无需公网 CDN。
 
 ### 11.3 Origin 校验与跨域
 
@@ -246,6 +246,10 @@ LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS = (
 
 运行 `python manage.py init_menu` 会幂等注册「完整终端」按钮权限 `server:terminal_shell`；`example/menus.json` 已同步该条目。既有角色不会自动获得新权限，升级后管理员需在「角色管理」中重新分配 `server:terminal_shell`。未分配该权限的账号仍可使用 `server:terminal` 执行白名单命令，但无法申请完整 Shell 票据。
 
-### 11.5 Legacy 说明
+### 11.5 旧兼容入口移除
 
-3.1.52 的后台终端不再依赖独立 `wssh` 进程。旧 `/webssh/` 代理入口与 `webssh_url` 仅为历史部署保留，`ops` / `all` extras 已不再声明 `webssh`；新部署无需配置它们。
+旧独立终端跳转入口及配套系统配置**已移除，3.1.53 起不再保留兼容入口**。升级请注意：
+
+1. 运行 `python manage.py init_menu` 幂等注册 `server:terminal_shell` 按钮权限；既有角色不会自动获得新权限，管理员需在「角色管理」中重新分配。
+2. 后台终端 WebSocket 必须以 Daphne 启动：`daphne -b 0.0.0.0 -p 8000 myproject.asgi:application`；`runserver` 不提供终端 WebSocket。
+3. 终端页使用包内本地 xterm 资源：`/static/layui/lib/xterm/xterm.js`、`xterm.css`、`addon-fit.js`；不依赖公网 CDN，正式部署请执行 `collectstatic` 并托管 `STATIC_ROOT`。

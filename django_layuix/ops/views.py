@@ -767,7 +767,7 @@ def server_exec(request, pk):
 @api_login_required
 @api_permission_required('server:terminal_shell')
 def server_terminal_ticket(request, pk):
-    """POST /admin/api/ops/servers/<id>/terminal-ticket/ - 签发 WebSSH 短期票据。"""
+    """POST /admin/api/ops/servers/<id>/terminal-ticket/ - 签发交互式终端短期票据。"""
     if request.method != 'POST':
         return error_response(_('Method not allowed'), 405)
     from .models import Server

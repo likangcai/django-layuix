@@ -6,7 +6,7 @@
 
 ## 1. 问题背景
 
-`init_menu` 会把 `defaults.py` 的 19 项默认值写入 `sys_config` 表。早期实现是"DB 无条件覆盖 settings"，导致开发者在 `settings.py` 里的显式配置被库默认值覆盖。
+`init_menu` 会把 `defaults.py` 的 18 项默认值写入 `sys_config` 表。早期实现是"DB 无条件覆盖 settings"，导致开发者在 `settings.py` 里的显式配置被库默认值覆盖。
 
 历史方案（3.1.12–3.1.14）用"值比较"解决；当前实现（3.1.15+）为 `sys_config.is_default` 布尔标记，`resolve_config_value(settings_value, db_value, is_default=True)` 依据标记决定优先级（`django_layuix/rbac/defaults.py:137-152`）。
 

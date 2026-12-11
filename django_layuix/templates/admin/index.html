@@ -185,11 +185,9 @@
     <script src="{% static 'layui/lib/layui.js' %}?v={{ sv }}"></script>
     <script src="{% static 'layui/js/common.js' %}?v={{ sv }}"></script>
     <script src="{% static 'layui/js/i18n.js' %}?v={{ sv }}"></script>
-    {% webssh_url as webssh_url_val %}
     <script>
     // Global config
     window.LAYUI_CONFIG = {
-        webssh_url: '{{ webssh_url_val|escapejs }}',
         admin_login_url: '{% url "admin:login" %}',
         home_quick_links: {{ layui_config.home_quick_links|default:"[]"|safe }},
         home_stats_cards: {{ layui_config.home_stats_cards|default:"[]"|safe }},

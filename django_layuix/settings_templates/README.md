@@ -58,7 +58,7 @@ python manage.py runserver
 - 定时任务：需单独启动 ARQ worker，见 `../../docs/OPS_AI_INTEGRATION.md` 第 9.4 节
 - 后台内终端（3.1.52+）：四套模板保留 4 项 `LAYUIX_OPS_TERMINAL_*` 配置（`WS_BASE_URL` / `TICKET_TTL_SECONDS` / `MAX_SECONDS` / `ALLOWED_ORIGINS`）；WebSocket 需 ASGI/Daphne，用 `daphne -b 0.0.0.0 -p 8000 myproject.asgi:application` 启动，`runserver` 不提供终端 WS；默认 `ws_url` 使用当前 host，缺少 `Origin` 会被拒绝，跨域时显式配置 `LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS`
 - 完整 Shell 权限：运行 `python manage.py init_menu` 注册 `server:terminal_shell`；`server:terminal` 仅允许白名单命令，完整终端需管理员为角色重新分配 `server:terminal_shell`
-- WebSSH：旧 `/webssh/` / `webssh_url` 仅为历史部署兼容，3.1.52 终端不依赖独立 wssh 服务，`ops` / `all` extras 不再声明 `webssh`
+- 旧终端兼容入口：已移除，3.1.53 起不再保留兼容入口；完整终端由 Channels/Daphne 承载，需以 Daphne 启动并部署包内本地 xterm 资源
 
 ### AI / 全部
 

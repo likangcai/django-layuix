@@ -67,7 +67,7 @@ pip install django-layuix[ops]   # 运维管理相关（服务器管理、后台
 pip install django-layuix[ai]    # AI 日志分析或 AI 相关功能
 ```
 
-> 说明：extras 控制可选依赖，不拆分 wheel。代码与页面始终随包发布；运维与 AI 功能在依赖可用时启用。`ops` / `all` 提供 `paramiko` / `arq` / `channels` / `daphne`，不再声明 `webssh`；OpenAI 可选依赖需要 Python ≥ 3.10，Python 3.9 可安装基础功能。
+> 说明：extras 控制可选依赖，不拆分 wheel。代码与页面始终随包发布；运维与 AI 功能在依赖可用时启用。`ops` / `all` 提供 `paramiko` / `arq` / `channels` / `daphne`，后台终端由 Channels/Daphne 承载；OpenAI 可选依赖需要 Python ≥ 3.10，Python 3.9 可安装基础功能。
 
 #### 主题-only 模式（仅替换 Admin 皮肤）
 
@@ -211,9 +211,9 @@ python manage.py init_permission_demo
 | **按钮权限** | 34 个显式业务按钮 + 91 项真实权限目录项 | `init_menu` 显式创建 34 个业务按钮（含 `server:terminal_shell`）；`register_page_permissions` 仅注册实际鉴权码与页面权限码 |
 | **管理员角色** | `管理员` | 绑定所有菜单和按钮权限 |
 | **注册角色** | `注册用户` | 仅个人中心权限（前端注册用户默认绑定） |
-| **系统配置** | 19 个配置项 | 系统信息、Logo、登录背景、首页卡片/链接、legacy `webssh_url`、RBAC 策略、邮箱配置、开放注册开关等 |
+| **系统配置** | 18 个配置项 | 系统信息、Logo、登录背景、首页卡片/链接、RBAC 策略、邮箱配置、开放注册开关等 |
 
-> 统计口径：仅安装库并执行 `init_menu` 后，`Menu` 表 154 条；同时启用 `example/store` 与 `example/permission_demo` 时为 173 条。权限目录 93 条（2 个目录节点 + 91 个实际权限项）；显式业务按钮 34 个；系统配置 19 项。
+> 统计口径：仅安装库并执行 `init_menu` 后，`Menu` 表 154 条；同时启用 `example/store` 与 `example/permission_demo` 时为 173 条。权限目录 93 条（2 个目录节点 + 91 个实际权限项）；显式业务按钮 34 个；系统配置 18 项。
 
 #### Step 4: 创建管理员账号
 
@@ -255,7 +255,7 @@ daphne -b 0.0.0.0 -p 8000 myproject.asgi:application
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.52',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.53',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -273,7 +273,6 @@ LAYUI_CONFIG = {
 
     # 前端项目
     'frontend_url': '',                # 前端项目 URL（顶部"查看站点"按钮）
-    'webssh_url': 'http://localhost:8897/',  # legacy 兼容占位；3.1.52 后台终端不再依赖独立 WebSSH
 
     # 版权信息
     'copyright': '',
@@ -373,14 +372,13 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.52） |
+| `system_version` | 版本号 | 包版本（当前 3.1.53） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
 | `favicon_url` | 浏览器标签页图标 URL | （空） |
 | `copyright` | 版权信息 | （空） |
 | `frontend_url` | "查看站点"按钮跳转地址 | （空） |
-| `webssh_url` | legacy WebSSH 兼容占位；不影响 3.1.52 后台终端 | `http://localhost:8897/` |
 | `login_bg_type` | 登录背景类型 | gradient |
 | `login_bg_value` | 登录背景渐变/颜色值 | 深色渐变 |
 | `login_bg_image` | 登录背景图片 URL | （空） |
@@ -860,11 +858,15 @@ class MyappConfig(AppConfig):
 daphne -b 0.0.0.0 -p 8000 myproject.asgi:application
 ```
 
-浏览器终端页通过 jsdelivr CDN 引入 xterm.js 与 xterm-addon-fit；内网无法访问公网 CDN 时，请自行替换页面中的静态资源地址。`LAYUIX_OPS_TERMINAL_WS_BASE_URL = ''` 时默认使用当前请求的 host 与协议（HTTP 用 `ws://`，HTTPS 用 `wss://`）生成 `ws_url`；WebSocket 握手缺少 `Origin` 头会被拒绝，同源按主机名放行，跨域部署还需显式配置 `LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS`。详见 [运维监控与 AI 集成指南](docs/OPS_AI_INTEGRATION.md) 第 11 节。
+浏览器终端页使用包内本地 xterm 资源，不依赖公网 CDN；部署时需确保 `/static/layui/lib/xterm/xterm.js`、`xterm.css` 与 `addon-fit.js` 随静态文件一并发布。`LAYUIX_OPS_TERMINAL_WS_BASE_URL = ''` 时默认使用当前请求的 host 与协议（HTTP 用 `ws://`，HTTPS 用 `wss://`）生成 `ws_url`；WebSocket 握手缺少 `Origin` 头会被拒绝，同源按主机名放行，跨域部署还需显式配置 `LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS`。详见 [运维监控与 AI 集成指南](docs/OPS_AI_INTEGRATION.md) 第 11 节。
 
-### 6.1 Legacy：独立 WebSSH 服务（仅兼容历史部署）
+### 6.1 旧终端兼容入口移除
 
-3.1.52 的后台终端**不再依赖**独立 `wssh` 进程或 `webssh_url`。旧 `/webssh/` 代理入口与 `webssh_url` 系统配置仅为历史部署保留；新部署无需配置，也不应把它们当作当前终端的必要条件。`ops` / `all` extras 已不再声明 `webssh`，若仍在维护旧版跳转部署，请自行管理所用 WebSSH 服务与其兼容配置。
+旧独立终端跳转入口及配套系统配置**已移除，3.1.53 起不再保留兼容入口**。升级请注意：
+
+1. 运行 `python manage.py init_menu` 幂等注册 `server:terminal_shell` 按钮权限；已有角色不会自动获得新权限，管理员需在「角色管理」中重新分配。
+2. 后台终端 WebSocket 需以 Daphne 启动：`daphne -b 0.0.0.0 -p 8000 myproject.asgi:application`；`runserver` 不提供终端 WebSocket。
+3. 发布包内本地 xterm 资源：`/static/layui/lib/xterm/xterm.js`、`xterm.css`、`addon-fit.js`，无需公网 CDN；正式部署请执行 `collectstatic` 并由 Web 服务器托管 `STATIC_ROOT`。
 
 ### 7. 启用 AI 日志分析（可选）
 

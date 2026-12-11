@@ -149,7 +149,6 @@ LAYUI_CONFIG = {
     'logo_icon': 'layui-icon-code-circle',
     'login_bg_type': 'gradient',
     'login_bg_value': 'linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%)',
-    'webssh_url': 'http://localhost:8897/',
     'home_quick_links': [
         {'name': 'Django官网', 'icon': 'layui-icon-website', 'url': 'https://www.djangoproject.com/'},
         {'name': 'Layui文档', 'icon': 'layui-icon-template', 'url': 'https://www.layui.dev/'},

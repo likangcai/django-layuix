@@ -17,6 +17,22 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.53] - 2026-12-11
+
+作者：影子（Yingzi）
+
+### 🧹 移除旧终端兼容入口
+- 🔴 删除 `/webssh/` 代理路由、`webssh_proxy()`、`webssh_url` 系统配置与 `LAYUI_CONFIG.webssh_url`，并清理模板标签、后台配置页特殊同步逻辑和示例/模板配置；不再维护独立 WebSSH 跳转分支
+- 🟡 `ops` / `all` 依赖仅保留 `paramiko` / `arq` / `channels` / `daphne`，旧独立服务相关依赖与文档说明全部移除
+
+### 📦 终端资源离线化
+- 🟠 xterm.js、xterm.css、FitAddon 已下载并内置到 `django_layuix/static/layui/lib/xterm/`，终端页改为纯本地静态资源引用；断网或 CDN 不可用时不再影响后台终端
+- 🟡 保留本地资源加载失败提示，包含对应 xterm 与 addon-fit 许可证文件
+
+### 📚 升级说明与验证
+- 🟡 文档补齐升级步骤：运行 `python manage.py init_menu` 注册 `server:terminal_shell`，管理员需在角色授权中重新分配；后台终端需通过 Daphne 启动 ASGI 服务
+- 🟡 静态资源缓存参数与当前版本说明同步到 3.1.53；补充旧 WebSSH 入口已移除、xterm 本地资源部署方式说明
+
 ## [3.1.52] - 2026-12-11
 
 作者：影子（Yingzi）

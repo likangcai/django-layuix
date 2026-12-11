@@ -127,11 +127,3 @@ def supported_languages():
     """返回支持的语言。"""
     return getattr(settings, 'LAYUI_LANGUAGES',
                    [('zh-hans', '简体中文'), ('en', 'English')])
-
-
-@register.simple_tag
-def webssh_url():
-    """返回真实的 WebSSH 服务地址（过滤 Django 代理入口）。"""
-    from django_layuix.rbac.defaults import resolve_webssh_url
-
-    return resolve_webssh_url()

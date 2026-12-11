@@ -20,4 +20,9 @@ class OpsConfig(PluginConfig):
     plugin_description = '服务器管理、远程日志、命令执行与 AI 日志分析'
     plugin_api_prefix = '/admin/api/ops/'
     plugin_menu_path = '/ops/server'
-    plugin_dependencies = ('paramiko>=2.0', 'webssh>=1.6.0')
+    plugin_dependencies = (
+        'channels>=4.0',
+        'daphne>=4.0',
+        'paramiko>=2.0',
+        'arq>=0.26',
+    )

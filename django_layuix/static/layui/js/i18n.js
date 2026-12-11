@@ -1174,10 +1174,10 @@ var I18N = {
             'server.ai.fail': 'AI 分析失败',
             'server.autoRefreshOn': '已开启自动刷新（每5秒）',
             'server.autoRefreshOff': '已关闭自动刷新',
-            'server.ssh.hint': '即将在新窗口打开 Web SSH 终端',
-            'server.ssh.ensure': '提示：需要确保服务器已安装并启动 WebSSH 服务',
+            'server.ssh.hint': '即将在新标签页打开交互式终端',
+            'server.ssh.ensure': '提示：请确认目标服务器可访问并已配置 SSH 凭据',
             'server.ssh.openTerminal': '打开终端',
-            'server.ssh.unavailable': 'WebSSH 服务无法连接：{0}。请确认服务已启动，或在系统配置中检查 webssh_url。',
+            'server.ssh.unavailable': 'SSH 终端连接失败：{0}。请检查服务器凭据、网络与 Daphne 服务。',
 
             // AI配置
             'ai.title': 'AI 模型配置',
@@ -2610,10 +2610,10 @@ var I18N = {
             'server.ai.fail': 'AI analysis failed',
             'server.autoRefreshOn': 'Auto refresh enabled (every 5s)',
             'server.autoRefreshOff': 'Auto refresh disabled',
-            'server.ssh.hint': 'Opening Web SSH terminal in a new window',
-            'server.ssh.ensure': 'Note: Ensure WebSSH service is installed and running',
+            'server.ssh.hint': 'Opening interactive terminal in a new tab',
+            'server.ssh.ensure': 'Note: Ensure the target server is reachable and SSH credentials are configured',
             'server.ssh.openTerminal': 'Open Terminal',
-            'server.ssh.unavailable': 'Cannot connect to WebSSH: {0}. Start the service or check webssh_url in System Config.',
+            'server.ssh.unavailable': 'SSH terminal connection failed: {0}. Check server credentials, network and the Daphne service.',
 
             // AI Config
             'ai.title': 'AI Model Config',

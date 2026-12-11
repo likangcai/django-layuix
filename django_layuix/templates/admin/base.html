@@ -136,13 +136,6 @@
     <script src="{% static 'admin/js/vendor/jquery/jquery.min.js' %}"></script>
     <script src="{% static 'admin/js/jquery.init.js' %}"></script>
     {% endblock %}
-    {% webssh_url as webssh_url_val %}
-    <script>
-    // 全局配置（子页面可通过 window.LAYUI_CONFIG 访问）
-    window.LAYUI_CONFIG = {
-        webssh_url: '{{ webssh_url_val|escapejs }}',
-    };
-    </script>
     <script>
     // Theme toggle (Dark/Light dual mode only)
     (function(){

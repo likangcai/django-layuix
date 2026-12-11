@@ -6,8 +6,8 @@
     <title>{{ t('config.title') }} - {{ t('common.adminTitle') }}</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.52">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.52">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.53">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.53">
     <script>
         function syncParentTheme() {
             var themeMode = 'dark';
@@ -176,8 +176,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=3.1.52"></script>
-    <script src="/static/layui/js/i18n.js?v=3.1.52"></script>
+    <script src="/static/layui/js/common.js?v=3.1.53"></script>
+    <script src="/static/layui/js/i18n.js?v=3.1.53"></script>
     <script>
 inheritTheme();
 
@@ -516,9 +516,6 @@ layui.use(['table', 'form', 'layer'], function(){
                     // 更新父窗口的全局配置和UI
                     if (window.parent && window.parent.LAYUI_CONFIG) {
                         var key = field.key;
-                        if (key === 'webssh_url') {
-                            window.parent.LAYUI_CONFIG.webssh_url = submitData.value;
-                        }
                         // 更新实时生效的UI配置
                         if (window.parent.jQuery || window.parent.$) {
                             var $ = window.parent.jQuery || window.parent.$;

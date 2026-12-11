@@ -2,7 +2,7 @@
 
 作者：影子（Yingzi）　版本：v1.5　日期：2026-12-11
 
-适用版本：django-layuix 3.1.52+
+适用版本：django-layuix 3.1.53+
 
 ## 1. 配置来源与优先级
 
@@ -10,8 +10,8 @@
 
 | 来源 | 生效范围 | 是否需重启 | 说明 |
 |---|---|---|---|
-| `settings.LAYUI_CONFIG` | 展示类（系统名/Logo/快捷链接等 19 项） | 否 | 可被后台「系统配置」覆盖 |
-| 后台「系统配置」（`sys_config` 表） | 同上 19 项 | 否 | 后台显式改过的值优先级最高 |
+| `settings.LAYUI_CONFIG` | 展示类（系统名/Logo/快捷链接等 18 项） | 否 | 可被后台「系统配置」覆盖 |
+| 后台「系统配置」（`sys_config` 表） | 同上 18 项 | 否 | 后台显式改过的值优先级最高 |
 | `settings.LAYUIX_*` / `LAYUI_*` | 行为/安全/部署类 | **是** | 代码启动时读取，不进数据库 |
 | 环境变量 | 密钥类 | **是** | 凭据加密密钥，不落盘 |
 
@@ -26,7 +26,7 @@
 
 示例：`init_menu` 写入 `system_name=Django Layuix Admin`（`is_default=True`），settings 配 `MyCompany Admin` → 生效 `MyCompany Admin`；后台改成 `Admin Edited Name` 后 → 生效 `Admin Edited Name`（即使改回与库默认值相同仍以 DB 为准）；`init_menu --force` 重置后 `is_default=True`，settings 再次生效。
 
-## 2. 系统配置表（19 项，后台可改）
+## 2. 系统配置表（18 项，后台可改）
 
 默认值定义在 `django_layuix/rbac/defaults.py:get_default_configs()`，其中 `allow_registration` 为唯一的 boolean 类型项（`as_bool()` 兼容 `1/true/True/yes/on/是/启用` 等历史写法），由 `init_menu` 写入 `sys_config`，后台「系统管理 → 系统配置」可改，改后实时生效。
 

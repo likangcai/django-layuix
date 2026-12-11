@@ -761,11 +761,11 @@ class Rbac142EnhancementTests(TestCase):
         rows = get_default_configs()
         keys = [row['key'] for row in rows]
         self.assertEqual(len(keys), len(set(keys)))
-        self.assertEqual(len(keys), 19)
+        self.assertEqual(len(keys), 18)
         for row in rows:
             self.assertTrue(all(field in row for field in ('value', 'description', 'config_type', 'sort')))
         for required in (
-            'webssh_url', 'home_stats_cards', 'home_quick_links',
+            'home_stats_cards', 'home_quick_links',
             'rbac_max_roles_per_user', 'rbac_prerequisite_strategy', 'rbac_dsd_strategy',
             'allow_registration',
         ):
@@ -3845,19 +3845,6 @@ class RuntimeGovernanceTests(TestCase):
             with transaction.atomic():
                 BatchTask.objects.create(task_key='upsert-key', name='重复写入')
 
-    @override_settings(LAYUI_CONFIG={'webssh_url': 'http://localhost:8897/'})
-    def test_webssh_proxy_does_not_redirect_to_itself(self):
-        SystemConfig.objects.update_or_create(
-            key='webssh_url',
-            defaults={'value': '/webssh/', 'config_type': 'url'},
-        )
-        response = self.client.get('/webssh/?hostname=example')
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(
-            response['Location'],
-            'http://localhost:8897/?hostname=example',
-        )
-
     def test_region_tree_endpoint_returns_limited_tree(self):
         response = self.client.get('/admin/api/rbac/regions/tree/')
         self.assertEqual(response.status_code, 200)
@@ -4302,10 +4289,14 @@ class RuntimeGovernanceTests(TestCase):
         root = Path(__file__).resolve().parents[2]
         pyproject = (root / 'pyproject.toml').read_text(encoding='utf-8')
         self.assertIn('"Django>=4.2,<7"', pyproject)
-        # 终端改为 Channels/Daphne 后不再声明 webssh。
-        self.assertNotIn('webssh>=', pyproject)
         self.assertIn('"channels>=4.0"', pyproject)
         self.assertIn('"daphne>=4.0"', pyproject)
+        from django_layuix.ops.apps import OpsConfig
+
+        self.assertIn('channels>=4.0', OpsConfig.plugin_dependencies)
+        self.assertIn('daphne>=4.0', OpsConfig.plugin_dependencies)
+        self.assertIn('paramiko>=2.0', OpsConfig.plugin_dependencies)
+        self.assertIn('arq>=0.26', OpsConfig.plugin_dependencies)
         self.assertIn("openai>=1.0; python_version >= '3.10'", pyproject)
         compatibility = (root / 'docs/COMPATIBILITY.md').read_text(
             encoding='utf-8'
@@ -8860,9 +8851,9 @@ class FrontendVisibilityTests(SimpleTestCase):
         self.assertIn('Dashboard', project['description'])
         extras = project['optional-dependencies']
         self.assertTrue(any('paramiko' in item for item in extras['ops']))
+        self.assertTrue(any('arq' in item for item in extras['ops']))
         self.assertTrue(any('channels' in item for item in extras['ops']))
         self.assertTrue(any('daphne' in item for item in extras['ops']))
-        self.assertFalse(any('webssh' in item for item in extras['ops']))
         self.assertTrue(any('openai' in item for item in extras['ai']))
         self.assertEqual(sorted(extras['all']), sorted(extras['ops'] + extras['ai']))
         readme = self._read(root / 'README.md')
@@ -11492,7 +11483,9 @@ class OpsTerminalTests(TestCase):
         self.assertIn('new WebSocket', terminal)
         self.assertIn("type: 'input'", terminal)
         self.assertIn("type: 'resize'", terminal)
-        self.assertIn('cdn.jsdelivr.net/npm/@xterm/xterm', terminal)
+        self.assertIn('/static/layui/lib/xterm/xterm.js', terminal)
+        self.assertIn('/static/layui/lib/xterm/xterm.css', terminal)
+        self.assertIn('/static/layui/lib/xterm/addon-fit.js', terminal)
         self.assertIn('resolveWsUrl', terminal)
         self.assertIn("'wss://' + url.slice('ws://'.length)", terminal)
         self.assertIn('缺少完整终端权限 server:terminal_shell', terminal)

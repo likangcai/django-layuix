@@ -4,7 +4,7 @@
 # @Date      : 2026-12-11
 # @FileName  : asgi.py
 # -----------------------------
-"""ASGI 入口：Daphne 同端口提供 HTTP 与 WebSSH WebSocket。"""
+"""ASGI 入口：Daphne 同端口提供 HTTP 与终端 WebSocket。"""
 import os
 
 from channels.auth import AuthMiddlewareStack

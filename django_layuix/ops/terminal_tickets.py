@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""WebSSH 短期票据的签发、校验与 Origin 判定。
+"""交互式终端短期票据的签发、校验与 Origin 判定。
 
 浏览器先向 Django 票据端点申请短期票据，再由 Daphne 在同一端口提供 WebSocket
 连接。票据写入 Django cache，凭据始终由服务端解析，前端无法传入凭据。

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Django Channels WebSocket consumer：WebSSH 交互式终端。
+"""Django Channels WebSocket consumer：交互式 SSH 终端。
 
 浏览器凭短期票据连接 ``ws/ops/ssh/<server_id>/``，consumer 校验票据、用户权限
 和数据范围后通过 Paramiko 打开交互式 shell。凭据只在服务端解析。

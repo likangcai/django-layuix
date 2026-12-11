@@ -14,7 +14,7 @@
 |---|---|---|---|---|
 | L1 主题-only | `django_layuix` | `pip install django-layuix` | 无需修改 | 只要替换 Admin 皮肤，与 django-simpleui 同级 |
 | L2 核心 RBAC | `django_layuix` + `django_layuix.rbac` | `pip install django-layuix` | 必须设为 `django_layuix_rbac.UserProfile` | 需要用户/角色/菜单/权限、登录与 Token |
-| L3 完整套件 | L2 + `django_layuix.ops` | `pip install django-layuix[all]` | 同 L2 | 在 L2 之上需要服务器管理、Web SSH、AI 日志分析 |
+| L3 完整套件 | L2 + `django_layuix.ops` | `pip install django-layuix[all]` | 同 L2 | 在 L2 之上需要服务器管理、后台内终端、AI 日志分析 |
 
 1. L1 实测：只装核心 App 并设 `LAYUI_CONFIG={'theme_only': True}` 时，`/admin/login/` 返回 200、Layui 主题正常渲染、使用 settings 配置、不查询任何 rbac 表。
 2. L2 是 L3 的前置：`ops/views.py` 从 rbac 导入 `paginate_list`、`has_permission`、`api_permission_required`、`field_whitelisted`；单独启用 ops 而不启用 rbac 会 ImportError。
@@ -39,7 +39,7 @@ Dashboard 在主题-only 下自动降级：通过父窗口 `LAYUI_CONFIG.theme_o
 |---|---|---|
 | 身份与认证 | `UserProfile`、`AuthToken`、`/login/`、`/token/*` | 用户模型、Bearer Token、刷新令牌 |
 | 权限体系 | `Role`、`Menu`、`AbacPolicy`、`ScopeNode`、`SoDConstraint` | RBAC1~4、ABAC、数据范围、职责分离 |
-| 系统配置 | `SystemConfig`、`/config/*` | 19 项默认配置、后台可编辑 |
+| 系统配置 | `SystemConfig`、`/config/*` | 18 项默认配置、后台可编辑 |
 | 操作日志 | `OperationLog`、`/log/*` | 自动中间件记录 |
 | 插件 | `PluginRegistry`、`PluginConfig`、`/plugins/*` | 注册、热加载、依赖声明 |
 | 多租户 | `Tenant`、`TenantMembership`、`/tenants/*` | 租户上下文与切换 |

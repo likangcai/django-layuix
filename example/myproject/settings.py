@@ -189,7 +189,6 @@ LAYUI_CONFIG = {
     ],
     
     # 'frontend_url': 'http://localhost:3000/',     # 前端项目地址（顶部"访问前台"按钮）
-    'webssh_url': 'http://localhost:8897/',        # legacy 兼容占位；3.1.52 后台终端不依赖独立 WebSSH
 }
 
 # ============================================================
