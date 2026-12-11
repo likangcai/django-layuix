@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """ARQ 定时任务视图：列表、新建/更新与删除。"""
 from django.db import transaction
+from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.csrf import csrf_exempt
 
@@ -36,6 +37,15 @@ def scheduled_command_list(request):
     queryset = _visible_scheduled_commands(
         ScheduledCommand.objects.prefetch_related('servers').all(), request.user
     )
+    keyword = request.GET.get('keyword', '').strip()
+    if keyword:
+        queryset = queryset.filter(
+            Q(name__icontains=keyword) | Q(code__icontains=keyword)
+            | Q(command__icontains=keyword) | Q(description__icontains=keyword)
+        )
+    is_active = request.GET.get('is_active', '')
+    if is_active in ('0', '1'):
+        queryset = queryset.filter(is_active=(is_active == '1'))
     return success_response(paginate_queryset(queryset, request, serialize))
 
 

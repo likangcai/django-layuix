@@ -17,6 +17,19 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.68] - 2026-12-11
+
+作者：影子（Yingzi）
+
+### 🔍 运维工作台列表筛选补齐
+- 🟢 操作审计、定时任务、SSH 凭据三个 Tab 补齐统一搜索栏：关键字、状态/结果/类型筛选、查询与重置，回车与下拉变更即时触发
+- 🟢 后端列表接口扩展查询参数：审计支持 `keyword` / `success`，定时任务支持 `keyword` / `is_active`，凭据支持 `keyword` / `cred_type` / `is_active`
+- 🟠 修复 SSH 凭据列表操作列右侧留白：隐藏 Tab 首次渲染宽度为 0 时不再永久沿用空缓存，切换 Tab 后主动重算；`table.reload` 生成新类名时也会重新采样
+
+### 🧪 回归与版本
+- 🟡 新增 `OpsListFilterTests` / `OpsListSearchUiTests`，覆盖三个接口筛选、搜索栏与表格拉伸契约
+- 🟡 静态资源缓存版本统一到 3.1.68
+
 ## [3.1.67] - 2026-12-11
 
 作者：影子（Yingzi）

@@ -923,6 +923,13 @@ function stretchStandardTableToContainer(view) {
     if (!main || !header || !main.clientWidth) return;
 
     var state = view.__layuiStretch;
+    // table.reload 会生成新的 laytable-cell-* 类名；缓存指向旧类名时重新采样，
+    // 否则隐藏 Tab 首次渲染无宽度、后续切换后仍不会铺满容器。
+    if (state && state.columns && state.columns.length
+            && !view.querySelector('.' + state.columns[0].keyClass)) {
+        state = null;
+        view.__layuiStretch = null;
+    }
     if (!state) {
         var columns = [];
         var ths = Array.prototype.slice.call(header.querySelectorAll('thead th'));

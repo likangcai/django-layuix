@@ -13096,3 +13096,115 @@ class OpsBatchResultTableTests(SimpleTestCase):
             with self.subTest(token=token):
                 self.assertIn(token, source)
         self.assertNotIn('<pre class="result" id="batchResult">', source)
+
+
+class OpsListFilterTests(TestCase):
+    """审计、定时任务、凭据列表筛选接口回归。"""
+
+    def setUp(self):
+        from django_layuix.ops.models import (
+            Credential, ScheduledCommand, SshOperationLog,
+        )
+
+        self.admin = get_user_model().objects.create_superuser(
+            username='ops_filter_admin', email='ops-filter@example.com',
+            password='pass12345'
+        )
+        force_login_with_token(self.client, self.admin)
+
+        self.key_cred = Credential.objects.create(
+            name='生产部署密钥', code='prod-deploy-key', cred_type='key',
+            description='生产环境部署', is_active=True
+        )
+        self.pwd_cred = Credential.objects.create(
+            name='临时测试密码', code='temp-test-pwd', cred_type='password',
+            description='临时验证', is_active=False
+        )
+        self.sched_job = ScheduledCommand.objects.create(
+            name='生成日报', code='daily-report', cron_expression='0 9 * * *',
+            command='python report.py', description='每天生成报表', is_active=True
+        )
+        self.sched_disabled = ScheduledCommand.objects.create(
+            name='清理缓存', code='clear-cache', cron_expression='0 3 * * *',
+            command='rm -rf /tmp/cache', description='夜间清理', is_active=False
+        )
+        SshOperationLog.objects.create(
+            user=self.admin, server_snapshot='web-01:22', command='uptime',
+            output_excerpt='up 10 days', success=True, batch_id='batch-ok'
+        )
+        SshOperationLog.objects.create(
+            user=self.admin, server_snapshot='db-02:22', command='check disk',
+            output_excerpt='no space', success=False, batch_id='batch-fail'
+        )
+
+    def test_audit_keyword_and_success_filters(self):
+        response = self.client.get('/admin/api/ops/ssh-logs/', {
+            'page': 1, 'page_size': 10, 'keyword': 'web-01'
+        })
+        self.assertEqual(response.status_code, 200)
+        rows = response.json()['data']['list']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['command'], 'uptime')
+
+        failed = self.client.get('/admin/api/ops/ssh-logs/', {
+            'page': 1, 'page_size': 10, 'success': '0', 'keyword': 'batch-fail'
+        })
+        self.assertEqual(failed.json()['data']['total'], 1)
+
+    def test_scheduled_keyword_and_status_filters(self):
+        response = self.client.get('/admin/api/ops/scheduled-commands/', {
+            'page': 1, 'page_size': 10, 'keyword': '日报'
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['data']['total'], 1)
+        self.assertEqual(response.json()['data']['list'][0]['code'], 'daily-report')
+
+        disabled = self.client.get('/admin/api/ops/scheduled-commands/', {
+            'page': 1, 'page_size': 10, 'is_active': '0'
+        })
+        self.assertEqual(disabled.json()['data']['total'], 1)
+        self.assertEqual(disabled.json()['data']['list'][0]['code'], 'clear-cache')
+
+    def test_credential_keyword_type_and_status_filters(self):
+        response = self.client.get('/admin/api/ops/credentials/', {
+            'page': 1, 'page_size': 10, 'keyword': '生产部署'
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['data']['total'], 1)
+        self.assertEqual(response.json()['data']['list'][0]['code'], 'prod-deploy-key')
+
+        typed = self.client.get('/admin/api/ops/credentials/', {
+            'page': 1, 'page_size': 10, 'cred_type': 'key', 'is_active': '1'
+        })
+        self.assertEqual(typed.json()['data']['total'], 1)
+
+        disabled = self.client.get('/admin/api/ops/credentials/', {
+            'page': 1, 'page_size': 10, 'is_active': '0'
+        })
+        self.assertEqual(disabled.json()['data']['total'], 1)
+        self.assertEqual(disabled.json()['data']['list'][0]['code'], 'temp-test-pwd')
+
+
+class OpsListSearchUiTests(SimpleTestCase):
+    """三个 Tab 搜索栏与表格拉伸修复的静态契约。"""
+
+    def test_search_toolbars_and_stretch_on_tab_change(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                  / 'server.html').read_text(encoding='utf-8')
+        for token in (
+            'id="auditKeyword"', 'id="auditSuccess"', 'id="auditQuery"', 'id="auditReset"',
+            'id="schedKeyword"', 'id="schedStatus"', 'id="schedQuery"', 'id="schedReset"',
+            'id="credKeyword"', 'id="credTypeFilter"', 'id="credStatus"',
+            'id="credQuery"', 'id="credReset"',
+            "table.reload('auditTable'", "table.reload('schedTable'",
+            "table.reload('credTable'",
+            'LayuiUI.stretchAllStandardTables()',
+            "id:'auditTable'", "id:'schedTable'", "id:'credTable'",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, source)
+
+        common = (root / 'django_layuix' / 'static' / 'layui' / 'js'
+                  / 'common.js').read_text(encoding='utf-8')
+        self.assertIn('view.__layuiStretch = null', common)

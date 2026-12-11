@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """SSH 凭据视图：列表、新建/更新与删除。"""
 from django.db import transaction
+from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.csrf import csrf_exempt
 
@@ -29,7 +30,20 @@ def credential_list(request):
             'password_set': bool(c.password), 'private_key_set': bool(c.private_key),
             'create_time': fmt_time(c.create_time),
         }
-    return success_response(paginate_queryset(Credential.objects.all(), request, serialize))
+    queryset = Credential.objects.all()
+    keyword = request.GET.get('keyword', '').strip()
+    if keyword:
+        queryset = queryset.filter(
+            Q(name__icontains=keyword) | Q(code__icontains=keyword)
+            | Q(description__icontains=keyword)
+        )
+    cred_type = request.GET.get('cred_type', '').strip()
+    if cred_type in dict(Credential.TYPE_CHOICES):
+        queryset = queryset.filter(cred_type=cred_type)
+    is_active = request.GET.get('is_active', '')
+    if is_active in ('0', '1'):
+        queryset = queryset.filter(is_active=(is_active == '1'))
+    return success_response(paginate_queryset(queryset, request, serialize))
 
 
 @csrf_exempt

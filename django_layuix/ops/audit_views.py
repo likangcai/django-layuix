@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """SSH 操作审计日志视图：列表与详情。"""
+from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.csrf import csrf_exempt
 
@@ -31,6 +32,16 @@ def ssh_operation_log_list(request):
     success = request.GET.get('success', '')
     if success in ('0', '1'):
         queryset = queryset.filter(success=(success == '1'))
+    keyword = request.GET.get('keyword', '').strip()
+    if keyword:
+        queryset = queryset.filter(
+            Q(user__username__icontains=keyword)
+            | Q(server__name__icontains=keyword)
+            | Q(server_snapshot__icontains=keyword)
+            | Q(command__icontains=keyword)
+            | Q(output_excerpt__icontains=keyword)
+            | Q(batch_id__icontains=keyword)
+        )
 
     def serialize(log):
         return {

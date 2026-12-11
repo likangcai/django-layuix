@@ -6,9 +6,9 @@
     <title>运维工作台 - 后台管理</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.67">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.67">
-    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.67">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.68">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.68">
+    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.68">
     <script>
         function syncParentTheme() {
             var themeMode = 'light';
@@ -256,6 +256,10 @@
                     <!-- 操作审计 -->
                     <div class="layui-tab-item" data-tab-panel="audit">
                         <div class="data-toolbar">
+                            <input type="search" id="auditKeyword" class="layui-input data-keyword" placeholder="搜索操作人/服务器/命令/批次" autocomplete="off">
+                            <select id="auditSuccess" class="layui-input data-status"><option value="">全部结果</option><option value="1">成功</option><option value="0">失败</option></select>
+                            <button type="button" class="layui-btn layui-btn-sm" id="auditQuery">查询</button>
+                            <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="auditReset">重置</button>
                             <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="refreshAuditBtn">刷新</button>
                         </div>
                         <div class="ops-table-wrap"><table id="auditTable" lay-filter="auditTable"></table></div>
@@ -264,6 +268,10 @@
                     <!-- 定时任务 -->
                     <div class="layui-tab-item" data-tab-panel="scheduled">
                         <div class="data-toolbar">
+                            <input type="search" id="schedKeyword" class="layui-input data-keyword" placeholder="搜索名称/标识/命令" autocomplete="off">
+                            <select id="schedStatus" class="layui-input data-status"><option value="">全部状态</option><option value="1">已启用</option><option value="0">未启用</option></select>
+                            <button type="button" class="layui-btn layui-btn-sm" id="schedQuery">查询</button>
+                            <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="schedReset">重置</button>
                             <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="addSchedBtn">新增定时任务</button>
                             <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="refreshSchedBtn">刷新</button>
                         </div>
@@ -273,6 +281,11 @@
                     <!-- SSH 凭据 -->
                     <div class="layui-tab-item" data-tab-panel="credentials">
                         <div class="data-toolbar">
+                            <input type="search" id="credKeyword" class="layui-input data-keyword" placeholder="搜索名称/标识/描述" autocomplete="off">
+                            <select id="credTypeFilter" class="layui-input data-status"><option value="">全部类型</option><option value="password">密码</option><option value="key">私钥</option></select>
+                            <select id="credStatus" class="layui-input data-status"><option value="">全部状态</option><option value="1">已启用</option><option value="0">未启用</option></select>
+                            <button type="button" class="layui-btn layui-btn-sm" id="credQuery">查询</button>
+                            <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="credReset">重置</button>
                             <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="addCredBtn">新增凭据</button>
                             <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="refreshCredBtn">刷新</button>
                         </div>
@@ -403,8 +416,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.67"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.67"></script>
+<script src="/static/layui/js/common.js?v=3.1.68"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.68"></script>
 <script>
 inheritTheme();
 
@@ -460,6 +473,12 @@ layui.use(['table', 'form', 'layer', 'element'], function(){
         try {
             history.replaceState(null, '', location.href.split('#')[0] + hash);
         } catch (e) {}
+        // 隐藏 Tab 首次渲染时表格宽度为 0，切换可见后补一次拉伸。
+        setTimeout(function() {
+            if (window.LayuiUI && typeof LayuiUI.stretchAllStandardTables === 'function') {
+                LayuiUI.stretchAllStandardTables();
+            }
+        }, 0);
     });
 
     function activateOpsTab(hash) {
@@ -907,11 +926,31 @@ layui.use(['table', 'form', 'layer', 'element'], function(){
         if (obj.event === 'detail') openBatchResultDetail(obj.data);
     });
 
-    renderServerTable({elem:'#auditTable',cols:[[{field:'create_time',title:'时间',width:170},{field:'operator',title:'操作人',width:110},{field:'server',title:'服务器',width:160},{field:'command',title:'命令',minWidth:220},{field:'exit_code',title:'退出码',width:90},{field:'duration_ms',title:'耗时(ms)',width:100},{field:'success',title:'成功',width:80,templet:function(d){return d.success?'<span class="layui-badge layui-bg-green">'+I18N.trSource('是')+'</span>':'<span class="layui-badge layui-bg-red">'+I18N.trSource('否')+'</span>';}},{fixed:'right',title:t('common.operation'),width:90,templet:function(d){var actions=[{event:'detail',label:t('common.view'),className:'layui-btn-primary'}];return LayuiUI.rowActions(actions,d);}}]],url:'/admin/api/ops/ssh-logs/',page:true,limit:20});
+    function auditWhere() {
+        return {keyword: $('#auditKeyword').val().trim(), success: $('#auditSuccess').val()};
+    }
+    renderServerTable({elem:'#auditTable', id:'auditTable', where:auditWhere(), cols:[[{field:'create_time',title:'时间',width:170},{field:'operator',title:'操作人',width:110},{field:'server',title:'服务器',width:160},{field:'command',title:'命令',minWidth:220},{field:'exit_code',title:'退出码',width:90},{field:'duration_ms',title:'耗时(ms)',width:100},{field:'success',title:'成功',width:80,templet:function(d){return d.success?'<span class="layui-badge layui-bg-green">'+I18N.trSource('是')+'</span>':'<span class="layui-badge layui-bg-red">'+I18N.trSource('否')+'</span>';}},{fixed:'right',title:t('common.operation'),width:90,templet:function(d){var actions=[{event:'detail',label:t('common.view'),className:'layui-btn-primary'}];return LayuiUI.rowActions(actions,d);}}]],url:'/admin/api/ops/ssh-logs/',page:true,limit:20});
     $('#refreshAuditBtn').on('click',function(){table.reload('auditTable');});
+    $('#auditQuery').on('click',function(){table.reload('auditTable',{where:auditWhere(),page:{curr:1}});});
+    $('#auditReset').on('click',function(){
+        $('#auditKeyword').val('');$('#auditSuccess').val('');
+        table.reload('auditTable',{where:auditWhere(),page:{curr:1}});
+    });
+    $('#auditKeyword').on('keypress',function(event){if(event.which===13)$('#auditQuery').trigger('click');});
+    $('#auditSuccess').on('change',function(){$('#auditQuery').trigger('click');});
 
-    renderServerTable({elem:'#schedTable',cols:[[{field:'name',title:'名称',width:150},{field:'cron_expression',title:'Cron',width:130},{field:'command',title:'命令',minWidth:200},{field:'is_active',title:'启用',width:80,templet:function(d){return I18N.trSource(d.is_active?'是':'否');}},{field:'last_run_at',title:'最后执行',width:170},{fixed:'right',title:t('common.operation'),width:140,templet:function(d){var actions=[];if(LayuiUI.hasPerm('server:edit'))actions.push({event:'edit',label:t('common.edit'),className:'layui-btn-normal'});if(LayuiUI.hasPerm('server:delete'))actions.push({event:'del',label:t('common.delete'),className:'layui-btn-danger'});return LayuiUI.rowActions(actions,d);}}]],url:'/admin/api/ops/scheduled-commands/',page:true,limit:20});
+    function schedWhere() {
+        return {keyword: $('#schedKeyword').val().trim(), is_active: $('#schedStatus').val()};
+    }
+    renderServerTable({elem:'#schedTable', id:'schedTable', where:schedWhere(), cols:[[{field:'name',title:'名称',width:150},{field:'cron_expression',title:'Cron',width:130},{field:'command',title:'命令',minWidth:200},{field:'is_active',title:'启用',width:80,templet:function(d){return I18N.trSource(d.is_active?'是':'否');}},{field:'last_run_at',title:'最后执行',width:170},{fixed:'right',title:t('common.operation'),width:140,templet:function(d){var actions=[];if(LayuiUI.hasPerm('server:edit'))actions.push({event:'edit',label:t('common.edit'),className:'layui-btn-normal'});if(LayuiUI.hasPerm('server:delete'))actions.push({event:'del',label:t('common.delete'),className:'layui-btn-danger'});return LayuiUI.rowActions(actions,d);}}]],url:'/admin/api/ops/scheduled-commands/',page:true,limit:20});
     $('#refreshSchedBtn').on('click',function(){table.reload('schedTable');});
+    $('#schedQuery').on('click',function(){table.reload('schedTable',{where:schedWhere(),page:{curr:1}});});
+    $('#schedReset').on('click',function(){
+        $('#schedKeyword').val('');$('#schedStatus').val('');
+        table.reload('schedTable',{where:schedWhere(),page:{curr:1}});
+    });
+    $('#schedKeyword').on('keypress',function(event){if(event.which===13)$('#schedQuery').trigger('click');});
+    $('#schedStatus').on('change',function(){$('#schedQuery').trigger('click');});
     function openSched(row){
         var saving=false;
         var formLayero=null;
@@ -938,8 +977,22 @@ layui.use(['table', 'form', 'layer', 'element'], function(){
     table.on('tool(auditTable)',function(obj){var d=obj.data;if(obj.event==='detail'){getApi('/admin/api/ops/ssh-logs/'+d.id+'/',function(res){if(res.code!==200){layer.msg(res.msg||'加载失败',{icon:2});return;}var v=res.data;layer.alert('<b>命令：</b>'+esc(v.command)+'<br><br><b>输出摘要：</b><pre data-i18n-ignore style="white-space:pre-wrap;max-height:360px;overflow:auto;">'+esc(v.output_excerpt||I18N.trSource('（无）'))+'</pre>',{title:'审计详情 · '+esc(v.server),area:'640px'});});}});
     table.on('tool(schedTable)',function(obj){var d=obj.data;if(obj.event==='edit')openSched(d);else if(obj.event==='del')layer.confirm(t('common.confirmDelete'),{icon:3,title:t('common.deleteConfirmTitle'),btn:[t('common.confirm'),t('common.cancel')]},function(i){deleteApi('/admin/api/ops/scheduled-commands/'+d.id+'/delete/',function(res){layer.close(i);layer.msg(res.msg||'删除成功',{icon:res.code===200?1:2});if(res.code===200)table.reload('schedTable');});});});
 
-    renderServerTable({elem:'#credTable',cols:[[{field:'name',title:'名称',width:150},{field:'code',title:'标识',width:140},{field:'cred_type',title:'类型',width:100},{field:'password_set',title:'密码',width:80,templet:function(d){return d.password_set?I18N.trSource('已配置'):'-';}},{field:'private_key_set',title:'私钥',width:80,templet:function(d){return d.private_key_set?I18N.trSource('已配置'):'-';}},{field:'is_active',title:'启用',width:80},{fixed:'right',title:t('common.operation'),width:140,templet:function(d){var actions=[];if(LayuiUI.hasPerm('server:edit'))actions.push({event:'edit',label:t('common.edit'),className:'layui-btn-normal'});if(LayuiUI.hasPerm('server:delete'))actions.push({event:'del',label:t('common.delete'),className:'layui-btn-danger'});return LayuiUI.rowActions(actions,d);}}]],url:'/admin/api/ops/credentials/',page:true,limit:20});
+    function credWhere() {
+        return {
+            keyword: $('#credKeyword').val().trim(),
+            cred_type: $('#credTypeFilter').val(),
+            is_active: $('#credStatus').val()
+        };
+    }
+    renderServerTable({elem:'#credTable', id:'credTable', where:credWhere(), cols:[[{field:'name',title:'名称',width:150},{field:'code',title:'标识',width:140},{field:'cred_type',title:'类型',width:100},{field:'password_set',title:'密码',width:80,templet:function(d){return d.password_set?I18N.trSource('已配置'):'-';}},{field:'private_key_set',title:'私钥',width:80,templet:function(d){return d.private_key_set?I18N.trSource('已配置'):'-';}},{field:'is_active',title:'启用',width:80},{fixed:'right',title:t('common.operation'),width:140,templet:function(d){var actions=[];if(LayuiUI.hasPerm('server:edit'))actions.push({event:'edit',label:t('common.edit'),className:'layui-btn-normal'});if(LayuiUI.hasPerm('server:delete'))actions.push({event:'del',label:t('common.delete'),className:'layui-btn-danger'});return LayuiUI.rowActions(actions,d);}}]],url:'/admin/api/ops/credentials/',page:true,limit:20});
     $('#refreshCredBtn').on('click',function(){table.reload('credTable');});
+    $('#credQuery').on('click',function(){table.reload('credTable',{where:credWhere(),page:{curr:1}});});
+    $('#credReset').on('click',function(){
+        $('#credKeyword').val('');$('#credTypeFilter').val('');$('#credStatus').val('');
+        table.reload('credTable',{where:credWhere(),page:{curr:1}});
+    });
+    $('#credKeyword').on('keypress',function(event){if(event.which===13)$('#credQuery').trigger('click');});
+    $('#credTypeFilter, #credStatus').on('change',function(){$('#credQuery').trigger('click');});
     function openCred(row){
         var saving=false;
         var formLayero=null;
