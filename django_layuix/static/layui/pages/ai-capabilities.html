@@ -7,9 +7,9 @@
     <title>AI 能力 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.68">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.68">
-    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.68">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.69">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.69">
+    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.69">
     <script>
         (function () {
             var mode = 'light';
@@ -486,8 +486,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.68"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.68"></script>
+<script src="/static/layui/js/common.js?v=3.1.69"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.69"></script>
 <script>
 I18N.getLang();
 document.documentElement.setAttribute('data-title-key', 'aiCapabilities.title');
@@ -642,7 +642,7 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
                 '<div class="layui-form-item"><label class="layui-form-label">' + t('ai.modelName') + '</label><div class="layui-input-block"><input type="text" value="' + escapeHtml(data.model || '') + '" class="layui-input" readonly></div></div>' +
                 '<div class="layui-form-item"><label class="layui-form-label">' + t('ai.setDefault') + '</label><div class="layui-input-block" style="padding-top:8px;"><span style="color:' + (data.is_default ? '#27c93f' : '#999') + ';">' + (data.is_default ? '✓ 是' : '✗ 否') + '</span></div></div>' +
                 '</div>',
-            btn: [t('common.close')],
+            btn: [t('common.cancel')],
             btnAlign: 'r',
             yes: function (idx) { layer.close(idx); }
         });

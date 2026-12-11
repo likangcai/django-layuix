@@ -17,6 +17,14 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.69] - 2026-12-11
+
+作者：影子（Yingzi）
+
+### 🧹 文案统一
+- 🟡 模型配置查看弹窗的按钮文案由“关闭当前”改为“取消”，与新增/编辑弹窗保持一致
+- 🟡 新增 `test_config_view_dialog_uses_cancel_button` 固化按钮文案，静态资源缓存版本同步到 3.1.69
+
 ## [3.1.68] - 2026-12-11
 
 作者：影子（Yingzi）

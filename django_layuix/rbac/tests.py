@@ -11919,6 +11919,16 @@ class StaticAssetVersionTests(TestCase):
 class AiCapabilitiesAndMenuRepairTests(TestCase):
     """AI 能力模板与运维菜单路径修复回归。"""
 
+    def test_config_view_dialog_uses_cancel_button(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                  / 'ai-capabilities.html').read_text(encoding='utf-8')
+        start = source.find('function openConfigView')
+        self.assertNotEqual(start, -1)
+        segment = source[start:start + 3000]
+        self.assertIn("btn: [t('common.cancel')]", segment)
+        self.assertNotIn("btn: [t('common.close')]", segment)
+
     def test_ai_form_templates_escape_literal_mustache(self):
         root = Path(__file__).resolve().parents[2]
         source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
