@@ -283,7 +283,7 @@ LAYUIX_OIDC_FALLBACK_BASE_URL = 'http://localhost:8000'
 LAYUIX_JWT_CLOCK_SKEW_SECONDS = 60
 LAYUIX_STREAM_TICKET_TTL_SECONDS = 60
 OAUTH2_AUTH_CODE_EXPIRE_SECONDS = 600
-LAYUIX_SERVE_STATIC = 0
+LAYUIX_SERVE_STATIC = 1
 
 # ============================================================
 # ⑨ ASGI / Channels：后台终端 WebSocket 需以 Daphne 在同端口提供 HTTP/WS

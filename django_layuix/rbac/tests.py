@@ -8817,7 +8817,8 @@ class FrontendVisibilityTests(SimpleTestCase):
         )
         self.assertIn('data-user-picker', page)
         self.assertIn("field: 'parent_name', title: t('data.parent')", page)
-        self.assertIn('data-admin.js?v=4', page)
+        self.assertRegex(page, r'data-admin\.js\?v=\d+\.\d+\.\d+')
+        self.assertNotIn('data-admin.js?v=4', page)
         self.assertIn('data-admin.css?v=6', page)
         self.assertIn('DataAdmin.bindUserPicker', page)
         self.assertIn('function bindUserPicker', js)
@@ -11825,3 +11826,26 @@ class RbacSessionMiddlewareTests(TestCase):
         response = middleware(request)
 
         self.assertEqual(response.status_code, 200)
+
+
+class StaticAssetVersionTests(TestCase):
+    """静态资源缓存参数必须与包版本一致，避免浏览器旧缓存导致全局变量缺失。"""
+
+    def test_data_admin_script_uses_current_version(self):
+        root = Path(__file__).resolve().parents[2]
+        package_init = (root / 'django_layuix' / '__init__.py').read_text(encoding='utf-8')
+        version = re.search(r"__version__\s*=\s*'([^']+)'", package_init).group(1)
+        pages = root / 'django_layuix' / 'static' / 'layui' / 'pages'
+        found = []
+        for path in pages.glob('*.html'):
+            source = path.read_text(encoding='utf-8')
+            if 'data-admin.js' not in source:
+                continue
+            found.append(path.name)
+            self.assertIn('data-admin.js?v=%s' % version, source, path.name)
+            self.assertNotIn('data-admin.js?v=4', source, path.name)
+        self.assertEqual(
+            sorted(found),
+            ['dept.html', 'job-level.html', 'member-level.html',
+             'permission.html', 'position.html', 'region.html'],
+        )

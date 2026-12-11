@@ -28,7 +28,7 @@ urlpatterns = [
 
 # 示例工程默认 DEBUG=0，但本地 runserver 仍需要直接访问源码目录中的静态资源。
 # 正式部署请关闭该开关并执行 collectstatic，由 Web 服务器托管 STATIC_ROOT。
-if settings.DEBUG or os.environ.get('LAYUIX_SERVE_STATIC', '1') == '1':
+if settings.DEBUG or getattr(settings, 'LAYUIX_SERVE_STATIC', True):
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
     urlpatterns += [
         re_path(r'^static/(?P<path>.*)$', staticfiles_serve, {'insecure': True}),
