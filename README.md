@@ -278,7 +278,7 @@ arq myproject.arq_worker.WorkerSettings
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.63',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.64',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -395,7 +395,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.63） |
+| `system_version` | 版本号 | 包版本（当前 3.1.64） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -608,6 +608,7 @@ INSTALLED_APPS = [
 安装后可在「菜单管理」中查看运维管理相关菜单项（服务器管理、操作日志）；AI 能力属于 AI 可选能力，模型配置、Skill 与 MCP 客户端在同一页面管理。
 
 **功能说明：**
+- **AI Skill**：支持官方 Agent Skills 的 `SKILL.md` 目录 ZIP 导入，可查看包内文件、手工新增/编辑/删除技能；`name`、`description` 为必填，可选 `license`、`compatibility`、`metadata`、`allowed-tools`
 - **服务器管理**：添加/编辑/删除服务器（SSH 连接信息）
 - **连接测试**：一键测试 SSH 连接是否正常
 - **日志查看**：远程查看服务器日志文件，支持自动刷新
@@ -1575,11 +1576,11 @@ django-layuix 内置浅色、深色、高对比度三套主题切换功能：
 | L2 | **RBAC 引擎**（用户/角色/菜单/权限/Token/多租户/OAuth2/消息推送等） | 再加 `django_layuix.rbac` + `AUTH_USER_MODEL` | 无 | 🔵 按需 |
 | L3 | 服务器管理 + 日志查看 + 批量执行 + ARQ 定时任务 | 再加 `django_layuix.ops` | `paramiko`/`arq`（`[ops]`） | 🔵 可选 |
 | L3 | 后台内完整 Shell 终端 | 同上 + `server:terminal_shell` 权限 | `channels`/`daphne`/`paramiko`（`[ops]`）+ Daphne ASGI 启动 | 🔵 可选 |
-| L3 | AI 日志分析 | 再加 `django_layuix.ai`（无需 ops） | `openai`（`[ai]`）+ 配置 AI Key | 🔵 可选 |
+| L3 | AI 日志分析 / Skill ZIP 导入 | 再加 `django_layuix.ai`（无需 ops） | `openai`、`PyYAML`（`[ai]`）+ 配置 AI Key | 🔵 可选 |
 
 > **说明**：
 > - ✅ **最低要求**：只需皮肤时，`django_layuix` 单个 App 即可，无需 `AUTH_USER_MODEL` 切换、无需 `init_menu`
-> - 🔵 **按需启用**：RBAC 是 L2 能力底座；`ops` 依赖 rbac，二者不能平级；AI 已拆为独立 `django_layuix.ai` App，`[ai]` 安装 openai 库并需启用该 App
+> - 🔵 **按需启用**：RBAC 是 L2 能力底座；`ops` 依赖 rbac，二者不能平级；AI 已拆为独立 `django_layuix.ai` App，`[ai]` 安装 openai 与 PyYAML 库并需启用该 App
 > - 三级安装模型与各层职责详见 [安装层级与职责边界](docs/INSTALLATION_TIERS.md)
 > - 完整安装命令：`pip install django-layuix[all]`（包含所有可选依赖）
 
@@ -1902,6 +1903,7 @@ pip install --force-reinstall django-layuix
 |---------|-----------|---------|
 | `ModuleNotFoundError: No module named 'paramiko'` | paramiko (运维模块) | `pip install paramiko` |
 | `ModuleNotFoundError: No module named 'openai'` | openai (AI模块) | `pip install openai` |
+| `ModuleNotFoundError: No module named 'yaml'` | PyYAML (AI Skill ZIP 导入) | `pip install PyYAML` |
 | `ModuleNotFoundError: No module named 'psutil'` | psutil (系统监控) | `pip install psutil` |
 | `ModuleNotFoundError: No module named 'daphne'` | daphne (后台终端 WebSocket) | `pip install django-layuix[ops]` |
 

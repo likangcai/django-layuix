@@ -7,9 +7,9 @@
     <title>AI 能力 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.63">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.63">
-    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.63">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.64">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.64">
+    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.64">
     <script>
         (function () {
             var mode = 'light';
@@ -96,11 +96,26 @@
         .cap-detail__label { display: block; margin-bottom: 6px; font-size: 0.75rem; color: var(--text-muted); }
         .cap-detail__pre { max-height: 46vh; margin: 0; overflow: auto; white-space: pre-wrap; word-break: break-word; font-family: monospace; font-size: 0.8125rem; line-height: 1.6; color: var(--text-primary); }
         .cap-form__hint { margin-bottom: 14px; padding: 10px 12px; background: var(--bg-secondary); border: 1px solid var(--card-border); border-radius: 8px; color: var(--text-secondary); font-size: 0.8125rem; line-height: 1.5; }
+        .cap-form__section { margin-bottom: 14px; padding: 12px; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 10px; }
+        .cap-form__section-title { margin: 0 0 10px; font-size: 0.8125rem; font-weight: 600; color: var(--text-primary); }
+        .cap-form__note { margin: 4px 0 0; color: var(--text-muted); font-size: 0.75rem; line-height: 1.5; }
         .cap-form__static { margin: 0; padding: 9px 0; color: var(--text-secondary); font-size: 0.8125rem; }
         .cap-form .layui-form-label { width: 110px; padding: 9px 12px 9px 0; }
         .cap-form .layui-input-block { margin-left: 130px; }
         .cap-form textarea { min-height: 96px; font-family: inherit; }
-        .cap-form textarea[name="config"], .cap-form textarea[name="headers"], .cap-form textarea[name="env"] { font-family: monospace; font-size: 0.8125rem; }
+        .cap-form textarea[name="prompt"], .cap-form textarea[name="metadata"], .cap-form textarea[name="config"], .cap-form textarea[name="headers"], .cap-form textarea[name="env"] { font-family: monospace; font-size: 0.8125rem; }
+        .cap-tag--official { color: var(--success-color); border-color: var(--success-color); }
+        .cap-tag--manual { color: var(--text-secondary); }
+        .cap-detail__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px 14px; }
+        .cap-detail__field { min-width: 0; }
+        .cap-detail__field-label { display: block; margin-bottom: 4px; color: var(--text-muted); font-size: 0.72rem; }
+        .cap-detail__field-value { display: block; overflow-wrap: anywhere; color: var(--text-primary); font-size: 0.8125rem; line-height: 1.5; }
+        .cap-detail__field-value--pre { white-space: pre-wrap; word-break: break-word; }
+        .cap-detail__files { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+        .cap-file-list__button { width: 100%; padding: 8px 10px; overflow-wrap: anywhere; text-align: left; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-primary); font-size: 0.8125rem; cursor: pointer; transition: border-color 0.18s ease, color 0.18s ease; }
+        .cap-file-list__button:hover, .cap-file-list__button--active { border-color: var(--primary-color); color: var(--primary-color); }
+        .cap-file-viewer { margin-top: 10px; }
+        .cap-file-viewer__content { max-height: 32vh; margin: 6px 0 0; padding: 10px; overflow: auto; white-space: pre-wrap; word-break: break-word; background: var(--bg-secondary); border: 1px solid var(--card-border); border-radius: 8px; color: var(--text-primary); font-family: monospace; font-size: 0.8125rem; line-height: 1.6; }
         .layui-form-item [title] { cursor: help; }
         .cap-panel :focus-visible, .cap-form :focus-visible, .cap-detail :focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
         @media (prefers-reduced-motion: reduce) {
@@ -135,6 +150,8 @@
             .cap-filter__actions { margin-left: 0; }
             .cap-card__actions, .cap-card__footer { justify-content: flex-start; }
             .cap-guide { grid-template-columns: 1fr; }
+            .cap-detail__grid, .cap-detail__files { grid-template-columns: 1fr; }
+            .cap-form__section { padding: 10px; }
             .cap-form .layui-form-label { width: 100%; padding: 0 0 6px; text-align: left; }
             .cap-form .layui-input-block { margin-left: 0; }
         }
@@ -173,8 +190,10 @@
                                     <h2 class="cap-hero__title" id="skillPanelTitle">技能库</h2>
                                     <p class="cap-hero__lead">按分类浏览可注入会话的技能；分类优先取配置 category，否则按 code 前缀推断。</p>
                                 </div>
-                                <div class="cap-hero__actions">
-                                    <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" data-add="skills" data-permission="ai_config:add" title="新建技能">新建技能</button>
+                                <div class="cap-hero__actions cap-hero__actions--skills">
+                                    <button type="button" id="skillImportBtn" class="layui-btn layui-btn-sm layui-btn-primary" data-permission="ai_config:add" title="从官方 SKILL.md ZIP 包导入技能">导入 ZIP</button>
+                                    <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" data-add="skills" data-permission="ai_config:add" title="新建技能">新增技能</button>
+                                    <input type="file" id="skillImportInput" accept=".zip" hidden>
                                 </div>
                             </header>
                             <div class="cap-stat-grid" id="stats-skills" aria-label="技能统计"></div>
@@ -249,31 +268,57 @@
 
 <script type="text/html" id="skillFormTpl">
     <form class="layui-form cap-form" lay-filter="skillForm">
-        <div class="cap-form__hint">技能提示词会注入 AI 会话；配置必须使用 JSON 对象格式，可在 config.category 中声明分类。</div>
+        <div class="cap-form__hint">官方字段来自 SKILL.md：name（技能名称/官方 slug）、description、license、compatibility、metadata、allowed-tools 对应 frontmatter 同名声明，prompt 为 SKILL.md 正文；标识 code 仍作为平台唯一键。config 仅平台展示用（category / version / tags），不写入 SKILL.md。</div>
         <input type="hidden" name="id">
-        <div class="layui-form-item">
-            <label class="layui-form-label">技能名称</label>
-            <div class="layui-input-block"><input name="name" required class="layui-input" placeholder="例如：接口用例生成" title="技能的可读名称"></div>
+        <div class="cap-form__section">
+            <h4 class="cap-form__section-title">官方 SKILL.md 字段</h4>
+            <div class="layui-form-item">
+                <label class="layui-form-label">技能名称 / slug</label>
+                <div class="layui-input-block"><input name="name" required lay-verify="required" class="layui-input" placeholder="例如：api-case-generator" title="对应 SKILL.md frontmatter.name，必填"></div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">标识</label>
+                <div class="layui-input-block"><input name="code" required lay-verify="required" class="layui-input" placeholder="例如：api-case-generator" title="平台唯一标识；新建时留空将按技能名称自动生成"></div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">技能描述</label>
+                <div class="layui-input-block"><textarea name="description" required rows="3" class="layui-textarea" placeholder="一句话说明技能提供的能力" title="对应 SKILL.md frontmatter.description，必填"></textarea></div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">许可证</label>
+                <div class="layui-input-block"><input name="license" class="layui-input" placeholder="例如：MIT、Apache-2.0" title="对应 SKILL.md frontmatter.license"></div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">兼容性</label>
+                <div class="layui-input-block"><input name="compatibility" class="layui-input" placeholder="例如：Claude Code, Codex" title="对应 SKILL.md frontmatter.compatibility"></div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">允许工具</label>
+                <div class="layui-input-block"><input name="allowed-tools" class="layui-input" placeholder="例如：Read, Grep, Bash" title="对应 SKILL.md frontmatter.allowed-tools"></div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">Metadata JSON</label>
+                <div class="layui-input-block"><textarea name="metadata" rows="4" class="layui-textarea" placeholder='{"category":"开发工具","version":"1.0","tags":["api"]}' title="对应 SKILL.md frontmatter.metadata，必须是 JSON 对象">{}</textarea><p class="cap-form__note">分类、版本与标签优先读取这里。</p></div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">SKILL.md 正文</label>
+                <div class="layui-input-block"><textarea name="prompt" rows="10" class="layui-textarea" placeholder="粘贴 SKILL.md 正文（不含 frontmatter）" title="注入到 AI 会话中的完整技能说明"></textarea></div>
+            </div>
         </div>
-        <div class="layui-form-item">
-            <label class="layui-form-label">标识</label>
-            <div class="layui-input-block"><input name="code" required class="layui-input" placeholder="例如：api-case-generator" title="全局唯一标识"></div>
-        </div>
-        <div class="layui-form-item">
-            <label class="layui-form-label">排序</label>
-            <div class="layui-input-block"><input name="sort" type="number" class="layui-input" value="0" title="数值越小越靠前"></div>
-        </div>
-        <div class="layui-form-item">
-            <label class="layui-form-label">技能提示词</label>
-            <div class="layui-input-block"><textarea name="prompt" rows="6" class="layui-textarea" placeholder="描述技能能力、输入输出约束" title="注入到 AI 会话中的能力说明"></textarea></div>
-        </div>
-        <div class="layui-form-item">
-            <label class="layui-form-label">配置 JSON</label>
-            <div class="layui-input-block"><textarea name="config" rows="4" class="layui-textarea" placeholder='{"category":"开发工具","version":"1.0","tags":["api"]}' title="技能参数，必须是 JSON 对象">{}</textarea></div>
-        </div>
-        <div class="layui-form-item">
-            <label class="layui-form-label">启用</label>
-            <div class="layui-input-block"><input type="checkbox" name="is_active" lay-skin="switch" lay-text="是|否" checked title="停用后不参与能力调用"></div>
+        <div class="cap-form__section">
+            <h4 class="cap-form__section-title">平台展示与状态</h4>
+            <div class="layui-form-item">
+                <label class="layui-form-label">配置 JSON</label>
+                <div class="layui-input-block"><textarea name="config" rows="4" class="layui-textarea" placeholder='{"category":"开发工具","version":"1.0","tags":["api"]}' title="平台展示配置，必须是 JSON 对象，仅使用 category / version / tags">{}</textarea><p class="cap-form__note">仅在 metadata 缺失相应字段时回退使用。</p></div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">排序</label>
+                <div class="layui-input-block"><input name="sort" type="number" class="layui-input" value="0" title="数值越小越靠前"></div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">启用</label>
+                <div class="layui-input-block"><input type="checkbox" name="is_active" lay-skin="switch" lay-text="是|否" checked title="停用后不参与能力调用"></div>
+            </div>
         </div>
     </form>
 </script>
@@ -380,8 +425,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.63"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.63"></script>
+<script src="/static/layui/js/common.js?v=3.1.64"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.64"></script>
 <script>
 I18N.getLang();
 document.documentElement.setAttribute('data-title-key', 'aiCapabilities.title');
@@ -647,32 +692,82 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
         const active = !!row.is_active;
         return `<span class="cap-tag ${active ? 'cap-tag--active' : 'cap-tag--inactive'}" title="${active ? '当前已启用' : '当前已停用'}">${active ? '启用' : '停用'}</span>`;
     };
+    const SKILL_SOURCE_OFFICIAL = '官方 ZIP';
+    const SKILL_SOURCE_MANUAL = '手动';
+    const pickDisplayValue = (metadata, config, keys) => {
+        const sources = [metadata, config];
+        for (const source of sources) {
+            for (const key of keys) {
+                const value = source && source[key];
+                if (value === undefined || value === null) continue;
+                if (Array.isArray(value) && !value.length) continue;
+                if (typeof value === 'string' && !value.trim()) continue;
+                return value;
+            }
+        }
+        return '';
+    };
+    const stringifyJsonObject = (value) => JSON.stringify(asJsonObject(value) || {}, null, 2);
+    const slugifySkillName = (value) => String(value == null ? '' : value).trim().toLowerCase()
+        .replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 100);
     const inferSkillCategory = (row) => {
-        const config = asJsonObject(row.config) || {};
-        const declared = compactText(config.category || config.type || config.group);
+        const metadata = asJsonObject(row && row.metadata) || {};
+        const config = asJsonObject(row && row.config) || {};
+        const declared = compactText(pickDisplayValue(metadata, config, ['category', 'type', 'group']));
         if (declared) return declared;
-        const source = `${row.code || ''} ${row.name || ''}`;
+        const source = `${(row && row.code) || ''} ${(row && row.name) || ''}`;
         const matched = SKILL_CATEGORY_RULES.find((rule) => rule.pattern.test(source));
         return matched ? matched.name : '其他';
     };
-    const skillVersion = (config) => compactText(config.version || config.ver) || 'v1';
-    const skillTags = (config) => {
-        const raw = config.tags || config.tag;
-        const list = Array.isArray(raw) ? raw : String(raw == null ? '' : raw).split(/[,，\s]+/).filter(Boolean);
-        if (!list.length) return '<span class="cap-tag cap-tag--muted">无标签</span>';
-        return list.slice(0, 4).map((tag) => `<span class="cap-tag cap-tag--category">#${escapeCapabilityHtml(tag)}</span>`).join('');
+    const skillVersion = (row) => {
+        const metadata = asJsonObject(row && row.metadata) || {};
+        const config = asJsonObject(row && row.config) || {};
+        return compactText(pickDisplayValue(metadata, config, ['version', 'ver'])) || 'v1';
     };
-    const skillOwner = (config) => compactText(config.creator || config.owner || config.author) || '未记录';
-    const skillCreatedAt = (config) => compactText(config.create_time || config.created_at || config.createdAt) || '未记录';
-    const configChips = (config) => {
-        const obj = asJsonObject(config);
-        if (!obj || !Object.keys(obj).length) return '<span class="cap-tag cap-tag--muted" title="未配置参数">无配置</span>';
-        return Object.keys(obj).slice(0, 4).map((key) => {
-            const raw = obj[key];
-            const text = raw && typeof raw === 'object' ? JSON.stringify(raw) : String(raw == null ? '' : raw);
-            const title = escapeCapabilityHtml(`${key}: ${text}`);
-            return `<span class="cap-tag" title="${title}">${escapeCapabilityHtml(key)}: ${escapeCapabilityHtml(excerpt(text, 24))}</span>`;
-        }).join('');
+    const skillTagList = (row) => {
+        const metadata = asJsonObject(row && row.metadata) || {};
+        const config = asJsonObject(row && row.config) || {};
+        const raw = pickDisplayValue(metadata, config, ['tags', 'tag']);
+        const list = Array.isArray(raw) ? raw : String(raw == null ? '' : raw).split(/[,，\s]+/).filter(Boolean);
+        return list.slice(0, 4).map((tag) => compactText(tag)).filter(Boolean);
+    };
+    const skillTags = (row) => {
+        const tags = skillTagList(row);
+        if (!tags.length) return '<span class="cap-tag cap-tag--muted">无标签</span>';
+        return tags.map((tag) => `<span class="cap-tag cap-tag--category">#${escapeCapabilityHtml(tag)}</span>`).join('');
+    };
+    const skillFiles = (row) => {
+        let raw = row && row.package_files;
+        if (typeof raw === 'string' && raw.trim()) {
+            try { raw = JSON.parse(raw); } catch (error) { raw = {}; }
+        }
+        if (Array.isArray(raw)) {
+            const paths = raw.map((item) => {
+                if (typeof item === 'string') return item.trim();
+                if (item && typeof item === 'object') return compactText(item.path || item.name || item.file || '');
+                return '';
+            }).filter(Boolean);
+            return Array.from(new Set(paths));
+        }
+        if (raw && typeof raw === 'object') return Object.keys(raw).filter(Boolean).sort();
+        return [];
+    };
+    const skillFileCount = (row) => {
+        const count = skillFiles(row).length || Number(row && row.file_count);
+        return Number.isFinite(count) && count > 0 ? count : 0;
+    };
+    const skillSourceLabel = (row) => {
+        const source = compactText(row && row.source).toLowerCase();
+        return /zip|official|import|package|包/.test(source) ? SKILL_SOURCE_OFFICIAL : SKILL_SOURCE_MANUAL;
+    };
+    const skillSourceTag = (row) => {
+        const label = skillSourceLabel(row);
+        const modifier = label === SKILL_SOURCE_OFFICIAL ? 'cap-tag--official' : 'cap-tag--manual';
+        return `<span class="cap-tag ${modifier}" title="技能来源">${escapeCapabilityHtml(label)}</span>`;
+    };
+    const formatJsonForDetail = (value) => {
+        const object = asJsonObject(value);
+        return object ? JSON.stringify(object, null, 2) : (compactText(value) || '{}');
     };
     const emptyState = (message) => `<div class="cap-empty" role="status"><span class="cap-empty__icon" aria-hidden="true">◇</span><strong>${escapeCapabilityHtml(message)}</strong><small>可调整筛选条件或点击上方按钮新建。</small></div>`;
     const applyCapabilityPermissions = (host) => {
@@ -752,7 +847,7 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
         const filters = capabilityState.skills.filters;
         const keyword = filters.keyword.trim().toLowerCase();
         const visibleRows = rows.map((row, index) => ({ row, index })).filter(({ row }) => {
-            const haystack = `${row.name || ''} ${row.code || ''} ${row.prompt || ''}`.toLowerCase();
+            const haystack = `${row.name || ''} ${row.code || ''} ${row.description || ''} ${skillTagList(row).join(' ')} ${skillVersion(row)}`.toLowerCase();
             return (!keyword || haystack.includes(keyword)) && (!filters.category || inferSkillCategory(row) === filters.category);
         });
         if (!visibleRows.length) {
@@ -761,9 +856,10 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
             return;
         }
         host.innerHTML = visibleRows.map(({ row, index }) => {
-            const config = asJsonObject(row.config) || {};
             const sort = row.sort == null ? 0 : row.sort;
             const category = inferSkillCategory(row);
+            const description = row.description || '（无技能描述）';
+            const fileCount = skillFileCount(row);
             return `<article class="cap-card cap-card--interactive" role="listitem" tabindex="0" data-skill-detail="${index}" aria-label="查看 ${escapeCapabilityHtml(row.name)} 详情">
                 <header class="cap-card__head">
                     <div class="cap-card__title">
@@ -773,15 +869,18 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
                     <span class="cap-card__order" title="排序值 ${escapeCapabilityHtml(sort)}">${escapeCapabilityHtml(sort)}</span>
                 </header>
                 <div class="cap-card__body">
-                    <p class="cap-card__excerpt" data-i18n-ignore title="${escapeCapabilityHtml(row.prompt || '')}">${escapeCapabilityHtml(excerpt(row.prompt || '（无技能提示词）', 110))}</p>
-                    <div class="cap-card__meta"><span class="cap-tag cap-tag--category">v${escapeCapabilityHtml(skillVersion(config))}</span>${statusTag(row)}${skillTags(config)}</div>
-                    <div class="cap-card__meta"><span class="cap-tag cap-tag--muted">创建人：${escapeCapabilityHtml(skillOwner(config))}</span><span class="cap-tag cap-tag--muted">创建时间：${escapeCapabilityHtml(skillCreatedAt(config))}</span></div>
-                    <div class="cap-card__meta">${configChips(row.config)}</div>
+                    <p class="cap-card__excerpt" data-i18n-ignore title="${escapeCapabilityHtml(description)}">${escapeCapabilityHtml(excerpt(description, 110))}</p>
+                    <div class="cap-card__meta cap-card__meta--skills">
+                        <span class="cap-tag cap-tag--category">v${escapeCapabilityHtml(skillVersion(row))}</span>
+                        ${statusTag(row)}${skillSourceTag(row)}
+                        <span class="cap-tag cap-tag--muted" title="ZIP 包内文件数">文件 ${escapeCapabilityHtml(fileCount)}</span>
+                        ${skillTags(row)}
+                    </div>
                 </div>
                 <footer class="cap-card__footer">
                     <span class="cap-tag cap-tag--muted">点击卡片查看详情</span>
                     <div class="cap-card__actions">
-                        <button type="button" class="layui-btn layui-btn-xs layui-btn-normal" data-detail="${index}" data-permission="ai_config:view" title="查看完整提示词与配置">详情</button>
+                        <button type="button" class="layui-btn layui-btn-xs layui-btn-normal" data-detail="${index}" data-permission="ai_config:view" title="查看 SKILL.md 正文与包内文件">详情</button>
                         <button type="button" class="layui-btn layui-btn-xs" data-edit="${index}" data-permission="ai_config:edit" title="编辑技能">编辑</button>
                         <button type="button" class="layui-btn layui-btn-xs layui-btn-danger" data-del="${index}" data-permission="ai_config:delete" title="删除技能">删除</button>
                     </div>
@@ -895,15 +994,199 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
         if (!trimmed) return undefined;
         return parseRequiredJson(trimmed, label);
     };
+    const getSkillFetchHeaders = (extraHeaders) => {
+        const headers = { Accept: 'application/json' };
+        if (typeof getToken === 'function') {
+            const token = getToken();
+            if (token) headers.Authorization = `Bearer ${token}`;
+        }
+        return Object.assign(headers, extraHeaders || {});
+    };
+    const getCsrfToken = () => {
+        const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+        if (match) {
+            try { return decodeURIComponent(match[1]); } catch (error) { return match[1]; }
+        }
+        const input = document.querySelector('input[name="csrfmiddlewaretoken"]');
+        return input ? input.value : '';
+    };
+    const parseFetchResponse = async (response) => {
+        let payload = null;
+        try { payload = await response.json(); } catch (error) {}
+        if (!response.ok && !payload) throw new Error(`请求失败（${response.status}）`);
+        return payload || { code: response.status || 500, msg: '请求失败' };
+    };
+    const getSkillFileContent = (payload) => {
+        const data = payload && payload.data;
+        if (typeof data === 'string') return data;
+        if (data && typeof data === 'object') {
+            const contentKeys = ['content', 'text', 'body', 'file', 'data'];
+            for (const key of contentKeys) {
+                if (typeof data[key] === 'string') return data[key];
+            }
+            return JSON.stringify(data, null, 2);
+        }
+        return '（空文件）';
+    };
+    const createDetailTextField = (label, value, isPre = false) => {
+        const item = document.createElement('div');
+        item.className = 'cap-detail__field';
+        item.setAttribute('data-i18n-ignore', '');
+        const labelEl = document.createElement('span');
+        labelEl.className = 'cap-detail__field-label';
+        labelEl.textContent = label;
+        const valueEl = document.createElement(isPre ? 'pre' : 'span');
+        valueEl.className = `cap-detail__field-value${isPre ? ' cap-detail__field-value--pre' : ''}`;
+        valueEl.textContent = compactText(value) || '—';
+        item.append(labelEl, valueEl);
+        return item;
+    };
+    const createDetailBadge = (label, modifier) => {
+        const badge = document.createElement('span');
+        badge.className = `cap-tag ${modifier || ''}`.trim();
+        badge.textContent = label;
+        badge.setAttribute('data-i18n-ignore', '');
+        return badge;
+    };
+    const createDetailSection = (label, content) => {
+        const section = document.createElement('section');
+        section.className = 'cap-detail__section';
+        const labelEl = document.createElement('span');
+        labelEl.className = 'cap-detail__label';
+        labelEl.textContent = label;
+        section.append(labelEl, content);
+        section.setAttribute('data-i18n-ignore', '');
+        return section;
+    };
+    const createDetailPre = (text) => {
+        const pre = document.createElement('pre');
+        pre.className = 'cap-detail__pre';
+        pre.setAttribute('data-i18n-ignore', '');
+        pre.textContent = text;
+        return pre;
+    };
     const openSkillDetail = (row) => {
-        const config = asJsonObject(row.config) || {};
-        const content = `<section class="cap-detail" aria-label="技能详情">
-            <header class="cap-detail__head"><h3>${escapeCapabilityHtml(row.name)}</h3><div class="cap-detail__meta">${statusTag(row)}<span class="cap-tag cap-tag--category">${escapeCapabilityHtml(inferSkillCategory(row))}</span><span class="cap-tag">v${escapeCapabilityHtml(skillVersion(config))}</span></div></header>
-            <section class="cap-detail__section"><span class="cap-detail__label">标识 / 排序 / 配置标签</span><p class="cap-detail__pre">${escapeCapabilityHtml(row.code)} · sort ${escapeCapabilityHtml(row.sort == null ? 0 : row.sort)}\n${escapeCapabilityHtml(skillTags(config).replace(/<[^>]*>/g, ''))}</p></section>
-            <section class="cap-detail__section"><span class="cap-detail__label">完整技能提示词</span><pre class="cap-detail__pre" data-i18n-ignore>${escapeCapabilityHtml(row.prompt || '—')}</pre></section>
-            <section class="cap-detail__section"><span class="cap-detail__label">完整配置 JSON</span><pre class="cap-detail__pre" data-i18n-ignore>${escapeCapabilityHtml(JSON.stringify(config, null, 2) || '{}')}</pre></section>
-        </section>`;
-        LayuiUI.dialog({ type: 1, title: `技能详情 - ${escapeCapabilityHtml(row.name || '')}`, area: ['520px', '100%'], offset: 'r', shadeClose: true, content });
+        const packageFiles = skillFiles(row);
+        const fileCount = skillFileCount(row);
+        const files = packageFiles.length ? packageFiles : (fileCount > 0 ? ['SKILL.md'] : []);
+        const sourceLabel = skillSourceLabel(row);
+        const root = document.createElement('section');
+        root.className = 'cap-detail cap-detail--skill';
+        root.setAttribute('aria-label', '技能详情');
+        root.setAttribute('data-i18n-ignore', '');
+
+        const head = document.createElement('header');
+        head.className = 'cap-detail__head';
+        const title = document.createElement('h3');
+        title.setAttribute('data-i18n-ignore', '');
+        title.textContent = compactText(row.name) || '未命名技能';
+        const badges = document.createElement('div');
+        badges.className = 'cap-detail__meta';
+        badges.append(
+            createDetailBadge(row.is_active ? '启用' : '停用', row.is_active ? 'cap-tag--active' : 'cap-tag--inactive'),
+            createDetailBadge(inferSkillCategory(row), 'cap-tag--category'),
+            createDetailBadge(`v${skillVersion(row)}`, ''),
+            createDetailBadge(sourceLabel, sourceLabel === SKILL_SOURCE_OFFICIAL ? 'cap-tag--official' : 'cap-tag--manual'),
+            createDetailBadge(`文件 ${fileCount}`, 'cap-tag--muted')
+        );
+        head.append(title, badges);
+
+        const grid = document.createElement('div');
+        grid.className = 'cap-detail__grid';
+        grid.append(
+            createDetailTextField('技能名称', row.name),
+            createDetailTextField('标识', row.code),
+            createDetailTextField('来源', sourceLabel),
+            createDetailTextField('许可证', row.license),
+            createDetailTextField('兼容性', row.compatibility),
+            createDetailTextField('允许工具', row['allowed-tools'] || row.allowed_tools)
+        );
+
+        const fileList = document.createElement('div');
+        fileList.className = 'cap-detail__files';
+        if (!files.length) {
+            const empty = document.createElement('span');
+            empty.className = 'cap-tag cap-tag--muted';
+            empty.textContent = fileCount ? `列表接口未提供文件清单（共 ${fileCount} 个）` : '包内暂无文件';
+            fileList.append(empty);
+        } else {
+            files.forEach((path) => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'cap-file-list__button';
+                button.dataset.skillFilePath = path;
+                button.setAttribute('title', path);
+                button.setAttribute('data-i18n-ignore', '');
+                button.textContent = path;
+                fileList.append(button);
+            });
+        }
+        const viewer = document.createElement('div');
+        viewer.className = 'cap-file-viewer';
+        viewer.hidden = true;
+        const viewerLabel = document.createElement('span');
+        viewerLabel.className = 'cap-detail__label';
+        viewerLabel.textContent = '文件内容';
+        const viewerPre = document.createElement('pre');
+        viewerPre.className = 'cap-file-viewer__content';
+        viewerPre.setAttribute('data-i18n-ignore', '');
+        viewer.append(viewerLabel, viewerPre);
+        fileList.addEventListener('click', async (event) => {
+            const button = event.target.closest('button.cap-file-list__button');
+            if (!button) return;
+            const path = button.dataset.skillFilePath || '';
+            if (!path || !row.id) {
+                layer.msg('无法读取该文件', { icon: 2 });
+                return;
+            }
+            fileList.querySelectorAll('.cap-file-list__button').forEach((item) => item.classList.remove('cap-file-list__button--active'));
+            button.classList.add('cap-file-list__button--active');
+            viewer.hidden = false;
+            viewerPre.textContent = '加载中…';
+            try {
+                const url = `/admin/api/ai/skills/${encodeURIComponent(row.id)}/file/?path=${encodeURIComponent(path)}`;
+                const res = await fetch(url, { credentials: 'same-origin', headers: getSkillFetchHeaders() });
+                let payload = null;
+                try { payload = await res.json(); } catch (error) {}
+                if (!res.ok) {
+                    const errorMsg = (payload && payload.msg) || `文件加载失败（${res.status}）`;
+                    viewerPre.textContent = errorMsg;
+                    layer.msg(errorMsg, { icon: 2 });
+                    return;
+                }
+                let content;
+                if (payload && Object.prototype.hasOwnProperty.call(payload, 'content')) {
+                    content = payload.content;
+                } else {
+                    if (!payload || payload.code !== 200) {
+                        const errorMsg = (payload && payload.msg) || '文件加载失败';
+                        viewerPre.textContent = errorMsg;
+                        layer.msg(errorMsg, { icon: 2 });
+                        return;
+                    }
+                    content = getSkillFileContent(payload);
+                }
+                viewerPre.textContent = typeof content === 'string' ? content : JSON.stringify(content, null, 2);
+            } catch (error) {
+                const errorMsg = (error && error.message) || '文件加载失败';
+                viewerPre.textContent = errorMsg;
+                layer.msg(errorMsg, { icon: 2 });
+            }
+        });
+
+        root.append(
+            head,
+            grid,
+            createDetailSection('技能描述', createDetailPre(compactText(row.description) || '—')),
+            createDetailSection('Metadata JSON', createDetailPre(formatJsonForDetail(row.metadata))),
+            createDetailSection('完整 SKILL.md 正文', createDetailPre(String(row.prompt || row.skill_md || '—'))),
+            createDetailSection(`package_files（${fileCount}）`, (() => {
+                const wrap = document.createElement('div');
+                wrap.append(fileList, viewer);
+                return wrap;
+            })())
+        );
+        LayuiUI.dialog({ type: 1, title: `技能详情 - ${escapeCapabilityHtml(row.name || '')}`, area: ['520px', '100%'], offset: 'r', shadeClose: true, content: root });
     };
     const openMcpDetail = (row) => {
         const transport = normalizeTransport(row.transport);
@@ -932,8 +1215,22 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
                 const $layero = $(layero);
                 $layero.find('[name="is_active"]').prop('checked', row ? row.is_active !== false : true);
                 if (resource === 'skills') {
-                    const config = asJsonObject(row && row.config);
-                    $layero.find('[name="config"]').val(config ? JSON.stringify(config, null, 2) : '{}');
+                    const skill = row || {};
+                    const fields = {
+                        name: skill.name || '',
+                        code: skill.code || '',
+                        description: skill.description || '',
+                        license: skill.license || '',
+                        compatibility: skill.compatibility || '',
+                        'allowed-tools': skill['allowed-tools'] || skill.allowed_tools || '',
+                        metadata: stringifyJsonObject(skill.metadata),
+                        prompt: skill.prompt || skill.skill_md || '',
+                        config: stringifyJsonObject(skill.config),
+                        sort: skill.sort == null ? 0 : skill.sort
+                    };
+                    Object.keys(fields).forEach((key) => {
+                        $layero.find(`[name="${key}"]`).val(fields[key]);
+                    });
                 }
                 if (resource === 'mcp-servers') {
                     $layero.find('[name="headers"]').val('');
@@ -959,15 +1256,30 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
                 const data = form.val(meta.filter);
                 data.is_active = $layero.find('[name="is_active"]').is(':checked');
                 data.name = String(data.name || '').trim();
-                data.code = String(data.code || '').trim();
+                data.code = String(data.code || '').trim() || (resource === 'skills' ? slugifySkillName(data.name) : '');
                 if (!data.name || !data.code) {
                     layer.msg('请填写名称与标识', { icon: 2 });
                     return;
                 }
                 if (resource === 'skills') {
+                    data.description = String(data.description || '').trim();
+                    if (!data.description) {
+                        layer.msg('请填写技能描述', { icon: 2 });
+                        return;
+                    }
+                    const metadata = parseRequiredJson(data.metadata, 'metadata');
+                    if (metadata === INVALID_JSON) return;
+                    data.metadata = metadata;
+                    data.metadata_json = metadata;
                     const config = parseRequiredJson(data.config, '配置');
                     if (config === INVALID_JSON) return;
                     data.config = config;
+                    data.license = String(data.license || '').trim();
+                    data.compatibility = String(data.compatibility || '').trim();
+                    const allowedTools = String(data['allowed-tools'] || '').trim();
+                    data['allowed-tools'] = allowedTools;
+                    data.allowed_tools = allowedTools;
+                    data.prompt = String(data.prompt || '');
                     data.sort = Number(data.sort || 0);
                     if (!Number.isFinite(data.sort)) data.sort = 0;
                 }
@@ -1001,7 +1313,8 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
                     if (jsonInvalid) return;
                 }
                 saving = true;
-                const res = await postApiResult(`/admin/api/ai/${resource}/save/`, data);
+                const saveUrl = resource === 'skills' ? '/admin/api/ai/skills/save/' : `/admin/api/ai/${resource}/save/`;
+                const res = await postApiResult(saveUrl, data);
                 saving = false;
                 if (res.code !== 200) {
                     layer.msg(res.msg || '保存失败', { icon: 2 });
@@ -1083,6 +1396,40 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
     $('#skillTabs').on('click', 'button[data-skill-category]', (event) => {
         capabilityState.skills.filters.category = event.currentTarget.getAttribute('data-skill-category') || '';
         renderResource('skills');
+    });
+    $('#skillImportBtn').on('click', () => {
+        if (!$('#skillImportBtn').prop('disabled')) document.getElementById('skillImportInput').click();
+    });
+    $('#skillImportInput').on('change', async (event) => {
+        const file = event.target.files && event.target.files[0];
+        if (!file) return;
+        const $button = $('#skillImportBtn');
+        const buttonText = $button.text();
+        $button.prop('disabled', true).text('导入中…');
+        try {
+            const formData = new FormData();
+            formData.append('file', file);
+            const csrfToken = getCsrfToken();
+            const headers = getSkillFetchHeaders(csrfToken ? { 'X-CSRFToken': csrfToken } : {});
+            const res = await fetch('/admin/api/ai/skills/import/', {
+                method: 'POST',
+                body: formData,
+                credentials: 'same-origin',
+                headers
+            });
+            const payload = await parseFetchResponse(res);
+            if (payload.code !== 200) {
+                layer.msg(payload.msg || '导入失败', { icon: 2 });
+                return;
+            }
+            await loadResource('skills', true);
+            layer.msg('导入成功', { icon: 1 });
+        } catch (error) {
+            layer.msg((error && error.message) || '导入失败', { icon: 2 });
+        } finally {
+            $button.prop('disabled', false).text(buttonText);
+            event.target.value = '';
+        }
     });
     $('#mcpQuery').on('click', () => {
         capabilityState['mcp-servers'].filters = {

@@ -17,6 +17,22 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.64] - 2026-12-11
+
+作者：影子（Yingzi）
+
+### 🧩 Skill 官方标准兼容
+- 🟢 Skill 兼容官方 Agent Skills 目录格式：`SKILL.md` frontmatter 支持必填 `name` / `description` 与可选 `license` / `compatibility` / `metadata` / `allowed-tools`，正文保存到技能提示词；`name` 校验小写字母、数字与连字符规则，拒绝重复 YAML 键
+- 🟢 新增 ZIP 导入：顶层唯一目录须与 `name` 一致，包内文件以相对路径入库并提供 `GET /admin/api/ai/skills/<id>/file/?path=...` 查看；文本直存、二进制 base64 存储
+- 🟠 导入增加上传 10MB、单文件 2MB、解压总量 20MB、文件数 200 限制，拒绝绝对路径、`..`、反斜杠与 Zip Slip；按 `code` / `name` 覆盖更新技能并标记 `source=zip`，手工新增/编辑标记 `manual`
+
+### 🛠 修复与回归
+- 🟠 修复 `ai_resource_delete` 用 `_` 接收删除结果覆盖 gettext 别名，导致删除接口返回时抛 `TypeError` 的问题，Skill 删除功能恢复正常
+- 🟡 新增 `SkillPackageCompatibilityTests`，覆盖合法导入/文件查看、无效 frontmatter、目录名不一致、Zip Slip、覆盖更新、手工编辑、权限与前端入口契约
+
+### 📚 文档与版本同步
+- 🟡 README、`docs/OPS_AI_INTEGRATION.md` 补充官方 Skill 字段映射、ZIP 导入限制、接口清单与 PyYAML 依赖；`docs/CONFIG_REFERENCE.md`、`docs/DOCS_INDEX.md` 与静态资源缓存参数统一到 3.1.64
+
 ## [3.1.63] - 2026-12-11
 
 作者：影子（Yingzi）

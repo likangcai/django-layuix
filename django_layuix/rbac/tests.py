@@ -8,13 +8,17 @@
 import base64
 import hashlib
 import importlib.util
+import io
+import json
 import re
 import time
+import zipfile
 from pathlib import Path
 from unittest import mock, skipUnless
 from urllib.parse import parse_qs, urlparse
 
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import (
     Client, RequestFactory, SimpleTestCase, TestCase, TransactionTestCase,
     override_settings,
@@ -12005,9 +12009,9 @@ class AiCapabilitiesAndMenuRepairTests(TestCase):
         self.assertIn('DeleteModel', migration_source)
         self.assertIn('PromptTemplate', migration_source)
 
-        # Skill 自身的「技能提示词」字段属于 Skill 能力，不随提示词功能删除。
+        # Skill 自身的 prompt 字段属于 Skill 能力；界面文案已改为 SKILL.md 正文。
         self.assertEqual(SkillDefinition._meta.get_field('prompt').verbose_name, '技能提示词')
-        self.assertIn('技能提示词', page)
+        self.assertIn('SKILL.md 正文', page)
 
     def test_init_menu_repairs_wrong_ops_menu_paths(self):
         from django.core.management import call_command
@@ -12581,3 +12585,242 @@ class OpsWorkbenchToolbarTests(TestCase):
         )
         self.assertNotIn('id="batchExecBtn"', source)
         self.assertNotIn('id="automationBtn"', source)
+
+
+class SkillPackageCompatibilityTests(TestCase):
+    """官方 SKILL.md / ZIP 技能包导入、查看、编辑、删除回归。"""
+
+    SKILL_MD = """---
+name: demo-skill
+description: 演示官方技能包
+license: MIT
+compatibility: Python 3.10+
+metadata:
+  category: 运维
+  version: "1.2.0"
+  author: 影子（Yingzi）
+allowed-tools: Read, Grep, Bash
+---
+
+# Demo Skill
+技能正文
+"""
+
+    def setUp(self):
+        from django_layuix.ai.models import SkillDefinition
+
+        self.skill_model = SkillDefinition
+        role = Role.objects.create(name='AI技能测试角色', code='ai-skill-test')
+        for code in ('ai_config:view', 'ai_config:add',
+                     'ai_config:edit', 'ai_config:delete'):
+            menu = Menu.objects.create(name=code, permission=code, menu_type=2)
+            role.menus.add(menu)
+        self.user = get_user_model().objects.create_user(
+            username='skill-tester', password='pass12345'
+        )
+        self.user.roles.add(role)
+        force_login_with_token(self.client, self.user)
+
+    def _zip_bytes(self, files):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
+            for path, content in files.items():
+                data = content if isinstance(content, bytes) else content.encode('utf-8')
+                archive.writestr(path, data)
+        return buffer.getvalue()
+
+    def _import_zip(self, files):
+        return self.client.post('/admin/api/ai/skills/import/', {
+            'file': SimpleUploadedFile(
+                'skill.zip', self._zip_bytes(files), content_type='application/zip'
+            ),
+        })
+
+    def test_valid_zip_import_and_package_file_lookup(self):
+        response = self._import_zip({
+            'demo-skill/SKILL.md': self.SKILL_MD,
+            'demo-skill/scripts/run.sh': '#!/bin/sh\necho demo\n',
+            'demo-skill/assets/logo.bin': b'\x00\xff\x10',
+        })
+        self.assertEqual(response.status_code, 200, response.content)
+        payload = response.json()
+        self.assertEqual(payload['code'], 200)
+        self.assertTrue(payload['data']['created'])
+        self.assertEqual(payload['data']['source'], 'zip')
+        self.assertEqual(payload['data']['file_count'], 3)
+
+        skill = self.skill_model.objects.get(pk=payload['data']['id'])
+        self.assertEqual(skill.code, 'demo-skill')
+        self.assertEqual(skill.description, '演示官方技能包')
+        self.assertIn('# Demo Skill', skill.prompt)
+        self.assertEqual(skill.license, 'MIT')
+        self.assertEqual(skill.compatibility, 'Python 3.10+')
+        self.assertEqual(skill.allowed_tools, 'Read, Grep, Bash')
+        self.assertEqual(skill.metadata_json['category'], '运维')
+        self.assertEqual(skill.config['version'], '1.2.0')
+        self.assertEqual(skill.source, 'zip')
+        self.assertIn('scripts/run.sh', skill.package_files)
+        binary = skill.package_files['assets/logo.bin']
+        self.assertEqual(binary['encoding'], 'base64')
+        self.assertEqual(base64.b64decode(binary['content']), b'\x00\xff\x10')
+
+        file_url = '/admin/api/ai/skills/%s/file/' % skill.id
+        for path, fragment in (
+            ('SKILL.md', '技能正文'),
+            ('demo-skill/SKILL.md', '技能正文'),
+            ('scripts/run.sh', 'echo demo'),
+        ):
+            with self.subTest(path=path):
+                detail = self.client.get(file_url, {'path': path})
+                self.assertEqual(detail.status_code, 200, detail.content)
+                self.assertIn(fragment, detail.json()['content'])
+        binary_detail = self.client.get(file_url, {'path': 'assets/logo.bin'})
+        self.assertEqual(binary_detail.status_code, 200)
+        self.assertEqual(binary_detail.json()['encoding'], 'base64')
+
+        for path in ('../etc/passwd', 'scripts/../SKILL.md', '/etc/passwd', '..\\secret'):
+            with self.subTest(path=path):
+                blocked = self.client.get(file_url, {'path': path})
+                self.assertEqual(blocked.status_code, 404)
+
+        listing = self.client.get('/admin/api/ai/skills/?page=1&page_size=10')
+        self.assertEqual(listing.status_code, 200)
+        row = next(
+            item for item in listing.json()['data']['list']
+            if item['id'] == skill.id
+        )
+        self.assertEqual(row['source'], 'zip')
+        self.assertEqual(row['file_count'], 3)
+        self.assertEqual(row['metadata']['author'], '影子（Yingzi）')
+        self.assertEqual(row['allowed_tools'], 'Read, Grep, Bash')
+
+    def test_zip_import_updates_existing_skill_then_manual_save_and_delete(self):
+        existing = self.skill_model.objects.create(
+            code='demo-skill', name='旧技能', description='旧描述', prompt='旧正文'
+        )
+        response = self._import_zip({'demo-skill/SKILL.md': self.SKILL_MD})
+        self.assertEqual(response.status_code, 200, response.content)
+        payload = response.json()['data']
+        self.assertFalse(payload['created'])
+        self.assertEqual(payload['id'], existing.id)
+        existing.refresh_from_db()
+        self.assertEqual(existing.description, '演示官方技能包')
+        self.assertEqual(existing.source, 'zip')
+
+        manual_payload = {
+            'id': existing.id,
+            'name': '手工技能',
+            'code': 'manual-skill',
+            'description': '手工编辑技能',
+            'prompt': '# 手工正文',
+            'license': 'Apache-2.0',
+            'compatibility': 'Django 5.2',
+            'metadata_json': {'owner': 'ops'},
+            'allowed_tools': 'Bash',
+            'config': {'category': '手工'},
+            'sort': 3,
+        }
+        saved = self.client.post(
+            '/admin/api/ai/skills/save/',
+            json.dumps(manual_payload),
+            content_type='application/json',
+        )
+        self.assertEqual(saved.status_code, 200, saved.content)
+        existing.refresh_from_db()
+        self.assertEqual(existing.code, 'manual-skill')
+        self.assertEqual(existing.license, 'Apache-2.0')
+        self.assertEqual(existing.metadata_json, {'owner': 'ops'})
+        self.assertEqual(existing.allowed_tools, 'Bash')
+        self.assertEqual(existing.source, 'manual')
+
+        removed = self.client.delete(
+            '/admin/api/ai/skills/%s/delete/' % existing.id
+        )
+        self.assertEqual(removed.status_code, 200, removed.content)
+        self.assertFalse(self.skill_model.objects.filter(pk=existing.id).exists())
+
+    def test_invalid_skill_packages_are_rejected(self):
+        cases = [
+            (
+                'missing-description',
+                {'bad-skill/SKILL.md': '---\nname: bad-skill\n---\n正文\n'},
+                'description',
+            ),
+            (
+                'uppercase-name',
+                {'Bad-Skill/SKILL.md': '---\nname: Bad-Skill\ndescription: 测试\n---\n正文\n'},
+                'name',
+            ),
+            (
+                'duplicate-key',
+                {'dup-skill/SKILL.md': '---\nname: dup-skill\nname: dup-skill\ndescription: 测试\n---\n正文\n'},
+                '重复键',
+            ),
+            (
+                'directory-mismatch',
+                {'other-dir/SKILL.md': self.SKILL_MD},
+                '目录名',
+            ),
+            (
+                'zip-slip',
+                {
+                    'evil-skill/SKILL.md': '---\nname: evil-skill\ndescription: 测试\n---\n正文\n',
+                    'evil-skill/../escape.txt': 'bad',
+                },
+                '非法路径',
+            ),
+            (
+                'missing-skill-md',
+                {'empty-skill/readme.txt': 'no frontmatter here'},
+                'SKILL.md',
+            ),
+        ]
+        initial_count = self.skill_model.objects.count()
+        for label, files, fragment in cases:
+            with self.subTest(case=label):
+                response = self._import_zip(files)
+                self.assertEqual(response.status_code, 400, response.content)
+                self.assertIn(fragment, response.json()['msg'])
+        self.assertEqual(self.skill_model.objects.count(), initial_count)
+
+    def test_skill_import_and_file_lookup_require_permissions(self):
+        limited = get_user_model().objects.create_user(
+            username='skill-limited', password='pass12345'
+        )
+        client = Client()
+        force_login_with_token(client, limited)
+
+        blocked_import = client.post('/admin/api/ai/skills/import/', {
+            'file': SimpleUploadedFile(
+                'skill.zip', self._zip_bytes({'demo-skill/SKILL.md': self.SKILL_MD}),
+                content_type='application/zip',
+            ),
+        })
+        self.assertEqual(blocked_import.status_code, 403)
+
+        skill = self.skill_model.objects.create(
+            code='demo-skill', name='演示技能', description='演示',
+            package_files={'SKILL.md': {'content': '正文', 'encoding': 'text', 'size': 4}},
+        )
+        blocked_file = client.get(
+            '/admin/api/ai/skills/%s/file/' % skill.id, {'path': 'SKILL.md'}
+        )
+        self.assertEqual(blocked_file.status_code, 403)
+
+    def test_ai_page_exposes_zip_import_and_official_fields(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                  / 'ai-capabilities.html').read_text(encoding='utf-8')
+        for token in (
+            'id="skillImportBtn"',
+            'id="skillImportInput"',
+            'accept=".zip"',
+            '/admin/api/ai/skills/import/',
+            '/file/?path=',
+            'name="allowed-tools"',
+            'name="metadata"',
+            'name="license"',
+            'name="compatibility"',
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, source)

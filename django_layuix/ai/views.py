@@ -5,8 +5,15 @@
 # @FileName  : views.py
 # -----------------------------
 """AI 配置 API（从 ops 拆出）。"""
+import base64
+import io
 import ipaddress
+import mimetypes
+import ntpath
+import posixpath
+import re
 import socket
+import zipfile
 from urllib.parse import urlparse
 
 from django.conf import settings
@@ -543,6 +550,301 @@ _RESOURCE_MODELS = {
 }
 
 
+# ---------- Skill 包（SKILL.md / ZIP）辅助 ----------
+_SKILL_NAME_RE = re.compile(r'^[a-z0-9]+(?:-[a-z0-9]+)*$')
+_ZIP_UPLOAD_LIMIT = 10 * 1024 * 1024
+_ZIP_FILE_LIMIT = 2 * 1024 * 1024
+_ZIP_TOTAL_LIMIT = 20 * 1024 * 1024
+_ZIP_FILE_COUNT_LIMIT = 200
+
+
+def _is_safe_skill_path(path):
+    """只接受 POSIX 风格的相对路径，拒绝绝对路径、..、反斜杠与 Zip Slip。"""
+    if not isinstance(path, str) or not path or '\x00' in path:
+        return False
+    if '\\' in path or path.startswith('/') or posixpath.isabs(path):
+        return False
+    if ntpath.isabs(path) or re.match(r'^[A-Za-z]:', path):
+        return False
+    if any(part in ('', '.', '..') for part in path.split('/')):
+        return False
+    normalized = posixpath.normpath(path)
+    return normalized == path and normalized not in ('.', '..') and not normalized.startswith('../')
+
+
+def _encode_skill_file(content):
+    """UTF-8 可解码存 text，否则存 base64；size 始终为原始字节数。"""
+    try:
+        return {'content': content.decode('utf-8'), 'encoding': 'text', 'size': len(content)}
+    except UnicodeDecodeError:
+        return {
+            'content': base64.b64encode(content).decode('ascii'),
+            'encoding': 'base64',
+            'size': len(content),
+        }
+
+
+def _check_yaml_duplicate_keys(node, visited=None):
+    """yaml.safe_load 默认允许重复键，这里基于 compose 节点树显式拒绝。"""
+    import yaml
+
+    if visited is None:
+        visited = set()
+    if node is None or id(node) in visited:
+        return
+    visited.add(id(node))
+    if isinstance(node, yaml.MappingNode):
+        seen = []
+        for key_node, value_node in node.value:
+            if not isinstance(key_node, yaml.ScalarNode):
+                raise ValueError(_('YAML 键必须为标量'))
+            key = (key_node.tag, key_node.value)
+            if key in seen:
+                raise ValueError(_('YAML 存在重复键'))
+            seen.append(key)
+            _check_yaml_duplicate_keys(value_node, visited)
+    elif isinstance(node, yaml.SequenceNode):
+        for child in node.value:
+            _check_yaml_duplicate_keys(child, visited)
+
+
+def _split_skill_md(text):
+    """拆出 frontmatter 与正文；正文为闭合分隔符之后的 Markdown。"""
+    if text.startswith('\ufeff'):
+        text = text[1:]
+    lines = text.splitlines(keepends=True)
+    if not lines or lines[0].strip() != '---':
+        raise ValueError(_('SKILL.md 缺少 frontmatter'))
+    closing = None
+    for index in range(1, len(lines)):
+        if lines[index].strip() == '---':
+            closing = index
+            break
+    if closing is None:
+        raise ValueError(_('SKILL.md frontmatter 未闭合'))
+    frontmatter = ''.join(lines[1:closing])
+    body = ''.join(lines[closing + 1:]).lstrip('\r\n')
+    return frontmatter, body
+
+
+def _validate_skill_frontmatter(data):
+    """校验官方 Agent Skills frontmatter，未知字段忽略。"""
+    if not isinstance(data, dict):
+        raise ValueError(_('SKILL.md frontmatter 必须是映射'))
+
+    name = data.get('name')
+    if (not isinstance(name, str) or not 1 <= len(name) <= 64
+            or not _SKILL_NAME_RE.fullmatch(name)):
+        raise ValueError(_('SKILL.md name 必须为 1-64 位小写字母、数字或连字符，且不能首尾或连续使用连字符'))
+
+    description = data.get('description')
+    if not isinstance(description, str) or not 1 <= len(description.strip()) <= 1024:
+        raise ValueError(_('SKILL.md description 必须为 1-1024 字符'))
+
+    license_value = ''
+    if 'license' in data:
+        license_value = data['license']
+        if not isinstance(license_value, str) or len(license_value) > 200:
+            raise ValueError(_('SKILL.md license 必须是不超过 200 字符的字符串'))
+
+    compatibility = ''
+    if 'compatibility' in data:
+        compatibility = data['compatibility']
+        if not isinstance(compatibility, str) or len(compatibility) > 500:
+            raise ValueError(_('SKILL.md compatibility 必须是不超过 500 字符的字符串'))
+
+    metadata = data.get('metadata', {})
+    if not isinstance(metadata, dict) or any(
+            not isinstance(key, str) or not isinstance(value, str)
+            for key, value in metadata.items()):
+        raise ValueError(_('SKILL.md metadata 必须是字符串到字符串的映射'))
+
+    allowed_tools = ''
+    if 'allowed-tools' in data:
+        allowed_tools = data['allowed-tools']
+        if not isinstance(allowed_tools, str) or len(allowed_tools) > 500:
+            raise ValueError(_('SKILL.md allowed-tools 必须是不超过 500 字符的字符串'))
+
+    return {
+        'name': name,
+        'description': description,
+        'license': license_value,
+        'compatibility': compatibility,
+        'metadata': metadata,
+        'allowed_tools': allowed_tools,
+    }
+
+
+def _parse_skill_markdown(text):
+    import yaml
+
+    frontmatter_text, body = _split_skill_md(text)
+    try:
+        node = yaml.compose(frontmatter_text, Loader=yaml.SafeLoader)
+        _check_yaml_duplicate_keys(node)
+        data = yaml.safe_load(frontmatter_text)
+    except (yaml.YAMLError, ValueError) as exc:
+        raise ValueError(_('SKILL.md frontmatter 无效：%(error)s') % {'error': exc}) from exc
+    parsed = _validate_skill_frontmatter(data)
+    parsed['body'] = body
+    return parsed
+
+
+def _read_skill_package(uploaded):
+    """校验并读取 ZIP，返回（顶层目录名、package_files、SKILL.md 文本）。"""
+    raw = uploaded.read()
+    if len(raw) > _ZIP_UPLOAD_LIMIT:
+        raise ValueError(_('ZIP 文件不能超过 10MB'))
+
+    files = {}
+    roots = set()
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            for info in archive.infolist():
+                name = info.filename
+                if not name:
+                    raise ValueError(_('ZIP 包含空路径'))
+                is_dir = name.endswith('/')
+                clean_name = name[:-1] if is_dir else name
+                if not _is_safe_skill_path(clean_name):
+                    raise ValueError(_('ZIP 包含非法路径'))
+                roots.add(clean_name.split('/')[0])
+                if is_dir:
+                    continue
+                if '/' not in clean_name:
+                    raise ValueError(_('ZIP 顶层只能包含目录，文件必须位于唯一根目录下'))
+                if info.file_size > _ZIP_FILE_LIMIT:
+                    raise ValueError(_('ZIP 单文件不能超过 2MB'))
+                if len(files) >= _ZIP_FILE_COUNT_LIMIT:
+                    raise ValueError(_('ZIP 最多包含 200 个文件'))
+                with archive.open(info) as member:
+                    content = member.read(_ZIP_FILE_LIMIT + 1)
+                if len(content) > _ZIP_FILE_LIMIT:
+                    raise ValueError(_('ZIP 单文件不能超过 2MB'))
+                if sum(item['size'] for item in files.values()) + len(content) > _ZIP_TOTAL_LIMIT:
+                    raise ValueError(_('ZIP 解压后总大小不能超过 20MB'))
+                files[clean_name] = _encode_skill_file(content)
+    except (zipfile.BadZipFile, OSError, RuntimeError, NotImplementedError) as exc:
+        raise ValueError(_('无效的 ZIP 文件')) from exc
+
+    if len(roots) != 1:
+        raise ValueError(_('ZIP 顶层必须只有一个目录'))
+    root = next(iter(roots))
+    skill_md_path = '%s/SKILL.md' % root
+    if skill_md_path not in files:
+        raise ValueError(_('ZIP 缺少 <根目录>/SKILL.md'))
+    if files[skill_md_path]['encoding'] != 'text':
+        raise ValueError(_('SKILL.md 必须为 UTF-8 文本'))
+
+    package_files = {
+        path[len(root) + 1:]: entry for path, entry in files.items()
+    }
+    return root, package_files, files[skill_md_path]['content']
+
+
+@csrf_exempt
+@api_login_required
+def ai_skill_import(request):
+    """POST /api/ai/skills/import/ - 导入官方 Agent Skills ZIP 包。"""
+    if request.method != 'POST':
+        return error_response('Method not allowed', 405)
+    # 导入同时允许 add / edit 两种权限，二者有其一即可。
+    if not (has_permission(request.user, 'ai_config:add', request)
+            or has_permission(request.user, 'ai_config:edit', request)):
+        return error_response(_('无权限'), 403)
+
+    uploaded = request.FILES.get('file')
+    if uploaded is None:
+        return error_response(_('缺少 ZIP 文件字段 file'), 400)
+    if not str(uploaded.name or '').lower().endswith('.zip'):
+        return error_response(_('仅支持 .zip 文件'), 400)
+    if uploaded.size > _ZIP_UPLOAD_LIMIT:
+        return error_response(_('ZIP 文件不能超过 10MB'), 400)
+
+    try:
+        root, package_files, skill_md_text = _read_skill_package(uploaded)
+        parsed = _parse_skill_markdown(skill_md_text)
+        if root != parsed['name']:
+            raise ValueError(_('ZIP 顶层目录名必须与 SKILL.md 的 name 一致'))
+    except ValueError as exc:
+        return error_response(str(exc), 400)
+
+    from django.db import transaction
+    from django.db.models import Q
+
+    with transaction.atomic():
+        name = parsed['name']
+        existing = SkillDefinition.objects.filter(Q(code=name) | Q(name=name)).order_by('id').first()
+        obj = existing or SkillDefinition(code=name)
+        created = existing is None
+        obj.code = name
+        obj.name = name
+        obj.description = parsed['description']
+        obj.prompt = parsed['body']
+        obj.license = parsed['license']
+        obj.compatibility = parsed['compatibility']
+        obj.metadata_json = parsed['metadata']
+        obj.allowed_tools = parsed['allowed_tools']
+        obj.package_files = package_files
+        obj.source = 'zip'
+        config = dict(obj.config) if isinstance(obj.config, dict) else {}
+        for key in ('category', 'version', 'tags'):
+            if key in parsed['metadata']:
+                config[key] = parsed['metadata'][key]
+        obj.config = config
+        obj.save()
+
+    return success_response({
+        'id': obj.pk,
+        'code': obj.code,
+        'name': obj.name,
+        'source': obj.source,
+        'file_count': len(package_files),
+        'created': created,
+    }, msg=_('技能导入成功'))
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('ai_config:view')
+def ai_skill_file(request, pk):
+    """GET /api/ai/skills/<id>/file/?path=... - 从 package_files 读取技能包文件。"""
+    if request.method != 'GET':
+        return error_response('Method not allowed', 405)
+    skill = SkillDefinition.objects.filter(pk=pk).first()
+    if skill is None:
+        return error_response(_('技能不存在'), 404)
+
+    path = request.GET.get('path', '')
+    if not _is_safe_skill_path(path):
+        return error_response(_('文件路径无效'), 404)
+    files = skill.package_files if isinstance(skill.package_files, dict) else {}
+    candidates = [path]
+    code = str(skill.code or '')
+    if code and path.startswith(code + '/'):
+        candidates.append(path[len(code) + 1:])
+    elif code:
+        # 兼容以 code（ZIP 顶层目录名）作为前缀存储的 package_files。
+        candidates.append('%s/%s' % (code, path))
+    entry = None
+    selected_path = None
+    for candidate in candidates:
+        if isinstance(files.get(candidate), dict):
+            entry = files[candidate]
+            selected_path = candidate
+            break
+    if entry is None:
+        return error_response(_('文件不存在'), 404)
+
+    size = entry.get('size', 0)
+    return JsonResponse({
+        'content': entry.get('content', ''),
+        'encoding': entry.get('encoding', 'text'),
+        'size': size if isinstance(size, int) else 0,
+        'content_type': mimetypes.guess_type(selected_path)[0] or 'application/octet-stream',
+    })
+
+
 def _resource_list_response(model, request):
     """通用资源列表：支持 keyword 搜索、is_active 过滤、分页。"""
     queryset = model.objects.all()
@@ -563,7 +865,15 @@ def _resource_list_response(model, request):
             'create_time': fmt_time(getattr(row, 'create_time', None)),
         }
         if isinstance(row, SkillDefinition):
-            item.update({'prompt': row.prompt, 'config': row.config, 'sort': row.sort})
+            item.update({
+                'prompt': row.prompt, 'config': row.config, 'sort': row.sort,
+                'license': row.license,
+                'compatibility': row.compatibility,
+                'metadata': row.metadata_json if isinstance(row.metadata_json, dict) else {},
+                'allowed_tools': row.allowed_tools,
+                'source': row.source,
+                'file_count': len(row.package_files) if isinstance(row.package_files, dict) else 0,
+            })
         elif isinstance(row, MCPServer):
             # headers/env 常含 Authorization、API Key 等凭据，只回显是否已配置。
             item.update({'transport': row.transport, 'command': row.command,
@@ -602,12 +912,18 @@ def ai_resource_save(request, resource):
         return error_response(_('无权限'), 403)
     fields = {'name', 'code', 'description', 'is_active'}
     if model is SkillDefinition:
-        fields |= {'prompt', 'config', 'sort'}
+        fields |= {'prompt', 'config', 'sort',
+                   'license', 'compatibility', 'metadata_json', 'allowed_tools'}
     elif model is MCPServer:
         fields |= {'transport', 'command', 'url', 'headers', 'env', 'timeout'}
     data = {k: body[k] for k in fields if k in body}
     if not data.get('name') or not data.get('code'):
         return error_response(_('名称与标识不能为空'), 400)
+    if model is SkillDefinition:
+        if 'metadata_json' in data and not isinstance(data['metadata_json'], dict):
+            return error_response(_('metadata_json 必须是对象'), 400)
+        # 手工编辑始终标记来源为 manual；SKILL.md 正文仍保存在 prompt。
+        data['source'] = 'manual'
     if pk:
         obj = model.objects.filter(pk=pk).first()
         if not obj:
@@ -630,7 +946,7 @@ def ai_resource_delete(request, resource, pk):
     model = _RESOURCE_MODELS.get(resource)
     if not model:
         return error_response(_('资源不存在'), 404)
-    deleted, _ = model.objects.filter(pk=pk).delete()
+    deleted, _deleted_objects = model.objects.filter(pk=pk).delete()
     if not deleted:
         return error_response(_('资源不存在'), 404)
     return success_response(msg=_('删除成功'))

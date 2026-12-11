@@ -69,6 +69,18 @@ class SkillDefinition(models.Model):
                               help_text='注入到 AI 会话中的能力说明')
     config = models.JSONField('配置', default=dict, blank=True,
                               help_text='技能参数，如超时、输出格式等')
+    license = models.CharField('许可证', max_length=200, blank=True,
+                               help_text='SKILL.md frontmatter.license')
+    compatibility = models.TextField('兼容性', blank=True,
+                                     help_text='SKILL.md frontmatter.compatibility')
+    metadata_json = models.JSONField('元数据', default=dict, blank=True,
+                                     help_text='SKILL.md frontmatter.metadata')
+    allowed_tools = models.CharField('允许的工具', max_length=500, blank=True,
+                                     help_text='SKILL.md frontmatter.allowed-tools')
+    package_files = models.JSONField('技能包文件', default=dict, blank=True,
+                                     help_text='相对路径到文件内容的映射（文本或 base64）')
+    source = models.CharField('来源', max_length=20, default='manual',
+                              help_text='manual 或 zip')
     is_active = models.BooleanField('启用', default=True)
     sort = models.IntegerField('排序', default=0)
     create_time = models.DateTimeField('创建时间', auto_now_add=True)
