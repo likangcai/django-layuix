@@ -179,7 +179,7 @@ arq myproject.arq_worker.WorkerSettings
 
 ### 10.1 日志目录白名单
 
-`LAYUIX_OPS_LOG_ALLOWED_DIRS`（默认 `'/var/log,/var/logs,/home,/data/logs,/opt/logs'`）限制远程日志查看可访问的目录。调用 `POST /admin/api/ops/servers/<id>/log/` 时，`log_path` 必须落在白名单目录或其子目录下；白名单外的绝对路径与 `../` 目录穿越一律返回 400，不再只靠 Shell 特殊字符过滤。取值支持逗号分隔字符串（如示例默认值）或字符串序列（如 `('/var/log', '/data/logs')`）。部署时按实际日志落盘位置收窄，例如只保留 `'/var/log,/data/logs'`；修改后需重启进程。
+`LAYUIX_OPS_LOG_ALLOWED_DIRS`（默认 `'/var/log,/var/logs,/data/logs,/opt/logs'`，3.1.59 起移除 `/home`）限制远程日志查看可访问的目录。调用 `POST /admin/api/ops/servers/<id>/log/` 时，`log_path` 必须落在白名单目录或其子目录下；白名单外的绝对路径与 `../` 目录穿越一律返回 400，不再只靠 Shell 特殊字符过滤。取值支持逗号分隔字符串（如示例默认值）或字符串序列（如 `('/var/log', '/data/logs')`）。部署时按实际日志落盘位置收窄，例如只保留 `'/var/log,/data/logs'`；修改后需重启进程。
 
 ### 10.2 SSH 输出总字节上限
 
@@ -255,3 +255,25 @@ LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS = (
 1. 运行 `python manage.py init_menu` 幂等注册 `server:terminal_shell` 按钮权限；既有角色不会自动获得新权限，管理员需在「角色管理」中重新分配。
 2. 后台终端 WebSocket 必须以 Daphne 启动：`daphne -b 0.0.0.0 -p 8000 myproject.asgi:application`；`runserver` 不提供终端 WebSocket。
 3. 终端页使用包内本地 xterm 资源：`/static/layui/lib/xterm/xterm.js`、`xterm.css`、`addon-fit.js`；不依赖公网 CDN，正式部署请执行 `collectstatic` 并托管 `STATIC_ROOT`。
+
+## 12. 3.1.59 安全配置与代码结构
+
+### 12.1 AI Base URL 私网限制
+
+`LAYUIX_AI_ALLOW_PRIVATE_BASE_URL` 默认 `False`。`django_layuix/ai/views.py` 在保存 AI 模型配置与发起请求前都调用 `_validate_ai_base_url()`：只允许 `http` / `https`，拒绝控制字符、引号，拒绝解析到私网、回环、链路本地、保留、组播、未指定地址及云元数据（含 IPv4-mapped / 6to4）的地址。
+
+本机或容器联调需要 `http://127.0.0.1:8080/v1` 时，才显式设置 `LAYUIX_AI_ALLOW_PRIVATE_BASE_URL=True`；该开关只放开 IP 段检查，协议与字符校验始终生效，**仅供测试用途**，生产环境不要开启。正式部署保持默认即可，AI 服务应是公网可达地址。
+
+### 12.2 客户端 IP 与代理信任
+
+`LAYUIX_TRUST_X_FORWARDED_FOR` 默认 `False`，`LAYUIX_TRUSTED_PROXY_IPS` 默认 `()`（空）。操作日志中间件 `rbac/middleware.py:_get_client_ip()` 只有同时满足「开关闭合为 True」且 `REMOTE_ADDR` 命中代理白名单时，才取 `X-Forwarded-For` 首段，并校验其为合法 IP；否则一律用 `REMOTE_ADDR`。登录失败限流同样默认不采信 XFF。只有确实部署在反向代理之后，才开启开关并填写代理出口 IP，切勿把公网入口加入白名单。
+
+### 12.3 iframe 与 X-Frame-Options
+
+后台菜单页使用同源 iframe。官方场景模板与示例工程保留 `django.middleware.clickjacking.XFrameOptionsMiddleware`，并设置 `X_FRAME_OPTIONS = 'SAMEORIGIN'`；无需再移除中间件。跨站嵌入才需要 `LAYUIX_IFRAME_CROSS_ORIGIN=True`，并自行评估点击劫持风险。
+
+### 12.4 ops 视图拆分与依赖
+
+- `ops/views.py` 已按职责拆分为 `server_views.py`（服务器 CRUD / 日志查看 / 终端票据）、`command_views.py`（单机与批量执行）、`audit_views.py`（SSH 审计）、`credential_views.py`（凭据）、`scheduled_views.py`（定时任务）、`monitor_views.py`（监控平台）及 `common_views.py`（通用 helper）；命令安全校验、审计脱敏、终端 transcript 掩码集中到 `ops/security.py`。`views.py` 现在只做 import / re-export，`urls.py`、ARQ worker 与既有测试从 `ops.views` 导入的名称和 `mock.patch` 补丁点保持不变。
+- 插件依赖校验的重复「缺少依赖」提示已修复，`validate_plugin_metadata()` 不再对同一依赖重复追加错误。
+- `arq` 已在 `pyproject.toml` 的 `ops` / `all` extras 中声明并写入 `uv.lock`，`pip install django-layuix[ops]` / `[all]` 会安装该依赖，无需额外手动安装。

@@ -16,6 +16,9 @@ from asgiref.sync import sync_to_async
 from channels.generic.websocket import AsyncWebsocketConsumer
 from django.conf import settings
 
+from .security import (
+    _redact_secrets, ends_with_secret_prompt, redact_terminal_transcript,
+)
 from .terminal_tickets import is_terminal_origin_allowed, verify_terminal_ticket
 
 logger = logging.getLogger(__name__)
@@ -47,11 +50,6 @@ def has_permission(user, permission_code, request=None):
 def apply_scope_filter(queryset, user, resource=None):
     from django_layuix.rbac.scopes import apply_scope_filter as impl
     return impl(queryset, user, resource)
-
-
-def _redact_secrets(value):
-    from .views import _redact_secrets as impl
-    return impl(value)
 
 
 def get_max_seconds():
@@ -116,6 +114,7 @@ class SshTerminalConsumer(AsyncWebsocketConsumer):
             '_timeout_task': None,
             '_audit_output': bytearray(),
             '_audit_input': '',
+            '_awaiting_secret': False,
             '_closed': False,
             '_cleanup_done': False,
             '_audit_written': False,
@@ -272,6 +271,9 @@ class SshTerminalConsumer(AsyncWebsocketConsumer):
                 if not data:
                     break
                 self._append_audit_output(data)
+                # 远端输出以密码/口令提示结尾时，下一段输入整体视为敏感信息。
+                if ends_with_secret_prompt(data.decode('utf-8', errors='replace')):
+                    self._awaiting_secret = True
                 await self.send(text_data=json.dumps({
                     'type': 'output',
                     'data': base64.b64encode(data).decode('ascii'),
@@ -307,9 +309,13 @@ class SshTerminalConsumer(AsyncWebsocketConsumer):
             except (binascii.Error, ValueError):
                 await self._send_status('error', 'invalid input')
                 return
-            # 审计记录真实输入文本，仅保留最近若干字符，完整票据不写日志。
+            # 审计只记录脱敏后的输入；提示后输入整段替换，避免明文口令落库。
             text = raw.decode('utf-8', errors='replace')
-            self._audit_input = (self._audit_input + text)[-AUDIT_INPUT_CHARS:]
+            if self._awaiting_secret:
+                text = ''.join(char if char in '\r\n' else '*' for char in text)
+                self._awaiting_secret = False
+            masked = redact_terminal_transcript(text)
+            self._audit_input = (self._audit_input + masked)[-AUDIT_INPUT_CHARS:]
             if not raw or self._channel is None:
                 return
             try:
@@ -431,7 +437,7 @@ class SshTerminalConsumer(AsyncWebsocketConsumer):
             raw = bytes(self._audit_output[-AUDIT_BUFFER_BYTES:])
             text = raw.decode('utf-8', errors='replace')[-AUDIT_OUTPUT_CHARS:]
             excerpt = _redact_secrets(text)[-AUDIT_OUTPUT_CHARS:]
-            transcript = _redact_secrets(self._audit_input)[-AUDIT_INPUT_CHARS:]
+            transcript = redact_terminal_transcript(self._audit_input)[-AUDIT_INPUT_CHARS:]
             command = '%s | input: %s' % (AUDIT_COMMAND, transcript)
             duration_ms = max(0, int((time.monotonic() - self._started) * 1000))
             from .models import SshOperationLog

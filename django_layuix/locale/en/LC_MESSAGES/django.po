@@ -1011,3 +1011,30 @@ msgstr "Server scope node is outside allowed scopes"
 
 msgid "凭据不存在或已停用"
 msgstr "Credential not found or inactive"
+
+msgid "Base URL 必须使用 http 或 https"
+msgstr "Base URL must use http or https"
+
+msgid "Base URL 不能包含控制字符"
+msgstr "Base URL must not contain control characters"
+
+msgid "Base URL 不能包含引号"
+msgstr "Base URL must not contain quotes"
+
+msgid "Base URL 域名解析失败"
+msgstr "Base URL hostname resolution failed"
+
+msgid "Base URL 无法解析：%(error)s"
+msgstr "Base URL could not be parsed: %(error)s"
+
+msgid "Base URL 端口无效"
+msgstr "Base URL port is invalid"
+
+msgid "Base URL 不允许指向内网或保留地址"
+msgstr "Base URL must not point to a private or reserved address"
+
+msgid "Base URL 不允许指向云元数据地址"
+msgstr "Base URL must not point to a cloud metadata address"
+
+msgid "未启用的配置不能设为默认"
+msgstr "Inactive configuration cannot be set as default"

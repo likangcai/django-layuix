@@ -8,6 +8,7 @@
 OperationLogMiddleware - 自动记录 API 操作日志
 支持通过 Django settings 配置需要记录的路径前缀
 """
+import ipaddress
 import logging
 import re
 from urllib.parse import urlsplit
@@ -150,13 +151,23 @@ class OperationLogMiddleware:
         return True
 
     def _get_client_ip(self, request):
-        """获取客户端 IP"""
-        x_forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR')
-        if x_forwarded_for:
-            ip = x_forwarded_for.split(',')[0].strip()
-        else:
-            ip = request.META.get('REMOTE_ADDR', '')
-        return ip
+        """获取客户端 IP：仅信任来自白名单代理且格式合法的 XFF 首段。"""
+        remote_addr = str(request.META.get('REMOTE_ADDR', '') or '').strip()
+        if getattr(settings, 'LAYUIX_TRUST_X_FORWARDED_FOR', False):
+            trusted = getattr(settings, 'LAYUIX_TRUSTED_PROXY_IPS', ()) or ()
+            if isinstance(trusted, str):
+                trusted = [item.strip() for item in trusted.split(',') if item.strip()]
+            if remote_addr in {str(item).strip() for item in trusted}:
+                forwarded = str(
+                    request.META.get('HTTP_X_FORWARDED_FOR') or ''
+                ).split(',')[0].strip()
+                try:
+                    ipaddress.ip_address(forwarded)
+                except ValueError:
+                    forwarded = ''
+                if forwarded:
+                    return forwarded
+        return remote_addr
 
     def _get_api_prefix(self, path):
         """获取匹配的 API 前缀"""

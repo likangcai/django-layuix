@@ -7,8 +7,8 @@
     <title>插件依赖 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.58">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.58">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.59">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.59">
     <script>
         function syncParentTheme() {
             var themeMode = 'light';
@@ -118,8 +118,8 @@
 </div>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.58"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.58"></script>
+<script src="/static/layui/js/common.js?v=3.1.59"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.59"></script>
 <script>
 I18N.getLang();
 document.documentElement.setAttribute('data-title-key', 'plugin.title');
@@ -155,14 +155,47 @@ I18N.watchSourceTranslations();
         return value == null ? '' : String(value);
     }
 
-    function apiGet(url, raw) {
-        var headers = {'Accept': 'application/json'};
+    function readToken() {
+        if (typeof getToken === 'function') return getToken();
         try {
-            var token = sessionStorage.getItem('admin_token') || localStorage.getItem('admin_token') || '';
-            if (token) headers.Authorization = 'Bearer ' + token;
-        } catch (e) {}
+            return sessionStorage.getItem('admin_token') || localStorage.getItem('admin_token') || '';
+        } catch (e) {
+            return '';
+        }
+    }
+
+    function handleUnauthorized(message) {
+        // 与 common.js 全局行为一致：401 统一走登录过期/令牌刷新入口。
+        var error = new Error(message || '登录状态已过期，请重新登录。');
+        if (typeof handleLoginExpired === 'function') {
+            handleLoginExpired({code: 401, msg: error.message}, null);
+        }
+        return error;
+    }
+
+    function apiGet(url, raw) {
+        // getApi 内部走 common.js 的 handleApiUnauthorized（刷新令牌并重试一次），
+        // 401 处理方式与全站其他页面保持一致。
+        if (typeof getApi === 'function') {
+            return new Promise(function (resolve, reject) {
+                getApi(url, function (res) {
+                    if (!res || res.code !== 200) {
+                        var message = res && res.code === 403
+                            ? '当前账号缺少 plugin:view 权限，无法查看插件注册信息。'
+                            : ((res && res.msg) || '接口返回异常。');
+                        reject(new Error(message));
+                        return;
+                    }
+                    resolve(raw ? res.data : (Array.isArray(res.data) ? res.data : []));
+                });
+            });
+        }
+        // common.js 封装不可用时仍走统一登录过期入口，避免 401 行为分叉。
+        var headers = {'Accept': 'application/json'};
+        var token = readToken();
+        if (token) headers.Authorization = 'Bearer ' + token;
         return fetch(url, {method: 'GET', credentials: 'same-origin', headers: headers}).then(function (response) {
-            if (response.status === 401) throw new Error('登录状态已过期，请重新登录。');
+            if (response.status === 401) throw handleUnauthorized();
             if (response.status === 403) throw new Error('当前账号缺少 plugin:view 权限，无法查看插件注册信息。');
             if (!response.ok) throw new Error('请求失败（HTTP ' + response.status + '）。');
             return response.json();
@@ -174,16 +207,29 @@ I18N.watchSourceTranslations();
     }
 
     function apiPost(url, data) {
+        if (typeof postApi === 'function') {
+            return new Promise(function (resolve, reject) {
+                postApi(url, data, function (res) {
+                    if (!res || res.code !== 200) {
+                        var error = new Error(res && res.code === 403
+                            ? '当前账号缺少 plugin:edit 权限。'
+                            : ((res && res.msg) || '操作失败。'));
+                        error.data = res && res.data;
+                        reject(error);
+                        return;
+                    }
+                    resolve(res);
+                });
+            });
+        }
         var headers = {'Accept': 'application/json', 'Content-Type': 'application/json'};
-        try {
-            var token = sessionStorage.getItem('admin_token') || localStorage.getItem('admin_token') || '';
-            if (token) headers.Authorization = 'Bearer ' + token;
-        } catch (e) {}
+        var token = readToken();
+        if (token) headers.Authorization = 'Bearer ' + token;
         return fetch(url, {
             method: 'POST', credentials: 'same-origin', headers: headers,
             body: JSON.stringify(data || {})
         }).then(function (response) {
-            if (response.status === 401) throw new Error('登录状态已过期，请重新登录。');
+            if (response.status === 401) throw handleUnauthorized();
             if (response.status === 403) throw new Error('当前账号缺少 plugin:edit 权限。');
             return response.json().catch(function () { return {}; });
         }).then(function (res) {

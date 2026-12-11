@@ -54,7 +54,9 @@ python manage.py runserver
   ```bash
   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
   ```
-- 命令与输出安全（3.1.50+）：默认 `LAYUIX_OPS_COMMAND_WHITELIST=True`，可用 `LAYUIX_OPS_ALLOWED_COMMANDS` 追加例外；日志查看仅允许 `LAYUIX_OPS_LOG_ALLOWED_DIRS` 列出的目录，SSH 输出按 `LAYUIX_OPS_SSH_OUTPUT_LIMIT` 截断，批量幂等缓存由 `LAYUIX_OPS_IDEMPOTENCY_TTL` 控制。四套含运维配置块的模板均已写入包内默认值，按需覆盖并重启生效
+- 命令与输出安全（3.1.50+）：默认 `LAYUIX_OPS_COMMAND_WHITELIST=True`，可用 `LAYUIX_OPS_ALLOWED_COMMANDS` 追加例外；日志查看仅允许 `LAYUIX_OPS_LOG_ALLOWED_DIRS` 列出的目录（3.1.59 起默认为 `/var/log,/var/logs,/data/logs,/opt/logs`，不再包含 `/home`），SSH 输出按 `LAYUIX_OPS_SSH_OUTPUT_LIMIT` 截断，批量幂等缓存由 `LAYUIX_OPS_IDEMPOTENCY_TTL` 控制。四套含运维配置块的模板均已写入包内默认值，按需覆盖并重启生效
+- 客户端 IP 与代理信任（3.1.59+）：模板默认 `LAYUIX_TRUST_X_FORWARDED_FOR = False`、`LAYUIX_TRUSTED_PROXY_IPS = ()`，即只信 `REMOTE_ADDR`。只有部署在反向代理之后，才开启开关并把代理出口 IP 写入白名单，此时才取 `X-Forwarded-For` 首段（且须为合法 IP）；不要把公网入口加入白名单
+- 代码结构（3.1.59+）：`ops/views.py` 已拆分为 `server_views` / `command_views` / `audit_views` / `credential_views` / `scheduled_views` / `monitor_views` / `common_views`，安全校验收敛到 `ops/security.py`，`views.py` 仅为兼容 re-export；模板使用者无需改动 URL 或导入路径。插件依赖重复提示已修复；`arq` 已在 `pyproject.toml` 的 `ops` / `all` extras 声明并写入 `uv.lock`
 - 定时任务：需单独启动 ARQ worker，见 `../../docs/OPS_AI_INTEGRATION.md` 第 9.4 节
 - 后台内终端（3.1.52+）：四套模板保留 4 项 `LAYUIX_OPS_TERMINAL_*` 配置（`WS_BASE_URL` / `TICKET_TTL_SECONDS` / `MAX_SECONDS` / `ALLOWED_ORIGINS`）；WebSocket 需 ASGI/Daphne，用 `daphne -b 0.0.0.0 -p 8000 myproject.asgi:application` 启动，`runserver` 不提供终端 WS；默认 `ws_url` 使用当前 host，缺少 `Origin` 会被拒绝，跨域时显式配置 `LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS`
 - 完整 Shell 权限：运行 `python manage.py init_menu` 注册 `server:terminal_shell`；`server:terminal` 仅允许白名单命令，完整终端需管理员为角色重新分配 `server:terminal_shell`
@@ -63,10 +65,11 @@ python manage.py runserver
 ### AI / 全部
 
 - `LAYUI_AI_API_KEY` 建议只从环境变量读，不要写进 settings 文件
+- Base URL 安全（3.1.59+）：默认拒绝私网、回环、链路本地、保留地址与云元数据地址，保存与请求前都会校验；本机/容器测试需要 `http://127.0.0.1:8080/v1` 时，才设 `LAYUIX_AI_ALLOW_PRIVATE_BASE_URL=True`（仅测试用途，生产不要开启）
 
 ## 模板设计说明
 
-**每个场景模板以 `django-admin startproject` 官方配置为基准，保留其结构**（INSTALLED_APPS / MIDDLEWARE / 末尾追加 layui 配置），每个配置项在单文件内只定义一次，无重复覆盖；其中 `SECRET_KEY` / `DEBUG` / `ALLOWED_HOSTS` 改为环境变量驱动，避免使用占位密钥或默认开启调试。**刻意移除官方默认的 `XFrameOptionsMiddleware`**，因为后台菜单页使用同站 iframe；如需跨站嵌入，用 `LAYUIX_IFRAME_CROSS_ORIGIN=True` 并自行评估点击劫持风险。
+**每个场景模板以 `django-admin startproject` 官方配置为基准，保留其结构**（INSTALLED_APPS / MIDDLEWARE / 末尾追加 layui 配置），每个配置项在单文件内只定义一次，无重复覆盖；其中 `SECRET_KEY` / `DEBUG` / `ALLOWED_HOSTS` 改为环境变量驱动，避免使用占位密钥或默认开启调试。**保留官方默认的 `XFrameOptionsMiddleware` 并设 `X_FRAME_OPTIONS = 'SAMEORIGIN'`**，后台菜单页的同源 iframe 可正常工作；如需跨站嵌入，用 `LAYUIX_IFRAME_CROSS_ORIGIN=True` 并自行评估点击劫持风险。
 
 全部行为配置项没有写进模板：常用展示项（LAYUI_CONFIG）与 Token/安全项显式给出；高级项（iframe、代理信任、cron 等）以注释形式列出或指向 `../../docs/CONFIG_REFERENCE.md`。全部铺开会让模板臃肿，反而增加阅读负担。
 

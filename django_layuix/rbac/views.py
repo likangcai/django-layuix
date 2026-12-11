@@ -714,16 +714,21 @@ def public_config(request):
             return db_configs[key]
         return settings_config.get(key, default)
 
+    def get_url_config(key, default=''):
+        # 历史数据或 settings 中可能残留危险 URL，输出前再次过滤，
+        # 避免前端拼接 HTML 属性/JS 字符串时注入。
+        return _safe_config_url(get_config(key, default)) or ''
+
     return success_response({
         'system_name': get_config('system_name', 'Django Layuix Admin'),
         'system_version': get_config('system_version', django_layuix.__version__),
         'logo_icon': get_config('logo_icon', 'layui-icon-code-circle'),
-        'logo_url': get_config('logo_url', ''),
-        'favicon_url': get_config('favicon_url', ''),
+        'logo_url': get_url_config('logo_url', ''),
+        'favicon_url': get_url_config('favicon_url', ''),
         'copyright': get_config('copyright', ''),
         'login_bg_type': get_config('login_bg_type', 'gradient'),
         'login_bg_value': get_config('login_bg_value', 'linear-gradient(135deg, #2d3a4b 0%, #1a1a2e 100%)'),
-        'login_bg_image': get_config('login_bg_image', ''),
+        'login_bg_image': get_url_config('login_bg_image', ''),
     })
 
 
@@ -750,14 +755,18 @@ def system_config(request):
             return db_configs[key]
         return settings_config.get(key, default)
 
+    def get_url_config(key, default=''):
+        """URL 字段统一过滤，拒绝历史数据/settings 中的危险 URL。"""
+        return _safe_config_url(get_config(key, default)) or ''
+
     return success_response({
         'system_name': get_config('system_name', 'Django Layuix Admin'),
         'system_version': get_config('system_version', django_layuix.__version__),
         'system_description': get_config('system_description', ''),
         'logo_icon': get_config('logo_icon', 'layui-icon-code-circle'),
-        'logo_url': get_config('logo_url', ''),
-        'favicon_url': get_config('favicon_url', ''),
-        'frontend_url': get_config('frontend_url', ''),
+        'logo_url': get_url_config('logo_url', ''),
+        'favicon_url': get_url_config('favicon_url', ''),
+        'frontend_url': get_url_config('frontend_url', ''),
         'copyright': get_config('copyright', ''),
     })
 
@@ -3672,6 +3681,33 @@ def _safe_int(value, default=0):
         return default
 
 
+def _safe_config_url(value):
+    """规范化可安全嵌入 HTML 属性的外部 URL。
+
+    仅接受 http/https 或空字符串；引号、控制字符、javascript:/data: 等
+    危险协议一律返回 None，避免 index.html 拼接属性时注入任意属性/脚本。
+    """
+    from urllib.parse import urlparse
+
+    if value is None:
+        return ''
+    text = str(value).strip()
+    if not text:
+        return ''
+    # 控制字符（含换行、NUL、DEL）与引号/反引号会破坏 HTML 属性与 JS 字符串
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7f for ch in text):
+        return None
+    if any(ch in text for ch in ('"', "'", '`')):
+        return None
+    lowered = text.lower()
+    if not (lowered.startswith('http://') or lowered.startswith('https://')):
+        return None
+    parsed = urlparse(text)
+    if parsed.scheme.lower() not in ('http', 'https') or not parsed.netloc:
+        return None
+    return text
+
+
 def _validate_config_value(config_type, value):
     """按配置类型校验值，返回错误文本或 None。
 
@@ -3679,7 +3715,6 @@ def _validate_config_value(config_type, value):
     这里只做格式校验，转换由消费方按需进行。
     """
     import json as _json
-    from urllib.parse import urlparse
 
     text = '' if value is None else str(value)
     if config_type == 'json':
@@ -3702,10 +3737,8 @@ def _validate_config_value(config_type, value):
         ):
             return '布尔类型配置值必须是 true/false、0/1 或 是/否'
     elif config_type in ('url', 'image'):
-        if text:
-            parsed = urlparse(text)
-            if parsed.scheme not in ('http', 'https') or not parsed.netloc:
-                return 'URL 类型配置值必须是完整的 http/https 地址'
+        if _safe_config_url(text) is None:
+            return 'URL 类型配置值必须是完整的 http/https 地址，且不能包含引号或控制字符'
     elif config_type == 'color':
         if text and not re.match(r'^#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?$', text):
             return '颜色类型配置值必须是 #RGB 或 #RRGGBB 格式'

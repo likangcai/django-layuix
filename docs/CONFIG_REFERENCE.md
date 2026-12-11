@@ -2,7 +2,7 @@
 
 作者：影子（Yingzi）　版本：v1.6　日期：2026-12-11
 
-适用版本：django-layuix 3.1.58+
+适用版本：django-layuix 3.1.59+
 
 ## 1. 配置来源与优先级
 
@@ -37,6 +37,7 @@
 | 配置项 | 默认值 | 代码位置 | 文档 |
 |---|---|---|---|
 | `LAYUIX_ALLOW_LEGACY_TOKEN` | `True` | `django_layuix\rbac\token_auth.py` | ✅ |
+| `LAYUIX_AI_ALLOW_PRIVATE_BASE_URL` | `False` | `django_layuix\ai\views.py` | ✅ |
 | `LAYUIX_ALLOW_ORIGINLESS_PUBLIC_WRITES` | `False` | `django_layuix\rbac\middleware.py` | ✅ |
 | `LAYUIX_API_ALLOWED_ORIGINS` | `None` | `django_layuix\rbac\middleware.py` | ✅ |
 | `LAYUIX_API_PREFIXES` | `['/admin/api/']` | `django_layuix\rbac\middleware.py` | ✅ |
@@ -55,7 +56,8 @@
 | `LAYUIX_SCOPE_HIERARCHY` | `[]` | `django_layuix\rbac\scopes.py` | ✅ |
 | `LAYUIX_SCOPE_TREE` | `{}` | `django_layuix\rbac\scopes.py` | ✅ |
 | `LAYUIX_TOKEN_CACHE_PREFIX` | `'layuix:auth:'` | `django_layuix\rbac\token_auth.py` | ✅ |
-| `LAYUIX_TRUST_X_FORWARDED_FOR` | `False` | `django_layuix\rbac\views.py` | ✅ |
+| `LAYUIX_TRUST_X_FORWARDED_FOR` | `False` | `django_layuix\rbac\middleware.py` | ✅ |
+| `LAYUIX_TRUSTED_PROXY_IPS` | `()` | `django_layuix\rbac\middleware.py` | ✅ |
 | `LAYUI_AI_API_KEY` | `''` | `django_layuix\ai\views.py` | ✅ |
 | `LAYUI_AI_BASE_URL` | `''` | `django_layuix\ai\views.py` | ✅ |
 | `LAYUI_AI_MODEL` | `'gpt-4o-mini'` | `django_layuix\ai\views.py` | ✅ |
@@ -97,7 +99,7 @@
 | `LAYUIX_OPS_COMMAND_WHITELIST` | `True` | 启用命令白名单；关闭后退化为仅黑名单 | `django_layuix\ops\views.py` |
 | `LAYUIX_OPS_ALLOWED_COMMANDS` | `()` | 额外允许的命令名，逗号字符串或序列；与内置只读命令集合并 | `django_layuix\ops\views.py` |
 | `LAYUIX_OPS_IDEMPOTENCY_TTL` | `300` | 批量执行幂等结果缓存秒数（30–3600）；按 `request_id` / `X-Idempotency-Key` 复用结果，不再按 10 秒时间桶去重 | `django_layuix\ops\views.py` |
-| `LAYUIX_OPS_LOG_ALLOWED_DIRS` | `'/var/log,/var/logs,/home,/data/logs,/opt/logs'` | 远程日志查看允许访问的目录白名单，逗号分隔字符串或序列；白名单外的路径与 `../` 穿越被拒绝 | `django_layuix\ops\views.py` |
+| `LAYUIX_OPS_LOG_ALLOWED_DIRS` | `'/var/log,/var/logs,/data/logs,/opt/logs'` | 远程日志查看允许访问的目录白名单，逗号分隔字符串或序列；白名单外的路径与 `../` 穿越被拒绝，3.1.59 起默认移除 `/home` | `django_layuix\ops\server_views.py` |
 | `LAYUIX_OPS_SSH_OUTPUT_LIMIT` | `1048576` | SSH 命令输出总字节上限（钳制 1024–10485760），超出部分截断 | `django_layuix\ops\views.py` |
 | `LAYUIX_OPS_TERMINAL_WS_BASE_URL` | `''` | 自定义 WebSocket 基址（如 `wss://ops.example.com`）；留空时按当前请求的 host 与协议（`ws`/`wss`）拼接 `ws_url`，Daphne 与 HTTP 共用同一端口 | `django_layuix\ops\views.py` |
 | `LAYUIX_OPS_TERMINAL_TICKET_TTL_SECONDS` | `60` | 一次性终端票据有效期（钳制 30–3600），3.1.54 起校验以缓存原子占位标记核销（仅一个并发握手成功），缺省回退 `LAYUIX_STREAM_TICKET_TTL_SECONDS` | `django_layuix\ops\views.py` |
@@ -135,7 +137,7 @@ SSH 知名端口 `22`、Fernet 密文前缀、RSA `e=65537`/`2048` 位、HTTP �
 | `LAYUIX_LOGIN_LOCK_SECONDS` | `300` | 失败计数缓存的 TTL，也是 429 提示中的等待秒数 |
 
 1. 计数 key 为 `login-fail:<client_ip>:<lowercase_username>` 的 SHA-256 摘要，前缀 `layui:`；登录成功后删除计数。缓存后端异常时降级为“不限流”，避免登录接口整体 500。
-2. 默认只用 `REMOTE_ADDR` 识别 IP；反向代理/NAT 场景需显式打开 `LAYUIX_TRUST_X_FORWARDED_FOR=True`，此时取 `X-Forwarded-For` 首段。
+2. 默认只用 `REMOTE_ADDR` 识别 IP，不采信客户端自报的 `X-Forwarded-For`。反向代理/NAT 场景需同时满足两个条件才会取 XFF 首段：`LAYUIX_TRUST_X_FORWARDED_FOR=True`，且 `REMOTE_ADDR` 命中 `LAYUIX_TRUSTED_PROXY_IPS` 白名单（逗号分隔字符串或序列，默认空）；XFF 首段还必须是合法 IP。仅在反向代理之后才开启，切勿对公网入口开放。
 
 #### OIDC 公网基址
 
@@ -160,6 +162,20 @@ SSH 知名端口 `22`、Fernet 密文前缀、RSA `e=65537`/`2048` 位、HTTP �
 - Origin：WebSocket 握手缺少 `Origin` 头直接拒绝（close 1008）；同源按主机名放行，跨域地址必须列入 `LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS`（完整 scheme + host + port）。
 - 审计：完整终端的审计命令字段记录 `<interactive shell> | input: ...`，输入 transcript 经脱敏后仅保留最近 4000 字符，不落完整票据。
 
+### 3.5 AI Base URL 私网限制（3.1.59+）
+
+`LAYUIX_AI_ALLOW_PRIVATE_BASE_URL` 默认 `False`。AI 模型配置的 Base URL 在保存与发起请求前都会校验：只允许 `http` / `https`，拒绝控制字符与引号，并拒绝解析到私网、回环、链路本地、保留、组播、未指定地址及云元数据的域名或 IP（含 IPv4-mapped / 6to4 形式）。正式部署应把 AI 服务指向公网可达地址。
+
+只有本机或容器联调需要填 `http://127.0.0.1:8080/v1` 这类地址时，才显式设置 `LAYUIX_AI_ALLOW_PRIVATE_BASE_URL=True`；该开关仅放开 IP 段检查，协议与字符白名单仍然生效，且**仅用于测试用途**，生产环境不要开启。
+
+### 3.6 iframe 与 X-Frame-Options
+
+后台菜单页使用同源 iframe。官方场景模板与示例工程保留 `django.middleware.clickjacking.XFrameOptionsMiddleware`，并设 `X_FRAME_OPTIONS = 'SAMEORIGIN'`，同源嵌入可正常工作，无需再移除中间件。跨站 iframe 才需要 `LAYUIX_IFRAME_CROSS_ORIGIN=True`（配合 `SameSite=None`），并自行评估点击劫持风险。
+
+### 3.7 ops 视图模块拆分（3.1.59+）
+
+`django_layuix/ops/views.py` 已按职责拆分为 `server_views.py`（服务器 CRUD / 日志 / 终端票据）、`command_views.py`（单机与批量执行）、`audit_views.py`（SSH 审计）、`credential_views.py`（凭据）、`scheduled_views.py`（定时任务）、`monitor_views.py`（监控平台）与 `common_views.py`（通用 helper）；命令安全校验收敛到 `ops/security.py`。`views.py` 现在只做 import / re-export，保持 `urls.py`、ARQ worker 与既有测试从 `ops.views` 导入的名称及 `mock.patch` 补丁点不变。上表中仍以 `ops/views.py` 标注的代码位置为公开兼容入口，实际实现位于上述拆分模块。
+
 ## 4. 环境变量（密钥类）
 
 | 环境变量 | 用途 | 代码位置 |
@@ -183,3 +199,4 @@ SSH 知名端口 `22`、Fernet 密文前缀、RSA `e=65537`/`2048` 位、HTTP �
 
 - 展示类配置优先用后台「系统配置」，改后无需重启；需要版本化管理的（如系统名）可在 settings.py 配置，3.1.12 起不会被库默认值覆盖。
 - 安全/部署类配置（登录限流、iframe、代理信任、FERNET 密钥）只在 settings.py/环境变量配置，避免后台动态改动造成安全策略不一致。
+- 正式部署：设 `LAYUIX_SERVE_STATIC=0`、执行 `collectstatic` 并由 Web 服务器托管 `STATIC_ROOT`；AI Base URL 保持默认禁止私网；只有部署在反向代理之后才开启 `LAYUIX_TRUST_X_FORWARDED_FOR` 并填写 `LAYUIX_TRUSTED_PROXY_IPS`。

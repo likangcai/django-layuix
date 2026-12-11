@@ -60,8 +60,10 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
-    # 注意：不要加 XFrameOptionsMiddleware，否则侧边菜单 iframe 无法显示
+    # SAMEORIGIN 只阻止跨站嵌套，同源侧边菜单 iframe 仍可显示
+    'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
+X_FRAME_OPTIONS = 'SAMEORIGIN'
 
 ROOT_URLCONF = 'djangoproject.urls'
 
@@ -183,6 +185,8 @@ LAYUI_RBAC_SEED_VILLAGES = False
 # ============================================================
 LAYUIX_OPS_AUDIT_OUTPUT_LIMIT = 2000
 LAYUIX_TRUST_X_FORWARDED_FOR = False
+# 仅当上方开关为 True 且 REMOTE_ADDR 命中此白名单时才采用 XFF 首段
+LAYUIX_TRUSTED_PROXY_IPS = ()
 LAYUIX_ARQ_REDIS_URL = os.environ.get('LAYUIX_ARQ_REDIS_URL', 'redis://127.0.0.1:6379/0')
 LAYUI_AI_MODEL = 'gpt-4o-mini'
 LAYUI_AI_BASE_URL = ''
@@ -207,7 +211,7 @@ LAYUIX_OPS_MONITOR_TIMEOUT_SECONDS = 10
 LAYUIX_OPS_COMMAND_WHITELIST = True
 LAYUIX_OPS_ALLOWED_COMMANDS = ()
 LAYUIX_OPS_IDEMPOTENCY_TTL = 300
-LAYUIX_OPS_LOG_ALLOWED_DIRS = '/var/log,/var/logs,/home,/data/logs,/opt/logs'
+LAYUIX_OPS_LOG_ALLOWED_DIRS = '/var/log,/var/logs,/data/logs,/opt/logs'
 LAYUIX_OPS_SSH_OUTPUT_LIMIT = 1048576
 # 后台内终端（Channels + Daphne）：同端口提供 HTTP/WS，票据与跨域配置
 # WebSocket 需以 ASGI/Daphne 启动（runserver 不提供终端 WS）

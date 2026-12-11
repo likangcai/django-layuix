@@ -13,14 +13,15 @@ class ServerAdmin(admin.ModelAdmin):
     list_filter = ['auth_type', 'is_active']
     search_fields = ['name', 'host', 'username']
     list_editable = ['is_active']
-    exclude = ['password', 'private_key']  # Don't show sensitive fields in list
+    exclude = ['password', 'private_key']  # 敏感字段不出现在修改页
 
     fieldsets = (
         ('基本信息', {
             'fields': ('name', 'host', 'port', 'username', 'description')
         }),
         ('认证信息', {
-            'fields': ('credential', 'auth_type', 'password', 'private_key'),
+            # password/private_key 已通过 exclude 移除，不能同时出现在 fieldsets
+            'fields': ('credential', 'auth_type'),
             'classes': ('wide',)
         }),
         ('状态', {

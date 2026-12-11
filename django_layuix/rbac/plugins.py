@@ -193,13 +193,6 @@ def validate_plugin_metadata(metadata):
 
     dependencies = list(metadata.get('dependencies') or ())
     errors.extend(validate_plugin_dependencies(dependencies))
-    for spec in dependencies:
-        if _is_explicit_plugin_spec(spec):
-            continue
-        if not _satisfies(spec) and not _dependency_key(spec) in {
-            item.get('key') for item in list_all_plugins()
-        }:
-            errors.append('缺少依赖：%s' % spec)
     return errors
 
 

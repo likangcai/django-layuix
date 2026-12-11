@@ -94,7 +94,8 @@ def _run_scheduled_command_sync(scheduled_command_id):
     """同步执行体：Django ORM 与 SSH 都是阻塞调用，必须在 worker 线程中运行。"""
     from django.utils import timezone
     from django_layuix.ops.models import ScheduledCommand
-    from django_layuix.ops.views import check_command_safety, execute_on_server
+    from django_layuix.ops.security import check_command_safety
+    from django_layuix.ops.views import execute_on_server
 
     row = ScheduledCommand.objects.filter(pk=scheduled_command_id, is_active=True).first()
     if not row:

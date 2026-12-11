@@ -5,7 +5,10 @@
 # @FileName  : views.py
 # -----------------------------
 """AI 配置 API（从 ops 拆出）。"""
-import uuid as _uuid
+import ipaddress
+import socket
+from urllib.parse import urlparse
+
 from django.conf import settings
 from django.utils.translation import gettext as _
 from django.http import JsonResponse
@@ -14,7 +17,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django_layuix.rbac.permissions import has_permission
 from django_layuix.rbac.views import api_login_required, api_permission_required, get_request_body, success_response, error_response
 from django_layuix.rbac.pagination import (
-    get_int_setting, paginate_list, paginate_queryset,
+    get_int_setting, paginate_queryset,
 )
 
 def fmt_time(dt, format_str='%Y-%m-%d %H:%M:%S'):
@@ -40,6 +43,71 @@ def _mask_key(api_key):
     if len(api_key) > 12:
         return api_key[:8] + '****' + api_key[-4:]
     return '****'
+
+
+# 云元数据常见主机与地址：即使 DNS 解析结果暂时正常也直接拒绝。
+_AI_METADATA_HOSTS = frozenset({
+    'metadata', 'metadata.google.internal', 'metadata.goog',
+    'metadata.azure.com', 'instance-data', 'instance-data.ec2.internal',
+})
+_AI_METADATA_IPS = frozenset({
+    '169.254.169.254', '169.254.170.2', '100.100.100.200', 'fd00:ec2::254',
+})
+
+
+def _validate_ai_base_url(value):
+    """校验 AI Base URL，返回原值；非法时抛 ValueError。
+
+    与 rbac.message_push._resolve_safe_ip 的 SSRF 规则保持一致：仅允许
+    http/https，默认拒绝私网、回环、链路本地、保留、组播、未指定地址及
+    云元数据地址。settings.LAYUIX_AI_ALLOW_PRIVATE_BASE_URL=True 时仅放开
+    IP 段检查（用于本机/容器测试），协议与字符白名单仍然生效。
+    保存与发起请求前均调用，避免配置后设置变更导致校验失效。
+    """
+    text = '' if value is None else str(value).strip()
+    if not text:
+        return ''
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7f for ch in text):
+        raise ValueError(_('Base URL 不能包含控制字符'))
+    if any(ch in text for ch in ('"', "'", '`')):
+        raise ValueError(_('Base URL 不能包含引号'))
+    parsed = urlparse(text)
+    if parsed.scheme.lower() not in ('http', 'https') or not parsed.hostname:
+        raise ValueError(_('Base URL 必须使用 http 或 https'))
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError(_('Base URL 端口无效')) from exc
+    if getattr(settings, 'LAYUIX_AI_ALLOW_PRIVATE_BASE_URL', False):
+        return text
+    hostname = parsed.hostname.lower().rstrip('.')
+    if hostname in _AI_METADATA_HOSTS:
+        raise ValueError(_('Base URL 不允许指向云元数据地址'))
+    try:
+        infos = socket.getaddrinfo(
+            hostname, port or (443 if parsed.scheme == 'https' else 80)
+        )
+    except OSError as exc:
+        raise ValueError(_('Base URL 无法解析：%(error)s') % {'error': exc}) from exc
+    for info in infos:
+        address_text = info[4][0]
+        try:
+            address = ipaddress.ip_address(address_text)
+        except ValueError as exc:
+            raise ValueError(_('Base URL 域名解析失败')) from exc
+        candidates = [address]
+        # IPv4-mapped / 6to4 地址可能把内网 IPv4 藏在 IPv6 里。
+        for attr in ('ipv4_mapped', 'sixtofour'):
+            mapped = getattr(address, attr, None)
+            if mapped is not None:
+                candidates.append(mapped)
+        for candidate in candidates:
+            if (address_text in _AI_METADATA_IPS or candidate.is_private
+                    or candidate.is_loopback or candidate.is_link_local
+                    or candidate.is_reserved or candidate.is_unspecified
+                    or candidate.is_multicast):
+                raise ValueError(_('Base URL 不允许指向内网或保留地址'))
+    return text
 
 
 def _load_ai_configs():
@@ -69,38 +137,32 @@ def _load_ai_configs():
 
 
 def _save_ai_configs(configs):
-    """仅将 AI 配置保存到数据库。"""
+    """只保存传入的目标行；更新使用 update_fields，避免整表读-改-全量写。"""
     from django_layuix.ai.models import AIModelConfig
-    
+
+    fields = ('name', 'provider', 'api_key', 'base_url', 'model',
+              'is_default', 'is_active')
     try:
         for cfg_data in configs:
             config_id = cfg_data.get('id')
-            
-            # 查找或创建配置
             if config_id:
-                try:
-                    cfg_obj = AIModelConfig.objects.get(id=config_id)
-                except (AIModelConfig.DoesNotExist, ValueError):
-                    cfg_obj = AIModelConfig()
+                cfg_obj = AIModelConfig.objects.filter(pk=config_id).first()
+                if cfg_obj is None:
+                    raise AIModelConfig.DoesNotExist('配置不存在：%s' % config_id)
             else:
                 cfg_obj = AIModelConfig()
-            
-            # 更新字段
-            cfg_obj.name = cfg_data.get('name', '')
-            cfg_obj.provider = cfg_data.get('provider', 'custom')
-            cfg_obj.api_key = cfg_data.get('api_key', '')
-            cfg_obj.base_url = cfg_data.get('base_url', '')
-            cfg_obj.model = cfg_data.get('model', '')
-            cfg_obj.is_default = cfg_data.get('is_default', False)
-            cfg_obj.is_active = cfg_data.get('is_active', True)
-            
-            # 保存（save()方法会自动处理 is_default 的唯一性）
-            cfg_obj.save()
-            
-            # 将数据库生成的真实ID更新回configs列表（解决新建时ID不匹配的问题）
-            if not config_id or config_id != str(cfg_obj.id):
-                cfg_data['id'] = str(cfg_obj.id)
-                
+            update_fields = set()
+            for field in fields:
+                if field in cfg_data:
+                    setattr(cfg_obj, field, cfg_data[field])
+                    update_fields.add(field)
+            if config_id:
+                # 掩码回传时 cfg_data 不含 api_key，数据库真实密钥保持不变
+                cfg_obj.save(update_fields=update_fields | {'update_time'})
+            else:
+                cfg_obj.save()
+            # 将数据库生成的真实 ID 回写，解决新建时 ID 不匹配的问题
+            cfg_data['id'] = str(cfg_obj.pk)
     except Exception as exc:
         # 不吞异常：DB 失败必须让调用方返回 500，不能伪装成功
         raise RuntimeError('保存 AI 配置失败：%s' % exc) from exc
@@ -145,14 +207,45 @@ def _get_default_ai_config():
 
 # ---------- API 视图 ----------
 
+def _ai_config_list_payload(row):
+    """列表字段：api_key 仅以掩码形式返回，与旧接口保持一致。"""
+    return {
+        'id': str(row.pk),
+        'name': row.name or row.model,
+        'provider': row.provider or 'custom',
+        'api_key_masked': _mask_key(row.api_key),
+        'api_key_set': bool(row.api_key),
+        'base_url': row.base_url or '',
+        'model': row.model or '',
+        'is_default': bool(row.is_default),
+        'create_time': fmt_time(row.create_time),
+        'update_time': fmt_time(row.update_time),
+    }
+
+
+def _ai_config_detail_payload(row):
+    """详情字段：保持旧接口字段集合，不暴露原始 api_key。"""
+    return {
+        'id': str(row.pk),
+        'name': row.name or '',
+        'provider': row.provider or 'custom',
+        'api_key_masked': _mask_key(row.api_key),
+        'api_key_set': bool(row.api_key),
+        'base_url': row.base_url or '',
+        'model': row.model or '',
+        'is_default': bool(row.is_default),
+    }
+
+
 @csrf_exempt
 @api_login_required
 @api_permission_required('ai_config:view')
 def ai_config_list(request):
     """分页列出 AI 模型配置（api_key 已脱敏），支持关键词搜索。"""
-    # 支持搜索：keyword 参数
+    from django.db.models import Q
+    from django_layuix.ai.models import AIModelConfig
+
     keyword = request.GET.get('keyword', '').strip().lower()
-    
     # 中文厂商名称到英文的映射（用于搜索）
     PROVIDER_CN_MAP = {
         '智谱': 'zhipu',
@@ -167,47 +260,19 @@ def ai_config_list(request):
         'moonshot': 'moonshot',
         '自定义': 'custom',
     }
-    
-    configs = _load_ai_configs()
-    result = []
-    for c in configs:
-        # 如果有搜索关键词，进行过滤
-        if keyword:
-            name = (c.get('name', '') or '').lower()
-            provider = (c.get('provider', '') or '').lower()
-            model = (c.get('model', '') or '').lower()
-            
-            # 支持配置名称、模型搜索
-            match = keyword in name or keyword in model
-            
-            # 支持厂商搜索（中文/英文）
-            if not match:
-                # 直接匹配英文 provider
-                if keyword in provider:
-                    match = True
-                else:
-                    # 尝试中文厂商名称映射
-                    for cn_name, en_provider in PROVIDER_CN_MAP.items():
-                        if cn_name in keyword and en_provider == provider:
-                            match = True
-                            break
-            
-            if not match:
-                continue
-        
-        result.append({
-            'id': c.get('id', ''),
-            'name': c.get('name', c.get('model', '')),
-            'provider': c.get('provider', 'custom'),
-            'api_key_masked': _mask_key(c.get('api_key', '')),
-            'api_key_set': bool(c.get('api_key', '')),
-            'base_url': c.get('base_url', ''),
-            'model': c.get('model', ''),
-            'is_default': c.get('is_default', False),
-            'create_time': c.get('create_time', ''),
-            'update_time': c.get('update_time', ''),
-        })
-    return success_response(paginate_list(result, request))
+    queryset = AIModelConfig.objects.all().order_by('-is_default', '-create_time')
+    if keyword:
+        condition = (
+            Q(name__icontains=keyword)
+            | Q(provider__icontains=keyword)
+            | Q(model__icontains=keyword)
+        )
+        for cn_name, en_provider in PROVIDER_CN_MAP.items():
+            if cn_name in keyword:
+                condition |= Q(provider__iexact=en_provider)
+        queryset = queryset.filter(condition)
+    # 分页在 QuerySet 上完成，仅序列化当前页，不构建含 api_key 的全表 dict
+    return success_response(paginate_queryset(queryset, request, _ai_config_list_payload))
 
 
 @csrf_exempt
@@ -215,23 +280,18 @@ def ai_config_list(request):
 @api_permission_required('ai_config:view')
 def ai_config_get(request):
     """按 ID 获取单个 AI 配置。"""
+    from django_layuix.ai.models import AIModelConfig
+
     config_id = request.GET.get('id', '')
-    configs = _load_ai_configs()
-    if config_id:
-        for c in configs:
-            if c.get('id') == config_id:
-                return success_response({
-                    'id': c['id'],
-                    'name': c.get('name', ''),
-                    'provider': c.get('provider', 'custom'),
-                    'api_key_masked': _mask_key(c.get('api_key', '')),
-                    'api_key_set': bool(c.get('api_key', '')),
-                    'base_url': c.get('base_url', ''),
-                    'model': c.get('model', ''),
-                    'is_default': c.get('is_default', False),
-                })
+    if not config_id:
+        return error_response(_('缺少配置 ID'), 400)
+    try:
+        row = AIModelConfig.objects.filter(pk=config_id).first()
+    except (TypeError, ValueError):
+        row = None
+    if row is None:
         return error_response(_('配置不存在'), 404)
-    return error_response(_('缺少配置 ID'), 400)
+    return success_response(_ai_config_detail_payload(row))
 
 
 @csrf_exempt
@@ -241,6 +301,8 @@ def ai_config_save(request):
     if request.method != 'POST':
         return error_response('Method not allowed', 405)
 
+    from django_layuix.ai.models import AIModelConfig
+
     body = get_request_body(request)
     config_id = str(body.get('id') or '').strip()
     required_code = 'ai_config:edit' if config_id else 'ai_config:add'
@@ -249,66 +311,51 @@ def ai_config_save(request):
     name = str(body.get('name') or '').strip()
     provider = str(body.get('provider') or 'custom').strip()
     api_key = str(body.get('api_key') or '').strip()
-    base_url = str(body.get('base_url') or '').strip()
     model = str(body.get('model') or '').strip()
     is_default = bool(body.get('is_default', False))
 
     if not model:
         return error_response(_('模型名称不能为空'), 400)
+    try:
+        base_url = _validate_ai_base_url(body.get('base_url'))
+    except ValueError as exc:
+        return error_response(str(exc), 400)
 
-    configs = _load_ai_configs()
-
+    # 只构造目标行的数据；不再读取整表后逐行回写
+    entry = {
+        'name': name or model,
+        'provider': provider,
+        'base_url': base_url,
+        'model': model,
+    }
     if config_id:
-        # 更新已有记录
-        found = False
-        for c in configs:
-            if c.get('id') == config_id:
-                c['name'] = name or model
-                c['provider'] = provider
-                c['base_url'] = base_url
-                c['model'] = model
-                # 如果 api_key 没变（仍是掩码），保留原来的
-                if api_key and '****' not in api_key:
-                    c['api_key'] = api_key
-                elif not api_key:
-                    return error_response(_('API Key 不能为空'), 400)
-                if is_default:
-                    c['is_default'] = True
-                found = True
-            else:
-                if is_default:
-                    c['is_default'] = False
-        if not found:
+        if not config_id.isdigit():
             return error_response(_('配置不存在'), 404)
-        err = _save_or_error(configs)
-        if err:
-            return err
-        return success_response(msg=_('配置更新成功'))
+        if AIModelConfig.objects.filter(pk=config_id).first() is None:
+            return error_response(_('配置不存在'), 404)
+        if not api_key:
+            return error_response(_('API Key 不能为空'), 400)
+        # api_key 为掩码时不写入该字段，数据库原密钥保持不变
+        if '****' not in api_key:
+            entry['api_key'] = api_key
+        entry['id'] = config_id
+        if is_default:
+            entry['is_default'] = True
     else:
-        # 创建新记录
         if not api_key or '****' in api_key:
             return error_response(_('API Key 不能为空'), 400)
-        new_id = str(_uuid.uuid4())[:8]
-        # 若是第一条，默认设为 default
-        if not configs or is_default:
-            is_default = True
-            for c in configs:
-                c['is_default'] = False
-        new_entry = {
-            'id': new_id,
-            'name': name or model,
-            'provider': provider,
-            'api_key': api_key,
-            'base_url': base_url,
-            'model': model,
-            'is_default': is_default,
-        }
-        configs.append(new_entry)
-        err = _save_or_error(configs)
-        if err:
-            return err
-        # 返回数据库生成的真实ID（_save_ai_configs已更新new_entry的id）
-        return success_response({'id': new_entry.get('id', new_id)}, msg=_('配置添加成功'))
+        entry['api_key'] = api_key
+        # 第一条配置自动成为默认配置
+        if is_default or not AIModelConfig.objects.exists():
+            entry['is_default'] = True
+
+    err = _save_or_error([entry])
+    if err:
+        return err
+    if config_id:
+        return success_response(msg=_('配置更新成功'))
+    # _save_ai_configs 已把数据库生成的真实 ID 回写到 entry
+    return success_response({'id': entry['id']}, msg=_('配置添加成功'))
 
 
 @csrf_exempt
@@ -341,19 +388,26 @@ def ai_config_set_default(request, config_id):
     """将某个配置设为 AI 分析默认（启用）配置。"""
     if request.method != 'POST':
         return error_response('Method not allowed', 405)
-    configs = _load_ai_configs()
-    found = False
-    for c in configs:
-        if c.get('id') == config_id:
-            c['is_default'] = True
-            found = True
-        else:
-            c['is_default'] = False
-    if not found:
+    from django.db import transaction
+    from django.utils import timezone
+    from django_layuix.ai.models import AIModelConfig
+
+    try:
+        pk = int(config_id)
+    except (TypeError, ValueError):
         return error_response(_('配置不存在'), 404)
-    err = _save_or_error(configs)
-    if err:
-        return err
+    with transaction.atomic():
+        row = AIModelConfig.objects.filter(pk=pk).first()
+        if row is None:
+            return error_response(_('配置不存在'), 404)
+        if not row.is_active:
+            return error_response(_('未启用的配置不能设为默认'), 400)
+        # 批量清除其他默认，避免逐行 save 与并发写全表
+        AIModelConfig.objects.filter(is_default=True).exclude(pk=pk).update(
+            is_default=False, update_time=timezone.now(),
+        )
+        row.is_default = True
+        row.save(update_fields=['is_default', 'update_time'])
     return success_response(msg=_('已设为默认'))
 
 
@@ -383,18 +437,19 @@ def ai_config_test(request):
     config_id = str(body.get('id') or '').strip()
 
     if config_id:
-        configs = _load_ai_configs()
-        config = None
-        for c in configs:
-            if c.get('id') == config_id:
-                config = {
-                    'api_key': clean_config_value(c.get('api_key', '')),
-                    'base_url': clean_config_value(c.get('base_url', ''), is_url=True),
-                    'model': clean_config_value(c.get('model', '')),
-                }
-                break
-        if not config:
+        from django_layuix.ai.models import AIModelConfig
+
+        try:
+            row = AIModelConfig.objects.filter(pk=config_id).first()
+        except (TypeError, ValueError):
+            row = None
+        if row is None:
             return error_response(_('配置不存在，请刷新页面后重试'), 404)
+        config = {
+            'api_key': clean_config_value(row.api_key),
+            'base_url': clean_config_value(row.base_url, is_url=True),
+            'model': clean_config_value(row.model),
+        }
     else:
         raw_config = _get_default_ai_config()
         config = {
@@ -413,6 +468,12 @@ def ai_config_test(request):
 
     if not config.get('model'):
         return error_response(_('未配置模型名称，请填写正确的模型名称（如：gpt-4o-mini, qwen-turbo, deepseek-chat 等）'), 400)
+
+    # 请求前再次校验：保存后 settings 开关可能变化，历史数据也可能不合规
+    try:
+        config['base_url'] = _validate_ai_base_url(config.get('base_url'))
+    except ValueError as exc:
+        return error_response(str(exc), 400)
 
     try:
         from openai import OpenAI
@@ -619,6 +680,12 @@ def ai_analyze_log(request):
     if not config.get('api_key'):
         # 422 是业务码：status 仍为 200，避免前端全局拦截器把“未配置”误判为登录失效。
         return JsonResponse({'code': 422, 'msg': _('未配置 AI 模型'), 'data': {'need_config': True}}, status=200)
+
+    # 调用前校验 SSRF：默认配置可能来自数据库或 settings，保存时的校验不足以覆盖设置变更
+    try:
+        config['base_url'] = _validate_ai_base_url(config.get('base_url'))
+    except ValueError as exc:
+        return error_response(str(exc), 400)
 
     try:
         from openai import OpenAI

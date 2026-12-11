@@ -85,6 +85,7 @@ django_layuix.egg-info
 db.sqlite3
 .env
 example/media/
+example/staticfiles/
 *.pem
 *.key
 deliverables

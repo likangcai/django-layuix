@@ -143,7 +143,7 @@ INSTALLED_APPS = [
 AUTH_USER_MODEL = 'django_layuix_rbac.UserProfile'
 ```
 
-> **注意**：如果需要 iframe 嵌入功能，请从 `MIDDLEWARE` 中移除 `django.middleware.clickjacking.XFrameOptionsMiddleware`。
+> **注意**：后台菜单页使用同源 iframe，官方模板保留 `django.middleware.clickjacking.XFrameOptionsMiddleware` 并设 `X_FRAME_OPTIONS = 'SAMEORIGIN'`，无需移除中间件。只有跨站嵌入才需 `LAYUIX_IFRAME_CROSS_ORIGIN = True`（配合 `SameSite=None`）并自行评估点击劫持风险。
 >
 > ⚠️ **关键提醒**：`AUTH_USER_MODEL` 必须在项目创建之初就设置好，中途切换会导致数据库迁移问题。
 
@@ -237,7 +237,14 @@ python manage.py runserver
 daphne -b 0.0.0.0 -p 8000 myproject.asgi:application
 ```
 
-> `runserver` 可用于常规页面验证，但不提供终端 WebSocket；启用 `django_layuix.ops` 并使用后台终端时必须用 Daphne 启动。示例工程默认 `DEBUG=0`，但 `example/myproject/urls.py` 会在本地直接托管源码静态文件，因此 `runserver` 下 CSS/JS 可正常加载。正式部署需设 `LAYUIX_SERVE_STATIC=0`、执行 `collectstatic` 并由 Web 服务器托管 `STATIC_ROOT`。
+> `runserver` 可用于常规页面验证，但不提供终端 WebSocket；启用 `django_layuix.ops` 并使用后台终端时必须用 Daphne 启动。示例工程默认 `DEBUG=0`，但 `example/myproject/urls.py` 会在本地直接托管源码静态文件，因此 `runserver` 下 CSS/JS 可正常加载。
+
+**正式部署安全清单**：
+
+- 静态文件：设 `LAYUIX_SERVE_STATIC=0`（示例工程会据此关闭 Django 对源码静态目录的直接托管），执行 `python manage.py collectstatic --noinput`，由 Nginx/Apache 等 Web 服务器托管 `STATIC_ROOT`。
+- AI Base URL：默认禁止私网/本机/云元数据地址，生产环境保持 `LAYUIX_AI_ALLOW_PRIVATE_BASE_URL=False`；该开关仅为本机联调测试用途。
+- 反向代理：默认只信 `REMOTE_ADDR`，不采信客户端自报的 `X-Forwarded-For`。只有确实部署在反向代理之后，才设置 `LAYUIX_TRUST_X_FORWARDED_FOR=True`，并把代理出口 IP 写入 `LAYUIX_TRUSTED_PROXY_IPS`（逗号分隔或序列）；不要把公网入口加进白名单。
+- iframe：保留 `XFrameOptionsMiddleware` 并设 `X_FRAME_OPTIONS='SAMEORIGIN'` 支持同源嵌入；跨站嵌入才开启 `LAYUIX_IFRAME_CROSS_ORIGIN=True`。
 
 访问 http://127.0.0.1:8000/admin/ ，使用刚创建的管理员账号登录即可看到完整的 Layui 后台管理系统。
 
@@ -257,7 +264,7 @@ daphne -b 0.0.0.0 -p 8000 myproject.asgi:application
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.58',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.59',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -374,7 +381,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.58） |
+| `system_version` | 版本号 | 包版本（当前 3.1.59） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -903,6 +910,8 @@ LAYUI_AI_BASE_URL = ''                # API 地址（OpenAI 可留空）
 
 > 两种方式可同时使用：Web 界面显式修改过的值优先级更高；若 DB 仍是默认值，则 settings.py 的显式配置生效。
 
+> 🔒 **Base URL 安全**：默认拒绝私网、回环、链路本地、保留地址与云元数据地址（保存与请求前都会校验）。本机/容器测试需要 `http://127.0.0.1:8080/v1` 这类地址时，才设置 `LAYUIX_AI_ALLOW_PRIVATE_BASE_URL=True`（仅测试用途，生产不要开启）。
+
 **常见服务配置示例：**
 
 | 服务 | API 地址 | 模型 |
@@ -947,7 +956,7 @@ LAYUIX_OPS_MONITOR_TIMEOUT_SECONDS = 10
 LAYUIX_OPS_COMMAND_WHITELIST = True    # 命令白名单（关闭后退化为仅黑名单）
 LAYUIX_OPS_ALLOWED_COMMANDS = ()       # 额外允许的命令名，逗号字符串或序列
 LAYUIX_OPS_IDEMPOTENCY_TTL = 300       # 批量执行幂等结果缓存秒数（30-3600）
-LAYUIX_OPS_LOG_ALLOWED_DIRS = '/var/log,/var/logs,/home,/data/logs,/opt/logs'  # 日志查看目录白名单
+LAYUIX_OPS_LOG_ALLOWED_DIRS = '/var/log,/var/logs,/data/logs,/opt/logs'  # 日志查看目录白名单（默认不含 /home）
 LAYUIX_OPS_SSH_OUTPUT_LIMIT = 1048576  # SSH 输出总字节上限（钳制 1024-10485760）
 LAYUIX_OPS_TERMINAL_WS_BASE_URL = ''            # 留空时使用当前 host/协议生成 ws_url；可设为 wss://ops.example.com
 LAYUIX_OPS_TERMINAL_TICKET_TTL_SECONDS = 60     # 一次性终端票据有效期（秒，30-3600）
@@ -980,6 +989,8 @@ arq myproject.arq_worker.WorkerSettings
 
 详见 [运维监控与 AI 集成指南](docs/OPS_AI_INTEGRATION.md) 第 9 节。
 
+> 依赖与结构：`arq` 已在 `pyproject.toml` 的 `ops` / `all` extras 中声明并写入 `uv.lock`，`pip install django-layuix[ops]` 会一并安装；`ops/views.py` 已按职责拆分为 `server_views` / `command_views` / `audit_views` / `credential_views` / `scheduled_views` / `monitor_views` / `common_views`，安全校验收敛到 `ops/security.py`，`views.py` 仅为兼容 re-export，既有导入路径不变。插件依赖校验的重复「缺少依赖」提示也已修复。
+
 ### 行为与安全配置（settings.py，需重启）
 
 ```python
@@ -987,11 +998,16 @@ arq myproject.arq_worker.WorkerSettings
 LAYUIX_LOGIN_THROTTLE = True
 LAYUIX_LOGIN_MAX_ATTEMPTS = 5
 LAYUIX_LOGIN_LOCK_SECONDS = 300
-LAYUIX_TRUST_X_FORWARDED_FOR = False   # 反代后可取 X-Forwarded-For 首段
+LAYUIX_TRUST_X_FORWARDED_FOR = False   # 默认只信 REMOTE_ADDR，不采信 XFF
+LAYUIX_TRUSTED_PROXY_IPS = ()          # 仅当上面开关为 True 且 REMOTE_ADDR 命中此白名单才取 XFF 首段
 
 # iframe 与 CSRF
+X_FRAME_OPTIONS = 'SAMEORIGIN'         # 保留 XFrameOptionsMiddleware，同源 iframe 可正常嵌入
 LAYUIX_IFRAME_CROSS_ORIGIN = False     # 跨站 iframe 才开启（自动补 Secure）
 LAYUIX_ALLOW_ORIGINLESS_PUBLIC_WRITES = False
+
+# AI Base URL
+LAYUIX_AI_ALLOW_PRIVATE_BASE_URL = False  # 默认禁止私网/本机地址；仅测试用途才开启
 
 # 多租户 / OIDC
 LAYUIX_ENABLE_MULTI_TENANT = False
@@ -1740,18 +1756,19 @@ EOF
 3. 删除当前域名下的所有 Cookie
 4. 访问 `/admin/login/` 重新登录
 
-**方案 B: 检查 CSRF 配置**
+**方案 B: 检查 iframe / CSRF 配置**
 ```python
 # settings.py
-# 跨站 iframe 嵌入场景才需显式开启（会自动设 SameSite=None + Secure）
-LAYUIX_IFRAME_CROSS_ORIGIN = True
-# 同站 iframe 无需配置，保持 Django 默认 Lax 即可
-
-# 如果使用了 XFrameOptionsMiddleware，请移除它
+# 同源 iframe：保留 XFrameOptionsMiddleware + SAMEORIGIN（官方模板默认）
 MIDDLEWARE = [
     # ...
-    # ❌ 移除这行: 'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
+X_FRAME_OPTIONS = 'SAMEORIGIN'
+# 同站 iframe 保持 Django 默认 SameSite=Lax 即可
+
+# 跨站 iframe 嵌入场景才需显式开启（会自动设 SameSite=None + Secure）
+LAYUIX_IFRAME_CROSS_ORIGIN = True
 ```
 
 **方案 C: 使用隐私/无痕模式测试**

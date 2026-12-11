@@ -73,7 +73,7 @@ INSTALLED_APPS = [
 ]
 
 # ============================================================
-# ② 中间件：不要加 XFrameOptionsMiddleware（否则 iframe 子页面无法加载）
+# ② 中间件：SAMEORIGIN 只阻止跨站嵌套，同源 iframe 子页面仍可加载
 # ============================================================
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -84,8 +84,9 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
-    # 注意：不加 XFrameOptionsMiddleware，否则侧边菜单 iframe 无法显示
+    'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
+X_FRAME_OPTIONS = 'SAMEORIGIN'
 
 ROOT_URLCONF = 'myproject.urls'
 
@@ -264,7 +265,7 @@ LAYUIX_OPS_MONITOR_TIMEOUT_SECONDS = 10
 LAYUIX_OPS_COMMAND_WHITELIST = True
 LAYUIX_OPS_ALLOWED_COMMANDS = ()
 LAYUIX_OPS_IDEMPOTENCY_TTL = 300
-LAYUIX_OPS_LOG_ALLOWED_DIRS = '/var/log,/var/logs,/home,/data/logs,/opt/logs'
+LAYUIX_OPS_LOG_ALLOWED_DIRS = '/var/log,/var/logs,/data/logs,/opt/logs'
 LAYUIX_OPS_SSH_OUTPUT_LIMIT = 1048576
 # 后台内终端（WebSocket）：一次性票据有效期、连接上限与跨域放行（Daphne 同端口提供）
 LAYUIX_OPS_TERMINAL_WS_BASE_URL = ''

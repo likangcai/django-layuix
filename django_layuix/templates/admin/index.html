@@ -323,7 +323,13 @@
                             $('.logo-icon i').attr('class', 'layui-icon ' + config.logo_icon);
                         }
                         if (config.logo_url) {
-                            $('.logo-icon').html('<img src="' + config.logo_url + '" style="height:32px;border-radius:6px" class="w-32">');
+                            $('.logo-icon').empty().append(
+                                $('<img>').attr({
+                                    src: config.logo_url,
+                                    style: 'height:32px;border-radius:6px',
+                                    'class': 'w-32'
+                                })
+                            );
                         }
                         if (config.frontend_url) {
                             $('#frontendBtn').show().attr('data-url', config.frontend_url);
@@ -495,8 +501,18 @@
         // ==================== Tab Management ====================
         function openTab(title, url) {
             if (!url) return;
-            if (tabs[url]) { switchTab(url); return; }
-            tabs[url] = { title: title, url: url, isHome: url.indexOf('dashboard') > -1 };
+            // 打开子 Tab 时取当前高亮的菜单，供 switchTab 恢复父菜单高亮。
+            var parentMenuUrl = $('.menu-item.active').attr('data-url') || '';
+            if (tabs[url]) {
+                if (parentMenuUrl) tabs[url].parentMenuUrl = parentMenuUrl;
+                switchTab(url);
+                return;
+            }
+            tabs[url] = {
+                title: title, url: url,
+                isHome: url.indexOf('dashboard') > -1,
+                parentMenuUrl: parentMenuUrl
+            };
             var tabId = 'tab_' + url.replace(/[^a-zA-Z0-9]/g, '_');
             var isHome = tabs[url].isHome;
             var tabHtml = '<div class="tab-item' + (isHome ? ' home' : '') + '" data-url="' + escapeAttr(url) + '">' +
@@ -504,8 +520,12 @@
                           (isHome ? '' : '<i class="layui-icon layui-icon-close tab-close"></i>') +
                           '</div>';
             $('#tabHeader').append(tabHtml);
-            var cacheSep = url.indexOf('?') > -1 ? '&' : '?';
-            var iframeUrl = url + cacheSep + '_v={% now "YmdHi" %}';
+            // 缓存参数必须落在 query 区，hash 保持在末尾，例如 xxx.html?_v=...#batch
+            var hashIndex = url.indexOf('#');
+            var baseUrl = hashIndex > -1 ? url.slice(0, hashIndex) : url;
+            var hash = hashIndex > -1 ? url.slice(hashIndex) : '';
+            var cacheSep = baseUrl.indexOf('?') > -1 ? '&' : '?';
+            var iframeUrl = baseUrl + cacheSep + '_v={% now "YmdHi" %}' + hash;
             var iframeHtml = '<iframe class="tab-iframe" id="iframe_' + tabId + '" src="' + escapeAttr(iframeUrl) + '"></iframe>';
             $('#tabContent').append(iframeHtml);
             switchTab(url);
@@ -531,9 +551,14 @@
                 if (tabLeft < 0) { tabHeader.scrollLeft = scrollLeft + tabLeft - 20; }
                 else if (tabLeft + tabWidth > headerWidth) { tabHeader.scrollLeft = scrollLeft + tabLeft + tabWidth - headerWidth + 20; }
             }
-            // Sync menu highlight
-            $('.menu-item').removeClass('active');
-            $('.menu-item[data-url="' + url + '"]').addClass('active');
+            // Sync menu highlight: 优先高亮打开该 Tab 的父菜单；找不到对应菜单时
+            // 保留上一次高亮，避免切回无菜单关联的 Tab 时侧边栏突然清空。
+            var targetMenuUrl = tabs[url].parentMenuUrl || url;
+            var $targetMenu = $('.menu-item[data-url="' + targetMenuUrl + '"]');
+            if ($targetMenu.length) {
+                $('.menu-item').removeClass('active');
+                $targetMenu.addClass('active');
+            }
         }
 
         function closeTab(url) {
@@ -586,7 +611,9 @@
             var nickname = data.nickname || data.username || '';
             $('#userName').text(nickname);
             if (data.avatar) {
-                $('#userAvatar').html('<img src="' + data.avatar + '" alt="avatar">');
+                $('#userAvatar').empty().append(
+                    $('<img>').attr({src: data.avatar, alt: 'avatar'})
+                );
             } else {
                 var initial = nickname.charAt(0).toUpperCase();
                 $('#userAvatar').html(initial || '<i class="layui-icon layui-icon-user"></i>');

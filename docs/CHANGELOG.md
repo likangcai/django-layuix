@@ -17,6 +17,23 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.59] - 2026-12-11
+
+作者：影子（Yingzi）
+
+### 🔒 安全配置与部署收紧
+- 🔴 AI Base URL 默认拒绝私网、回环、链路本地、保留地址与云元数据地址；仅当 `LAYUIX_AI_ALLOW_PRIVATE_BASE_URL=True` 时放开 IP 段检查，供本机/容器测试使用，协议与字符白名单仍然生效
+- 🔴 X-Forwarded-For 不再无条件采信：`LAYUIX_TRUST_X_FORWARDED_FOR` 默认 `False`，仅在开启且 `REMOTE_ADDR` 命中 `LAYUIX_TRUSTED_PROXY_IPS` 白名单时才取 XFF 首段；反向代理部署才需要开启
+- 🟠 `LAYUIX_OPS_LOG_ALLOWED_DIRS` 默认值移除 `/home`，现为 `/var/log,/var/logs,/data/logs,/opt/logs`；示例工程与四套场景模板同步
+- 🟡 iframe 策略调整：保留 `XFrameOptionsMiddleware` 并设 `X_FRAME_OPTIONS='SAMEORIGIN'`，后台同源 iframe 可正常工作，无需再移除中间件
+
+### 🧹 代码结构与依赖
+- 🟡 `ops/views.py` 按职责拆分为 `server_views` / `command_views` / `audit_views` / `credential_views` / `scheduled_views` / `monitor_views` / `common_views`，安全校验收敛到 `ops/security.py`；`views.py` 仅保留 import / re-export，既有导入路径与补丁点不变
+- 🟡 修复插件依赖校验重复提示「缺少依赖」的问题；`arq` 已在 `pyproject.toml` 的 `ops` / `all` extras 声明并写入 `uv.lock`
+
+### 📚 文档与版本同步
+- 🟡 README、`CONFIG_REFERENCE.md`、`OPS_AI_INTEGRATION.md`、`settings_templates/README.md` 补充上述配置项、部署口径与代码结构说明；静态资源缓存参数与当前版本说明统一到 3.1.59
+
 ## [3.1.58] - 2026-12-11
 
 作者：影子（Yingzi）
