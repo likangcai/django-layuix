@@ -278,7 +278,7 @@ arq myproject.arq_worker.WorkerSettings
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.64',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.65',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -395,7 +395,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.64） |
+| `system_version` | 版本号 | 包版本（当前 3.1.65） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -608,7 +608,8 @@ INSTALLED_APPS = [
 安装后可在「菜单管理」中查看运维管理相关菜单项（服务器管理、操作日志）；AI 能力属于 AI 可选能力，模型配置、Skill 与 MCP 客户端在同一页面管理。
 
 **功能说明：**
-- **AI Skill**：支持官方 Agent Skills 的 `SKILL.md` 目录 ZIP 导入，可查看包内文件、手工新增/编辑/删除技能；`name`、`description` 为必填，可选 `license`、`compatibility`、`metadata`、`allowed-tools`
+- **AI Skill**：支持官方 Agent Skills 的 `SKILL.md` 目录 ZIP、URL、本机目录导入；分类、版本、标签、创建人为独立字段，可查看与管理包内文件，并手工新增/编辑/删除技能
+- **MCP 服务**：分类、类型、工具列表与封面图标为独立字段，支持批量导入、导出与模板下载；请求头和环境变量不明文回传
 - **服务器管理**：添加/编辑/删除服务器（SSH 连接信息）
 - **连接测试**：一键测试 SSH 连接是否正常
 - **日志查看**：远程查看服务器日志文件，支持自动刷新

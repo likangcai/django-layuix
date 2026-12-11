@@ -1,10 +1,10 @@
 ﻿# 运维监控与 AI 能力集成指南
 
-作者：影子（Yingzi）　版本：v2.3　日期：2026-12-11
+作者：影子（Yingzi）　版本：v2.4　日期：2026-12-11
 
 ## 1. 结论（TL;DR）
 
-2.4.98 起：AI 能力从 `django_layuix.ops` 拆为独立 `django_layuix.ai` App（`db_table` 保持 `ops_ai_model_config`，**零数据迁移**）；新增监控平台集成（11 类预置模板 + 连通性探测）；新增 Skill/MCP 客户端配置。3.1.62 起提示词（PromptTemplate）功能已移除，迁移 `ai.0005_delete_prompt_template` 以 state-only 方式移除模型状态，物理表 `ai_prompt_template` 保留但不执行 DDL。3.1.64 起 Skill 兼容官方 Agent Skills 的 `SKILL.md` 目录格式，支持 ZIP 导入与包内文件查看，并保留后台新增、编辑、删除能力。
+2.4.98 起：AI 能力从 `django_layuix.ops` 拆为独立 `django_layuix.ai` App（`db_table` 保持 `ops_ai_model_config`，**零数据迁移**）；新增监控平台集成（11 类预置模板 + 连通性探测）；新增 Skill/MCP 客户端配置。3.1.62 起提示词（PromptTemplate）功能已移除，迁移 `ai.0005_delete_prompt_template` 以 state-only 方式移除模型状态，物理表 `ai_prompt_template` 保留但不执行 DDL。3.1.65 起 Skill 兼容官方 Agent Skills 的 `SKILL.md` 目录格式，支持 ZIP 导入与包内文件查看，并保留后台新增、编辑、删除能力。3.1.65 起 Skill 的分类/版本/标签/创建人拆为独立字段，支持 URL 与本机目录导入及包内文件管理；MCP 补齐独立分类、类型、工具列表、封面图标、批量导入/导出与模板下载。
 
 `ai` 可单独启用（需要 `openai` 与 `PyYAML` 依赖），无需 `ops`（paramiko/arq/channels/daphne）；`ops` 仅保留 `AIModelConfig` 模型 re-export，AI 视图与旧路由已移除。
 
@@ -50,8 +50,8 @@ pip install django-layuix[ai]     # 安装 openai 与 PyYAML 依赖
 | Tab | 模型 / 接口 | 说明 |
 |---|---|---|
 | 模型配置 | `AIModelConfig` / `/admin/api/ai/config/*` | 管理模型供应商、API Key、Base URL、默认模型与连通性测试 |
-| Skill | `SkillDefinition` / `/admin/api/ai/skills/` | 官方 `SKILL.md` 字段 + 技能正文 + JSON 配置 + 启停；支持 ZIP 导入与包内文件查看 |
-| MCP 客户端 | `MCPServer` / `/admin/api/ai/mcp-servers/` | STDIO 命令 / HTTP URL；列表不回传请求头与环境变量明文 |
+| Skill | `SkillDefinition` / `/admin/api/ai/skills/` | 官方 `SKILL.md` 字段 + 独立分类/版本/标签/创建人 + 技能正文；支持 ZIP/URL/目录导入与包内文件管理 |
+| MCP 客户端 | `MCPServer` / `/admin/api/ai/mcp-servers/` | 独立分类/类型/工具/封面 + STDIO 命令或 HTTP URL；支持批量导入、导出与模板下载，凭据不明文回传 |
 
 页面通过 hash 定位 Tab：`#config`、`#skills`、`#mcp-servers`。权限码保持 `ai_config:view/add/edit/delete/test/set_default`，本期不新增权限码。
 
@@ -59,23 +59,39 @@ pip install django-layuix[ai]     # 安装 openai 与 PyYAML 依赖
 
 > 概念区分：`/ai-code-review`、`/pm-master`、`/Frontend Design Optimizer` 是开发工具侧提供的辅助 Skill，用于代码审查、产品分析和前端设计优化；它们不是本后台页面中的 Skill 记录或 MCP 客户端。后台“AI 能力”页管理的是业务数据，不会自动把开发侧 Skill 注册为页面记录。
 
-### 3.1 Skill 官方包兼容（3.1.64+）
+### 3.1 Skill 官方包兼容（3.1.65+）
 
 Skill 支持官方 Agent Skills 目录约定：ZIP 顶层必须只有一个目录，且该目录名必须与 `SKILL.md` frontmatter 的 `name` 一致；`SKILL.md` 必须包含 `name` 与 `description`，可选字段为 `license`、`compatibility`、`metadata`、`allowed-tools`。`name` 只允许 1–64 位小写字母、数字和连字符，不能首尾或连续使用连字符；`metadata` 必须是字符串到字符串的映射。
 
-导入接口为 `POST /admin/api/ai/skills/import/`，表单字段名为 `file`。包内文件以相对路径保存到 `SkillDefinition.package_files`，UTF-8 文本直接存储，二进制文件按 base64 存储；可通过 `GET /admin/api/ai/skills/<id>/file/?path=相对路径` 查看。后端校验 ZIP 上传大小 10MB、单文件 2MB、解压总量 20MB、文件数 200，并拒绝绝对路径、`..`、反斜杠与 Zip Slip 路径。
+导入接口为 `POST /admin/api/ai/skills/import/`，可提交 `file`（本地 ZIP）或 `url`（远程 ZIP）；`POST /admin/api/ai/skills/import-directory/` 接收浏览器目录选择器提交的 `files` 与对齐的 `paths`。包内文件以相对路径保存到 `SkillDefinition.package_files`，UTF-8 文本直接存储，二进制文件按 base64 存储；可通过 `GET /admin/api/ai/skills/<id>/file/?path=相对路径` 查看，通过 `POST/DELETE /admin/api/ai/skills/<id>/file/manage/` 新增或删除。后端校验上传 10MB、单文件 2MB、解压总量 20MB、文件数 200，并拒绝绝对路径、`..`、反斜杠与 Zip Slip 路径。URL 导入复用 AI Base URL 的 SSRF 规则，重定向同样校验，默认拒绝内网、环路、链路本地、保留地址与云元数据地址；需要放通私有地址时应设置 `LAYUIX_AI_ALLOW_PRIVATE_BASE_URL=True`。
 
 字段映射如下：
 
 | 官方字段 | 平台字段 | 说明 |
 |---|---|---|
 | `name` | `code` / `name` | 同时作为 ZIP 顶层目录名校验依据；`code` 仍是平台唯一键 |
-| `description` | `description` | SKILL.md 必填描述 |
+| `description` | `description` | SKILL.md 必填描述，也是独立表单项 |
 | `license` / `compatibility` / `allowed-tools` | 同名平台字段 | 表单与详情均可见 |
-| `metadata` | `metadata_json` | 其中 `category` / `version` / `tags` 同步到 `config` 供平台展示 |
+| `metadata.category` / `config.category` | `category` | 3.1.65 起为独立字段，导入时自动回填 |
+| `metadata.version` / `config.version` | `version` | 独立字段，卡片与详情展示 |
+| `metadata.tags` / `config.tags` | `tags` | 独立 JSON 数组，表单以逗号分隔编辑 |
 | SKILL.md 正文 | `prompt` | 保留 Markdown 正文，手工编辑仍可修改 |
+| 操作人 / 创建时间 | `creator` / `create_time` | 创建或导入时写入，卡片与详情展示 |
 
-导入按 `code` 或 `name` 匹配已有技能并覆盖更新，`source` 标记为 `zip`；后台表单手工新增或编辑会标记为 `manual`，不会清除已导入的包文件。查看、新增、编辑、删除仍使用原 `ai_config` 权限码，ZIP 导入允许 `add` 或 `edit` 权限。
+导入按 `code` 或 `name` 匹配已有技能并覆盖更新，`source` 标记为 `zip`、`url` 或 `directory`；后台表单手工新增或编辑会标记为 `manual`，不会清除已导入的包文件。查看、新增、编辑、删除仍使用原 `ai_config` 权限码，导入允许 `add` 或 `edit` 权限。分页列表额外支持 `category`、`source`、`type` 查询参数，关键字覆盖名称、标识、描述、分类与标签。
+
+### 3.2 MCP 服务市场字段（3.1.65+）
+
+MCP 在既有 `transport`、`command`、`url`、`headers`、`env`、`timeout` 之外新增独立字段：
+
+| 字段 | 说明 |
+|---|---|
+| `category` | 服务市场分类，独立于传输方式；卡片 Tab 与筛选按此字段统计 |
+| `type` | 服务类型（官方 / 社区 / 自定义），与 `transport` 分开 |
+| `tools` | 工具列表，允许字符串或对象数组；列表返回 `tool_count` |
+| `cover` | 封面图标，accept 图标类名或 emoji |
+
+`POST /admin/api/ai/mcp-servers/import/` 支持批量新增或按 `code` 覆盖更新，单次最多 200 条；`GET /admin/api/ai/mcp-servers/export/` 导出列表，`GET /admin/api/ai/mcp-servers/template/` 返回模板。导出与模板只回传凭据是否已配置（`headers_set` / `env_set`），不下发请求头与环境变量明文。前端筛选支持传输方式、类型、状态（启用/停用/有工具/无工具）与分类 Tab 组合。
 
 ## 4. 运维监控平台集成
 
@@ -116,8 +132,13 @@ Skill 支持官方 Agent Skills 目录约定：ZIP 顶层必须只有一个目�
 |---|---|---|
 | GET | `/admin/api/ai/config/list/` | AI 模型配置列表 |
 | GET/POST/DELETE | `/admin/api/ai/skills/`、`/mcp-servers/` | AI 资源查看、新增/编辑、删除 |
-| POST | `/admin/api/ai/skills/import/` | 导入官方 SKILL.md 目录 ZIP 包 |
+| POST | `/admin/api/ai/skills/import/` | 导入 SKILL.md 目录 ZIP 包或远程 ZIP URL |
+| POST | `/admin/api/ai/skills/import-directory/` | 从本机目录导入技能包 |
 | GET | `/admin/api/ai/skills/<id>/file/?path=...` | 查看技能包内文件 |
+| POST/DELETE | `/admin/api/ai/skills/<id>/file/manage/` | 新增/编辑或删除技能包内文件 |
+| POST | `/admin/api/ai/mcp-servers/import/` | 批量导入 MCP 服务 |
+| GET | `/admin/api/ai/mcp-servers/export/` | 导出 MCP 服务（凭据脱敏） |
+| GET | `/admin/api/ai/mcp-servers/template/` | 下载 MCP 导入模板 |
 | GET | `/admin/api/ops/monitor/list/` | 监控平台列表 |
 | POST | `/admin/api/ops/monitor/save/` | 保存监控平台 |
 | DELETE | `/admin/api/ops/monitor/<id>/delete/` | 删除监控平台 |
@@ -125,9 +146,9 @@ Skill 支持官方 Agent Skills 目录约定：ZIP 顶层必须只有一个目�
 
 ## 6. 数据库设计说明
 
-- `ai_skill_definition`、`ai_mcp_server`：`code` 唯一、启用状态索引、JSON 配置字段；3.1.64 起 `ai_skill_definition` 通过 `django_layuix_ai.0006_skill_package_fields` 新增官方 frontmatter 字段、`package_files` 与 `source`
+- `ai_skill_definition`、`ai_mcp_server`：`code` 唯一、启用状态索引、JSON 配置字段；3.1.65 起 `ai_skill_definition` 通过 `django_layuix_ai.0006_skill_package_fields` 新增官方 frontmatter 字段、`package_files` 与 `source`；3.1.65 起 `django_layuix_ai.0007_skill_mcp_market_fields` 新增 Skill 的 `category` / `version` / `tags` / `creator` 与 MCP 的 `category` / `type` / `cover` / `tools`，并从旧 `config` 回填字段
 - `ops_monitor_platform`：`code` 唯一、`(is_active,category)` 组合索引、记录最近检查结果
-- 拆 App 本身未新增数据表：AI 物理表沿用原名，ops 迁移中的 DeleteModel 与 ai 迁移的 CreateModel 均为 state-only，不执行 DDL；3.1.62 起 `ai.0005_delete_prompt_template` 同样以 state-only 方式移除 `PromptTemplate` 模型状态，物理表 `ai_prompt_template` 保留但不执行 DDL；3.1.64 的 `0006_skill_package_fields` 为 Skill 新增字段的递增迁移
+- 拆 App 本身未新增数据表：AI 物理表沿用原名，ops 迁移中的 DeleteModel 与 ai 迁移的 CreateModel 均为 state-only，不执行 DDL；3.1.62 起 `ai.0005_delete_prompt_template` 同样以 state-only 方式移除 `PromptTemplate` 模型状态，物理表 `ai_prompt_template` 保留但不执行 DDL；3.1.65 的 `0006_skill_package_fields` 与 3.1.65 的 `0007_skill_mcp_market_fields` 均为递增迁移
 
 ## 7. 运维凭据加密（2.4.99+）
 

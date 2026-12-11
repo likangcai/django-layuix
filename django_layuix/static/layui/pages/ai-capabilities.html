@@ -7,9 +7,9 @@
     <title>AI 能力 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.64">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.64">
-    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.64">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.65">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.65">
+    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.65">
     <script>
         (function () {
             var mode = 'light';
@@ -114,6 +114,10 @@
         .cap-detail__files { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
         .cap-file-list__button { width: 100%; padding: 8px 10px; overflow-wrap: anywhere; text-align: left; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-primary); font-size: 0.8125rem; cursor: pointer; transition: border-color 0.18s ease, color 0.18s ease; }
         .cap-file-list__button:hover, .cap-file-list__button--active { border-color: var(--primary-color); color: var(--primary-color); }
+        .cap-file-list__item { display: flex; align-items: center; gap: 6px; }
+        .cap-file-list__item .cap-file-list__button { flex: 1; width: auto; }
+        .cap-file-action { flex: 0 0 auto; padding: 4px 7px; font-size: 0.75rem; }
+        .cap-card__cover { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin-right: 8px; border-radius: 8px; background: var(--bg-secondary); font-size: 1rem; }
         .cap-file-viewer { margin-top: 10px; }
         .cap-file-viewer__content { max-height: 32vh; margin: 6px 0 0; padding: 10px; overflow: auto; white-space: pre-wrap; word-break: break-word; background: var(--bg-secondary); border: 1px solid var(--card-border); border-radius: 8px; color: var(--text-primary); font-family: monospace; font-size: 0.8125rem; line-height: 1.6; }
         .layui-form-item [title] { cursor: help; }
@@ -188,12 +192,15 @@
                             <header class="cap-hero">
                                 <div>
                                     <h2 class="cap-hero__title" id="skillPanelTitle">技能库</h2>
-                                    <p class="cap-hero__lead">按分类浏览可注入会话的技能；分类优先取配置 category，否则按 code 前缀推断。</p>
+                                    <p class="cap-hero__lead">按独立分类浏览技能；支持 ZIP、URL、本机目录导入与包内文件管理。</p>
                                 </div>
                                 <div class="cap-hero__actions cap-hero__actions--skills">
                                     <button type="button" id="skillImportBtn" class="layui-btn layui-btn-sm layui-btn-primary" data-permission="ai_config:add" title="从官方 SKILL.md ZIP 包导入技能">导入 ZIP</button>
+                                    <button type="button" id="skillUrlImportBtn" class="layui-btn layui-btn-sm layui-btn-primary" data-permission="ai_config:add" title="从远程 ZIP URL 导入技能">导入 URL</button>
+                                    <button type="button" id="skillDirImportBtn" class="layui-btn layui-btn-sm layui-btn-primary" data-permission="ai_config:add" title="从本机目录导入 SKILL.md 技能包">导入目录</button>
                                     <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" data-add="skills" data-permission="ai_config:add" title="新建技能">新增技能</button>
                                     <input type="file" id="skillImportInput" accept=".zip" hidden>
+                                    <input type="file" id="skillDirInput" webkitdirectory directory multiple hidden>
                                 </div>
                             </header>
                             <div class="cap-stat-grid" id="stats-skills" aria-label="技能统计"></div>
@@ -216,10 +223,12 @@
                             <header class="cap-hero">
                                 <div>
                                     <h2 class="cap-hero__title" id="mcpPanelTitle">MCP 服务市场</h2>
-                                    <p class="cap-hero__lead">配置 STDIO 命令或 HTTP/SSE 服务；分类按 transport 统计，摘要取 description。</p>
+                                    <p class="cap-hero__lead">按分类与类型浏览 MCP 服务；支持工具清单、封面图标、导入导出与模板下载。</p>
                                 </div>
                                 <div class="cap-hero__actions">
                                     <button type="button" id="mcpImportBtn" class="layui-btn layui-btn-sm layui-btn-primary" data-permission="ai_config:add" title="从 JSON 文件导入 MCP 配置">导入</button>
+                                    <button type="button" id="mcpExportBtn" class="layui-btn layui-btn-sm layui-btn-primary" data-permission="ai_config:view" title="导出 MCP 服务配置">导出</button>
+                                    <button type="button" id="mcpTemplateBtn" class="layui-btn layui-btn-sm layui-btn-primary" data-permission="ai_config:view" title="下载 MCP 导入模板">模板下载</button>
                                     <button type="button" id="mcpRefreshBtn" class="layui-btn layui-btn-sm layui-btn-primary" data-permission="ai_config:view" title="刷新 MCP 列表">刷新</button>
                                     <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" data-add="mcp-servers" data-permission="ai_config:add" title="新建 MCP 客户端">新建 MCP</button>
                                     <input type="file" id="mcpImportInput" accept="application/json,.json" hidden>
@@ -233,12 +242,16 @@
                                     <input type="search" id="mcpKeyword" class="layui-input cap-filter__control" placeholder="搜索名称或标识" autocomplete="off">
                                 </label>
                                 <label class="cap-filter">
-                                    <span class="cap-filter__label">分类/传输</span>
-                                    <select id="mcpTransport" class="cap-filter__control"><option value="">全部类型</option><option value="stdio">STDIO</option><option value="http">HTTP/SSE</option></select>
+                                    <span class="cap-filter__label">传输方式</span>
+                                    <select id="mcpTransport" class="cap-filter__control"><option value="">全部传输</option><option value="stdio">STDIO</option><option value="http">HTTP/SSE</option></select>
+                                </label>
+                                <label class="cap-filter">
+                                    <span class="cap-filter__label">类型</span>
+                                    <select id="mcpType" class="cap-filter__control"><option value="">全部类型</option><option value="官方">官方</option><option value="社区">社区</option><option value="自定义">自定义</option></select>
                                 </label>
                                 <label class="cap-filter">
                                     <span class="cap-filter__label">状态</span>
-                                    <select id="mcpStatus" class="cap-filter__control"><option value="">全部状态</option><option value="active">已启用</option><option value="inactive">未启用</option></select>
+                                    <select id="mcpStatus" class="cap-filter__control"><option value="">全部状态</option><option value="active">已启用</option><option value="inactive">未启用</option><option value="with_tools">有工具</option><option value="no_tools">无工具</option></select>
                                 </label>
                                 <div class="cap-filter__actions">
                                     <button type="button" id="mcpReset" class="layui-btn layui-btn-sm layui-btn-primary">重置</button>
@@ -255,7 +268,7 @@
                                     <li>STDIO 类型需填写启动命令，命令中的路径以运行服务的机器为准。</li>
                                     <li>HTTP/SSE 类型需填写可访问的服务地址，并按实际情况设置超时秒数。</li>
                                     <li>请求头与环境变量不明文回显；编辑时留空表示不修改，填 &#123;&#125; 表示清空。</li>
-                                    <li>导入文件支持数组或 &#123;"list":[...]&#125; 结构，只会写入后端已存在的字段。</li>
+                                    <li>导入文件支持数组或 &#123;"list":[...]&#125; 结构；导出只含字段与凭据配置状态，不下发明文密钥。</li>
                                 </ol>
                             </footer>
                         </section>
@@ -268,7 +281,7 @@
 
 <script type="text/html" id="skillFormTpl">
     <form class="layui-form cap-form" lay-filter="skillForm">
-        <div class="cap-form__hint">官方字段来自 SKILL.md：name（技能名称/官方 slug）、description、license、compatibility、metadata、allowed-tools 对应 frontmatter 同名声明，prompt 为 SKILL.md 正文；标识 code 仍作为平台唯一键。config 仅平台展示用（category / version / tags），不写入 SKILL.md。</div>
+        <div class="cap-form__hint">官方字段来自 SKILL.md：name、description、license、compatibility、metadata、allowed-tools 对应同名声明，prompt 为 SKILL.md 正文；分类、版本、标签已拆为独立字段，config/metadata 仅作兼容回退。标识 code 仍作为平台唯一键。</div>
         <input type="hidden" name="id">
         <div class="cap-form__section">
             <h4 class="cap-form__section-title">官方 SKILL.md 字段</h4>
@@ -298,7 +311,7 @@
             </div>
             <div class="layui-form-item">
                 <label class="layui-form-label">Metadata JSON</label>
-                <div class="layui-input-block"><textarea name="metadata" rows="4" class="layui-textarea" placeholder='{"category":"开发工具","version":"1.0","tags":["api"]}' title="对应 SKILL.md frontmatter.metadata，必须是 JSON 对象">{}</textarea><p class="cap-form__note">分类、版本与标签优先读取这里。</p></div>
+                <div class="layui-input-block"><textarea name="metadata" rows="4" class="layui-textarea" placeholder='{"category":"开发工具","version":"1.0","tags":["api"]}' title="对应 SKILL.md frontmatter.metadata，必须是 JSON 对象">{}</textarea><p class="cap-form__note">仅作官方字段兼容展示；分类、版本与标签请填下方独立字段。</p></div>
             </div>
             <div class="layui-form-item">
                 <label class="layui-form-label">SKILL.md 正文</label>
@@ -308,8 +321,20 @@
         <div class="cap-form__section">
             <h4 class="cap-form__section-title">平台展示与状态</h4>
             <div class="layui-form-item">
+                <label class="layui-form-label">分类</label>
+                <div class="layui-input-block"><input name="category" class="layui-input" placeholder="例如：开发工具" title="独立分类字段，优先于 config/metadata 推断"></div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">版本</label>
+                <div class="layui-input-block"><input name="version" class="layui-input" placeholder="例如：1.2.0" title="独立版本字段"></div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">标签</label>
+                <div class="layui-input-block"><input name="tags" class="layui-input" placeholder="逗号分隔，例如：api, 文档, 自动化" title="独立标签字段，逗号分隔"></div>
+            </div>
+            <div class="layui-form-item">
                 <label class="layui-form-label">配置 JSON</label>
-                <div class="layui-input-block"><textarea name="config" rows="4" class="layui-textarea" placeholder='{"category":"开发工具","version":"1.0","tags":["api"]}' title="平台展示配置，必须是 JSON 对象，仅使用 category / version / tags">{}</textarea><p class="cap-form__note">仅在 metadata 缺失相应字段时回退使用。</p></div>
+                <div class="layui-input-block"><textarea name="config" rows="4" class="layui-textarea" placeholder='{"timeout":30,"output":"json"}' title="平台技能参数，必须是 JSON 对象">{}</textarea><p class="cap-form__note">兼容旧数据用，不再承载分类/版本/标签。</p></div>
             </div>
             <div class="layui-form-item">
                 <label class="layui-form-label">排序</label>
@@ -323,9 +348,33 @@
     </form>
 </script>
 
+<script type="text/html" id="skillUrlFormTpl">
+    <form class="layui-form cap-form" lay-filter="skillUrlForm" style="padding:18px 20px 6px;">
+        <div class="cap-form__hint">仅允许 http/https 指向 .zip 文件；默认拒绝内网、环路与云元数据地址。</div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">ZIP URL</label>
+            <div class="layui-input-block"><input name="url" required lay-verify="required" class="layui-input" placeholder="https://example.com/my-skill.zip"></div>
+        </div>
+    </form>
+</script>
+
+<script type="text/html" id="skillFileFormTpl">
+    <form class="layui-form cap-form" lay-filter="skillFileForm" style="padding:18px 20px 6px;">
+        <div class="cap-form__hint">路径必须是 SKILL.md 所在根目录下的相对路径，例如 scripts/run.sh。</div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">文件路径</label>
+            <div class="layui-input-block"><input name="path" required lay-verify="required" class="layui-input" placeholder="scripts/run.sh"></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">文本内容</label>
+            <div class="layui-input-block"><textarea name="content" rows="10" class="layui-textarea" placeholder="输入 UTF-8 文本内容"></textarea></div>
+        </div>
+    </form>
+</script>
+
 <script type="text/html" id="mcpFormTpl">
     <form class="layui-form cap-form" lay-filter="mcpForm">
-        <div class="cap-form__hint">分类/传输使用后端 transport；请求头与环境变量不会明文回显，编辑时留空表示不修改，填 &#123;&#125; 表示清空。</div>
+        <div class="cap-form__hint">分类与类型已拆为独立字段，传输方式单独选择；工具列表填 JSON 数组。请求头与环境变量不会明文回显，编辑时留空表示不修改，填 &#123;&#125; 表示清空。</div>
         <input type="hidden" name="id">
         <div class="layui-form-item">
             <label class="layui-form-label">客户端名称</label>
@@ -336,16 +385,28 @@
             <div class="layui-input-block"><input name="code" required class="layui-input" placeholder="例如：filesystem-mcp" title="全局唯一标识"></div>
         </div>
         <div class="layui-form-item">
-            <label class="layui-form-label">分类/传输</label>
-            <div class="layui-input-block"><select name="transport" title="STDIO 或 HTTP/SSE"><option value="stdio">STDIO</option><option value="http">HTTP/SSE</option></select></div>
+            <label class="layui-form-label">分类</label>
+            <div class="layui-input-block"><input name="category" class="layui-input" placeholder="例如：开发工具、数据服务" title="服务市场分类，独立于传输方式"></div>
         </div>
         <div class="layui-form-item">
             <label class="layui-form-label">类型</label>
-            <div class="layui-input-block"><p class="cap-form__static" data-mcp-type-label>STDIO 命令型</p></div>
+            <div class="layui-input-block"><select name="type" title="服务类型"><option value="">未分类</option><option value="官方">官方</option><option value="社区">社区</option><option value="自定义">自定义</option></select><p class="cap-form__note" data-mcp-type-label>STDIO 命令型</p></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">传输方式</label>
+            <div class="layui-input-block"><select name="transport" title="STDIO 或 HTTP/SSE"><option value="stdio">STDIO</option><option value="http">HTTP/SSE</option></select></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">封面图标</label>
+            <div class="layui-input-block"><input name="cover" class="layui-input" placeholder="例如：📁 或 layui-icon-app" title="图标类名或 emoji"></div>
         </div>
         <div class="layui-form-item">
             <label class="layui-form-label">摘要</label>
             <div class="layui-input-block"><textarea name="description" rows="3" class="layui-textarea" placeholder="简要说明该客户端提供的能力" title="对应列表卡片摘要"></textarea></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">工具列表</label>
+            <div class="layui-input-block"><textarea name="tools" rows="4" class="layui-textarea" placeholder='["read_file","write_file"]' title="JSON 数组；支持字符串或对象">[]</textarea><p class="cap-form__note">工具数量由后端统计，展示在服务卡片与详情中。</p></div>
         </div>
         <div class="layui-form-item" data-mcp-field="command">
             <label class="layui-form-label">启动命令</label>
@@ -425,8 +486,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.64"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.64"></script>
+<script src="/static/layui/js/common.js?v=3.1.65"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.65"></script>
 <script>
 I18N.getLang();
 document.documentElement.setAttribute('data-title-key', 'aiCapabilities.title');
@@ -645,8 +706,8 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
         'mcp-servers': { label: 'MCP 客户端', tplId: 'mcpFormTpl', filter: 'mcpForm', area: ['720px', 'auto'], empty: '暂未添加 MCP 客户端' }
     };
     const capabilityState = {
-        skills: { rows: [], loaded: false, filters: { keyword: '', category: '' } },
-        'mcp-servers': { rows: [], loaded: false, filters: { keyword: '', transport: '', status: '', category: '' } }
+        skills: { rows: [], loaded: false, filters: { keyword: '', category: '', source: '' } },
+        'mcp-servers': { rows: [], loaded: false, filters: { keyword: '', transport: '', type: '', status: '', category: '' } }
     };
     const INVALID_JSON = {};
     const SUMMARY_LIMIT = 48;
@@ -692,6 +753,11 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
         const active = !!row.is_active;
         return `<span class="cap-tag ${active ? 'cap-tag--active' : 'cap-tag--inactive'}" title="${active ? '当前已启用' : '当前已停用'}">${active ? '启用' : '停用'}</span>`;
     };
+    const mcpCategory = (row) => compactText(row && row.category) || transportLabel(row && row.transport);
+    const mcpType = (row) => compactText(row && row.type) || transportTypeLabel(row && row.transport);
+    const mcpToolList = (row) => Array.isArray(row && row.tools) ? row.tools : [];
+    const mcpToolCount = (row) => Number(row && row.tool_count) || mcpToolList(row).length;
+    const mcpCover = (row) => compactText(row && row.cover);
     const SKILL_SOURCE_OFFICIAL = '官方 ZIP';
     const SKILL_SOURCE_MANUAL = '手动';
     const pickDisplayValue = (metadata, config, keys) => {
@@ -711,23 +777,27 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
     const slugifySkillName = (value) => String(value == null ? '' : value).trim().toLowerCase()
         .replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 100);
     const inferSkillCategory = (row) => {
+        const declared = compactText(row && row.category);
+        if (declared) return declared;
         const metadata = asJsonObject(row && row.metadata) || {};
         const config = asJsonObject(row && row.config) || {};
-        const declared = compactText(pickDisplayValue(metadata, config, ['category', 'type', 'group']));
-        if (declared) return declared;
+        const fallback = compactText(pickDisplayValue(metadata, config, ['category', 'type', 'group']));
+        if (fallback) return fallback;
         const source = `${(row && row.code) || ''} ${(row && row.name) || ''}`;
         const matched = SKILL_CATEGORY_RULES.find((rule) => rule.pattern.test(source));
         return matched ? matched.name : '其他';
     };
     const skillVersion = (row) => {
+        const declared = compactText(row && row.version);
+        if (declared) return declared;
         const metadata = asJsonObject(row && row.metadata) || {};
         const config = asJsonObject(row && row.config) || {};
         return compactText(pickDisplayValue(metadata, config, ['version', 'ver'])) || 'v1';
     };
     const skillTagList = (row) => {
-        const metadata = asJsonObject(row && row.metadata) || {};
-        const config = asJsonObject(row && row.config) || {};
-        const raw = pickDisplayValue(metadata, config, ['tags', 'tag']);
+        const raw = Array.isArray(row && row.tags) && row.tags.length
+            ? row.tags
+            : pickDisplayValue(asJsonObject(row && row.metadata) || {}, asJsonObject(row && row.config) || {}, ['tags', 'tag']);
         const list = Array.isArray(raw) ? raw : String(raw == null ? '' : raw).split(/[,，\s]+/).filter(Boolean);
         return list.slice(0, 4).map((tag) => compactText(tag)).filter(Boolean);
     };
@@ -737,6 +807,9 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
         return tags.map((tag) => `<span class="cap-tag cap-tag--category">#${escapeCapabilityHtml(tag)}</span>`).join('');
     };
     const skillFiles = (row) => {
+        if (Array.isArray(row && row.files)) {
+            return Array.from(new Set(row.files.map((path) => compactText(path)).filter(Boolean))).sort();
+        }
         let raw = row && row.package_files;
         if (typeof raw === 'string' && raw.trim()) {
             try { raw = JSON.parse(raw); } catch (error) { raw = {}; }
@@ -758,7 +831,7 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
     };
     const skillSourceLabel = (row) => {
         const source = compactText(row && row.source).toLowerCase();
-        return /zip|official|import|package|包/.test(source) ? SKILL_SOURCE_OFFICIAL : SKILL_SOURCE_MANUAL;
+        return /zip|url|directory|official|import|package|包/.test(source) ? SKILL_SOURCE_OFFICIAL : SKILL_SOURCE_MANUAL;
     };
     const skillSourceTag = (row) => {
         const label = skillSourceLabel(row);
@@ -781,25 +854,24 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
     const renderSkillStats = (rows) => {
         const active = rows.filter((row) => !!row.is_active).length;
         const categories = new Set(rows.map(inferSkillCategory)).size;
-        const configured = rows.filter((row) => {
-            const config = asJsonObject(row.config);
-            return !!config && Object.keys(config).length > 0;
-        }).length;
+        const tagged = rows.filter((row) => skillTagList(row).length).length;
         renderStats('stats-skills', [
             { label: '技能总数', value: rows.length, hint: '全部已登记技能' },
             { label: '已启用', value: active, hint: '当前可注入会话' },
-            { label: '分类覆盖', value: categories, hint: '已使用分类数' },
-            { label: '配置完整', value: configured, hint: 'config 含有效参数' }
+            { label: '分类覆盖', value: categories, hint: '独立分类数' },
+            { label: '有标签', value: tagged, hint: '已登记结构化标签' }
         ]);
     };
     const renderMcpStats = (rows) => {
         const active = rows.filter((row) => !!row.is_active).length;
-        const transports = new Set(rows.map((row) => normalizeTransport(row.transport))).size;
+        const categories = new Set(rows.map(mcpCategory)).size;
+        const tools = rows.reduce((sum, row) => sum + mcpToolCount(row), 0);
         renderStats('stats-mcp', [
             { label: '全部', value: rows.length, hint: '已登记 MCP 客户端' },
             { label: '已启用', value: active, hint: '当前可参与能力调用' },
             { label: '未启用', value: rows.length - active, hint: '配置保留但暂不加载' },
-            { label: '分类数', value: transports, hint: '按 transport 统计' }
+            { label: '分类数', value: categories, hint: '按独立分类统计' },
+            { label: '工具数', value: tools, hint: '已登记工具合计' }
         ]);
     };
     const renderSkillTabs = (rows) => {
@@ -826,15 +898,15 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
         const host = document.getElementById('mcpTabs');
         if (!host) return;
         const counts = rows.reduce((acc, row) => {
-            const transport = normalizeTransport(row.transport);
-            acc[transport] = (acc[transport] || 0) + 1;
+            const category = mcpCategory(row);
+            acc[category] = (acc[category] || 0) + 1;
             return acc;
         }, {});
         const selected = capabilityState['mcp-servers'].filters.category;
+        const categories = Object.keys(counts).sort();
         const items = [
-            { value: '', label: '全部', count: rows.length },
-            { value: 'stdio', label: 'STDIO', count: counts.stdio || 0 },
-            { value: 'http', label: 'HTTP/SSE', count: counts.http || 0 }
+            { value: '', label: '全部分类', count: rows.length },
+            ...categories.map((category) => ({ value: category, label: category, count: counts[category] }))
         ];
         host.innerHTML = items.map((item) => {
             const active = item.value === selected;
@@ -878,7 +950,7 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
                     </div>
                 </div>
                 <footer class="cap-card__footer">
-                    <span class="cap-tag cap-tag--muted">点击卡片查看详情</span>
+                    <span class="cap-tag cap-tag--muted" title="创建人与创建时间">${escapeCapabilityHtml(compactText(row.creator) || '未记录创建人')} · ${escapeCapabilityHtml(row.create_time || '')}</span>
                     <div class="cap-card__actions">
                         <button type="button" class="layui-btn layui-btn-xs layui-btn-normal" data-detail="${index}" data-permission="ai_config:view" title="查看 SKILL.md 正文与包内文件">详情</button>
                         <button type="button" class="layui-btn layui-btn-xs" data-edit="${index}" data-permission="ai_config:edit" title="编辑技能">编辑</button>
@@ -893,14 +965,21 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
         const host = document.getElementById('grid-mcp-servers');
         const filters = capabilityState['mcp-servers'].filters;
         const keyword = filters.keyword.trim().toLowerCase();
-        const selectedTransport = filters.category || filters.transport;
         const visibleRows = rows.map((row, index) => ({ row, index })).filter(({ row }) => {
             const transport = normalizeTransport(row.transport);
-            const haystack = `${row.name || ''} ${row.code || ''} ${row.description || ''}`.toLowerCase();
+            const haystack = `${row.name || ''} ${row.code || ''} ${row.description || ''} ${mcpCategory(row)} ${mcpType(row)}`.toLowerCase();
             const active = !!row.is_active;
+            const tools = mcpToolCount(row);
+            const statusMatched = !filters.status
+                || (filters.status === 'active' && active)
+                || (filters.status === 'inactive' && !active)
+                || (filters.status === 'with_tools' && tools > 0)
+                || (filters.status === 'no_tools' && tools === 0);
             return (!keyword || haystack.includes(keyword))
-                && (!selectedTransport || selectedTransport === transport)
-                && (!filters.status || (filters.status === 'active' ? active : !active));
+                && (!filters.transport || filters.transport === transport)
+                && (!filters.type || filters.type === mcpType(row))
+                && (!filters.category || filters.category === mcpCategory(row))
+                && statusMatched;
         });
         if (!visibleRows.length) {
             host.innerHTML = emptyState('没有符合条件的 MCP 客户端');
@@ -913,8 +992,9 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
             return `<article class="cap-card" role="listitem">
                 <header class="cap-card__head">
                     <div class="cap-card__title">
+                        ${mcpCover(row) ? `<span class="cap-card__cover" aria-hidden="true">${escapeCapabilityHtml(mcpCover(row))}</span>` : ''}
                         <h3 data-i18n-ignore title="${escapeCapabilityHtml(row.name || '')}">${escapeCapabilityHtml(row.name)}</h3>
-                        <p class="cap-card__subtitle" data-i18n-ignore><code>${escapeCapabilityHtml(row.code)}</code></p>
+                        <p class="cap-card__subtitle" data-i18n-ignore><code>${escapeCapabilityHtml(row.code)}</code> · ${escapeCapabilityHtml(mcpCategory(row))}</p>
                     </div>
                     <div class="cap-card__meta">${transportTag(transport)}${statusTag(row)}</div>
                 </header>
@@ -925,7 +1005,8 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
                         <code data-i18n-ignore title="${escapeCapabilityHtml(endpoint || '')}">${escapeCapabilityHtml(endpoint || '未配置')}</code>
                     </div>
                     <div class="cap-card__meta">
-                        <span class="cap-tag cap-tag--muted" title="类型">${transportTypeLabel(transport)}</span>
+                        <span class="cap-tag cap-tag--category" title="独立类型">${escapeCapabilityHtml(mcpType(row))}</span>
+                        <span class="cap-tag cap-tag--muted" title="工具数量">工具 ${escapeCapabilityHtml(mcpToolCount(row))}</span>
                         <span class="cap-tag cap-tag--muted" title="连接超时">超时 ${escapeCapabilityHtml(row.timeout == null ? 30 : row.timeout)} 秒</span>
                         <span class="cap-tag${row.headers_set ? '' : ' cap-tag--muted'}" title="请求头不明文回显">请求头${row.headers_set ? '已配置' : '未配置'}</span>
                         <span class="cap-tag${row.env_set ? '' : ' cap-tag--muted'}" title="环境变量不明文回显">环境变量${row.env_set ? '已配置' : '未配置'}</span>
@@ -1016,6 +1097,17 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
         if (!response.ok && !payload) throw new Error(`请求失败（${response.status}）`);
         return payload || { code: response.status || 500, msg: '请求失败' };
     };
+    const downloadCapabilityJson = (data, filename) => {
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = filename;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 0);
+    };
     const getSkillFileContent = (payload) => {
         const data = payload && payload.data;
         if (typeof data === 'string') return data;
@@ -1065,6 +1157,62 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
         pre.textContent = text;
         return pre;
     };
+    const deleteSkillFile = async (row, path) => {
+        if (!row.id || !path) return false;
+        const headers = getSkillFetchHeaders({ 'Content-Type': 'application/json' });
+        const res = await fetch(`/admin/api/ai/skills/${encodeURIComponent(row.id)}/file/manage/`, {
+            method: 'DELETE', credentials: 'same-origin', headers,
+            body: JSON.stringify({ path })
+        });
+        const payload = await parseFetchResponse(res);
+        return payload.code === 200;
+    };
+    const openSkillFileForm = (row, path = '', content = '') => {
+        let saving = false;
+        LayuiUI.dialog({
+            title: path ? '编辑技能文件' : '新增技能文件',
+            area: ['560px', 'auto'],
+            maxHeight: '80vh',
+            standard: true,
+            tplId: 'skillFileFormTpl',
+            filter: 'skillFileForm',
+            btn: [t('common.save') || '保存', t('common.cancel') || '取消'],
+            success: (layero) => {
+                const $layero = $(layero);
+                $layero.find('[name="path"]').val(path).prop('readonly', !!path);
+                $layero.find('[name="content"]').val(content);
+                form.render(null, 'skillFileForm');
+                I18N.applySourceTranslations(layero && layero[0] ? layero[0] : layero);
+            },
+            yes: async (index, layero) => {
+                if (saving) return;
+                const $layero = $(layero);
+                const filePath = String($layero.find('[name="path"]').val() || '').trim();
+                if (!filePath) {
+                    layer.msg('请填写文件路径', { icon: 2 });
+                    return;
+                }
+                saving = true;
+                try {
+                    const res = await postApiResult(
+                        `/admin/api/ai/skills/${encodeURIComponent(row.id)}/file/manage/`,
+                        { path: filePath, content: String($layero.find('[name="content"]').val() || ''), encoding: 'text' }
+                    );
+                    if (res.code !== 200) {
+                        layer.msg(res.msg || '保存失败', { icon: 2 });
+                        return;
+                    }
+                    layer.close(index);
+                    await loadResource('skills', true);
+                    layer.msg('文件已保存', { icon: 1 });
+                    const updated = capabilityState.skills.rows.find((item) => item.id === row.id) || row;
+                    openSkillDetail(updated);
+                } finally {
+                    saving = false;
+                }
+            }
+        });
+    };
     const openSkillDetail = (row) => {
         const packageFiles = skillFiles(row);
         const fileCount = skillFileCount(row);
@@ -1096,6 +1244,11 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
         grid.append(
             createDetailTextField('技能名称', row.name),
             createDetailTextField('标识', row.code),
+            createDetailTextField('分类', inferSkillCategory(row)),
+            createDetailTextField('版本', skillVersion(row)),
+            createDetailTextField('标签', skillTagList(row).join('、')),
+            createDetailTextField('创建人', row.creator),
+            createDetailTextField('创建时间', row.create_time),
             createDetailTextField('来源', sourceLabel),
             createDetailTextField('许可证', row.license),
             createDetailTextField('兼容性', row.compatibility),
@@ -1111,6 +1264,8 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
             fileList.append(empty);
         } else {
             files.forEach((path) => {
+                const item = document.createElement('div');
+                item.className = 'cap-file-list__item';
                 const button = document.createElement('button');
                 button.type = 'button';
                 button.className = 'cap-file-list__button';
@@ -1118,7 +1273,16 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
                 button.setAttribute('title', path);
                 button.setAttribute('data-i18n-ignore', '');
                 button.textContent = path;
-                fileList.append(button);
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'layui-btn layui-btn-xs layui-btn-danger cap-file-action';
+                remove.dataset.removeSkillFile = path;
+                remove.setAttribute('data-permission', 'ai_config:delete');
+                remove.setAttribute('title', '删除文件');
+                remove.textContent = '删除';
+                item.append(button, remove);
+                fileList.append(item);
+                applyCapabilityPermissions(item);
             });
         }
         const viewer = document.createElement('div');
@@ -1132,6 +1296,27 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
         viewerPre.setAttribute('data-i18n-ignore', '');
         viewer.append(viewerLabel, viewerPre);
         fileList.addEventListener('click', async (event) => {
+            const remove = event.target.closest('button[data-remove-skill-file]');
+            if (remove) {
+                const path = remove.dataset.removeSkillFile || '';
+                if (!path || !row.id) return;
+                layer.confirm(`确认删除包内文件“${path}”？`, { icon: 3 }, async (index) => {
+                    layer.close(index);
+                    try {
+                        if (!await deleteSkillFile(row, path)) {
+                            layer.msg('删除失败', { icon: 2 });
+                            return;
+                        }
+                        await loadResource('skills', true);
+                        layer.msg('文件已删除', { icon: 1 });
+                        const updated = capabilityState.skills.rows.find((item) => item.id === row.id) || row;
+                        openSkillDetail(updated);
+                    } catch (error) {
+                        layer.msg((error && error.message) || '删除失败', { icon: 2 });
+                    }
+                });
+                return;
+            }
             const button = event.target.closest('button.cap-file-list__button');
             if (!button) return;
             const path = button.dataset.skillFilePath || '';
@@ -1182,7 +1367,20 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
             createDetailSection('完整 SKILL.md 正文', createDetailPre(String(row.prompt || row.skill_md || '—'))),
             createDetailSection(`package_files（${fileCount}）`, (() => {
                 const wrap = document.createElement('div');
-                wrap.append(fileList, viewer);
+                const actions = document.createElement('div');
+                actions.className = 'cap-filter__actions';
+                const addFile = document.createElement('button');
+                addFile.type = 'button';
+                addFile.className = 'layui-btn layui-btn-xs layui-btn-normal';
+                addFile.setAttribute('data-permission', 'ai_config:edit');
+                addFile.textContent = '新增/编辑文件';
+                addFile.addEventListener('click', () => {
+                    const first = files[0] || 'SKILL.md';
+                    openSkillFileForm(row, first, '');
+                });
+                actions.append(addFile);
+                applyCapabilityPermissions(actions);
+                wrap.append(actions, fileList, viewer);
                 return wrap;
             })())
         );
@@ -1190,11 +1388,16 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
     };
     const openMcpDetail = (row) => {
         const transport = normalizeTransport(row.transport);
+        const tools = mcpToolList(row);
+        const toolText = tools.length
+            ? tools.map((tool) => (typeof tool === 'string' ? tool : (tool && (tool.name || tool.title) ? (tool.name || tool.title) : JSON.stringify(tool)))).join('\n')
+            : '暂无工具';
         const content = `<section class="cap-detail" aria-label="MCP 详情">
-            <header class="cap-detail__head"><h3>${escapeCapabilityHtml(row.name)}</h3><div class="cap-detail__meta">${transportTag(transport)}${statusTag(row)}</div></header>
+            <header class="cap-detail__head"><h3>${mcpCover(row) ? `<span class="cap-card__cover" aria-hidden="true">${escapeCapabilityHtml(mcpCover(row))}</span>` : ''}${escapeCapabilityHtml(row.name)}</h3><div class="cap-detail__meta"><span class="cap-tag cap-tag--category">${escapeCapabilityHtml(mcpCategory(row))}</span><span class="cap-tag cap-tag--muted">${escapeCapabilityHtml(mcpType(row))}</span>${transportTag(transport)}${statusTag(row)}</div></header>
             <section class="cap-detail__section"><span class="cap-detail__label">摘要</span><pre class="cap-detail__pre" data-i18n-ignore>${escapeCapabilityHtml(row.description || '未填写摘要')}</pre></section>
+            <section class="cap-detail__section"><span class="cap-detail__label">工具列表（${tools.length}）</span><pre class="cap-detail__pre" data-i18n-ignore>${escapeCapabilityHtml(toolText)}</pre></section>
             <section class="cap-detail__section"><span class="cap-detail__label">连接端点（${transport === 'http' ? '服务地址' : '启动命令'}）</span><pre class="cap-detail__pre" data-i18n-ignore>${escapeCapabilityHtml((transport === 'http' ? row.url : row.command) || '未配置')}</pre></section>
-            <section class="cap-detail__section"><span class="cap-detail__label">连接配置</span><pre class="cap-detail__pre" data-i18n-ignore>${escapeCapabilityHtml(`标识: ${row.code || ''}\n类型: ${transportTypeLabel(transport)}\n超时: ${row.timeout == null ? 30 : row.timeout} 秒\n请求头: ${row.headers_set ? '已配置' : '未配置'}\n环境变量: ${row.env_set ? '已配置' : '未配置'}`)}</pre></section>
+            <section class="cap-detail__section"><span class="cap-detail__label">连接配置</span><pre class="cap-detail__pre" data-i18n-ignore>${escapeCapabilityHtml(`标识: ${row.code || ''}\n分类: ${mcpCategory(row)}\n类型: ${mcpType(row)}\n封面: ${mcpCover(row) || '未设置'}\n传输: ${transportTypeLabel(transport)}\n超时: ${row.timeout == null ? 30 : row.timeout} 秒\n请求头: ${row.headers_set ? '已配置' : '未配置'}\n环境变量: ${row.env_set ? '已配置' : '未配置'}`)}</pre></section>
         </section>`;
         LayuiUI.dialog({ type: 1, title: `MCP 详情 - ${escapeCapabilityHtml(row.name || '')}`, area: ['520px', '100%'], offset: 'r', shadeClose: true, content });
     };
@@ -1220,6 +1423,9 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
                         name: skill.name || '',
                         code: skill.code || '',
                         description: skill.description || '',
+                        category: skill.category || '',
+                        version: skill.version || '',
+                        tags: Array.isArray(skill.tags) ? skill.tags.join(', ') : '',
                         license: skill.license || '',
                         compatibility: skill.compatibility || '',
                         'allowed-tools': skill['allowed-tools'] || skill.allowed_tools || '',
@@ -1233,6 +1439,11 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
                     });
                 }
                 if (resource === 'mcp-servers') {
+                    const mcp = row || {};
+                    $layero.find('[name="category"]').val(mcp.category || '');
+                    $layero.find('[name="type"]').val(mcp.type || '');
+                    $layero.find('[name="cover"]').val(mcp.cover || '');
+                    $layero.find('[name="tools"]').val(JSON.stringify(mcpToolList(mcp), null, 2));
                     $layero.find('[name="headers"]').val('');
                     $layero.find('[name="env"]').val('');
                     const syncMcpFields = () => {
@@ -1274,6 +1485,9 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
                     const config = parseRequiredJson(data.config, '配置');
                     if (config === INVALID_JSON) return;
                     data.config = config;
+                    data.category = String(data.category || '').trim();
+                    data.version = String(data.version || '').trim();
+                    data.tags = String(data.tags || '').split(/[,，\n]+/).map((tag) => tag.trim()).filter(Boolean);
                     data.license = String(data.license || '').trim();
                     data.compatibility = String(data.compatibility || '').trim();
                     const allowedTools = String(data['allowed-tools'] || '').trim();
@@ -1285,6 +1499,17 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
                 }
                 if (resource === 'mcp-servers') {
                     data.transport = normalizeTransport(data.transport);
+                    data.category = String(data.category || '').trim();
+                    data.type = String(data.type || '').trim();
+                    data.cover = String(data.cover || '').trim();
+                    try {
+                        const parsedTools = JSON.parse(String(data.tools || '').trim() || '[]');
+                        if (!Array.isArray(parsedTools)) throw new Error('not array');
+                        data.tools = parsedTools;
+                    } catch (error) {
+                        layer.msg('工具列表必须为 JSON 数组', { icon: 2 });
+                        return;
+                    }
                     data.description = String(data.description || '').trim();
                     data.timeout = Number(data.timeout);
                     if (!Number.isInteger(data.timeout) || data.timeout < 1) {
@@ -1360,6 +1585,10 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
             const row = {
                 name: String(item.name || '').trim(),
                 code: String(item.code || '').trim(),
+                category: String(item.category || '').trim(),
+                type: String(item.type || '').trim(),
+                cover: String(item.cover || '').trim(),
+                tools: mcpToolList(item),
                 transport,
                 description: String(item.description || '').trim(),
                 command: String(item.command || ''),
@@ -1387,7 +1616,7 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
     });
     $('#skillReset').on('click', () => {
         $('#skillKeyword').val('');
-        capabilityState.skills.filters = { keyword: '', category: '' };
+        capabilityState.skills.filters = { keyword: '', category: '', source: '' };
         renderResource('skills');
     });
     $('#skillKeyword').on('keypress', (event) => {
@@ -1431,10 +1660,82 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
             event.target.value = '';
         }
     });
+    $('#skillUrlImportBtn').on('click', () => {
+        if ($('#skillUrlImportBtn').prop('disabled')) return;
+        let saving = false;
+        LayuiUI.dialog({
+            title: '从 URL 导入技能',
+            area: ['520px', 'auto'],
+            standard: true,
+            tplId: 'skillUrlFormTpl',
+            filter: 'skillUrlForm',
+            btn: [t('common.save') || '导入', t('common.cancel') || '取消'],
+            success: (layero) => {
+                form.render(null, 'skillUrlForm');
+                I18N.applySourceTranslations(layero && layero[0] ? layero[0] : layero);
+            },
+            yes: async (index, layero) => {
+                if (saving) return;
+                const url = String($(layero).find('[name="url"]').val() || '').trim();
+                if (!/^https?:\/\//i.test(url)) {
+                    layer.msg('URL 必须使用 http 或 https', { icon: 2 });
+                    return;
+                }
+                saving = true;
+                try {
+                    const res = await postApiResult('/admin/api/ai/skills/import/', { url });
+                    if (res.code !== 200) {
+                        layer.msg(res.msg || '导入失败', { icon: 2 });
+                        return;
+                    }
+                    layer.close(index);
+                    await loadResource('skills', true);
+                    layer.msg('导入成功', { icon: 1 });
+                } finally {
+                    saving = false;
+                }
+            }
+        });
+    });
+    $('#skillDirImportBtn').on('click', () => {
+        if (!$('#skillDirImportBtn').prop('disabled')) document.getElementById('skillDirInput').click();
+    });
+    $('#skillDirInput').on('change', async (event) => {
+        const files = Array.from(event.target.files || []);
+        if (!files.length) return;
+        const $button = $('#skillDirImportBtn');
+        const buttonText = $button.text();
+        $button.prop('disabled', true).text('导入中…');
+        try {
+            const formData = new FormData();
+            files.forEach((file) => {
+                formData.append('files', file);
+                formData.append('paths', file.webkitRelativePath || file.name);
+            });
+            const csrfToken = getCsrfToken();
+            const headers = getSkillFetchHeaders(csrfToken ? { 'X-CSRFToken': csrfToken } : {});
+            const res = await fetch('/admin/api/ai/skills/import-directory/', {
+                method: 'POST', body: formData, credentials: 'same-origin', headers
+            });
+            const payload = await parseFetchResponse(res);
+            if (payload.code !== 200) {
+                layer.msg(payload.msg || '导入失败', { icon: 2 });
+                return;
+            }
+            await loadResource('skills', true);
+            layer.msg('目录导入成功', { icon: 1 });
+        } catch (error) {
+            layer.msg((error && error.message) || '导入失败', { icon: 2 });
+        } finally {
+            $button.prop('disabled', false).text(buttonText);
+            event.target.value = '';
+        }
+    });
     $('#mcpQuery').on('click', () => {
         capabilityState['mcp-servers'].filters = {
             keyword: $('#mcpKeyword').val(),
             transport: $('#mcpTransport').val(),
+            type: $('#mcpType').val(),
             status: $('#mcpStatus').val(),
             category: capabilityState['mcp-servers'].filters.category
         };
@@ -1443,18 +1744,18 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
     $('#mcpReset').on('click', () => {
         $('#mcpKeyword').val('');
         $('#mcpTransport').val('');
+        $('#mcpType').val('');
         $('#mcpStatus').val('');
-        capabilityState['mcp-servers'].filters = { keyword: '', transport: '', status: '', category: '' };
+        capabilityState['mcp-servers'].filters = { keyword: '', transport: '', type: '', status: '', category: '' };
         renderResource('mcp-servers');
     });
     $('#mcpKeyword').on('keypress', (event) => {
         if (event.which === 13) $('#mcpQuery').trigger('click');
     });
-    $('#mcpTransport, #mcpStatus').on('change', () => $('#mcpQuery').trigger('click'));
+    $('#mcpTransport, #mcpType, #mcpStatus').on('change', () => $('#mcpQuery').trigger('click'));
     $('#mcpTabs').on('click', 'button[data-mcp-category]', (event) => {
         const category = event.currentTarget.getAttribute('data-mcp-category') || '';
         capabilityState['mcp-servers'].filters.category = category;
-        $('#mcpTransport').val(category);
         renderResource('mcp-servers');
     });
     $('#mcpRefreshBtn').on('click', async () => {
@@ -1467,19 +1768,43 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
         if (!file) return;
         try {
             const rows = parseMcpImport(await file.text());
-            let successCount = 0;
-            let lastMessage = '';
-            for (const row of rows) {
-                const res = await postApiResult('/admin/api/ai/mcp-servers/save/', row);
-                if (res.code === 200) successCount += 1;
-                else lastMessage = res.msg || '保存失败';
+            const res = await postApiResult('/admin/api/ai/mcp-servers/import/', { list: rows });
+            if (res.code !== 200) {
+                layer.msg(res.msg || '导入失败', { icon: 2 });
+                return;
             }
-            layer.msg(`成功导入 ${successCount}/${rows.length} 条${lastMessage ? `；${lastMessage}` : ''}`, { icon: successCount ? 1 : 2 });
+            layer.msg(`成功导入 ${(res.data && res.data.total) || rows.length} 条`, { icon: 1 });
             await loadResource('mcp-servers', true);
         } catch (error) {
             layer.msg(`导入失败：${error.message}`, { icon: 2 });
         } finally {
             event.target.value = '';
+        }
+    });
+    $('#mcpExportBtn').on('click', async () => {
+        try {
+            const res = await getApiResult('/admin/api/ai/mcp-servers/export/');
+            if (res.code !== 200) {
+                layer.msg(res.msg || '导出失败', { icon: 2 });
+                return;
+            }
+            downloadCapabilityJson(res.data, 'mcp-servers-export.json');
+            layer.msg('已导出', { icon: 1 });
+        } catch (error) {
+            layer.msg(`导出失败：${error.message}`, { icon: 2 });
+        }
+    });
+    $('#mcpTemplateBtn').on('click', async () => {
+        try {
+            const res = await getApiResult('/admin/api/ai/mcp-servers/template/');
+            if (res.code !== 200) {
+                layer.msg(res.msg || '模板下载失败', { icon: 2 });
+                return;
+            }
+            downloadCapabilityJson(res.data, 'mcp-servers-template.json');
+            layer.msg('模板已下载', { icon: 1 });
+        } catch (error) {
+            layer.msg(`模板下载失败：${error.message}`, { icon: 2 });
         }
     });
 

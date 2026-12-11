@@ -69,6 +69,14 @@ class SkillDefinition(models.Model):
                               help_text='注入到 AI 会话中的能力说明')
     config = models.JSONField('配置', default=dict, blank=True,
                               help_text='技能参数，如超时、输出格式等')
+    category = models.CharField('分类', max_length=100, blank=True, default='',
+                                help_text='平台展示分类，优先于 config/metadata 推断')
+    version = models.CharField('版本', max_length=100, blank=True, default='',
+                               help_text='技能版本，优先于 config/metadata 推断')
+    tags = models.JSONField('标签', default=list, blank=True,
+                            help_text='字符串数组，优先于 config/metadata 推断')
+    creator = models.CharField('创建人', max_length=100, blank=True, default='',
+                               help_text='创建或导入时记录的操作人')
     license = models.CharField('许可证', max_length=200, blank=True,
                                help_text='SKILL.md frontmatter.license')
     compatibility = models.TextField('兼容性', blank=True,
@@ -93,6 +101,7 @@ class SkillDefinition(models.Model):
         ordering = ['sort', 'id']
         indexes = [
             models.Index(fields=['is_active', 'sort'], name='idx_ai_skill_active_sort'),
+            models.Index(fields=['category'], name='idx_ai_skill_category'),
         ]
 
     def __str__(self):
@@ -108,6 +117,14 @@ class MCPServer(models.Model):
     name = models.CharField('服务名称', max_length=100)
     code = models.CharField('标识', max_length=100, unique=True)
     transport = models.CharField('传输方式', max_length=20, choices=TRANSPORT_CHOICES, default='stdio')
+    category = models.CharField('分类', max_length=100, blank=True, default='',
+                                help_text='服务市场分类，独立于 transport')
+    type = models.CharField('类型', max_length=50, blank=True, default='',
+                            help_text='服务类型，如官方、社区、自定义')
+    cover = models.CharField('封面图标', max_length=200, blank=True, default='',
+                             help_text='图标类名或 emoji')
+    tools = models.JSONField('工具列表', default=list, blank=True,
+                             help_text='工具名称或工具描述列表')
     command = models.CharField('启动命令', max_length=500, blank=True, default='',
                                help_text='STDIO 方式：如 npx -y @modelcontextprotocol/server-filesystem /data')
     url = models.CharField('服务地址', max_length=500, blank=True, default='',
@@ -127,6 +144,7 @@ class MCPServer(models.Model):
         ordering = ['code']
         indexes = [
             models.Index(fields=['is_active', 'transport'], name='idx_ai_mcp_active_transport'),
+            models.Index(fields=['category', 'type'], name='idx_ai_mcp_category_type'),
         ]
 
     def __str__(self):

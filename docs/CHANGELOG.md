@@ -17,6 +17,25 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.65] - 2026-12-11
+
+作者：影子（Yingzi）
+
+### 🧩 Skill 市场化字段与导入补齐
+- 🟢 `SkillDefinition` 新增独立 `category` / `version` / `tags` / `creator` 字段，卡片、详情、筛选与表单不再依赖 `config.category` 推断；`django_layuix_ai.0007_skill_mcp_market_fields` 递增迁移从旧 `config` / `metadata` 回填
+- 🟢 新增 URL 与本机目录导入：`POST /admin/api/ai/skills/import/` 支持 `url` 字段，`POST /admin/api/ai/skills/import-directory/` 接收目录文件；URL 下载复用 AI Base URL 的 SSRF 校验并校验重定向
+- 🟢 新增包内文件管理：`POST/DELETE /admin/api/ai/skills/<id>/file/manage/` 支持新增或删除文件，详情面板可查看、新增、删除 UTF-8 文本文件
+- 🟡 列表关键字扩展到描述、分类与标签；创建人与真实创建时间在卡片和详情展示
+
+### 🧩 MCP 服务市场补齐
+- 🟢 `MCPServer` 新增独立 `category` / `type` / `tools` / `cover` 字段，卡片展示分类、类型、工具数与封面，详情展示完整工具列表
+- 🟢 新增 `POST /admin/api/ai/mcp-servers/import/` 批量导入、`GET /admin/api/ai/mcp-servers/export/` 导出与 `GET /admin/api/ai/mcp-servers/template/` 模板下载；导出只回传凭据配置状态，不下发明文
+- 🟡 MCP 筛选扩展为分类 Tab、传输方式、服务类型与状态（启用/停用/有工具/无工具）组合
+
+### 🧪 回归与文档
+- 🟡 新增 `SkillMcpMarketTests`，覆盖独立字段保存/筛选、URL 与目录导入、文件管理、MCP 导入导出模板、权限与前端入口契约
+- 🟡 README、`docs/OPS_AI_INTEGRATION.md` 补充字段映射、导入导出接口与安全边界；版本与静态资源缓存参数统一到 3.1.65
+
 ## [3.1.64] - 2026-12-11
 
 作者：影子（Yingzi）

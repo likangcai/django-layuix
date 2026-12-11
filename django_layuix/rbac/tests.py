@@ -12824,3 +12824,229 @@ allowed-tools: Read, Grep, Bash
         ):
             with self.subTest(token=token):
                 self.assertIn(token, source)
+
+
+class SkillMcpMarketTests(TestCase):
+    """Skill/MCP 市场化字段、导入导出与文件管理回归。"""
+
+    SKILL_MD = """---
+name: market-demo
+description: 市场字段验证技能
+license: MIT
+metadata:
+  category: 数据分析
+  version: "3.0.0"
+  tags: "报表, SQL"
+---
+
+# Market Demo
+市场正文
+"""
+
+    def setUp(self):
+        from django_layuix.ai.models import MCPServer, SkillDefinition
+
+        self.skill_model = SkillDefinition
+        self.mcp_model = MCPServer
+        role = Role.objects.create(name='AI市场测试角色', code='ai-market-test')
+        for code in ('ai_config:view', 'ai_config:add',
+                     'ai_config:edit', 'ai_config:delete'):
+            menu = Menu.objects.create(name=code, permission=code, menu_type=2)
+            role.menus.add(menu)
+        self.user = get_user_model().objects.create_user(
+            username='market-tester', password='pass12345'
+        )
+        self.user.roles.add(role)
+        force_login_with_token(self.client, self.user)
+
+    def _zip_bytes(self, files):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
+            for path, content in files.items():
+                data = content if isinstance(content, bytes) else content.encode('utf-8')
+                archive.writestr(path, data)
+        return buffer.getvalue()
+
+    def test_skill_manual_fields_and_filters(self):
+        payload = {
+            'name': '分类技能', 'code': 'category-skill', 'description': '独立字段验证',
+            'category': '开发工具', 'version': '2.1.0', 'tags': ['api', '自动化'],
+            'prompt': '# 正文', 'config': {}, 'metadata_json': {},
+            'allowed_tools': 'Bash', 'is_active': True,
+        }
+        saved = self.client.post(
+            '/admin/api/ai/skills/save/',
+            json.dumps(payload), content_type='application/json',
+        )
+        self.assertEqual(saved.status_code, 200, saved.content)
+        skill = self.skill_model.objects.get(pk=saved.json()['data']['id'])
+        self.assertEqual(skill.category, '开发工具')
+        self.assertEqual(skill.version, '2.1.0')
+        self.assertEqual(skill.tags, ['api', '自动化'])
+        self.assertEqual(skill.creator, 'market-tester')
+        self.assertEqual(skill.source, 'manual')
+
+        listing = self.client.get('/admin/api/ai/skills/', {
+            'page': 1, 'page_size': 10, 'category': '开发工具', 'keyword': '自动化',
+        })
+        self.assertEqual(listing.status_code, 200)
+        rows = listing.json()['data']['list']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['version'], '2.1.0')
+        self.assertEqual(rows[0]['tags'], ['api', '自动化'])
+        self.assertEqual(rows[0]['creator'], 'market-tester')
+        self.assertTrue(rows[0]['create_time'])
+
+        empty = self.client.get('/admin/api/ai/skills/', {
+            'page': 1, 'page_size': 10, 'category': '不存在的分类',
+        })
+        self.assertEqual(empty.json()['data']['total'], 0)
+
+    def test_skill_url_import_sets_market_fields(self):
+        package = io.BytesIO(self._zip_bytes({
+            'market-demo/SKILL.md': self.SKILL_MD,
+        }))
+        with mock.patch(
+            'django_layuix.ai.views._fetch_skill_package_url', return_value=package
+        ) as fetch:
+            response = self.client.post(
+                '/admin/api/ai/skills/import/',
+                json.dumps({'url': 'https://example.com/market-demo.zip'}),
+                content_type='application/json',
+            )
+        self.assertEqual(response.status_code, 200, response.content)
+        fetch.assert_called_once_with('https://example.com/market-demo.zip')
+        skill = self.skill_model.objects.get(pk=response.json()['data']['id'])
+        self.assertEqual(skill.source, 'url')
+        self.assertEqual(skill.category, '数据分析')
+        self.assertEqual(skill.version, '3.0.0')
+        self.assertEqual(skill.tags, ['报表', 'SQL'])
+        self.assertEqual(skill.creator, 'market-tester')
+
+    def test_skill_directory_import_and_file_management(self):
+        files = [
+            SimpleUploadedFile('SKILL.md', self.SKILL_MD.encode('utf-8')),
+            SimpleUploadedFile('run.sh', b'#!/bin/sh\necho ok\n'),
+        ]
+        response = self.client.post('/admin/api/ai/skills/import-directory/', {
+            'files': files,
+            'paths': ['market-demo/SKILL.md', 'market-demo/scripts/run.sh'],
+        })
+        self.assertEqual(response.status_code, 200, response.content)
+        skill = self.skill_model.objects.get(pk=response.json()['data']['id'])
+        self.assertEqual(skill.source, 'directory')
+        self.assertEqual(skill.category, '数据分析')
+        self.assertIn('scripts/run.sh', skill.package_files)
+
+        manage_url = '/admin/api/ai/skills/%s/file/manage/' % skill.id
+        added = self.client.post(manage_url, json.dumps({
+            'path': 'docs/guide.md', 'content': '使用指南', 'encoding': 'text',
+        }), content_type='application/json')
+        self.assertEqual(added.status_code, 200, added.content)
+        detail = self.client.get(
+            '/admin/api/ai/skills/%s/file/' % skill.id, {'path': 'docs/guide.md'}
+        )
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.json()['content'], '使用指南')
+
+        unsafe = self.client.post(manage_url, json.dumps({
+            'path': '../escape.md', 'content': 'bad', 'encoding': 'text',
+        }), content_type='application/json')
+        self.assertEqual(unsafe.status_code, 400)
+
+        removed = self.client.delete(
+            manage_url, json.dumps({'path': 'docs/guide.md'}),
+            content_type='application/json',
+        )
+        self.assertEqual(removed.status_code, 200, removed.content)
+        self.assertEqual(self.client.get(
+            '/admin/api/ai/skills/%s/file/' % skill.id, {'path': 'docs/guide.md'}
+        ).status_code, 404)
+
+    def test_mcp_market_fields_export_template_and_import(self):
+        payload = {
+            'name': '文件系统 MCP', 'code': 'filesystem-mcp', 'description': '文件能力',
+            'category': '开发工具', 'type': '官方', 'cover': '📁',
+            'tools': ['read_file', 'write_file'], 'transport': 'stdio',
+            'command': 'npx filesystem /data', 'url': '', 'timeout': 30,
+            'headers': {'Authorization': 'Bearer secret'}, 'env': {'TOKEN': 'secret'},
+            'is_active': True,
+        }
+        saved = self.client.post(
+            '/admin/api/ai/mcp-servers/save/',
+            json.dumps(payload), content_type='application/json',
+        )
+        self.assertEqual(saved.status_code, 200, saved.content)
+        server = self.mcp_model.objects.get(pk=saved.json()['data']['id'])
+        self.assertEqual(server.category, '开发工具')
+        self.assertEqual(server.type, '官方')
+        self.assertEqual(server.cover, '📁')
+        self.assertEqual(server.tools, ['read_file', 'write_file'])
+
+        listing = self.client.get('/admin/api/ai/mcp-servers/', {
+            'page': 1, 'page_size': 10, 'category': '开发工具', 'type': '官方',
+        })
+        row = listing.json()['data']['list'][0]
+        self.assertEqual(row['tool_count'], 2)
+        self.assertEqual(row['cover'], '📁')
+
+        exported = self.client.get('/admin/api/ai/mcp-servers/export/')
+        self.assertEqual(exported.status_code, 200)
+        self.assertNotIn('Bearer secret', exported.content.decode())
+        self.assertNotIn('"TOKEN"', exported.content.decode())
+        self.assertTrue(exported.json()['data']['list'][0]['headers_set'])
+
+        template = self.client.get('/admin/api/ai/mcp-servers/template/')
+        self.assertEqual(template.status_code, 200)
+        self.assertTrue(template.json()['data']['list'])
+
+        imported = self.client.post('/admin/api/ai/mcp-servers/import/', json.dumps({
+            'list': [{
+                'name': '数据库 MCP', 'code': 'database-mcp',
+                'category': '数据服务', 'type': '社区', 'cover': '🗄',
+                'tools': [{'name': 'query'}], 'transport': 'stdio',
+                'command': 'npx db-mcp', 'timeout': 20, 'is_active': False,
+            }],
+        }), content_type='application/json')
+        self.assertEqual(imported.status_code, 200, imported.content)
+        self.assertEqual(imported.json()['data']['total'], 1)
+        database = self.mcp_model.objects.get(code='database-mcp')
+        self.assertEqual(database.category, '数据服务')
+        self.assertEqual(database.tools, [{'name': 'query'}])
+
+    def test_new_import_export_endpoints_require_permissions(self):
+        limited = get_user_model().objects.create_user(
+            username='market-limited', password='pass12345'
+        )
+        client = Client()
+        force_login_with_token(client, limited)
+
+        self.assertEqual(client.post('/admin/api/ai/skills/import-directory/', {}).status_code, 403)
+        self.assertEqual(client.get('/admin/api/ai/mcp-servers/export/').status_code, 403)
+        self.assertEqual(client.post('/admin/api/ai/mcp-servers/import/', {}).status_code, 403)
+
+        skill = self.skill_model.objects.create(
+            code='market-demo', name='演示技能', description='演示'
+        )
+        manage_url = '/admin/api/ai/skills/%s/file/manage/' % skill.id
+        self.assertEqual(client.post(manage_url, json.dumps({
+            'path': 'SKILL.md', 'content': 'x',
+        }), content_type='application/json').status_code, 403)
+
+    def test_ai_page_exposes_market_fields_and_actions(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                  / 'ai-capabilities.html').read_text(encoding='utf-8')
+        for token in (
+            'id="skillUrlImportBtn"', 'id="skillDirImportBtn"',
+            'id="mcpExportBtn"', 'id="mcpTemplateBtn"',
+            '/admin/api/ai/skills/import-directory/',
+            '/admin/api/ai/mcp-servers/export/',
+            '/admin/api/ai/mcp-servers/template/',
+            '/admin/api/ai/mcp-servers/import/',
+            '/file/manage/',
+            'name="category"', 'name="version"', 'name="tags"',
+            'name="tools"', 'name="cover"', 'id="mcpType"',
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, source)

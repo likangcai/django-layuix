@@ -8,11 +8,14 @@
 import base64
 import io
 import ipaddress
+import json
 import mimetypes
 import ntpath
 import posixpath
 import re
 import socket
+import urllib.error
+import urllib.request
 import zipfile
 from urllib.parse import urlparse
 
@@ -556,6 +559,8 @@ _ZIP_UPLOAD_LIMIT = 10 * 1024 * 1024
 _ZIP_FILE_LIMIT = 2 * 1024 * 1024
 _ZIP_TOTAL_LIMIT = 20 * 1024 * 1024
 _ZIP_FILE_COUNT_LIMIT = 200
+_SKILL_FETCH_TIMEOUT = 15
+_MCP_IMPORT_LIMIT = 200
 
 
 def _is_safe_skill_path(path):
@@ -582,6 +587,37 @@ def _encode_skill_file(content):
             'encoding': 'base64',
             'size': len(content),
         }
+
+
+def _as_display_list(value, limit=20, label=_('字段')):
+    """把逗号分隔字符串或数组归一化为字符串数组。"""
+    if value in (None, ''):
+        return []
+    if isinstance(value, str):
+        items = re.split(r'[,，\n\r]+', value)
+    elif isinstance(value, (list, tuple)):
+        items = list(value)
+    else:
+        raise ValueError(_('%(label)s 必须是数组或逗号分隔字符串') % {'label': label})
+    result = []
+    for item in items:
+        text = str(item).strip()
+        if text and text not in result:
+            result.append(text)
+        if len(result) >= limit:
+            break
+    return result
+
+
+def _as_tools_list(value, limit=100):
+    """工具列表允许字符串或对象，保持原结构但限制数量。"""
+    if value in (None, ''):
+        return []
+    if not isinstance(value, (list, tuple)):
+        raise ValueError(_('tools 必须是数组'))
+    if len(value) > limit:
+        raise ValueError(_('tools 最多包含 %(limit)s 项') % {'limit': limit})
+    return list(value[:limit])
 
 
 def _check_yaml_duplicate_keys(node, visited=None):
@@ -742,10 +778,65 @@ def _read_skill_package(uploaded):
     return root, package_files, files[skill_md_path]['content']
 
 
+class _ValidatedSkillRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """重定向同样执行 SSRF 校验，避免通过跳转绕过 URL 白名单。"""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        _validate_ai_base_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _fetch_skill_package_url(url):
+    """下载远程 ZIP；沿用 AI Base URL 的 SSRF 规则并限制大小。"""
+    text = _validate_ai_base_url(url)
+    parsed = urlparse(text)
+    if not parsed.path.lower().endswith('.zip'):
+        raise ValueError(_('URL 必须指向 .zip 文件'))
+    request_obj = urllib.request.Request(
+        text, headers={'User-Agent': 'django-layuix-skill-import/1.0'}
+    )
+    opener = urllib.request.build_opener(_ValidatedSkillRedirectHandler())
+    try:
+        with opener.open(request_obj, timeout=_SKILL_FETCH_TIMEOUT) as response:
+            final_url = response.geturl()
+            raw = response.read(_ZIP_UPLOAD_LIMIT + 1)
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        raise ValueError(_('远程技能包下载失败：%(error)s') % {'error': exc}) from exc
+    _validate_ai_base_url(final_url)
+    if len(raw) > _ZIP_UPLOAD_LIMIT:
+        raise ValueError(_('ZIP 文件不能超过 10MB'))
+    return io.BytesIO(raw)
+
+
+def _read_skill_directory(paths, uploads):
+    """把浏览器文件夹选择器提交的文件组装成 ZIP 后复用同一套校验。"""
+    if not uploads:
+        raise ValueError(_('缺少目录文件'))
+    if len(uploads) > _ZIP_FILE_COUNT_LIMIT:
+        raise ValueError(_('ZIP 最多包含 200 个文件'))
+    if len(paths) != len(uploads):
+        raise ValueError(_('文件路径与文件数量不一致'))
+    buffer = io.BytesIO()
+    total = 0
+    with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
+        for path, uploaded in zip(paths, uploads):
+            if not _is_safe_skill_path(path):
+                raise ValueError(_('目录包含非法路径'))
+            content = uploaded.read(_ZIP_FILE_LIMIT + 1)
+            if len(content) > _ZIP_FILE_LIMIT:
+                raise ValueError(_('ZIP 单文件不能超过 2MB'))
+            total += len(content)
+            if total > _ZIP_TOTAL_LIMIT:
+                raise ValueError(_('ZIP 解压后总大小不能超过 20MB'))
+            archive.writestr(path, content)
+    buffer.seek(0)
+    return _read_skill_package(buffer)
+
+
 @csrf_exempt
 @api_login_required
 def ai_skill_import(request):
-    """POST /api/ai/skills/import/ - 导入官方 Agent Skills ZIP 包。"""
+    """POST /api/ai/skills/import/ - 导入本地 ZIP 或远程 ZIP URL。"""
     if request.method != 'POST':
         return error_response('Method not allowed', 405)
     # 导入同时允许 add / edit 两种权限，二者有其一即可。
@@ -754,15 +845,24 @@ def ai_skill_import(request):
         return error_response(_('无权限'), 403)
 
     uploaded = request.FILES.get('file')
-    if uploaded is None:
-        return error_response(_('缺少 ZIP 文件字段 file'), 400)
-    if not str(uploaded.name or '').lower().endswith('.zip'):
-        return error_response(_('仅支持 .zip 文件'), 400)
-    if uploaded.size > _ZIP_UPLOAD_LIMIT:
-        return error_response(_('ZIP 文件不能超过 10MB'), 400)
-
+    source = 'zip'
     try:
-        root, package_files, skill_md_text = _read_skill_package(uploaded)
+        if uploaded is not None:
+            if not str(uploaded.name or '').lower().endswith('.zip'):
+                raise ValueError(_('仅支持 .zip 文件'))
+            if uploaded.size > _ZIP_UPLOAD_LIMIT:
+                raise ValueError(_('ZIP 文件不能超过 10MB'))
+            package_stream = uploaded
+        else:
+            url = request.POST.get('url') if request.POST else ''
+            if not url:
+                body = get_request_body(request)
+                url = body.get('url', '')
+            if not url:
+                raise ValueError(_('缺少 ZIP 文件字段 file 或 URL 字段 url'))
+            package_stream = _fetch_skill_package_url(url)
+            source = 'url'
+        root, package_files, skill_md_text = _read_skill_package(package_stream)
         parsed = _parse_skill_markdown(skill_md_text)
         if root != parsed['name']:
             raise ValueError(_('ZIP 顶层目录名必须与 SKILL.md 的 name 一致'))
@@ -786,11 +886,20 @@ def ai_skill_import(request):
         obj.metadata_json = parsed['metadata']
         obj.allowed_tools = parsed['allowed_tools']
         obj.package_files = package_files
-        obj.source = 'zip'
+        obj.source = source
         config = dict(obj.config) if isinstance(obj.config, dict) else {}
+        metadata = parsed['metadata']
+        category = metadata.get('category') or config.get('category') or ''
+        version = metadata.get('version') or config.get('version') or ''
+        tags_raw = metadata.get('tags') or config.get('tags') or []
+        obj.category = str(category)[:100]
+        obj.version = str(version)[:100]
+        obj.tags = _as_display_list(tags_raw, label=_('tags'))
+        if not obj.creator:
+            obj.creator = str(getattr(request.user, 'username', '') or '')[:100]
         for key in ('category', 'version', 'tags'):
-            if key in parsed['metadata']:
-                config[key] = parsed['metadata'][key]
+            if key in metadata:
+                config[key] = metadata[key]
         obj.config = config
         obj.save()
 
@@ -845,18 +954,147 @@ def ai_skill_file(request, pk):
     })
 
 
+@csrf_exempt
+@api_login_required
+def ai_skill_import_directory(request):
+    """POST /api/ai/skills/import-directory/ - 从浏览器文件夹选择器导入。"""
+    if request.method != 'POST':
+        return error_response('Method not allowed', 405)
+    if not (has_permission(request.user, 'ai_config:add', request)
+            or has_permission(request.user, 'ai_config:edit', request)):
+        return error_response(_('无权限'), 403)
+    uploads = request.FILES.getlist('files')
+    paths = request.POST.getlist('paths')
+    if not uploads:
+        return error_response(_('缺少目录文件'), 400)
+    try:
+        root, package_files, skill_md_text = _read_skill_directory(paths, uploads)
+        parsed = _parse_skill_markdown(skill_md_text)
+        if root != parsed['name']:
+            raise ValueError(_('目录名必须与 SKILL.md 的 name 一致'))
+    except ValueError as exc:
+        return error_response(str(exc), 400)
+
+    from django.db import transaction
+    from django.db.models import Q
+
+    with transaction.atomic():
+        name = parsed['name']
+        existing = SkillDefinition.objects.filter(Q(code=name) | Q(name=name)).order_by('id').first()
+        obj = existing or SkillDefinition(code=name)
+        created = existing is None
+        obj.code = name
+        obj.name = name
+        obj.description = parsed['description']
+        obj.prompt = parsed['body']
+        obj.license = parsed['license']
+        obj.compatibility = parsed['compatibility']
+        obj.metadata_json = parsed['metadata']
+        obj.allowed_tools = parsed['allowed_tools']
+        obj.package_files = package_files
+        obj.source = 'directory'
+        config = dict(obj.config) if isinstance(obj.config, dict) else {}
+        metadata = parsed['metadata']
+        obj.category = str(metadata.get('category') or config.get('category') or '')[:100]
+        obj.version = str(metadata.get('version') or config.get('version') or '')[:100]
+        obj.tags = _as_display_list(metadata.get('tags') or config.get('tags') or [], label=_('tags'))
+        if not obj.creator:
+            obj.creator = str(getattr(request.user, 'username', '') or '')[:100]
+        obj.save()
+
+    return success_response({
+        'id': obj.pk, 'code': obj.code, 'name': obj.name,
+        'source': obj.source, 'file_count': len(package_files), 'created': created,
+    }, msg=_('技能目录导入成功'))
+
+
+@csrf_exempt
+@api_login_required
+def ai_skill_file_manage(request, pk):
+    """POST/DELETE /api/ai/skills/<id>/file/manage/ - 新增或删除包内文件。"""
+    skill = SkillDefinition.objects.filter(pk=pk).first()
+    if skill is None:
+        return error_response(_('技能不存在'), 404)
+
+    if request.method == 'POST':
+        if not has_permission(request.user, 'ai_config:edit', request):
+            return error_response(_('无权限'), 403)
+        body = get_request_body(request)
+        path = str(body.get('path', '') or '').strip()
+        if not _is_safe_skill_path(path):
+            return error_response(_('文件路径无效'), 400)
+        content = body.get('content', '')
+        encoding = str(body.get('encoding', 'text') or 'text').lower()
+        try:
+            if encoding == 'base64':
+                raw = base64.b64decode(str(content), validate=True)
+            else:
+                raw = str(content).encode('utf-8')
+        except (ValueError, TypeError) as exc:
+            return error_response(_('文件内容无效'), 400)
+        if len(raw) > _ZIP_FILE_LIMIT:
+            return error_response(_('单个文件不能超过 2MB'), 400)
+        files = dict(skill.package_files) if isinstance(skill.package_files, dict) else {}
+        existing_size = files.get(path, {}).get('size', 0) if isinstance(files.get(path), dict) else 0
+        total = sum(item.get('size', 0) for item in files.values() if isinstance(item, dict))
+        if total - (existing_size if isinstance(existing_size, int) else 0) + len(raw) > _ZIP_TOTAL_LIMIT:
+            return error_response(_('技能包总大小不能超过 20MB'), 400)
+        files[path] = _encode_skill_file(raw)
+        skill.package_files = files
+        skill.save(update_fields=['package_files', 'update_time'])
+        return success_response({'path': path, 'size': len(raw), 'file_count': len(files)},
+                                msg=_('文件保存成功'))
+
+    if request.method == 'DELETE':
+        if not has_permission(request.user, 'ai_config:delete', request):
+            return error_response(_('无权限'), 403)
+        body = get_request_body(request)
+        path = str(body.get('path') or request.GET.get('path', '') or '').strip()
+        if not _is_safe_skill_path(path):
+            return error_response(_('文件路径无效'), 400)
+        files = dict(skill.package_files) if isinstance(skill.package_files, dict) else {}
+        if path not in files:
+            return error_response(_('文件不存在'), 404)
+        files.pop(path, None)
+        skill.package_files = files
+        skill.save(update_fields=['package_files', 'update_time'])
+        return success_response({'path': path, 'file_count': len(files)}, msg=_('文件删除成功'))
+
+    return error_response('Method not allowed', 405)
+
+
 def _resource_list_response(model, request):
     """通用资源列表：支持 keyword 搜索、is_active 过滤、分页。"""
     queryset = model.objects.all()
     keyword = request.GET.get('keyword', '').strip()
     if keyword:
         from django.db.models import Q
-        queryset = queryset.filter(
-            Q(name__icontains=keyword) | Q(code__icontains=keyword)
-        )
+        search = Q(name__icontains=keyword) | Q(code__icontains=keyword)
+        if hasattr(model, 'description'):
+            search |= Q(description__icontains=keyword)
+        if hasattr(model, 'category'):
+            search |= Q(category__icontains=keyword)
+        # JSONField 在 SQLite 中可能以 \\uXXXX 形式保存中文，两种形式都匹配。
+        escaped_keyword = keyword.encode('unicode_escape').decode('ascii')
+        if model is SkillDefinition:
+            search |= Q(tags__icontains=keyword) | Q(tags__icontains=escaped_keyword)
+        elif model is MCPServer:
+            search |= (Q(tools__icontains=keyword) | Q(tools__icontains=escaped_keyword)
+                       | Q(type__icontains=keyword) | Q(type__icontains=escaped_keyword))
+        queryset = queryset.filter(search)
     active = request.GET.get('is_active', '')
     if active in ('0', '1'):
         queryset = queryset.filter(is_active=(active == '1'))
+    category = request.GET.get('category', '').strip()
+    if category and hasattr(model, 'category'):
+        queryset = queryset.filter(category=category)
+    resource_type = request.GET.get('type', '').strip()
+    if resource_type and hasattr(model, 'type'):
+        queryset = queryset.filter(type=resource_type)
+    source = request.GET.get('source', '').strip()
+    if source and model is SkillDefinition:
+        queryset = queryset.filter(source=source)
+
     def serialize(row):
         item = {
             'id': row.pk, 'name': row.name, 'code': row.code,
@@ -865,6 +1103,7 @@ def _resource_list_response(model, request):
             'create_time': fmt_time(getattr(row, 'create_time', None)),
         }
         if isinstance(row, SkillDefinition):
+            files = row.package_files if isinstance(row.package_files, dict) else {}
             item.update({
                 'prompt': row.prompt, 'config': row.config, 'sort': row.sort,
                 'license': row.license,
@@ -872,12 +1111,21 @@ def _resource_list_response(model, request):
                 'metadata': row.metadata_json if isinstance(row.metadata_json, dict) else {},
                 'allowed_tools': row.allowed_tools,
                 'source': row.source,
-                'file_count': len(row.package_files) if isinstance(row.package_files, dict) else 0,
+                'category': row.category,
+                'version': row.version,
+                'tags': row.tags if isinstance(row.tags, list) else [],
+                'creator': row.creator,
+                'files': sorted(files.keys()),
+                'file_count': len(files),
             })
         elif isinstance(row, MCPServer):
             # headers/env 常含 Authorization、API Key 等凭据，只回显是否已配置。
             item.update({'transport': row.transport, 'command': row.command,
                          'url': row.url, 'timeout': row.timeout,
+                         'category': row.category, 'type': row.type,
+                         'cover': row.cover,
+                         'tools': row.tools if isinstance(row.tools, list) else [],
+                         'tool_count': len(row.tools) if isinstance(row.tools, list) else 0,
                          'headers_set': bool(row.headers), 'env_set': bool(row.env)})
         return item
     return success_response(paginate_queryset(queryset, request, serialize))
@@ -912,18 +1160,27 @@ def ai_resource_save(request, resource):
         return error_response(_('无权限'), 403)
     fields = {'name', 'code', 'description', 'is_active'}
     if model is SkillDefinition:
-        fields |= {'prompt', 'config', 'sort',
+        fields |= {'prompt', 'config', 'sort', 'category', 'version', 'tags',
                    'license', 'compatibility', 'metadata_json', 'allowed_tools'}
     elif model is MCPServer:
-        fields |= {'transport', 'command', 'url', 'headers', 'env', 'timeout'}
+        fields |= {'transport', 'category', 'type', 'cover', 'tools',
+                   'command', 'url', 'headers', 'env', 'timeout'}
     data = {k: body[k] for k in fields if k in body}
     if not data.get('name') or not data.get('code'):
         return error_response(_('名称与标识不能为空'), 400)
-    if model is SkillDefinition:
-        if 'metadata_json' in data and not isinstance(data['metadata_json'], dict):
-            return error_response(_('metadata_json 必须是对象'), 400)
-        # 手工编辑始终标记来源为 manual；SKILL.md 正文仍保存在 prompt。
-        data['source'] = 'manual'
+    try:
+        if model is SkillDefinition:
+            if 'metadata_json' in data and not isinstance(data['metadata_json'], dict):
+                return error_response(_('metadata_json 必须是对象'), 400)
+            if 'tags' in data:
+                data['tags'] = _as_display_list(data['tags'], label=_('tags'))
+            # 手工编辑始终标记来源为 manual；SKILL.md 正文仍保存在 prompt。
+            data['source'] = 'manual'
+        elif model is MCPServer:
+            if 'tools' in data:
+                data['tools'] = _as_tools_list(data['tools'])
+    except ValueError as exc:
+        return error_response(str(exc), 400)
     if pk:
         obj = model.objects.filter(pk=pk).first()
         if not obj:
@@ -932,6 +1189,8 @@ def ai_resource_save(request, resource):
             setattr(obj, k, v)
         obj.save()
     else:
+        if model is SkillDefinition and not data.get('creator'):
+            data['creator'] = str(getattr(request.user, 'username', '') or '')[:100]
         obj = model.objects.create(**data)
     return success_response({'id': obj.pk}, msg=_('保存成功'))
 
@@ -950,6 +1209,103 @@ def ai_resource_delete(request, resource, pk):
     if not deleted:
         return error_response(_('资源不存在'), 404)
     return success_response(msg=_('删除成功'))
+
+
+_MCP_EXPORT_FIELDS = (
+    'name', 'code', 'category', 'type', 'transport', 'command', 'url',
+    'description', 'timeout', 'cover', 'tools', 'is_active',
+)
+
+
+def _serialize_mcp_export(row):
+    """导出配置；凭据只保留是否已配置，避免泄露明文。"""
+    data = {field: getattr(row, field) for field in _MCP_EXPORT_FIELDS}
+    data['tools'] = row.tools if isinstance(row.tools, list) else []
+    data['headers_set'] = bool(row.headers)
+    data['env_set'] = bool(row.env)
+    return data
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('ai_config:view')
+def ai_mcp_export(request):
+    """GET /api/ai/mcp-servers/export/ - 导出 MCP 服务列表。"""
+    if request.method != 'GET':
+        return error_response('Method not allowed', 405)
+    rows = [_serialize_mcp_export(row) for row in MCPServer.objects.all().order_by('code')]
+    return success_response({'list': rows, 'total': len(rows)})
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('ai_config:view')
+def ai_mcp_template(request):
+    """GET /api/ai/mcp-servers/template/ - 返回 MCP 导入模板。"""
+    if request.method != 'GET':
+        return error_response('Method not allowed', 405)
+    template = {
+        'name': '文件系统 MCP', 'code': 'filesystem-mcp',
+        'category': '开发工具', 'type': '官方', 'transport': 'stdio',
+        'command': 'npx -y @modelcontextprotocol/server-filesystem /data',
+        'url': '', 'description': '提供文件系统读写能力',
+        'timeout': 30, 'cover': '📁', 'tools': ['read_file', 'write_file'],
+        'headers_set': False, 'env_set': False, 'is_active': True,
+    }
+    return success_response({'list': [template], 'total': 1})
+
+
+@csrf_exempt
+@api_login_required
+def ai_mcp_import(request):
+    """POST /api/ai/mcp-servers/import/ - 批量导入 MCP 服务配置。"""
+    if request.method != 'POST':
+        return error_response('Method not allowed', 405)
+    if not (has_permission(request.user, 'ai_config:add', request)
+            or has_permission(request.user, 'ai_config:edit', request)):
+        return error_response(_('无权限'), 403)
+
+    from django.db import transaction
+
+    uploaded = request.FILES.get('file')
+    try:
+        if uploaded is not None:
+            if uploaded.size > 5 * 1024 * 1024:
+                raise ValueError(_('导入文件不能超过 5MB'))
+            payload = json.loads(uploaded.read().decode('utf-8'))
+        else:
+            payload = get_request_body(request)
+        rows = payload if isinstance(payload, list) else (payload or {}).get('list', [])
+        if not isinstance(rows, list) or not rows:
+            raise ValueError(_('文件中没有可导入的服务'))
+        if len(rows) > _MCP_IMPORT_LIMIT:
+            raise ValueError(_('单次最多导入 %(limit)s 条') % {'limit': _MCP_IMPORT_LIMIT})
+        normalized = []
+        for row in rows:
+            if not isinstance(row, dict):
+                raise ValueError(_('导入项必须是对象'))
+            name = str(row.get('name') or '').strip()
+            code = str(row.get('code') or '').strip()
+            if not code and name:
+                code = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')[:100]
+            if not name or not code:
+                raise ValueError(_('名称与标识不能为空'))
+            item = {key: row[key] for key in _MCP_EXPORT_FIELDS if key in row}
+            item['name'] = name
+            item['code'] = code
+            if 'tools' in item:
+                item['tools'] = _as_tools_list(item['tools'])
+            normalized.append(item)
+    except (ValueError, TypeError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return error_response(str(exc) or _('导入内容无效'), 400)
+
+    with transaction.atomic():
+        for item in normalized:
+            obj = MCPServer.objects.filter(code=item['code']).first() or MCPServer(code=item['code'])
+            for key, value in item.items():
+                setattr(obj, key, value)
+            obj.save()
+    return success_response({'total': len(normalized)}, msg=_('导入成功'))
 
 
 # ==================== AI 日志分析 ====================

@@ -20,7 +20,12 @@ urlpatterns = [
     # 固定路由必须先于 <str:resource>/，否则会被通用资源路由吞掉。
     path('analyze-log/', views.ai_analyze_log, name='ai_analyze_log'),
     path('skills/import/', views.ai_skill_import, name='ai_skill_import'),
+    path('skills/import-directory/', views.ai_skill_import_directory, name='ai_skill_import_directory'),
     path('skills/<int:pk>/file/', views.ai_skill_file, name='ai_skill_file'),
+    path('skills/<int:pk>/file/manage/', views.ai_skill_file_manage, name='ai_skill_file_manage'),
+    path('mcp-servers/import/', views.ai_mcp_import, name='ai_mcp_import'),
+    path('mcp-servers/export/', views.ai_mcp_export, name='ai_mcp_export'),
+    path('mcp-servers/template/', views.ai_mcp_template, name='ai_mcp_template'),
 
     # 技能 / MCP 客户端（资源范围由后端白名单限制）
     path('<str:resource>/', views.ai_resource_list, name='ai_resource_list'),
