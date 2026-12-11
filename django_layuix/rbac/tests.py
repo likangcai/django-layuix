@@ -13263,3 +13263,20 @@ class MonitorStyleTests(SimpleTestCase):
         ):
             with self.subTest(token=token):
                 self.assertIn(token, common)
+
+
+class PageContainerLayoutTests(SimpleTestCase):
+    """页面容器左右留白与全局规范一致。"""
+
+    def test_narrow_breakpoint_does_not_shrink_container_padding(self):
+        root = Path(__file__).resolve().parents[2]
+        global_css = (root / 'django_layuix' / 'static' / 'layui' / 'css'
+                      / 'admin.css').read_text(encoding='utf-8')
+        self.assertIn('padding: 20px 24px;', global_css)
+
+        for name in ('server.html', 'ai-capabilities.html', 'monitor.html'):
+            with self.subTest(page=name):
+                source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                          / name).read_text(encoding='utf-8')
+                self.assertIn('padding: 20px 24px;', source)
+                self.assertNotIn('.page-container { padding: 16px; }', source)
