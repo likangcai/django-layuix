@@ -202,7 +202,12 @@ async def poll_scheduled_commands(ctx):
         if not _cron_field_matches(weekday, now.weekday()):
             continue
 
-        await sync_to_async(_run_scheduled_command_sync)(row.pk)
+        try:
+            await sync_to_async(_run_scheduled_command_sync)(row.pk)
+        except Exception:
+            # 单个任务失败不得中断同轮后续任务；保留任务 ID 便于定位。
+            logger.exception('执行定时任务 %s 失败，继续本轮后续任务', getattr(row, 'pk', None))
+            continue
 
 
 async def run_scheduled_command(ctx, scheduled_command_id, day_of_month=None, month=None):

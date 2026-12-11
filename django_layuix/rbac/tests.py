@@ -6638,6 +6638,43 @@ class RuntimeGovernanceTests(TestCase):
             [call.args[0] for call in runner.call_args_list], [1, 6]
         )
 
+    def test_poll_scheduled_commands_continues_after_task_failure(self):
+        """单个定时任务失败不得阻断同轮后续任务，异常日志需保留任务 ID。"""
+        import asyncio
+        from datetime import datetime as real_datetime
+
+        from django_layuix.integrations import arq
+        from django_layuix.ops.models import ScheduledCommand
+
+        class FrozenDatetime(real_datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return real_datetime(2026, 12, 11, 9, 30)
+
+        class FakeRow:
+            def __init__(self, pk):
+                self.pk = pk
+                self.cron_expression = '30 9 * * *'
+
+        rows = [FakeRow(101), FakeRow(202)]
+        runner = mock.Mock(side_effect=[RuntimeError('boom'), {'ok': True}])
+        with mock.patch.object(
+            ScheduledCommand.objects, 'filter', return_value=rows
+        ), mock.patch.object(
+            arq, '_run_scheduled_command_sync', runner
+        ), mock.patch.object(
+            arq.logger, 'exception'
+        ) as exception_logger, mock.patch(
+            'datetime.datetime', FrozenDatetime
+        ):
+            asyncio.run(arq.poll_scheduled_commands(None))
+
+        self.assertEqual(
+            [call.args[0] for call in runner.call_args_list], [101, 202]
+        )
+        exception_logger.assert_called_once()
+        self.assertEqual(exception_logger.call_args.args[1], 101)
+
     def test_cron_parser_supports_step_and_ranges(self):
         """ARQ cron 解析支持 */n、区间、列表；前端默认 */5 必须生效。"""
         from django_layuix.integrations.arq import parse_cron_field
@@ -8557,6 +8594,26 @@ class FrontendVisibilityTests(SimpleTestCase):
         self.assertIn("action === 'enable'", page)
         self.assertIn("action === 'disable'", page)
         self.assertIn("@api_permission_required('plugin:view')\ndef plugin_manifest", views)
+
+    def test_plugin_dependency_config_uses_raw_api_get(self):
+        """插件配置读取必须走 raw=true，避免把配置对象误当数组解包。"""
+        page = self._read(self.pages_dir / 'plugin-dependencies.html')
+        self.assertIn('apiGet(configUrl, true)', page)
+        self.assertNotIn('apiGet(configUrl).then', page)
+
+    def test_server_open_log_page_passes_server_id(self):
+        """日志分析入口必须把当前服务器 ID 带入 URL。"""
+        server = self._read(self.pages_dir / 'server.html')
+        self.assertIn('log-analysis.html?server_id=', server)
+        self.assertIn('encodeURIComponent(serverData.id)', server)
+        self.assertNotIn("var url = '/static/layui/pages/log-analysis.html';", server)
+
+    def test_row_more_menu_supports_keyboard_navigation(self):
+        """更多菜单支持方向键与 Home/End 移动焦点。"""
+        common = self._read(self.js_dir / 'common.js')
+        for key in ('ArrowDown', 'ArrowUp', 'Home', 'End'):
+            self.assertIn(key, common)
+        self.assertIn('items[next].focus()', common)
 
     def test_confirm_dialogs_use_admin_visual_language(self):
         """原生 layer.confirm 弹窗与后台统一弹窗视觉对齐。"""
@@ -11270,6 +11327,8 @@ class OpsFullReviewFixTests(TestCase):
         self.assertIn('escapeHtml(data.name)', server)
         self.assertIn('scope_node', server)
         self.assertIn("form.on('submit(serverSubmit)'", server)
+        self.assertIn('log-analysis.html?server_id=', server)
+        self.assertIn('encodeURIComponent(serverData.id)', server)
 
         ops = (pages / 'ops-automation.html').read_text(encoding='utf-8')
         self.assertIn('name="is_active"', ops)
@@ -11560,6 +11619,38 @@ class OpsTerminalTests(TestCase):
         self.assertIsNone(verify_terminal_ticket(ticket))
         cache.clear()
 
+    def test_verify_terminal_ticket_uses_atomic_consume_marker(self):
+        """原子占位失败时第二次校验必须返回 None（一次性语义仍由既有测试覆盖）。"""
+        from django_layuix.ops import terminal_tickets
+
+        data = {
+            'user_id': 7,
+            'server_id': 9,
+            'exp': time.time() + 60,
+            'cols': 80,
+            'rows': 24,
+            'active_role_ids': [],
+        }
+        cache_mock = mock.Mock()
+        cache_mock.get.return_value = data
+        cache_mock.add.side_effect = [True, False]
+        with mock.patch.object(terminal_tickets, 'cache', cache_mock):
+            first = terminal_tickets.verify_terminal_ticket('atomic-ticket')
+            second = terminal_tickets.verify_terminal_ticket('atomic-ticket')
+
+        self.assertEqual(first['server_id'], 9)
+        self.assertIsNone(second)
+        self.assertEqual(cache_mock.add.call_count, 2)
+        consumed_key = (
+            terminal_tickets.TICKET_CACHE_PREFIX + 'atomic-ticket:consumed'
+        )
+        for call in cache_mock.add.call_args_list:
+            self.assertEqual(call.args[0], consumed_key)
+            self.assertEqual(call.args[1], '1')
+        cache_mock.delete.assert_called_once_with(
+            terminal_tickets.TICKET_CACHE_PREFIX + 'atomic-ticket'
+        )
+
     def test_ticket_snapshots_active_role_ids(self):
         from django.core.cache import cache
         from django_layuix.ops.terminal_tickets import (
@@ -11709,3 +11800,28 @@ class OpsTerminalTests(TestCase):
         self.assertIn('echo token=***', command)
         self.assertNotIn('SECRET123', command)
         cache.clear()
+
+
+class RbacSessionMiddlewareTests(TestCase):
+    """会话表未迁移时中间件不应把普通请求变成 500。"""
+
+    def test_unmigrated_session_table_degrades_to_anonymous(self):
+        from unittest import mock
+
+        from django.db.utils import OperationalError
+        from django.http import JsonResponse
+        from django.test import RequestFactory
+        from django.utils.functional import SimpleLazyObject
+
+        from django_layuix.rbac.middleware import RbacSessionMiddleware
+
+        def broken_user():
+            raise OperationalError('no such table: django_session')
+
+        request = RequestFactory().get('/favicon.ico')
+        request.user = SimpleLazyObject(broken_user)
+        middleware = RbacSessionMiddleware(lambda req: JsonResponse({'ok': True}))
+
+        response = middleware(request)
+
+        self.assertEqual(response.status_code, 200)

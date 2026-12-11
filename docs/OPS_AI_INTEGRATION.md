@@ -1,6 +1,6 @@
 ﻿# 运维监控与 AI 能力集成指南
 
-作者：影子（Yingzi）　版本：v2.1　日期：2026-12-11
+作者：影子（Yingzi）　版本：v2.2　日期：2026-12-11
 
 ## 1. 结论（TL;DR）
 
@@ -33,12 +33,12 @@ pip install django-layuix[ai]     # 只装 openai 依赖
 - `ai_analyze_log` 已迁入 `django_layuix.ai.views`，路由为 `/admin/api/ai/analyze-log/`
 - SSH 默认启用严格主机密钥校验（`LAYUIX_OPS_STRICT_HOST_KEY_CHECKING=True`），可通过 `LAYUIX_OPS_KNOWN_HOSTS_FILE` 指定额外 known_hosts；关闭严格校验属于兼容旧环境，不推荐
 - 命令执行日志入库前会对密码、Bearer Token、`token=`、`api_key=` 和私钥块脱敏；危险命令黑名单只作辅助纵深防御，不能替代目标机 sudoers 权限约束
-- ARQ 定时任务支持标准五段 cron：worker 每分钟动态读取启用的任务并按五段表达式判断命中；后台新建/修改任务无需重启 worker（3.1.52+）
+- ARQ 定时任务支持标准五段 cron：worker 每分钟动态读取启用的任务并按五段表达式判断命中；后台新建/修改任务无需重启 worker（3.1.52+）。3.1.54 起单个任务执行异常只记录含任务 ID 的错误日志并跳过，不影响同轮后续任务
 - 默认启用命令白名单，仅允许常见只读运维命令与 `LAYUIX_OPS_ALLOWED_COMMANDS` 中追加的命令；3.1.50 起内置集合进一步收紧，不再默认放行 `curl`/`wget`/`mysql` 等可发起网络访问或数据导出的命令，`docker`/`kubectl`/`systemctl` 仅放行只读子命令（详见 10.3）。白名单模式拒绝管道、`;`、`&`、反引号、`$()` 等 Shell 语法。存量环境可显式设置 `LAYUIX_OPS_COMMAND_WHITELIST=False` 退回黑名单模式，但不推荐
 - 批量执行支持 `request_id` 或 `X-Idempotency-Key` 幂等键；3.1.52 起不再按 10 秒时间桶生成键，同一键在 `LAYUIX_OPS_IDEMPOTENCY_TTL` 内复用首次结果
 - Server、Credential、ScheduledCommand 新增 `version` 乐观锁字段；编辑提交会携带版本，版本过期返回 409，提示刷新后重试
 - `server:terminal` 仅用于连接测试与白名单命令执行；完整交互 Shell 需单独的 `server:terminal_shell`，票据 API 与 WebSocket 均校验该权限（3.1.52+）
-- 后台终端的票据一次性、默认 60 秒有效；旧终端跳转兼容项已移除，3.1.53 起不再保留兼容入口，完整终端由 Channels/Daphne 承载
+- 后台终端的票据一次性、默认 60 秒有效；3.1.54 起核销改为缓存原子占位标记，并发握手仅一个请求能成功消费，防止票据重放；旧终端跳转兼容项已移除，3.1.53 起不再保留兼容入口，完整终端由 Channels/Daphne 承载
 - 【迁移】`ai.0001_initial` 为 state-only 迁移（`SeparateDatabaseAndState`），不执行 DDL
 
 ## 3. AI 能力配置
@@ -167,7 +167,7 @@ export LAYUIX_ARQ_REDIS_URL='redis://127.0.0.1:6379/0'
 arq myproject.arq_worker.WorkerSettings
 ```
 
-`ops.ScheduledCommand` 通过后台配置 cron（5 段）、命令、目标服务器；3.1.52 起 `build_worker_settings()` 只注册一个 arq cron job，**每分钟动态轮询**数据库中的启用任务并按五段表达式判断命中。后台新建/修改任务无需重启 worker；`build_cron_jobs(rows)` 保留 `rows` 参数只为兼容旧调用方，不再生成启动时快照。
+`ops.ScheduledCommand` 通过后台配置 cron（5 段）、命令、目标服务器；3.1.52 起 `build_worker_settings()` 只注册一个 arq cron job，**每分钟动态轮询**数据库中的启用任务并按五段表达式判断命中。后台新建/修改任务无需重启 worker；`build_cron_jobs(rows)` 保留 `rows` 参数只为兼容旧调用方，不再生成启动时快照。3.1.54 起 `poll_scheduled_commands()` 对单个任务执行做异常隔离：捕获异常后记录含任务 ID 的错误日志并继续本轮后续任务，任一任务失败不再中断整轮调度。
 【Cron 支持】遵循**标准 cron 语义**：分钟/小时/星期字段支持 `*`、数字、`*/n`（如 `*/5` 每 5 分钟）、区间 `1-5`、列表 `1,3,5` 及组合 `1-5/2`。星期字段 `0`/`7` 均为周日、`1`~`6` 为周一至周六，内部自动转换为 Python `datetime.weekday()` 编号（0=周一…6=周日）。日/月字段在轮询命中时参与过滤。
 **未启动 worker 时任务不会执行**：这是 ARQ 的架构——Web 界面保存的是**配置**，到点执行命令的是独立后台进程（worker）。必须在项目里建 `arq_worker.py` 并常驻运行 `arq myproject.arq_worker.WorkerSettings`，定时任务才会真正触发。
 
@@ -224,7 +224,7 @@ Daphne 同端口处理页面请求与终端 WebSocket；生产环境放在反向
 
 1. 浏览器先 `POST /admin/api/ops/servers/<id>/terminal-ticket/`（需 `server:terminal_shell` 权限且服务器在数据范围内）申请票据；票据默认 60 秒有效（`LAYUIX_OPS_TERMINAL_TICKET_TTL_SECONDS`，钳制 30–3600）且**一次性消费**，缓存值绑定 `user_id`、`server_id`、`cols`、`rows`、`exp` 与签发票据时的生效角色快照。
 2. 响应只返回 `ticket`、`ws_url` 等字段，不含 `host`、`username`、`password` 或 `private_key`；`LAYUIX_OPS_TERMINAL_WS_BASE_URL` 留空时默认使用当前请求的 host 与协议（HTTP 对应 `ws://`，HTTPS 对应 `wss://`）生成 `ws(s)://<当前主机>/ws/ops/ssh/<server_id>/?ticket=<ticket>`，与页面共用 Daphne 的同一端口；也可用 `LAYUIX_OPS_TERMINAL_WS_BASE_URL` 覆盖基址。
-3. WebSocket 握手缺少 `Origin` 头时直接拒绝（close 1008）；随后 Consumer 消费票据（校验后立即删除缓存键）、恢复角色快照、复核 `server:terminal_shell` 与服务器数据范围。
+3. WebSocket 握手缺少 `Origin` 头时直接拒绝（close 1008）；随后 Consumer 消费票据：3.1.54 起以缓存 `add` 写入 `<cache_key>:consumed` 原子占位（TTL 覆盖票据剩余有效期），成功者才删除原票据键，冲突或缓存异常一律拒绝，防止并发握手重放；之后恢复角色快照、复核 `server:terminal_shell` 与服务器数据范围。
 4. 服务端通过 `Server.get_ssh_client()` / `resolve_credentials()` 解析凭据并建立 SSH 连接；凭据只在服务端解析，前端只收发 Base64 编码的 `input` / `resize` / `output` 消息，无法传入凭据。连接最长存活 `LAYUIX_OPS_TERMINAL_MAX_SECONDS` 秒（默认 3600）。
 5. 审计记录命令 `<interactive shell> | input: ...`，输入 transcript 经脱敏后仅保留最近 4000 字符；输出摘要仍按 `LAYUIX_OPS_AUDIT_OUTPUT_LIMIT` 截断，不写完整票据。
 6. 浏览器终端页使用包内本地 xterm 资源：`/static/layui/lib/xterm/xterm.js`、`xterm.css` 与 `/static/layui/lib/xterm/addon-fit.js`；部署时需确保这些静态文件随 `collectstatic` 发布，无需公网 CDN。

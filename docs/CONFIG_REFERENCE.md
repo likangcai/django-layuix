@@ -1,8 +1,8 @@
 ﻿# 配置项参考
 
-作者：影子（Yingzi）　版本：v1.5　日期：2026-12-11
+作者：影子（Yingzi）　版本：v1.6　日期：2026-12-11
 
-适用版本：django-layuix 3.1.53+
+适用版本：django-layuix 3.1.55+
 
 ## 1. 配置来源与优先级
 
@@ -100,7 +100,7 @@
 | `LAYUIX_OPS_LOG_ALLOWED_DIRS` | `'/var/log,/var/logs,/home,/data/logs,/opt/logs'` | 远程日志查看允许访问的目录白名单，逗号分隔字符串或序列；白名单外的路径与 `../` 穿越被拒绝 | `django_layuix\ops\views.py` |
 | `LAYUIX_OPS_SSH_OUTPUT_LIMIT` | `1048576` | SSH 命令输出总字节上限（钳制 1024–10485760），超出部分截断 | `django_layuix\ops\views.py` |
 | `LAYUIX_OPS_TERMINAL_WS_BASE_URL` | `''` | 自定义 WebSocket 基址（如 `wss://ops.example.com`）；留空时按当前请求的 host 与协议（`ws`/`wss`）拼接 `ws_url`，Daphne 与 HTTP 共用同一端口 | `django_layuix\ops\views.py` |
-| `LAYUIX_OPS_TERMINAL_TICKET_TTL_SECONDS` | `60` | 一次性终端票据有效期（钳制 30–3600），校验后立即消费，缺省回退 `LAYUIX_STREAM_TICKET_TTL_SECONDS` | `django_layuix\ops\views.py` |
+| `LAYUIX_OPS_TERMINAL_TICKET_TTL_SECONDS` | `60` | 一次性终端票据有效期（钳制 30–3600），3.1.54 起校验以缓存原子占位标记核销（仅一个并发握手成功），缺省回退 `LAYUIX_STREAM_TICKET_TTL_SECONDS` | `django_layuix\ops\views.py` |
 | `LAYUIX_OPS_TERMINAL_MAX_SECONDS` | `3600` | 单个终端连接最长存活秒数（钳制 60–86400） | `django_layuix\ops\consumers.py` |
 | `LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS` | `()` | 显式放行的跨域 Origin，逗号分隔字符串或序列；同源按主机名放行，缺少 `Origin` 头直接拒绝 | `django_layuix\ops\terminal_tickets.py` |
 | `LAYUIX_MESSAGE_MAX_CONNECTIONS` | `100` | 推送连接池上限（硬上限 1000） | `django_layuix\rbac\message_push.py` |
@@ -156,7 +156,7 @@ SSH 知名端口 `22`、Fernet 密文前缀、RSA `e=65537`/`2048` 位、HTTP �
 
 - 权限模型：`server:terminal` 只覆盖连接测试、单机/批量白名单命令执行；完整交互 Shell 必须单独持有 `server:terminal_shell`。票据 API 与 WebSocket Consumer 都强制校验 `server:terminal_shell`，不能通过 `server:terminal` 提权。
 - 升级注册：运行 `python manage.py init_menu` 幂等注册 `server:terminal_shell` 按钮权限；已有角色不会自动获得新权限，管理员需在角色授权中重新分配。
-- 票据：默认 60 秒有效且一次性消费；Consumer 校验通过后立即删除缓存键，票据中还携带签发票据时的生效角色快照。
+- 票据：默认 60 秒有效且一次性消费；3.1.54 起 Consumer 校验先以缓存 `add` 写入原子占位标记，成功者才删除原票据键，并发重放直接拒绝；票据中还携带签发票据时的生效角色快照。
 - Origin：WebSocket 握手缺少 `Origin` 头直接拒绝（close 1008）；同源按主机名放行，跨域地址必须列入 `LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS`（完整 scheme + host + port）。
 - 审计：完整终端的审计命令字段记录 `<interactive shell> | input: ...`，输入 transcript 经脱敏后仅保留最近 4000 字符，不落完整票据。
 

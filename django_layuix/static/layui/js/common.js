@@ -1128,12 +1128,30 @@ document.addEventListener('click', function(event) {
 });
 
 document.addEventListener('keydown', function(event) {
-    if (event.key !== 'Escape' && event.keyCode !== 27) return;
     var menu = document.getElementById('uiRowMoreMenu');
     if (!menu || !menu.classList.contains('is-open')) return;
+    var isEscape = event.key === 'Escape' || event.keyCode === 27;
+    if (isEscape) {
+        event.preventDefault();
+        event.stopPropagation();
+        closeRowMoreMenu(menu, true);
+        return;
+    }
+
+    var key = event.key || '';
+    if (key !== 'ArrowDown' && key !== 'ArrowUp' && key !== 'Home' && key !== 'End') return;
+    var items = Array.prototype.slice.call(menu.querySelectorAll('[role="menuitem"]'))
+        .filter(function(item) { return !item.disabled; });
+    if (!items.length) return;
+    var current = items.indexOf(document.activeElement);
+    var next = current;
+    if (key === 'Home') next = 0;
+    else if (key === 'End') next = items.length - 1;
+    else if (key === 'ArrowDown') next = current < 0 ? 0 : (current + 1) % items.length;
+    else next = current <= 0 ? items.length - 1 : current - 1;
     event.preventDefault();
     event.stopPropagation();
-    closeRowMoreMenu(menu, true);
+    items[next].focus();
 });
 
 /**

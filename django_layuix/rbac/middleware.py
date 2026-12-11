@@ -13,6 +13,7 @@ import re
 from urllib.parse import urlsplit
 
 from django.conf import settings
+from django.db.utils import OperationalError, ProgrammingError
 from django.http import JsonResponse
 
 logger = logging.getLogger(__name__)
@@ -364,9 +365,17 @@ class RbacSessionMiddleware:
 
     def __call__(self, request):
         user = getattr(request, 'user', None)
-        if user is not None and getattr(user, 'is_authenticated', False):
+        try:
+            authenticated = user is not None and bool(getattr(user, 'is_authenticated', False))
+        except (OperationalError, ProgrammingError):
+            # 数据库尚未迁移时会话表可能不存在；降级为匿名用户，避免静态资源也返回 500。
+            authenticated = False
+        if authenticated:
             from .engine import ACTIVE_ROLES_SESSION_KEY
-            active_ids = request.session.get(ACTIVE_ROLES_SESSION_KEY)
+            try:
+                active_ids = request.session.get(ACTIVE_ROLES_SESSION_KEY)
+            except (OperationalError, ProgrammingError):
+                active_ids = None
             if active_ids is not None:
                 user._layui_active_role_ids = active_ids
         return self.get_response(request)

@@ -17,6 +17,31 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.55] - 2026-12-11
+
+作者：影子（Yingzi）
+
+### 🩹 未迁移数据库启动保护
+- 🟠 `RbacSessionMiddleware` 在读取会话激活角色时捕获 `OperationalError` / `ProgrammingError`；数据库尚未执行 `migrate` 时降级为匿名用户，避免 `/admin/` 与 `/favicon.ico` 等普通请求因缺少 `django_session` 表而全部返回 500
+- 🟡 README 启动步骤补充：首次运行或新库必须先执行 `python manage.py migrate`，再执行 `python manage.py init_menu`；已有库升级也需先迁移再启动
+
+## [3.1.54] - 2026-12-11
+
+作者：影子（Yingzi）
+
+### 🐞 交互与页面修复
+- 🟠 插件配置弹窗改用 `apiGet(configUrl, true)` 读取后端原始 `data`（`{plugin_key, config, enabled}`），修正此前解包后取不到 `config` 导致已有配置显示为空的问题，打开弹窗可正确回填当前配置
+- 🟠 服务器列表「日志分析」Tab URL 追加 `?server_id=<服务器ID>`，分析页按当前服务器加载，避免从多台服务器跳转时串页
+- 🟡 公共「更多」行菜单补充键盘导航：`ArrowDown` / `ArrowUp` 在可见菜单项间循环移动焦点，`Home` / `End` 跳到首项/末项，`Escape` 仍关闭菜单并归还焦点
+
+### 🔐 终端与调度加固
+- 🟠 终端票据改为原子消费：`verify_terminal_ticket(consume=True)` 先用 `cache.add(<key>:consumed, '1', timeout=剩余有效期+1)` 原子占位，仅一个并发握手能成功核销并删除票据，冲突请求直接拒绝，防止同一票据并发重放；缓存异常时同样拒绝连接
+- 🟠 ARQ 每分钟动态轮询对单任务失败隔离：`_run_scheduled_command_sync` 抛异常时记录含任务 ID 的错误日志并 `continue`，一个任务失败不再中断同轮后续任务
+
+### 📚 文档与版本同步
+- 🟡 静态资源缓存参数与当前版本说明同步到 3.1.54；`OPS_AI_INTEGRATION.md`、`CHANNELS_PERMISSION_GUIDE.md`、`CONFIG_REFERENCE.md`、`README.md` 补充票据原子消费与 ARQ 单任务失败隔离说明，`DOCS_INDEX.md` 当前版本更新
+- 🟡 验证范围：`uv lock --check` 与 TOML / Python 语法检查通过；本轮未执行浏览器 E2E
+
 ## [3.1.53] - 2026-12-11
 
 作者：影子（Yingzi）

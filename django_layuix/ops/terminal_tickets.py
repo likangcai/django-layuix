@@ -100,10 +100,15 @@ def verify_terminal_ticket(ticket, consume=True):
     if expires_at <= time.time():
         return None
     if consume:
+        # cache.add 是原子占位：并发握手中只有一个请求能成功标记消费。
+        consumed_key = '%s:consumed' % cache_key
+        remaining = max(1, int(expires_at - time.time()) + 1)
         try:
+            if not cache.add(consumed_key, '1', timeout=remaining):
+                return None
             cache.delete(cache_key)
         except Exception:
-            # 删除失败时拒绝连接，避免同一票据被重复消费。
+            # 缓存异常时拒绝连接，避免票据在不确定状态下被重复使用。
             return None
     return data
 

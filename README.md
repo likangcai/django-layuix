@@ -227,6 +227,8 @@ python manage.py createsuperuser
 
 #### Step 5: 启动并验证
 
+> 首次启动或换新数据库时，必须先执行 `python manage.py migrate` 创建 `django_session` 等系统表，再执行 `python manage.py init_menu`。未迁移直接访问 `/admin/` 会因缺少会话表无法登录；当前版本中间件已降级为匿名请求，不再让 `/favicon.ico` 等静态资源也返回 500。
+
 ```bash
 # 启动开发服务器（仅验证页面）
 python manage.py runserver
@@ -255,7 +257,7 @@ daphne -b 0.0.0.0 -p 8000 myproject.asgi:application
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.53',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.55',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -372,7 +374,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.53） |
+| `system_version` | 版本号 | 包版本（当前 3.1.55） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -845,7 +847,7 @@ class MyappConfig(AppConfig):
 
 ### 6. 启用后台终端（3.1.52+）
 
-服务器列表的「终端」按钮使用后台内完整交互 Shell：在后台打开新 Tab（`/static/layui/pages/server-terminal.html?id=<服务器ID>`），页面先申请 **60 秒有效且一次性消费**的票据，再连接 WebSocket 服务。主机、端口、用户名、密码与私钥都不进入 URL，凭据只在服务端解析。
+服务器列表的「终端」按钮使用后台内完整交互 Shell：在后台打开新 Tab（`/static/layui/pages/server-terminal.html?id=<服务器ID>`），页面先申请 **60 秒有效且一次性消费**的票据，再连接 WebSocket 服务。3.1.54 起票据消费改为缓存原子标记（`add` 占位 + `delete`），并发握手只有一个请求能成功核销，避免同一票据被重放；主机、端口、用户名、密码与私钥都不进入 URL，凭据只在服务端解析。
 
 权限分两级：
 
@@ -928,7 +930,7 @@ LAYUI_AI_BASE_URL = ''                # API 地址（OpenAI 可留空）
 | SSH 凭据 | `/admin/api/ops/credentials/`、服务器表单 | 密码/私钥 Fernet 加密；`Server.credential_id` 可复用已启用凭据，API 与 Django admin 均可配置；掩码 `******` 表示不修改 |
 | 批量执行 | `POST /admin/api/ops/batch-exec/` | 多主机并发（默认上限 10，可用 `LAYUIX_OPS_BATCH_MAX_WORKERS` 调整），body：`{"server_ids":[1,2],"command":"uptime","timeout":30}`；幂等不再按 10 秒时间桶去重 |
 | 操作审计 | `/admin/api/ops/ssh-logs/`、详情页 | 记录操作人/主机/命令/退出码/耗时/批次；完整终端额外记录脱敏输入 transcript；列表截 200 字符显示，详情返回完整摘要 |
-| 定时任务 | `/admin/api/ops/scheduled-commands/` | cron（5 段）+ 多主机；ARQ worker 每分钟动态轮询数据库，新建/修改任务无需重启 worker |
+| 定时任务 | `/admin/api/ops/scheduled-commands/` | cron（5 段）+ 多主机；ARQ worker 每分钟动态轮询数据库，新建/修改任务无需重启 worker；3.1.54 起单个任务执行异常会记录日志并跳过，不影响同轮后续任务 |
 | 监控平台 | `/admin/api/ops/monitor/list/` | 11 类预置模板、连通性探测、一键跳转 |
 
 配置：
