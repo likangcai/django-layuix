@@ -3628,7 +3628,7 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('limits: [10, 20, 30, 50, 100]', common)
 
         pages = root / 'django_layuix/static/layui/pages'
-        special_pages = {'menu.html'}
+        special_pages = {'menu.html', 'server.html'}
         for page in pages.glob('*.html'):
             source = page.read_text(encoding='utf-8-sig')
             self.assertNotIn('limits: [', source)
@@ -4401,8 +4401,12 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn("label: t('common.add')", menu)
         self.assertIn("title: t('menu.addChild')", menu)
         self.assertNotIn("label: t('menu.addChild')", menu)
-        self.assertIn('class="icon-picker-grid"', menu)
-        self.assertIn('Math.min(520, window.innerHeight - 80)', menu)
+        self.assertIn('LayuiUI.iconPicker({', menu)
+        common = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn('class="ui-icon-item', common)
+        self.assertIn('Math.min(520, window.innerHeight - 80)', common)
         self.assertNotIn('max-height:350px;overflow-y:auto', menu)
         self.assertIn('var isAddChild = !!(menuData && menuData._parentId);', menu)
         self.assertIn("isAddChild ? t('menu.addChild')", menu)
@@ -5471,7 +5475,7 @@ class RuntimeGovernanceTests(TestCase):
         readme = (root / 'README.md').read_text(encoding='utf-8-sig')
         self.assertIn('JSON 声明菜单', readme)
         self.assertIn('example/menus.json', readme)
-        self.assertNotIn('PyYAML', readme)
+        self.assertNotIn('menus.yaml', readme)
         guide = (root / 'docs/MENU_EXTENSION_GUIDE.md').read_text(encoding='utf-8-sig')
         self.assertIn('load_declarative_menus', guide)
         self.assertIn('register_menus(menus_data=data[\'menus\'], buttons_data=data[\'buttons\'])', guide)
@@ -6022,10 +6026,10 @@ class RuntimeGovernanceTests(TestCase):
         ).read_text(encoding='utf-8-sig')
         self.assertEqual(init_source.count('layui-icon-rank'), 1)
         self.assertIn("'layui-icon-rank': 'layui-icon-senior'", init_source)
-        menu_page = (root / 'django_layuix/static/layui/pages/menu.html').read_text(
+        common = (root / 'django_layuix/static/layui/js/common.js').read_text(
             encoding='utf-8-sig'
         )
-        self.assertIn("'layui-icon-senior'", menu_page)
+        self.assertIn("'layui-icon-senior'", common)
 
     def test_tree_table_options_include_async_defaults(self):
         root = Path(__file__).resolve().parents[2]
@@ -10674,7 +10678,8 @@ class PageI18nRegressionTests(TestCase):
         self.assertIn("{{ t('monitor.initPresets') }}", monitor)
         self.assertIn('layui-btn-normal', monitor)
         self.assertIn('layui-btn-warm', monitor)
-        self.assertNotIn('monitor-toolbar', monitor)
+        self.assertIn('monitor-toolbar-filters', monitor)
+        self.assertIn('monitor-toolbar-actions', monitor)
 
     def test_ops_automation_page_uses_standard_card_toolbar(self):
         pages_dir = Path(__file__).resolve().parents[1] / 'static' / 'layui' / 'pages'
@@ -10822,7 +10827,9 @@ class OpsReviewRegressionTests(TestCase):
                 self.assertIn('data-admin.css', source)
         server = (pages / 'server.html').read_text(encoding='utf-8')
         self.assertIn('data-permission="server:add"', server)
-        self.assertIn('data-permission="server:terminal"', server)
+        # 完整终端已迁到独立页面，工作台只保留入口，不再直接暴露 terminal 按钮。
+        terminal = (pages / 'server-terminal.html').read_text(encoding='utf-8')
+        self.assertIn('server:terminal_shell', terminal)
         self.assertIn("t('common.confirmDelete')", server)
         # 运维自动化旧入口只做跳转，不加载业务组件。
         ops = (pages / 'ops-automation.html').read_text(encoding='utf-8')
@@ -13258,8 +13265,8 @@ class MonitorStyleTests(SimpleTestCase):
             'var LAYUI_ICON_NAMES = [',
             'function openStandardIconPicker(options)',
             'iconPicker: openStandardIconPicker',
-            'monitorIconSearchInput',
-            'monitorIconGrid',
+            'uiIconSearchInput',
+            'uiIconGrid',
         ):
             with self.subTest(token=token):
                 self.assertIn(token, common)
@@ -13280,3 +13287,57 @@ class PageContainerLayoutTests(SimpleTestCase):
                           / name).read_text(encoding='utf-8')
                 self.assertIn('padding: 20px 24px;', source)
                 self.assertNotIn('.page-container { padding: 16px; }', source)
+
+
+class IconPickerSharingTests(SimpleTestCase):
+    """菜单管理与监控平台复用同一图标选择器。"""
+
+    def test_pages_use_shared_icon_picker(self):
+        root = Path(__file__).resolve().parents[2]
+        pages = root / 'django_layuix' / 'static' / 'layui' / 'pages'
+        for name in ('menu.html', 'monitor.html'):
+            with self.subTest(page=name):
+                source = (pages / name).read_text(encoding='utf-8')
+                self.assertIn('LayuiUI.iconPicker({', source)
+                self.assertIn('ui-icon-field', source)
+        menu = (pages / 'menu.html').read_text(encoding='utf-8')
+        self.assertNotIn('function openIconPicker(', menu)
+        self.assertNotIn('id="iconPickerTpl"', menu)
+
+        css = (root / 'django_layuix' / 'static' / 'layui' / 'css'
+               / 'admin.css').read_text(encoding='utf-8')
+        for token in ('.ui-icon-grid', '.ui-icon-item', '.ui-icon-empty'):
+            with self.subTest(token=token):
+                self.assertIn(token, css)
+
+
+class PackagingPreflightTests(SimpleTestCase):
+    """发布打包预检脚本与文档契约。"""
+
+    def test_packaging_script_and_docs(self):
+        root = Path(__file__).resolve().parents[2]
+        script = (root / 'scripts' / 'verify_package.py').read_text(encoding='utf-8')
+        for token in (
+            '@Author    : 影子（Yingzi）',
+            'def read_version()',
+            'def check_sdist(',
+            'def check_wheel(',
+            'License-Expression',
+            'WHEEL_REQUIRED',
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, script)
+
+        release = (root / 'docs' / 'RELEASE_GUIDE.md').read_text(encoding='utf-8')
+        self.assertIn('作者：影子（Yingzi）', release)
+        self.assertIn('python scripts/verify_package.py', release)
+        self.assertIn('Tag 前本地预检', release)
+
+        scripts_readme = (root / 'scripts' / 'README.md').read_text(encoding='utf-8')
+        self.assertIn('作者：影子（Yingzi）', scripts_readme)
+        self.assertIn('verify_package.py', scripts_readme)
+
+        pyproject = (root / 'pyproject.toml').read_text(encoding='utf-8')
+        self.assertIn('license = "MIT"', pyproject)
+        self.assertIn('license-files = ["LICENSE"]', pyproject)
+        self.assertNotIn('License :: OSI Approved :: MIT License', pyproject)

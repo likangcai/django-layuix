@@ -1,6 +1,6 @@
 # 发布流程说明
 
-版本：v1.96　适用：GitHub Actions
+作者：影子（Yingzi）　版本：v1.99　适用：GitHub Actions
 
 ## 1. 结论
 
@@ -9,6 +9,15 @@
 3. 本地手动 `twine upload`；正常发布由 Tag 流程完成，发布前会校验 Tag、`pyproject.toml` 与包内 `__version__` 三者一致。
 
 工作流文件：`.github/workflows/release.yml`
+
+### 打 Tag 前本地预检（必须）
+
+```bash
+python scripts/verify_package.py
+python scripts/verify_package.py --tag v<X.Y.Z>
+```
+
+预检会校验 `pyproject.toml` 与包内 `__version__`、可选 Tag 版本、sdist/wheel 构建结果、`METADATA`、静态资源缓存参数及关键文件（页面、模板、迁移、种子数据、设置模板）。脚本优先使用 `uv build`，未安装 `uv` 时回退到 `python -m build`；不会推送 Git，也不会上传 PyPI。只有本地预检 PASS 后才建议打 Tag。
 
 ## 2. 触发方式
 

@@ -2587,6 +2587,31 @@ a:hover {
     color: var(--text-primary);
 }
 
+/* 公共图标选择器：菜单管理、监控平台等弹窗复用 */
+.ui-icon-field { display: flex; align-items: center; gap: 8px; }
+.ui-icon-field .layui-input { flex: 1 1 auto; min-width: 0; }
+.ui-icon-preview {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 32px; height: 32px; flex: 0 0 32px;
+    border: 1px solid var(--border-color); border-radius: 6px;
+    color: var(--primary-color); font-size: 18px;
+}
+.ui-icon-picker { padding: 4px 2px; }
+.ui-icon-search { width: 100%; }
+.ui-icon-grid {
+    display: grid; grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 8px; max-height: 400px; margin-top: 12px; overflow-y: auto;
+}
+.ui-icon-item {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    height: 50px; padding: 0; border: 1px solid var(--border-color); border-radius: 6px;
+    background: var(--card-bg); color: var(--text-secondary); font-size: 24px; cursor: pointer;
+}
+.ui-icon-item:hover, .ui-icon-item:focus-visible { border-color: var(--primary-color); color: var(--primary-color); }
+.ui-icon-item--active { border-color: var(--primary-color); color: var(--primary-color); background: var(--primary-light); }
+.ui-icon-empty { grid-column: 1 / -1; padding: 24px; text-align: center; color: var(--text-muted); }
+@media (max-width: 720px) { .ui-icon-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+
 .page-container .page-header,
 .log-container .page-header,
 .dashboard-container .page-header,

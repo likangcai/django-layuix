@@ -1095,6 +1095,9 @@ def _resource_list_response(model, request):
     if source and model is SkillDefinition:
         queryset = queryset.filter(source=source)
 
+    def safe_text(value):
+        return value if isinstance(value, str) else ''
+
     def serialize(row):
         item = {
             'id': row.pk, 'name': row.name, 'code': row.code,
@@ -1111,10 +1114,10 @@ def _resource_list_response(model, request):
                 'metadata': row.metadata_json if isinstance(row.metadata_json, dict) else {},
                 'allowed_tools': row.allowed_tools,
                 'source': row.source,
-                'category': row.category,
-                'version': row.version,
+                'category': safe_text(row.category),
+                'version': safe_text(row.version),
                 'tags': row.tags if isinstance(row.tags, list) else [],
-                'creator': row.creator,
+                'creator': safe_text(row.creator),
                 'files': sorted(files.keys()),
                 'file_count': len(files),
             })
@@ -1122,8 +1125,9 @@ def _resource_list_response(model, request):
             # headers/env 常含 Authorization、API Key 等凭据，只回显是否已配置。
             item.update({'transport': row.transport, 'command': row.command,
                          'url': row.url, 'timeout': row.timeout,
-                         'category': row.category, 'type': row.type,
-                         'cover': row.cover,
+                         'category': safe_text(row.category),
+                         'type': safe_text(row.type),
+                         'cover': safe_text(row.cover),
                          'tools': row.tools if isinstance(row.tools, list) else [],
                          'tool_count': len(row.tools) if isinstance(row.tools, list) else 0,
                          'headers_set': bool(row.headers), 'env_set': bool(row.env)})

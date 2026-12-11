@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+# -----------------------------
+# @Author    : 影子（Yingzi）
+# @FileName  : verify_package.py
+# -----------------------------
+"""本地打包预检：版本一致性、构建、产物内容与元数据校验。
+
+用法：
+    python scripts/verify_package.py
+    python scripts/verify_package.py --tag v3.1.74
+    python scripts/verify_package.py --no-build
+
+脚本不会推送 Git，也不会上传 PyPI；仅用于 Tag 前本地验收。
+"""
+import argparse
+import email.parser
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PYPROJECT = ROOT / "pyproject.toml"
+INIT_FILE = ROOT / "django_layuix" / "__init__.py"
+
+WHEEL_REQUIRED = {
+    "django_layuix/__init__.py",
+    "django_layuix/apps.py",
+    "django_layuix/urls.py",
+    "django_layuix/static/layui/pages/server.html",
+    "django_layuix/static/layui/pages/ai-capabilities.html",
+    "django_layuix/static/layui/pages/monitor.html",
+    "django_layuix/static/layui/js/common.js",
+    "django_layuix/static/layui/css/admin.css",
+    "django_layuix/templates/admin/index.html",
+    "django_layuix/ai/migrations/0006_skill_package_fields.py",
+    "django_layuix/ai/migrations/0007_skill_mcp_market_fields.py",
+    "django_layuix/rbac/migrations/0021_remove_ops_automation_menu.py",
+    "django_layuix/rbac/data/china_regions.json",
+    "django_layuix/settings_templates/settings_all.py",
+}
+
+SDIST_REQUIRED = {
+    "MANIFEST.in",
+    "README.md",
+    "LICENSE",
+    "pyproject.toml",
+    "scripts/README.md",
+    "scripts/update_regions_from_mca.py",
+    "scripts/verify_package.py",
+    "django_layuix/static/layui/pages/server.html",
+    "django_layuix/templates/admin/index.html",
+}
+
+CACHE_FILES = (
+    "django_layuix/static/layui/pages/server.html",
+    "django_layuix/static/layui/pages/ai-capabilities.html",
+    "django_layuix/static/layui/pages/monitor.html",
+)
+
+
+def fail(message):
+    raise SystemExit("FAIL: %s" % message)
+
+
+def read_version():
+    pyproject = PYPROJECT.read_text(encoding="utf-8")
+    package = INIT_FILE.read_text(encoding="utf-8")
+    py_match = re.search(r'^version\s*=\s*"([^"]+)"', pyproject, flags=re.M)
+    pkg_match = re.search(r"__version__\s*=\s*'([^']+)'", package)
+    if not py_match:
+        fail("pyproject.toml 缺少 [project].version")
+    if not pkg_match:
+        fail("django_layuix/__init__.py 缺少 __version__")
+    version = py_match.group(1)
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        fail("版本号必须为 X.Y.Z：%s" % version)
+    if version != pkg_match.group(1):
+        fail("版本不一致：pyproject=%s package=%s" % (version, pkg_match.group(1)))
+    return version
+
+
+def run_build(out_dir):
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if shutil.which("uv"):
+        command = ["uv", "build", "--out-dir", str(out_dir)]
+    else:
+        command = [sys.executable, "-m", "build", "--outdir", str(out_dir)]
+    print("BUILD:", " ".join(command))
+    subprocess.run(command, cwd=ROOT, check=True)
+
+
+def check_sdist(path, version):
+    prefix = "django_layuix-%s/" % version
+    with tarfile.open(path, "r:gz") as archive:
+        names = set(archive.getnames())
+    missing = sorted(name for name in SDIST_REQUIRED if prefix + name not in names)
+    if missing:
+        fail("sdist 缺少文件：%s" % ", ".join(missing))
+    print("OK: sdist 关键文件齐全（%d 项）" % len(SDIST_REQUIRED))
+
+
+def check_wheel(path, version):
+    with zipfile.ZipFile(path) as archive:
+        names = set(archive.namelist())
+        missing = sorted(name for name in WHEEL_REQUIRED if name not in names)
+        if missing:
+            fail("wheel 缺少文件：%s" % ", ".join(missing))
+        metadata_name = next(
+            (name for name in names if name.endswith(".dist-info/METADATA")), None
+        )
+        if not metadata_name:
+            fail("wheel 缺少 METADATA")
+        metadata = email.parser.Parser().parsestr(
+            archive.read(metadata_name).decode("utf-8")
+        )
+        if metadata.get("Name", "").lower() != "django-layuix":
+            fail("wheel 元数据 Name 不正确：%s" % metadata.get("Name"))
+        if metadata.get("Version") != version:
+            fail("wheel 元数据 Version 不正确：%s" % metadata.get("Version"))
+        if metadata.get("License-Expression") != "MIT":
+            fail("wheel 元数据 License-Expression 不正确：%s"
+                 % metadata.get("License-Expression"))
+        for name in CACHE_FILES:
+            text = archive.read(name).decode("utf-8")
+            if "?v=%s" % version not in text:
+                fail("%s 静态缓存版本不是 %s" % (name, version))
+    print("OK: wheel 关键文件、版本与静态缓存参数齐全（%d 项）" % len(WHEEL_REQUIRED))
+
+
+def main():
+    parser = argparse.ArgumentParser(description="django-layuix 本地打包预检")
+    parser.add_argument("--out-dir", default="dist", help="构建输出目录，默认 dist")
+    parser.add_argument("--tag", help="可选：校验 Git Tag 与版本一致，如 v3.1.72")
+    parser.add_argument("--no-build", action="store_true", help="只检查已有产物")
+    args = parser.parse_args()
+
+    version = read_version()
+    print("OK: pyproject 与包内版本一致：%s" % version)
+    if args.tag:
+        tag = args.tag[1:] if args.tag.startswith("v") else args.tag
+        if tag != version:
+            fail("Tag %s 与版本 %s 不一致" % (args.tag, version))
+        print("OK: Tag 与版本一致：%s" % args.tag)
+
+    out_dir = (ROOT / args.out_dir).resolve()
+    if not args.no_build:
+        run_build(out_dir)
+
+    sdist = out_dir / ("django_layuix-%s.tar.gz" % version)
+    wheel = out_dir / ("django_layuix-%s-py3-none-any.whl" % version)
+    for path in (sdist, wheel):
+        if not path.is_file():
+            fail("缺少构建产物：%s" % path)
+    check_sdist(sdist, version)
+    check_wheel(wheel, version)
+    print("PASS: 本地打包预检通过，可继续提交 Tag。")
+
+
+if __name__ == "__main__":
+    main()

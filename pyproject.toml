@@ -4,10 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "django-layuix"
-version = "3.1.71"
+version = "3.1.74"
 description = "基于 Layui 的 Django Admin 主题：基础安装包含权限管理、组织人事、数据管理与 Dashboard（仪表盘），可选运维与 AI 扩展"
 readme = "README.md"
-license = {file = "LICENSE"}
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.9"
 authors = [
     {name = "Yingzi", email = "yingzilkq@163.com"},
@@ -23,7 +24,6 @@ classifiers = [
     "Framework :: Django :: 6.0",
     "Framework :: Django :: 6.1",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.9",

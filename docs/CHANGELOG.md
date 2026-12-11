@@ -17,6 +17,35 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.74] - 2026-12-11
+
+作者：影子（Yingzi）
+
+### 🐛 全量回归修复
+- 🟠 修复 MCP 列表序列化在测试替身/非字符串字段下抛出 `Mock is not JSON serializable` 的问题，分类/类型/封面/创建人统一安全转字符串
+- 🟢 补齐 Skill ZIP、URL/目录导入与 MCP 批量导入相关 52 条英文翻译并重新生成 `django.mo`，消除 i18n 完整性失败
+- 🟡 更新过时的静态契约断言：公共图标选择器、监控平台工具栏、终端权限迁移、分页特例与 README 中 PyYAML 依赖说明
+- 🟡 静态资源缓存版本同步到 3.1.74
+
+## [3.1.73] - 2026-12-11
+
+作者：影子（Yingzi）
+
+### 🧩 图标选择器共用
+- 🟢 菜单管理改用公共 `LayuiUI.iconPicker`，删除本地重复图标清单与选择弹窗；监控平台与菜单管理共用同一套搜索式图标选择交互
+- 🟢 图标选择器样式抽到全局 `admin.css`，使用 `ui-icon-*` 通用类名，避免页面局部样式分叉
+- 🟡 新增 `IconPickerSharingTests`，固化两页复用公共选择器且菜单本地实现已移除
+
+## [3.1.72] - 2026-12-11
+
+作者：影子（Yingzi）
+
+### 📦 发布打包预检
+- 🟢 新增 `scripts/verify_package.py`：校验 pyproject/包版本/Tag 一致，构建 sdist+wheel，检查 METADATA、静态缓存参数与关键文件（页面、模板、迁移、种子数据、设置模板）
+- 🟢 `pyproject.toml` 许可证元数据改为 SPDX `license = "MIT"` + `license-files`，移除已弃用的 license classifier，消除 setuptools 构建警告
+- 🟡 `docs/RELEASE_GUIDE.md` 增加打 Tag 前本地预检步骤；`scripts/README.md` 补充打包预检说明；作者署名统一为影子（Yingzi）
+- 🟡 静态资源缓存版本与发布文档版本同步到 3.1.72
+
 ## [3.1.71] - 2026-12-11
 
 作者：影子（Yingzi）

@@ -1959,10 +1959,10 @@ function openStandardIconPicker(options) {
     var layer = api && api.layer;
     var $ = (api && api.$) || window.jQuery;
     if (!layer || !$) return null;
-    var content = '<div class="monitor-icon-picker">'
-        + '<input type="search" id="monitorIconSearchInput" class="layui-input"'
+    var content = '<div class="ui-icon-picker">'
+        + '<input type="search" id="uiIconSearchInput" class="layui-input ui-icon-search"'
         + ' placeholder="搜索图标名称，如 website" autocomplete="off" aria-label="搜索图标">'
-        + '<div id="monitorIconGrid" class="monitor-icon-grid"></div></div>';
+        + '<div id="uiIconGrid" class="ui-icon-grid"></div></div>';
     var height = Math.min(520, window.innerHeight - 80);
     var index = openStandardDialog({
         type: 1,
@@ -1979,20 +1979,20 @@ function openStandardIconPicker(options) {
                     ? LAYUI_ICON_NAMES.filter(function(icon) { return icon.indexOf(word) > -1; })
                     : LAYUI_ICON_NAMES;
                 var html = filtered.map(function(icon) {
-                    return '<button type="button" class="monitor-icon-item'
-                        + (icon === settings.value ? ' monitor-icon-item--active' : '')
+                    return '<button type="button" class="ui-icon-item'
+                        + (icon === settings.value ? ' ui-icon-item--active' : '')
                         + '" data-icon="' + escapeHtml(icon) + '" title="' + escapeHtml(icon) + '">'
                         + '<i class="layui-icon ' + escapeHtml(icon) + '"></i></button>';
                 }).join('');
-                $root.find('#monitorIconGrid').html(
-                    html || '<div class="monitor-icon-empty">未找到匹配图标</div>'
+                $root.find('#uiIconGrid').html(
+                    html || '<div class="ui-icon-empty">未找到匹配图标</div>'
                 );
             }
             renderIcons('');
-            $root.find('#monitorIconSearchInput').on('input', function() {
+            $root.find('#uiIconSearchInput').on('input', function() {
                 renderIcons($(this).val());
             });
-            $root.on('click', '.monitor-icon-item', function() {
+            $root.on('click', '.ui-icon-item', function() {
                 var icon = $(this).data('icon');
                 if (typeof settings.onSelect === 'function') settings.onSelect(icon);
                 layer.close(index);

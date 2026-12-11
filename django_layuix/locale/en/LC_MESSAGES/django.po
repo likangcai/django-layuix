@@ -1038,3 +1038,159 @@ msgstr "Base URL must not point to a cloud metadata address"
 
 msgid "未启用的配置不能设为默认"
 msgstr "Inactive configuration cannot be set as default"
+
+msgid "%(label)s 必须是数组或逗号分隔字符串"
+msgstr "%(label)s must be an array or a comma-separated string"
+
+msgid "SKILL.md allowed-tools 必须是不超过 500 字符的字符串"
+msgstr "SKILL.md allowed-tools must be a string of at most 500 characters"
+
+msgid "SKILL.md compatibility 必须是不超过 500 字符的字符串"
+msgstr "SKILL.md compatibility must be a string of at most 500 characters"
+
+msgid "SKILL.md description 必须为 1-1024 字符"
+msgstr "SKILL.md description must be 1-1024 characters"
+
+msgid "SKILL.md frontmatter 必须是映射"
+msgstr "SKILL.md frontmatter must be a mapping"
+
+msgid "SKILL.md frontmatter 无效：%(error)s"
+msgstr "Invalid SKILL.md frontmatter: %(error)s"
+
+msgid "SKILL.md frontmatter 未闭合"
+msgstr "SKILL.md frontmatter is not closed"
+
+msgid "SKILL.md license 必须是不超过 200 字符的字符串"
+msgstr "SKILL.md license must be a string of at most 200 characters"
+
+msgid "SKILL.md metadata 必须是字符串到字符串的映射"
+msgstr "SKILL.md metadata must be a mapping of strings to strings"
+
+msgid "SKILL.md name 必须为 1-64 位小写字母、数字或连字符，且不能首尾或连续使用连字符"
+msgstr "SKILL.md name must be 1-64 lowercase letters, digits or hyphens, without leading, trailing or consecutive hyphens"
+
+msgid "SKILL.md 必须为 UTF-8 文本"
+msgstr "SKILL.md must be UTF-8 text"
+
+msgid "SKILL.md 缺少 frontmatter"
+msgstr "SKILL.md is missing frontmatter"
+
+msgid "URL 必须指向 .zip 文件"
+msgstr "URL must point to a .zip file"
+
+msgid "YAML 存在重复键"
+msgstr "YAML contains duplicate keys"
+
+msgid "YAML 键必须为标量"
+msgstr "YAML keys must be scalars"
+
+msgid "ZIP 包含空路径"
+msgstr "ZIP contains an empty path"
+
+msgid "ZIP 包含非法路径"
+msgstr "ZIP contains an illegal path"
+
+msgid "ZIP 单文件不能超过 2MB"
+msgstr "A single ZIP file cannot exceed 2MB"
+
+msgid "ZIP 文件不能超过 10MB"
+msgstr "ZIP file cannot exceed 10MB"
+
+msgid "ZIP 最多包含 200 个文件"
+msgstr "ZIP cannot contain more than 200 files"
+
+msgid "ZIP 缺少 <根目录>/SKILL.md"
+msgstr "ZIP is missing <root>/SKILL.md"
+
+msgid "ZIP 解压后总大小不能超过 20MB"
+msgstr "Extracted ZIP content cannot exceed 20MB"
+
+msgid "ZIP 顶层只能包含目录，文件必须位于唯一根目录下"
+msgstr "ZIP top level can only contain directories; files must be under a single root directory"
+
+msgid "ZIP 顶层必须只有一个目录"
+msgstr "ZIP top level must contain exactly one directory"
+
+msgid "ZIP 顶层目录名必须与 SKILL.md 的 name 一致"
+msgstr "ZIP top-level directory name must match the name in SKILL.md"
+
+msgid "metadata_json 必须是对象"
+msgstr "metadata_json must be an object"
+
+msgid "tools 必须是数组"
+msgstr "tools must be an array"
+
+msgid "tools 最多包含 %(limit)s 项"
+msgstr "tools cannot contain more than %(limit)s items"
+
+msgid "仅支持 .zip 文件"
+msgstr "Only .zip files are supported"
+
+msgid "单个文件不能超过 2MB"
+msgstr "A single file cannot exceed 2MB"
+
+msgid "单次最多导入 %(limit)s 条"
+msgstr "At most %(limit)s items can be imported at once"
+
+msgid "字段"
+msgstr "Field"
+
+msgid "导入内容无效"
+msgstr "Invalid import content"
+
+msgid "导入文件不能超过 5MB"
+msgstr "Import file cannot exceed 5MB"
+
+msgid "导入项必须是对象"
+msgstr "Each import item must be an object"
+
+msgid "技能不存在"
+msgstr "Skill not found"
+
+msgid "技能包总大小不能超过 20MB"
+msgstr "Skill package total size cannot exceed 20MB"
+
+msgid "技能导入成功"
+msgstr "Skill imported successfully"
+
+msgid "技能目录导入成功"
+msgstr "Skill directory imported successfully"
+
+msgid "文件不存在"
+msgstr "File not found"
+
+msgid "文件中没有可导入的服务"
+msgstr "No importable service found in file"
+
+msgid "文件保存成功"
+msgstr "File saved successfully"
+
+msgid "文件内容无效"
+msgstr "Invalid file content"
+
+msgid "文件删除成功"
+msgstr "File deleted successfully"
+
+msgid "文件路径与文件数量不一致"
+msgstr "The number of file paths and files does not match"
+
+msgid "文件路径无效"
+msgstr "Invalid file path"
+
+msgid "无效的 ZIP 文件"
+msgstr "Invalid ZIP file"
+
+msgid "目录包含非法路径"
+msgstr "Directory contains an illegal path"
+
+msgid "目录名必须与 SKILL.md 的 name 一致"
+msgstr "Directory name must match the name in SKILL.md"
+
+msgid "缺少 ZIP 文件字段 file 或 URL 字段 url"
+msgstr "Missing ZIP file field file or URL field url"
+
+msgid "缺少目录文件"
+msgstr "Missing directory files"
+
+msgid "远程技能包下载失败：%(error)s"
+msgstr "Failed to download remote skill package: %(error)s"
