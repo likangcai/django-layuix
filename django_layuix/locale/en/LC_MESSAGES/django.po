@@ -1194,3 +1194,9 @@ msgstr "Missing directory files"
 
 msgid "远程技能包下载失败：%(error)s"
 msgstr "Failed to download remote skill package: %(error)s"
+
+msgid "%(label)s 必须是布尔值"
+msgstr "%(label)s must be a boolean"
+
+msgid "timeout 必须为正整数秒"
+msgstr "timeout must be a positive integer number of seconds"

@@ -31,11 +31,8 @@ def backfill_display_fields(apps, schema_editor):
         if updates:
             skill.save(update_fields=updates)
 
-    MCPServer = apps.get_model('django_layuix_ai', 'MCPServer')
-    for server in MCPServer.objects.all().iterator():
-        if not server.type and server.transport:
-            server.type = server.transport
-            server.save(update_fields=['type'])
+    # MCPServer.type 表示官方/社区/自定义服务类型，不能回填 transport；
+    # 留空让前端按 transport 显示“STDIO 命令型/HTTP/SSE 服务型”。
 
 
 def noop_reverse(apps, schema_editor):

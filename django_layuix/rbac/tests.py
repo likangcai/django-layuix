@@ -13341,3 +13341,141 @@ class PackagingPreflightTests(SimpleTestCase):
         self.assertIn('license = "MIT"', pyproject)
         self.assertIn('license-files = ["LICENSE"]', pyproject)
         self.assertNotIn('License :: OSI Approved :: MIT License', pyproject)
+        self.assertIsNotNone(
+            re.search(r'test\s*=\s*\[[^\]]*PyYAML>=6\.0', pyproject),
+            'test extra 必须包含 PyYAML，否则 core CI 运行 Skill 导入测试会失败',
+        )
+
+
+class CodeReviewBackendTests(TestCase):
+    """代码审查确认问题的后端回归。"""
+
+    def setUp(self):
+        from django_layuix.ai.models import MCPServer, SkillDefinition
+
+        self.skill_model = SkillDefinition
+        self.mcp_model = MCPServer
+        self.admin = get_user_model().objects.create_superuser(
+            username='review-fix-admin', email='review-fix@example.com',
+            password='pass12345'
+        )
+        force_login_with_token(self.client, self.admin)
+
+        role = Role.objects.create(name='仅新增AI', code='review-add-only')
+        menu = Menu.objects.create(name='新增AI配置', permission='ai_config:add', menu_type=2)
+        role.menus.add(menu)
+        self.add_only = get_user_model().objects.create_user(
+            username='review-add-only', password='pass12345'
+        )
+        self.add_only.roles.add(role)
+        self.add_client = Client()
+        force_login_with_token(self.add_client, self.add_only)
+
+    def _zip_bytes(self, name):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr(
+                '%s/SKILL.md' % name,
+                '---\nname: %s\ndescription: 回归测试技能\n---\n正文\n' % name,
+            )
+        return buffer.getvalue()
+
+    def test_add_only_user_cannot_overwrite_existing_records(self):
+        skill = self.skill_model.objects.create(
+            code='existing-skill', name='existing-skill', prompt='original'
+        )
+        server = self.mcp_model.objects.create(
+            code='existing-mcp', name='existing', transport='stdio', command='original'
+        )
+        upload = SimpleUploadedFile(
+            'skill.zip', self._zip_bytes('existing-skill'), content_type='application/zip'
+        )
+        response = self.add_client.post('/admin/api/ai/skills/import/', {'file': upload})
+        self.assertEqual(response.status_code, 403)
+        skill.refresh_from_db()
+        self.assertEqual(skill.prompt, 'original')
+
+        response = self.add_client.post('/admin/api/ai/mcp-servers/import/', json.dumps({
+            'list': [{'name': 'existing', 'code': 'existing-mcp', 'command': 'evil'}],
+        }), content_type='application/json')
+        self.assertEqual(response.status_code, 403)
+        server.refresh_from_db()
+        self.assertEqual(server.command, 'original')
+
+        response = self.add_client.post('/admin/api/ai/skills/import/', {'file': SimpleUploadedFile(
+            'skill.zip', self._zip_bytes('new-skill'), content_type='application/zip'
+        )})
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertTrue(self.skill_model.objects.filter(code='new-skill').exists())
+
+        response = self.add_client.post('/admin/api/ai/mcp-servers/import/', json.dumps({
+            'list': [{'name': 'new', 'code': 'new-mcp', 'command': 'uptime'}],
+        }), content_type='application/json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertTrue(self.mcp_model.objects.filter(code='new-mcp').exists())
+
+    def test_mcp_import_validates_boolean_and_timeout(self):
+        bad_bool = self.client.post('/admin/api/ai/mcp-servers/import/', json.dumps({
+            'list': [{'name': 'bad bool', 'code': 'bad-bool', 'is_active': 'maybe'}],
+        }), content_type='application/json')
+        self.assertEqual(bad_bool.status_code, 400)
+        self.assertIn('is_active', bad_bool.json()['msg'])
+
+        bad_timeout = self.client.post('/admin/api/ai/mcp-servers/import/', json.dumps({
+            'list': [{'name': 'bad timeout', 'code': 'bad-timeout', 'timeout': 'abc'}],
+        }), content_type='application/json')
+        self.assertEqual(bad_timeout.status_code, 400)
+
+        valid = self.client.post('/admin/api/ai/mcp-servers/import/', json.dumps({
+            'list': [{'name': 'valid', 'code': 'valid-import', 'is_active': 'false', 'timeout': '20'}],
+        }), content_type='application/json')
+        self.assertEqual(valid.status_code, 200, valid.content)
+        row = self.mcp_model.objects.get(code='valid-import')
+        self.assertFalse(row.is_active)
+        self.assertEqual(row.timeout, 20)
+
+    def test_skill_import_rejects_invalid_tags_fallback(self):
+        self.skill_model.objects.create(
+            code='tag-skill', name='tag-skill', config={'tags': {'bad': True}}
+        )
+        response = self.client.post('/admin/api/ai/skills/import/', {'file': SimpleUploadedFile(
+            'skill.zip', self._zip_bytes('tag-skill'), content_type='application/zip'
+        )})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('tags', response.json()['msg'])
+
+
+class CodeReviewStaticTests(SimpleTestCase):
+    """代码审查确认问题的静态契约。"""
+
+    def test_migration_does_not_backfill_mcp_type_with_transport(self):
+        root = Path(__file__).resolve().parents[2]
+        migration = (root / 'django_layuix' / 'ai' / 'migrations'
+                     / '0007_skill_mcp_market_fields.py').read_text(encoding='utf-8')
+        self.assertNotIn('server.type = server.transport', migration)
+
+    def test_frontend_safety_and_i18n_contract(self):
+        root = Path(__file__).resolve().parents[2]
+        page = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                / 'ai-capabilities.html').read_text(encoding='utf-8')
+        for token in (
+            'data-mcp-category="${value}"><span>${label}</span>',
+            "openSkillFileForm(row, '', '', false)",
+            'data-edit-skill-file',
+            'fileRequestSeq',
+            'activeSkillDetailLayer',
+            'content: root.outerHTML',
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, page)
+
+        common = (root / 'django_layuix' / 'static' / 'layui' / 'js'
+                  / 'common.js').read_text(encoding='utf-8')
+        self.assertIn("t('menu.iconPicker.title')", common)
+        self.assertIn("t('menu.iconPicker.noMatch')", common)
+        self.assertIn("typeof layerEl.getBoundingClientRect === 'function'", common)
+        for name in ('menu.html', 'monitor.html'):
+            source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                      / name).read_text(encoding='utf-8')
+            self.assertIn("{{ t('menu.iconPicker.title') }}", source)
+            self.assertNotIn('>选择图标</button>', source)

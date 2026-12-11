@@ -17,6 +17,21 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.75] - 2026-12-11
+
+作者：影子（Yingzi）
+
+### 🔍 代码审查修复
+- 🟠 修复 MCP 分类 Tab 直接拼接用户填写分类导致的存储型 XSS，分类值用于属性与文本时统一转义
+- 🟠 修复仅具备 `ai_config:add` 的用户通过导入接口覆盖已有 Skill/MCP 配置的权限绕过；覆盖已有记录一律要求 `ai_config:edit`
+- 🟠 `test` extra 增加 `PyYAML>=6.0`，避免 core CI 矩阵运行 Skill ZIP 导入测试时报 `ModuleNotFoundError`
+- 🟠 修复技能详情“新增/编辑文件”固定打开首个文件且空内容覆盖的问题：新增文件独立入口，逐文件提供编辑按钮并加载真实内容
+- 🟡 MCP 批量导入对 `is_active` / `timeout` 做类型归一化与范围校验，非法值返回 400 而非 500
+- 🟡 技能导入对 `config.tags` 非法回退值返回 400；文件查看器增加请求序号防竞态；详情弹层刷新前先关闭旧层
+- 🟠 修复技能详情弹层传原生 DOM/jQuery 对象导致 layui 报 `r.parents is not a function` / `getBoundingClientRect is not a function` 而无法打开的问题，改为传 HTML 字符串并在 `success` 中重新绑定事件
+- 🟡 迁移 0007 不再把 MCP `type` 错误回填为 transport；公共图标选择器与按钮接入 i18n
+- 🟡 新增 `CodeReviewBackendTests` / `CodeReviewStaticTests` 固化以上回归，静态资源缓存版本同步到 3.1.75
+
 ## [3.1.74] - 2026-12-11
 
 作者：影子（Yingzi）

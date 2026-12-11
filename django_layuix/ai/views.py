@@ -620,6 +620,30 @@ def _as_tools_list(value, limit=100):
     return list(value[:limit])
 
 
+def _as_import_bool(value, label):
+    """归一化导入数据中的布尔字段，拒绝模糊字符串。"""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in ('true', '1', 'yes', 'on'):
+            return True
+        if normalized in ('false', '0', 'no', 'off'):
+            return False
+    raise ValueError(_('%(label)s 必须是布尔值') % {'label': label})
+
+
+def _as_import_timeout(value):
+    """归一化导入超时，限制在 1–600 秒。"""
+    try:
+        timeout = int(value)
+    except (TypeError, ValueError):
+        raise ValueError(_('timeout 必须为正整数秒')) from None
+    if not 1 <= timeout <= 600:
+        raise ValueError(_('timeout 必须为正整数秒'))
+    return timeout
+
+
 def _check_yaml_duplicate_keys(node, visited=None):
     """yaml.safe_load 默认允许重复键，这里基于 compose 节点树显式拒绝。"""
     import yaml
@@ -875,6 +899,8 @@ def ai_skill_import(request):
     with transaction.atomic():
         name = parsed['name']
         existing = SkillDefinition.objects.filter(Q(code=name) | Q(name=name)).order_by('id').first()
+        if existing and not has_permission(request.user, 'ai_config:edit', request):
+            return error_response(_('无权限'), 403)
         obj = existing or SkillDefinition(code=name)
         created = existing is None
         obj.code = name
@@ -894,7 +920,10 @@ def ai_skill_import(request):
         tags_raw = metadata.get('tags') or config.get('tags') or []
         obj.category = str(category)[:100]
         obj.version = str(version)[:100]
-        obj.tags = _as_display_list(tags_raw, label=_('tags'))
+        try:
+            obj.tags = _as_display_list(tags_raw, label=_('tags'))
+        except ValueError as exc:
+            return error_response(str(exc), 400)
         if not obj.creator:
             obj.creator = str(getattr(request.user, 'username', '') or '')[:100]
         for key in ('category', 'version', 'tags'):
@@ -981,6 +1010,8 @@ def ai_skill_import_directory(request):
     with transaction.atomic():
         name = parsed['name']
         existing = SkillDefinition.objects.filter(Q(code=name) | Q(name=name)).order_by('id').first()
+        if existing and not has_permission(request.user, 'ai_config:edit', request):
+            return error_response(_('无权限'), 403)
         obj = existing or SkillDefinition(code=name)
         created = existing is None
         obj.code = name
@@ -997,7 +1028,12 @@ def ai_skill_import_directory(request):
         metadata = parsed['metadata']
         obj.category = str(metadata.get('category') or config.get('category') or '')[:100]
         obj.version = str(metadata.get('version') or config.get('version') or '')[:100]
-        obj.tags = _as_display_list(metadata.get('tags') or config.get('tags') or [], label=_('tags'))
+        try:
+            obj.tags = _as_display_list(
+                metadata.get('tags') or config.get('tags') or [], label=_('tags')
+            )
+        except ValueError as exc:
+            return error_response(str(exc), 400)
         if not obj.creator:
             obj.creator = str(getattr(request.user, 'username', '') or '')[:100]
         obj.save()
@@ -1299,9 +1335,19 @@ def ai_mcp_import(request):
             item['code'] = code
             if 'tools' in item:
                 item['tools'] = _as_tools_list(item['tools'])
+            if 'is_active' in item:
+                item['is_active'] = _as_import_bool(item['is_active'], 'is_active')
+            if 'timeout' in item:
+                item['timeout'] = _as_import_timeout(item['timeout'])
             normalized.append(item)
     except (ValueError, TypeError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         return error_response(str(exc) or _('导入内容无效'), 400)
+
+    existing_codes = set(MCPServer.objects.filter(
+        code__in=[item['code'] for item in normalized]
+    ).values_list('code', flat=True))
+    if existing_codes and not has_permission(request.user, 'ai_config:edit', request):
+        return error_response(_('无权限'), 403)
 
     with transaction.atomic():
         for item in normalized:

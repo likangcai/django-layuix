@@ -7,9 +7,9 @@
     <title>AI 能力 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.74">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.74">
-    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.74">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.75">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.75">
+    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.75">
     <script>
         (function () {
             var mode = 'light';
@@ -485,8 +485,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.74"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.74"></script>
+<script src="/static/layui/js/common.js?v=3.1.75"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.75"></script>
 <script>
 I18N.getLang();
 document.documentElement.setAttribute('data-title-key', 'aiCapabilities.title');
@@ -909,7 +909,9 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
         ];
         host.innerHTML = items.map((item) => {
             const active = item.value === selected;
-            return `<button type="button" class="cap-tab${active ? ' cap-tab--active' : ''}" role="tab" aria-selected="${active}" data-mcp-category="${item.value}"><span>${item.label}</span><span class="cap-tab__count">${item.count}</span></button>`;
+            const value = escapeCapabilityHtml(item.value);
+            const label = escapeCapabilityHtml(item.label);
+            return `<button type="button" class="cap-tab${active ? ' cap-tab--active' : ''}" role="tab" aria-selected="${active}" data-mcp-category="${value}"><span>${label}</span><span class="cap-tab__count">${item.count}</span></button>`;
         }).join('');
         applyCapabilityPermissions(host);
     };
@@ -1166,10 +1168,11 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
         const payload = await parseFetchResponse(res);
         return payload.code === 200;
     };
-    const openSkillFileForm = (row, path = '', content = '') => {
+    let activeSkillDetailLayer = null;
+    const openSkillFileForm = (row, path = '', content = '', isEdit = false) => {
         let saving = false;
         LayuiUI.dialog({
-            title: path ? '编辑技能文件' : '新增技能文件',
+            title: isEdit ? '编辑技能文件' : '新增技能文件',
             area: ['560px', 'auto'],
             maxHeight: '80vh',
             standard: true,
@@ -1178,7 +1181,7 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
             btn: [t('common.save') || '保存', t('common.cancel') || '取消'],
             success: (layero) => {
                 const $layero = $(layero);
-                $layero.find('[name="path"]').val(path).prop('readonly', !!path);
+                $layero.find('[name="path"]').val(path).prop('readonly', isEdit);
                 $layero.find('[name="content"]').val(content);
                 form.render(null, 'skillFileForm');
                 I18N.applySourceTranslations(layero && layero[0] ? layero[0] : layero);
@@ -1213,6 +1216,10 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
         });
     };
     const openSkillDetail = (row) => {
+        if (activeSkillDetailLayer !== null) {
+            layer.close(activeSkillDetailLayer);
+            activeSkillDetailLayer = null;
+        }
         const packageFiles = skillFiles(row);
         const fileCount = skillFileCount(row);
         const files = packageFiles.length ? packageFiles : (fileCount > 0 ? ['SKILL.md'] : []);
@@ -1272,6 +1279,13 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
                 button.setAttribute('title', path);
                 button.setAttribute('data-i18n-ignore', '');
                 button.textContent = path;
+                const edit = document.createElement('button');
+                edit.type = 'button';
+                edit.className = 'layui-btn layui-btn-xs layui-btn-primary cap-file-action';
+                edit.dataset.editSkillFile = path;
+                edit.setAttribute('data-permission', 'ai_config:edit');
+                edit.setAttribute('title', '编辑文件');
+                edit.textContent = '编辑';
                 const remove = document.createElement('button');
                 remove.type = 'button';
                 remove.className = 'layui-btn layui-btn-xs layui-btn-danger cap-file-action';
@@ -1279,7 +1293,7 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
                 remove.setAttribute('data-permission', 'ai_config:delete');
                 remove.setAttribute('title', '删除文件');
                 remove.textContent = '删除';
-                item.append(button, remove);
+                item.append(button, edit, remove);
                 fileList.append(item);
                 applyCapabilityPermissions(item);
             });
@@ -1294,70 +1308,6 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
         viewerPre.className = 'cap-file-viewer__content';
         viewerPre.setAttribute('data-i18n-ignore', '');
         viewer.append(viewerLabel, viewerPre);
-        fileList.addEventListener('click', async (event) => {
-            const remove = event.target.closest('button[data-remove-skill-file]');
-            if (remove) {
-                const path = remove.dataset.removeSkillFile || '';
-                if (!path || !row.id) return;
-                layer.confirm(`确认删除包内文件“${path}”？`, { icon: 3 }, async (index) => {
-                    layer.close(index);
-                    try {
-                        if (!await deleteSkillFile(row, path)) {
-                            layer.msg('删除失败', { icon: 2 });
-                            return;
-                        }
-                        await loadResource('skills', true);
-                        layer.msg('文件已删除', { icon: 1 });
-                        const updated = capabilityState.skills.rows.find((item) => item.id === row.id) || row;
-                        openSkillDetail(updated);
-                    } catch (error) {
-                        layer.msg((error && error.message) || '删除失败', { icon: 2 });
-                    }
-                });
-                return;
-            }
-            const button = event.target.closest('button.cap-file-list__button');
-            if (!button) return;
-            const path = button.dataset.skillFilePath || '';
-            if (!path || !row.id) {
-                layer.msg('无法读取该文件', { icon: 2 });
-                return;
-            }
-            fileList.querySelectorAll('.cap-file-list__button').forEach((item) => item.classList.remove('cap-file-list__button--active'));
-            button.classList.add('cap-file-list__button--active');
-            viewer.hidden = false;
-            viewerPre.textContent = '加载中…';
-            try {
-                const url = `/admin/api/ai/skills/${encodeURIComponent(row.id)}/file/?path=${encodeURIComponent(path)}`;
-                const res = await fetch(url, { credentials: 'same-origin', headers: getSkillFetchHeaders() });
-                let payload = null;
-                try { payload = await res.json(); } catch (error) {}
-                if (!res.ok) {
-                    const errorMsg = (payload && payload.msg) || `文件加载失败（${res.status}）`;
-                    viewerPre.textContent = errorMsg;
-                    layer.msg(errorMsg, { icon: 2 });
-                    return;
-                }
-                let content;
-                if (payload && Object.prototype.hasOwnProperty.call(payload, 'content')) {
-                    content = payload.content;
-                } else {
-                    if (!payload || payload.code !== 200) {
-                        const errorMsg = (payload && payload.msg) || '文件加载失败';
-                        viewerPre.textContent = errorMsg;
-                        layer.msg(errorMsg, { icon: 2 });
-                        return;
-                    }
-                    content = getSkillFileContent(payload);
-                }
-                viewerPre.textContent = typeof content === 'string' ? content : JSON.stringify(content, null, 2);
-            } catch (error) {
-                const errorMsg = (error && error.message) || '文件加载失败';
-                viewerPre.textContent = errorMsg;
-                layer.msg(errorMsg, { icon: 2 });
-            }
-        });
-
         root.append(
             head,
             grid,
@@ -1370,20 +1320,95 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
                 actions.className = 'cap-filter__actions';
                 const addFile = document.createElement('button');
                 addFile.type = 'button';
-                addFile.className = 'layui-btn layui-btn-xs layui-btn-normal';
+                addFile.className = 'layui-btn layui-btn-xs layui-btn-normal skill-file-add';
                 addFile.setAttribute('data-permission', 'ai_config:edit');
-                addFile.textContent = '新增/编辑文件';
-                addFile.addEventListener('click', () => {
-                    const first = files[0] || 'SKILL.md';
-                    openSkillFileForm(row, first, '');
-                });
+                addFile.textContent = '新增文件';
                 actions.append(addFile);
                 applyCapabilityPermissions(actions);
                 wrap.append(actions, fileList, viewer);
                 return wrap;
             })())
         );
-        LayuiUI.dialog({ type: 1, title: `技能详情 - ${escapeCapabilityHtml(row.name || '')}`, area: ['520px', '100%'], offset: 'r', shadeClose: true, content: root });
+        activeSkillDetailLayer = LayuiUI.dialog({
+            type: 1,
+            title: `技能详情 - ${escapeCapabilityHtml(row.name || '')}`,
+            area: ['520px', '100%'],
+            offset: 'r',
+            shadeClose: true,
+            content: root.outerHTML,
+            success: (layero) => {
+                const $layero = $(layero);
+                applyCapabilityPermissions($layero);
+                let fileRequestSeq = 0;
+                const readFileContent = (payload) => {
+                    if (payload && Object.prototype.hasOwnProperty.call(payload, 'content')) return payload.content;
+                    if (payload && payload.code === 200) return getSkillFileContent(payload);
+                    throw new Error((payload && payload.msg) || '文件加载失败');
+                };
+                $layero.off('click.skillFiles').on('click.skillFiles', '.skill-file-add', () => {
+                    openSkillFileForm(row, '', '', false);
+                });
+                $layero.on('click.skillFiles', '[data-edit-skill-file]', async function () {
+                    const path = $(this).data('editSkillFile') || '';
+                    if (!path || !row.id) return;
+                    try {
+                        const url = `/admin/api/ai/skills/${encodeURIComponent(row.id)}/file/?path=${encodeURIComponent(path)}`;
+                        const payload = await parseFetchResponse(await fetch(url, {
+                            credentials: 'same-origin', headers: getSkillFetchHeaders()
+                        }));
+                        openSkillFileForm(row, path, readFileContent(payload), true);
+                    } catch (error) {
+                        layer.msg((error && error.message) || '文件加载失败', { icon: 2 });
+                    }
+                });
+                $layero.on('click.skillFiles', '[data-remove-skill-file]', function () {
+                    const path = $(this).data('removeSkillFile') || '';
+                    if (!path || !row.id) return;
+                    layer.confirm(`确认删除包内文件“${path}”？`, { icon: 3 }, async (index) => {
+                        layer.close(index);
+                        try {
+                            if (!await deleteSkillFile(row, path)) {
+                                layer.msg('删除失败', { icon: 2 });
+                                return;
+                            }
+                            await loadResource('skills', true);
+                            layer.msg('文件已删除', { icon: 1 });
+                            const updated = capabilityState.skills.rows.find((item) => item.id === row.id) || row;
+                            openSkillDetail(updated);
+                        } catch (error) {
+                            layer.msg((error && error.message) || '删除失败', { icon: 2 });
+                        }
+                    });
+                });
+                $layero.on('click.skillFiles', '.cap-file-list__button', async function () {
+                    const path = $(this).data('skillFilePath') || '';
+                    if (!path || !row.id) {
+                        layer.msg('无法读取该文件', { icon: 2 });
+                        return;
+                    }
+                    $layero.find('.cap-file-list__button').removeClass('cap-file-list__button--active');
+                    $(this).addClass('cap-file-list__button--active');
+                    const $viewer = $layero.find('.cap-file-viewer');
+                    const $viewerPre = $layero.find('.cap-file-viewer__content');
+                    $viewer.prop('hidden', false);
+                    $viewerPre.text('加载中…');
+                    const requestSeq = ++fileRequestSeq;
+                    try {
+                        const url = `/admin/api/ai/skills/${encodeURIComponent(row.id)}/file/?path=${encodeURIComponent(path)}`;
+                        const payload = await parseFetchResponse(await fetch(url, {
+                            credentials: 'same-origin', headers: getSkillFetchHeaders()
+                        }));
+                        if (requestSeq !== fileRequestSeq) return;
+                        const content = readFileContent(payload);
+                        $viewerPre.text(typeof content === 'string' ? content : JSON.stringify(content, null, 2));
+                    } catch (error) {
+                        if (requestSeq !== fileRequestSeq) return;
+                        $viewerPre.text((error && error.message) || '文件加载失败');
+                        layer.msg((error && error.message) || '文件加载失败', { icon: 2 });
+                    }
+                });
+            }
+        });
     };
     const openMcpDetail = (row) => {
         const transport = normalizeTransport(row.transport);

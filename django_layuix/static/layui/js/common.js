@@ -1207,7 +1207,9 @@ function openStandardDialog(options) {
             if (config.maxHeight) {
                 var maxHeight = config.maxHeight;
                 var $content = layero.find('.layui-layer-content');
-                var layerEl = layero[0] || layero;
+                var layerEl = layero && layero[0] && typeof layero[0].getBoundingClientRect === 'function'
+                    ? layero[0]
+                    : ($content.closest('.layui-layer')[0] || layero);
                 var limit = 0;
                 if (typeof maxHeight === 'number') {
                     limit = maxHeight;
@@ -1240,11 +1242,13 @@ function openStandardDialog(options) {
                             });
                         }
                     }
-                    var actualHeight = layerEl.getBoundingClientRect().height;
+                    var actualHeight = layerEl && typeof layerEl.getBoundingClientRect === 'function'
+                        ? layerEl.getBoundingClientRect().height
+                        : 0;
                     var top = actualHeight > window.innerHeight - 20
                         ? 10
                         : Math.max(10, (window.innerHeight - actualHeight) / 2);
-                    layerEl.style.top = top + 'px';
+                    if (layerEl && layerEl.style) layerEl.style.top = top + 'px';
                 }
                 fitLayer();
                 layero.data('layuixFitLayer', fitLayer);
@@ -1961,12 +1965,12 @@ function openStandardIconPicker(options) {
     if (!layer || !$) return null;
     var content = '<div class="ui-icon-picker">'
         + '<input type="search" id="uiIconSearchInput" class="layui-input ui-icon-search"'
-        + ' placeholder="搜索图标名称，如 website" autocomplete="off" aria-label="搜索图标">'
+        + ' placeholder="' + t('menu.iconPicker.placeholder') + '" autocomplete="off" aria-label="' + t('menu.iconPicker.title') + '">'
         + '<div id="uiIconGrid" class="ui-icon-grid"></div></div>';
     var height = Math.min(520, window.innerHeight - 80);
     var index = openStandardDialog({
         type: 1,
-        title: '选择图标',
+        title: t('menu.iconPicker.title'),
         area: ['580px', height + 'px'],
         maxHeight: height + 'px',
         content: content,
@@ -1985,7 +1989,7 @@ function openStandardIconPicker(options) {
                         + '<i class="layui-icon ' + escapeHtml(icon) + '"></i></button>';
                 }).join('');
                 $root.find('#uiIconGrid').html(
-                    html || '<div class="ui-icon-empty">未找到匹配图标</div>'
+                    html || '<div class="ui-icon-empty">' + t('menu.iconPicker.noMatch') + '</div>'
                 );
             }
             renderIcons('');
