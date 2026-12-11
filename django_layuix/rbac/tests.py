@@ -11867,10 +11867,15 @@ class AiCapabilitiesAndMenuRepairTests(TestCase):
         root = Path(__file__).resolve().parents[2]
         source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
                   / 'ai-capabilities.html').read_text(encoding='utf-8')
+        # 三类能力改为独立表单模板，字面量大括号仍需转义避免被前端模板解析。
+        for tpl_id in ('promptFormTpl', 'skillFormTpl', 'mcpFormTpl'):
+            self.assertIn('id="%s"' % tpl_id, source)
         self.assertNotIn('placeholder="支持 {{变量名}}"', source)
         self.assertIn('placeholder="支持 &#123;&#123;变量名&#125;&#125;"', source)
-        for resource in ('prompts', 'skills', 'mcp-servers'):
-            self.assertIn('data-resource="%s"' % resource, source)
+        # 三类能力共用 resource 驱动的接口，资源键与渲染接口仍需保留。
+        self.assertIn('prompts: {', source)
+        self.assertIn('skills: {', source)
+        self.assertIn("'mcp-servers': {", source)
         self.assertIn("'/admin/api/ai/' + resource + '/", source)
         self.assertIn("'/admin/api/ai/' + resource + '/save/'", source)
         self.assertIn("/admin/api/ai/prompts/' + row.id + '/render/'", source)
@@ -11899,15 +11904,57 @@ class AiCapabilitiesAndMenuRepairTests(TestCase):
 
     def test_ops_automation_uses_global_page_structure(self):
         root = Path(__file__).resolve().parents[2]
-        source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
-                  / 'ops-automation.html').read_text(encoding='utf-8')
-        self.assertIn('class="page-container"', source)
-        self.assertIn('class="layui-card"', source)
-        self.assertIn('class="layui-card-header"', source)
-        self.assertIn('ops-form-grid', source)
-        self.assertIn('ops-checklist', source)
-        self.assertIn('class="data-toolbar"', source)
-        self.assertIn('class="table-wrap"', source)
+        pages = root / 'django_layuix' / 'static' / 'layui' / 'pages'
+        source = (pages / 'ops-automation.html').read_text(encoding='utf-8')
+        # 旧入口退化为兼容跳转页，按 hash 落到统一工作台对应 Tab。
+        self.assertIn('/static/layui/pages/server.html#batch', source)
+        self.assertIn('hashMap', source)
+        for fragment in ('#batch', '#audit', '#scheduled', '#credentials'):
+            self.assertIn("'%s': '%s'" % (fragment, fragment), source)
+
+        # server.html 现在是承载原运维自动化全部功能的统一工作台。
+        server = (pages / 'server.html').read_text(encoding='utf-8')
+        for tab in ('servers', 'batch', 'audit', 'scheduled', 'credentials'):
+            self.assertIn('data-tab="%s"' % tab, server)
+        for url in ('/admin/api/ops/batch-exec/',
+                    '/admin/api/ops/scheduled-commands/',
+                    '/admin/api/ops/ssh-logs/',
+                    '/admin/api/ops/credentials/'):
+            self.assertIn(url, server)
+
+    def test_ops_workbench_migration_and_source_contract(self):
+        root = Path(__file__).resolve().parents[2]
+        app = root / 'django_layuix'
+
+        # 迁移 0021 存在且显式依赖 0020。
+        migration = (app / 'rbac' / 'migrations'
+                     / '0021_remove_ops_automation_menu.py')
+        self.assertTrue(migration.is_file())
+        source = migration.read_text(encoding='utf-8')
+        self.assertIn('django_layuix_rbac', source)
+        self.assertIn('0020_repair_ops_menu_paths', source)
+
+        # init_menu 保留按 name + path 精确清理旧运维自动化菜单的逻辑。
+        command = (app / 'rbac' / 'management' / 'commands'
+                   / 'init_menu.py').read_text(encoding='utf-8')
+        self.assertIn("OPS_AUTOMATION_MENU_NAME = '运维自动化'", command)
+        self.assertIn(
+            "OPS_AUTOMATION_MENU_PATH = '/static/layui/pages/ops-automation.html'",
+            command,
+        )
+        self.assertIn('_ensure_unified_ops_workbench', command)
+        self.assertIn('menu.delete()', command)
+
+        # 旧跳转页不再承载 batch-exec 业务接口，接口已全部迁入统一工作台。
+        pages = app / 'static' / 'layui' / 'pages'
+        automation = (pages / 'ops-automation.html').read_text(encoding='utf-8')
+        self.assertNotIn('batch-exec', automation)
+        server = (pages / 'server.html').read_text(encoding='utf-8')
+        for url in ('/admin/api/ops/batch-exec/',
+                    '/admin/api/ops/scheduled-commands/',
+                    '/admin/api/ops/ssh-logs/',
+                    '/admin/api/ops/credentials/'):
+            self.assertIn(url, server)
 
 
 class PermissionPathRepairTests(TestCase):
@@ -12350,14 +12397,16 @@ class FinalHardeningRegressionTests(TestCase):
         self.assertIn('parentMenuUrl', index)
 
         capabilities = (pages / 'ai-capabilities.html').read_text(encoding='utf-8')
-        self.assertIn(
-            'data.is_active = $(layero).find(\'[name="is_active"]\').is(\':checked\');',
-            capabilities,
-        )
+        # 三个独立模板均显式提交 is_active，写法随 UI 改造调整，按关键点宽松校验。
+        self.assertIn('is_active', capabilities)
+        self.assertIn("':checked'", capabilities)
 
         automation = (pages / 'ops-automation.html').read_text(encoding='utf-8')
         self.assertNotIn('setTimeout(', automation)
-        self.assertIn("$(formLayero).find('input[name=srv]:checked')", automation)
+        # 批量执行的服务器勾选校验已迁入统一工作台。
+        server_page = (pages / 'server.html').read_text(encoding='utf-8')
+        self.assertIn("$('.batch-srv:checked')", server_page)
+        self.assertIn('请选择服务器', server_page)
 
         dependencies = (pages / 'plugin-dependencies.html').read_text(encoding='utf-8')
         self.assertIn('getToken()', dependencies)
@@ -12371,9 +12420,17 @@ class FinalHardeningRegressionTests(TestCase):
         self.assertNotIn('layer.msg(esc(', monitor)
         self.assertNotIn('+ esc(res.data', monitor)
 
+        # 缓存版本号跟随包版本，避免版本升级后测试断言过期。
+        version_match = re.search(
+            r"__version__\s*=\s*'([^']+)'",
+            (package / '__init__.py').read_text(encoding='utf-8'),
+        )
+        self.assertIsNotNone(version_match)
         for name in ('server.html', 'permission.html'):
             source = (pages / name).read_text(encoding='utf-8')
-            self.assertIn('data-admin.css?v=3.1.59', source)
+            self.assertIn(
+                'data-admin.css?v=%s' % version_match.group(1), source
+            )
 
         ops_views_source = (package / 'ops' / 'views.py').read_text(encoding='utf-8')
         self.assertIn('from .server_views import', ops_views_source)

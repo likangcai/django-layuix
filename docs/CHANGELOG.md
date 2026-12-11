@@ -17,6 +17,28 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.60] - 2026-12-11
+
+作者：影子（Yingzi）
+
+### 🧭 运维入口收敛为统一工作台
+- 🟠 服务器管理与运维自动化合并为统一运维工作台：内置「服务器管理」菜单展示名更新为「运维管理 / Ops Workbench」，保留 `server:view` 权限码；旧「运维自动化」菜单由 `django_layuix_rbac.0021_remove_ops_automation_menu` 与 `init_menu` 幂等清理，仅按 name + path 精确匹配，管理员自定义的同名菜单不受影响，挂在旧菜单下的子菜单改挂到统一入口
+- 🟡 旧 `/static/layui/pages/ops-automation.html` 仅保留为兼容跳转页，`#batch` / `#audit` / `#scheduled` / `#credentials` 直接落到 `/static/layui/pages/server.html` 对应 Tab；统一工作台入口为 `server.html`
+
+### 🤖 AI 三类资源 UI 拆分
+- 🟡 AI 能力页的提示词、Skill、MCP 客户端改为各自独立的列表与表单，保留 `#prompts` / `#skills` / `#mcp-servers` hash 定位、既有权限码与后端接口不变
+
+### 🚀 启动链路澄清
+- 🟡 Daphne 单进程同时提供 HTTP + WebSocket + 后台终端 SSH（Channels Consumer + Paramiko）：仅后台终端需要 `daphne -b 0.0.0.0 -p 8000 myproject.asgi:application`；`runserver` 不提供终端 WebSocket
+- 🟡 arq worker **只负责定时任务**，需与 Daphne 并行常驻 `arq myproject.arq_worker.WorkerSettings`；若项目尚无 `myproject/arq_worker.py`，需按文档创建该文件，定时任务才会真正生效
+- 🟡 旧独立 webssh 服务不再需要，独立 WS 相关依赖与路由此前已移除
+
+### 🗃 数据迁移
+- 🟠 新增 `django_layuix_rbac.0021_remove_ops_automation_menu`（依赖 `0020_repair_ops_menu_paths`）：幂等收敛旧运维自动化菜单并设置统一工作台展示名/权限码，反向为空操作
+
+### 📚 文档与版本同步
+- 🟡 README 与 `docs/OPS_AI_INTEGRATION.md` 补充启动矩阵；`docs/CONFIG_REFERENCE.md` 说明旧运维自动化入口仅为兼容跳转、统一入口为 `server.html`；静态资源缓存参数与当前版本说明统一到 3.1.60
+
 ## [3.1.59] - 2026-12-11
 
 作者：影子（Yingzi）

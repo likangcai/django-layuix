@@ -3,15 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>服务器管理 - 后台管理</title>
+    <title>运维工作台 - 后台管理</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.59">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.59">
-    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.59">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.60">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.60">
+    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.60">
     <script>
         function syncParentTheme() {
-            var themeMode = 'dark';
+            var themeMode = 'light';
             try {
                 if (window.parent && window.parent.document) {
                     themeMode = window.parent.document.documentElement.getAttribute('data-theme-mode') || 'light';
@@ -27,44 +27,237 @@
         });
     </script>
     <style>
-        body { padding: 0; margin: 0; background: var(--bg-primary); }
+        :root {
+            --ops-chip-radius: 999px;
+            --ops-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+        }
+        body { padding: 0; margin: 0; background: var(--bg-primary); color: var(--text-primary); }
         .page-container { background: var(--bg-primary); padding: 20px 24px; min-height: 100%; }
-        .layui-card { border-radius: 8px; border: 1px solid var(--card-border); box-shadow: var(--shadow-sm); }
-        .layui-card-header { border-bottom: 1px solid var(--card-border); }
+
+        /* 统一运维工作台：单一卡片 + 顶部 Tab，所有面板复用同一套容器语言。 */
+        .ops-workbench.layui-card {
+            border-radius: var(--radius-md, 8px);
+            border: 1px solid var(--card-border);
+            box-shadow: var(--shadow-sm);
+            background: var(--card-bg);
+        }
+        .ops-workbench-header.layui-card-header {
+            display: flex; align-items: center; justify-content: space-between; gap: 12px;
+            border-bottom: 1px solid var(--card-border);
+            padding: 16px 20px;
+        }
+        .ops-workbench-title {
+            display: flex; align-items: center; gap: 6px;
+            font-size: 15px; font-weight: 600; color: var(--text-primary);
+        }
+        .ops-workbench-desc { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
+        .ops-title-icon { color: var(--primary-color); }
+        .ops-workbench .layui-tab { margin: 0; }
+        .ops-workbench .layui-tab-title {
+            border-bottom-color: var(--card-border);
+            margin: 0; padding: 0 8px;
+        }
+        .ops-workbench .layui-tab-content { padding: var(--space-4) 0 0; }
+        .ops-workbench .layui-tab-item { min-height: 120px; }
+        .ops-workbench .data-toolbar {
+            display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+            margin-bottom: var(--space-4);
+        }
+        .ops-workbench .data-toolbar .data-keyword { width: 280px; }
+        .ops-workbench .data-toolbar .data-status { width: 140px; }
+        .ops-workbench .ops-table-wrap {
+            overflow-x: auto;
+            border: 1px solid var(--card-border);
+            border-radius: var(--radius-md, 8px);
+            background: var(--card-bg);
+        }
+        .ops-workbench .ops-table-wrap .layui-table-view { margin: 0; }
+        .ops-section { padding: 4px 0 8px; }
+
+        /* 批量执行：响应式表单栅格 */
+        .ops-form-grid {
+            display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: var(--space-4); align-items: start;
+        }
+        .ops-form-grid .ops-field-full { grid-column: 1 / -1; }
+        .ops-form-grid .layui-form-label { width: 96px; padding: 9px 12px 9px 0; }
+        .ops-form-grid .layui-input-block { margin-left: 96px; min-height: 36px; }
+        .ops-batch-actions { margin-top: 0; }
+
+        /* 服务器多选：带边框的 chip/checklist 容器 */
+        .ops-checklist, #schedServers {
+            display: flex; flex-wrap: wrap; row-gap: var(--space-2);
+            min-height: 36px; padding: 6px 8px;
+            border: 1px solid var(--control-border, var(--border-color));
+            border-radius: var(--control-radius, var(--radius-md));
+            background: var(--input-bg, var(--bg-primary));
+            color: var(--text-secondary); font-size: 12px;
+        }
+        #schedServers { margin-top: 4px; }
+        .ops-checklist label, #schedServers label {
+            padding: 4px 10px; border: 1px solid var(--border-color);
+            border-radius: var(--ops-chip-radius); background: var(--card-bg);
+            color: var(--text-secondary); font-size: 12px; line-height: 18px; cursor: pointer;
+            transition: border-color var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
+        }
+        .ops-checklist label:hover, #schedServers label:hover {
+            border-color: var(--primary-color); color: var(--text-primary);
+        }
+        .ops-checklist label:focus-within, #schedServers label:focus-within {
+            outline: 2px solid var(--primary-color); outline-offset: 2px;
+        }
+        .ops-checklist input[type="checkbox"], #schedServers input[type="checkbox"] {
+            accent-color: var(--primary-color); cursor: pointer;
+        }
+        @supports selector(:has(*)) {
+            .ops-checklist label:has(input:checked), #schedServers label:has(input:checked) {
+                border-color: var(--primary-color); background: var(--primary-light); color: var(--primary-color);
+            }
+        }
+
+        /* 执行结果面板：紧凑空状态 + monospace 输出 */
+        .ops-result-panel {
+            margin-top: var(--space-4); border: 1px solid var(--card-border);
+            border-radius: var(--radius-md, 8px); overflow: hidden; background: var(--card-bg);
+        }
+        .ops-panel-head {
+            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            padding: 10px 14px; border-bottom: 1px solid var(--card-border); background: var(--bg-secondary);
+        }
+        .ops-panel-title {
+            display: flex; align-items: center; gap: 6px; margin: 0;
+            font-size: 13px; font-weight: 600; color: var(--text-primary);
+        }
+        .ops-panel-title .layui-icon { color: var(--primary-color); font-size: 14px; }
+        .ops-empty-hint { color: var(--text-muted); font-size: 12px; font-weight: 400; }
+        pre.result {
+            margin: 0; padding: 12px 14px; min-height: 88px; max-height: 280px; overflow: auto;
+            background: var(--card-bg); color: var(--text-secondary);
+            font-family: var(--ops-mono); font-size: 12px; line-height: 1.6;
+            white-space: pre-wrap; overflow-wrap: anywhere;
+        }
+
         .auth-tag { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 500; }
         .auth-tag.password { background: rgba(30, 159, 255, 0.1); color: var(--primary-color); }
         .auth-tag.key { background: rgba(24, 144, 255, 0.1); color: var(--primary-color); }
-        @media (max-width: 768px) { .page-container { padding: 16px; } .data-toolbar .data-keyword { width: 100%; } }
+
+        @media (max-width: 860px) { .ops-form-grid { grid-template-columns: minmax(0, 1fr); } }
+        @media (max-width: 768px) {
+            .page-container { padding: 16px; }
+            .ops-workbench-header.layui-card-header { flex-wrap: wrap; }
+            .ops-workbench .data-toolbar .data-keyword,
+            .ops-workbench .data-toolbar .data-status { width: 100%; }
+        }
+        @media (max-width: 640px) {
+            .ops-form-grid .layui-form-label { float: none; display: block; width: auto; padding: 0 0 6px; text-align: left; }
+            .ops-form-grid .layui-input-block { margin-left: 0; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .ops-checklist label, #schedServers label { transition: none; }
+        }
     </style>
 </head>
 <body>
 <div class="page-container">
-    <div class="layui-card">
-        <div class="layui-card-header">
-            <span style="font-size: 15px; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 6px;">
-                <i class="layui-icon layui-icon-set" style="color: var(--primary-color);"></i> <span data-i18n="server.title">服务器管理</span>
-            </span>
+    <div class="layui-card ops-workbench">
+        <div class="layui-card-header ops-workbench-header">
+            <div>
+                <div class="ops-workbench-title">
+                    <i class="layui-icon layui-icon-engine ops-title-icon"></i>
+                    <span id="workbenchTitle">运维工作台</span>
+                </div>
+                <div class="ops-workbench-desc" id="workbenchDesc">服务器管理、批量执行、SSH 操作审计、定时任务与凭据管理。</div>
+            </div>
         </div>
         <div class="layui-card-body">
-            <div class="data-toolbar">
-                <input type="text" id="serverKeyword" class="layui-input data-keyword" data-i18n-placeholder="server.searchPlaceholder" aria-label="搜索服务器" placeholder="搜索名称/主机地址/用户名/描述" autocomplete="off">
-                <select id="serverAuthType" class="data-status" aria-label="认证方式">
-                    <option value="" data-i18n="server.allAuthType">全部认证方式</option>
-                    <option value="password" data-i18n="server.auth.password">密码认证</option>
-                    <option value="key" data-i18n="server.auth.key">密钥认证</option>
-                </select>
-                <select id="serverStatus" class="data-status" aria-label="服务器状态">
-                    <option value="" data-i18n="data.allStatus">全部状态</option>
-                    <option value="1" data-i18n="common.enable">启用</option>
-                    <option value="0" data-i18n="common.disable">停用</option>
-                </select>
-                <button type="button" class="layui-btn layui-btn-sm" id="searchServerBtn" data-ui-action="search">{{ t('common.search') }}</button>
-                <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="addServerBtn" data-ui-action="add" data-permission="server:add">{{ t('common.add') }}</button>
-                <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="resetServerBtn" data-ui-action="reset">{{ t('common.reset') }}</button>
-                <button type="button" class="layui-btn layui-btn-sm layui-btn-warm" id="batchExecBtn" data-i18n="server.batchExec" data-permission="server:terminal">批量执行</button>
-                <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="automationBtn" data-i18n="server.automation" data-permission="server:view_log">自动化/审计</button>
+            <div class="layui-tab layui-tab-card" lay-filter="opsWorkbenchTab">
+                <ul class="layui-tab-title">
+                    <li class="layui-this" data-tab="servers"><span data-i18n="server.title">服务器管理</span></li>
+                    <li data-tab="batch">批量执行</li>
+                    <li data-tab="audit">操作审计</li>
+                    <li data-tab="scheduled">定时任务</li>
+                    <li data-tab="credentials">SSH 凭据</li>
+                </ul>
+                <div class="layui-tab-content">
+                    <!-- 服务器管理 -->
+                    <div class="layui-tab-item layui-show" data-tab-panel="servers">
+                        <div class="data-toolbar">
+                            <input type="text" id="serverKeyword" class="layui-input data-keyword" data-i18n-placeholder="server.searchPlaceholder" aria-label="搜索服务器" placeholder="搜索名称/主机地址/用户名/描述" autocomplete="off">
+                            <select id="serverAuthType" class="data-status" aria-label="认证方式">
+                                <option value="" data-i18n="server.allAuthType">全部认证方式</option>
+                                <option value="password" data-i18n="server.auth.password">密码认证</option>
+                                <option value="key" data-i18n="server.auth.key">密钥认证</option>
+                            </select>
+                            <select id="serverStatus" class="data-status" aria-label="服务器状态">
+                                <option value="" data-i18n="data.allStatus">全部状态</option>
+                                <option value="1" data-i18n="common.enable">启用</option>
+                                <option value="0" data-i18n="common.disable">停用</option>
+                            </select>
+                            <button type="button" class="layui-btn layui-btn-sm" id="searchServerBtn" data-ui-action="search">{{ t('common.search') }}</button>
+                            <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="addServerBtn" data-ui-action="add" data-permission="server:add">{{ t('common.add') }}</button>
+                            <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="resetServerBtn" data-ui-action="reset">{{ t('common.reset') }}</button>
+                            <button type="button" class="layui-btn layui-btn-sm layui-btn-warm" id="batchExecBtn" data-i18n="server.batchExec" data-permission="server:terminal">批量执行</button>
+                            <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="automationBtn" data-i18n="server.automation" data-permission="server:view_log">自动化/审计</button>
+                        </div>
+                        <div class="ops-table-wrap"><table id="serverTable" lay-filter="serverTable"></table></div>
+                    </div>
+
+                    <!-- 批量执行 -->
+                    <div class="layui-tab-item" data-tab-panel="batch">
+                        <div class="ops-section">
+                            <div class="layui-form ops-form-grid">
+                                <div class="layui-form-item ops-field-full">
+                                    <span class="layui-form-label" id="serverChecksLabel">目标服务器</span>
+                                    <div class="layui-input-block">
+                                        <div class="ops-checklist" id="serverChecks" role="group" aria-labelledby="serverChecksLabel"><span class="ops-empty-hint">加载中...</span></div>
+                                    </div>
+                                </div>
+                                <div class="layui-form-item">
+                                    <label class="layui-form-label" for="batchCommand">执行命令</label>
+                                    <div class="layui-input-block"><input id="batchCommand" class="layui-input" placeholder="如：uptime" autocomplete="off"></div>
+                                </div>
+                                <div class="layui-form-item">
+                                    <label class="layui-form-label" for="batchTimeout">超时(秒)</label>
+                                    <div class="layui-input-block"><input id="batchTimeout" type="number" class="layui-input" value="30" min="1" max="300"></div>
+                                </div>
+                            </div>
+                            <div class="data-toolbar ops-batch-actions">
+                                <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="runBatchBtn">执行</button>
+                            </div>
+                            <section class="ops-result-panel" aria-label="执行结果">
+                                <div class="ops-panel-head"><h3 class="ops-panel-title"><i class="layui-icon layui-icon-console"></i>执行结果</h3></div>
+                                <pre class="result" id="batchResult"><span class="ops-empty-hint">结果将显示在这里。</span></pre>
+                            </section>
+                        </div>
+                    </div>
+
+                    <!-- 操作审计 -->
+                    <div class="layui-tab-item" data-tab-panel="audit">
+                        <div class="data-toolbar">
+                            <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="refreshAuditBtn">刷新</button>
+                        </div>
+                        <div class="ops-table-wrap"><table id="auditTable" lay-filter="auditTable"></table></div>
+                    </div>
+
+                    <!-- 定时任务 -->
+                    <div class="layui-tab-item" data-tab-panel="scheduled">
+                        <div class="data-toolbar">
+                            <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="addSchedBtn">新增定时任务</button>
+                            <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="refreshSchedBtn">刷新</button>
+                        </div>
+                        <div class="ops-table-wrap"><table id="schedTable" lay-filter="schedTable"></table></div>
+                    </div>
+
+                    <!-- SSH 凭据 -->
+                    <div class="layui-tab-item" data-tab-panel="credentials">
+                        <div class="data-toolbar">
+                            <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="addCredBtn">新增凭据</button>
+                            <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="refreshCredBtn">刷新</button>
+                        </div>
+                        <div class="ops-table-wrap"><table id="credTable" lay-filter="credTable"></table></div>
+                    </div>
+                </div>
             </div>
-            <table id="serverTable" lay-filter="serverTable"></table>
         </div>
     </div>
 </div>
@@ -156,9 +349,40 @@
     </form>
 </script>
 
+<!-- 定时任务弹窗模板 -->
+<script type="text/html" id="schedFormTpl">
+<form class="layui-form admin-dialog-form" lay-filter="schedForm">
+<input type="hidden" name="id">
+<input type="hidden" name="version" value="0">
+<div class="layui-form-item"><label class="layui-form-label">名称</label><div class="layui-input-block"><input name="name" required class="layui-input"></div></div>
+<div class="layui-form-item"><label class="layui-form-label">标识</label><div class="layui-input-block"><input name="code" required class="layui-input"></div></div>
+<div class="layui-form-item"><label class="layui-form-label">Cron</label><div class="layui-input-block"><input name="cron_expression" class="layui-input" value="*/5 * * * *" placeholder="分 时 日 月 周"></div></div>
+<div class="layui-form-item"><label class="layui-form-label">命令</label><div class="layui-input-block"><textarea name="command" class="layui-textarea"></textarea></div></div>
+<div class="layui-form-item"><label class="layui-form-label">超时(秒)</label><div class="layui-input-block"><input name="timeout" type="number" class="layui-input" value="30" min="1" max="300"></div></div>
+<div class="layui-form-item"><label class="layui-form-label">描述</label><div class="layui-input-block"><textarea name="description" class="layui-textarea"></textarea></div></div>
+<div class="layui-form-item"><label class="layui-form-label">目标服务器</label><div class="layui-input-block"><div id="schedServers"></div></div></div>
+<div class="layui-form-item"><label class="layui-form-label">启用</label><div class="layui-input-block"><input type="checkbox" name="is_active" lay-skin="switch" lay-text="是|否" checked></div></div>
+</form>
+</script>
+
+<!-- SSH 凭据弹窗模板 -->
+<script type="text/html" id="credFormTpl">
+<form class="layui-form admin-dialog-form" lay-filter="credForm">
+<input type="hidden" name="id">
+<input type="hidden" name="version" value="0">
+<div class="layui-form-item"><label class="layui-form-label">名称</label><div class="layui-input-block"><input name="name" required class="layui-input"></div></div>
+<div class="layui-form-item"><label class="layui-form-label">标识</label><div class="layui-input-block"><input name="code" required class="layui-input"></div></div>
+<div class="layui-form-item"><label class="layui-form-label">类型</label><div class="layui-input-block"><select name="cred_type"><option value="password">密码</option><option value="key">私钥</option></select></div></div>
+<div class="layui-form-item"><label class="layui-form-label">密码</label><div class="layui-input-block"><input name="password" class="layui-input" placeholder="留空表示不修改"></div></div>
+<div class="layui-form-item"><label class="layui-form-label">私钥</label><div class="layui-input-block"><textarea name="private_key" class="layui-textarea" placeholder="留空表示不修改"></textarea></div></div>
+<div class="layui-form-item"><label class="layui-form-label">描述</label><div class="layui-input-block"><textarea name="description" class="layui-textarea"></textarea></div></div>
+<div class="layui-form-item"><label class="layui-form-label">启用</label><div class="layui-input-block"><input type="checkbox" name="is_active" lay-skin="switch" lay-text="是|否" checked></div></div>
+</form>
+</script>
+
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.59"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.59"></script>
+<script src="/static/layui/js/common.js?v=3.1.60"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.60"></script>
 <script>
 inheritTheme();
 
@@ -170,19 +394,60 @@ if (window.parent && window.parent.I18N) {
     I18N.getLang();
 }
 
-layui.use(['table', 'form', 'layer'], function(){
+layui.use(['table', 'form', 'layer', 'element'], function(){
     var table = layui.table;
     var form = layui.form;
     var layer = layui.layer;
     var $ = layui.$;
+    var element = layui.element;
     var tableIns = null;
 
     // 初始化 data-i18n 和 {{ t() }} 占位符
     $('[data-i18n]').each(function(){ var key = $(this).attr('data-i18n'); $(this).text(t(key)); });
     renderI18n();
-    document.title = t('server.title') + ' - ' + t('common.adminTitle');
+    if (window.I18N && typeof I18N.applySourceTranslations === 'function') {
+        I18N.applySourceTranslations(document.body);
+        I18N.watchSourceTranslations();
+    }
+    if (window.I18N && I18N.currentLang === 'en') {
+        document.getElementById('workbenchTitle').textContent = 'Ops Workbench';
+        document.getElementById('workbenchDesc').textContent = 'Servers, batch execution, SSH audit, scheduled commands and credentials.';
+    }
+    document.title = (window.I18N && I18N.currentLang === 'en' ? 'Ops Workbench' : '运维工作台') + ' - ' + t('common.adminTitle');
     form.render('select');
 
+    // ==================== 统一工作台 Tab / hash ====================
+    var tabFilter = 'opsWorkbenchTab';
+    var tabHashes = ['#servers', '#batch', '#audit', '#scheduled', '#credentials'];
+    var opsTabByHash = {'#batch': 1, '#audit': 2, '#scheduled': 3, '#credentials': 4};
+
+    function currentHash() {
+        // 父页面可能把 _v 缓存参数拼在 hash 后面（如 #batch?_v=...），仅取 hash 主体。
+        return (location.hash || '').split('?')[0];
+    }
+
+    function activateHashTab() {
+        var index = opsTabByHash[currentHash()];
+        if (typeof index === 'number') element.tabChange(tabFilter, index);
+    }
+
+    element.on('tab(' + tabFilter + ')', function(data) {
+        var hash = tabHashes[data.index] || '#servers';
+        var current = currentHash();
+        if (current === hash || (!current && data.index === 0)) return;
+        try {
+            history.replaceState(null, '', location.href.split('#')[0] + hash);
+        } catch (e) {}
+    });
+
+    function activateOpsTab(hash) {
+        var index = opsTabByHash[hash];
+        if (typeof index === 'number') element.tabChange(tabFilter, index);
+    }
+
+    window.addEventListener('hashchange', activateHashTab);
+
+    // ==================== 服务器列表 ====================
     function currentWhere() {
         return {
             keyword: $('#serverKeyword').val().trim(),
@@ -196,7 +461,6 @@ layui.use(['table', 'form', 'layer'], function(){
         tableIns.reload({where: currentWhere(), page: LayuiUI.standardPage({curr: 1})});
     }
 
-    // ==================== 服务器列表 ====================
     function loadTable() {
         tableIns = LayuiUI.table({
             elem: '#serverTable',
@@ -274,7 +538,6 @@ layui.use(['table', 'form', 'layer'], function(){
         if (serverDialogOpen) return;
         var isEdit = !!editData;
         serverDialogOpen = true;
-        // 如果是编辑模式，先获取服务器详情
         if (isEdit) {
             getApi('/admin/api/ops/servers/' + editData.id + '/detail/', function(res) {
                 if (res.code === 200 && res.data) {
@@ -288,15 +551,13 @@ layui.use(['table', 'form', 'layer'], function(){
             openServerFormDialog(null, false);
         }
     }
-    
-    // 打开服务器表单弹窗
+
     function openServerFormDialog(editData, isEdit) {
         var title = isEdit ? t('server.editForm.title') : t('server.addForm.title');
         var layerIndex = LayuiUI.dialog({
             type: 1,
             title: title,
             area: ['560px', 'auto'],
-            // 弹窗关闭（X/取消/保存成功）后复位互斥标志
             end: function() {
                 serverDialogOpen = false;
             },
@@ -318,7 +579,6 @@ layui.use(['table', 'form', 'layer'], function(){
                         port: editData.port || 22,
                         username: editData.username || '',
                         auth_type: editData.auth_type || 'password',
-                        // 凭据不回显（详情接口只给掩码），留空表示不修改
                         password: '',
                         private_key: '',
                         description: editData.description || '',
@@ -343,7 +603,6 @@ layui.use(['table', 'form', 'layer'], function(){
                     }
                 });
 
-                // 测试连接按钮：读取当前表单值，保存成功后再用新数据测试。
                 layero.find('#testConnectBtn').on('click', function() {
                     var formData = form.val(formFilter);
                     var currentData = {
@@ -379,7 +638,6 @@ layui.use(['table', 'form', 'layer'], function(){
                         area: ['400px']
                     }, function(confirmIndex) {
                         layer.close(confirmIndex);
-                        // 保存动作走 form.on('submit')，会先完成 lay-verify 原生校验。
                         layero.data('afterSave', runTestAfterSave);
                         layero.find('[lay-filter="serverSubmit"]').trigger('click');
                     });
@@ -397,7 +655,6 @@ layui.use(['table', 'form', 'layer'], function(){
     form.on('submit(serverSubmit)', function(data) {
         var $layer = $(data.elem).closest('.layui-layer');
         if (!$layer.length) return false;
-        // 回车提交时 data.elem 可能是 form，统一取实际的提交按钮。
         var $btn = $(data.elem).is('[lay-submit]') ? $(data.elem) : $layer.find('[lay-filter="serverSubmit"]');
         var index = $layer.data('dialogIndex');
         if (typeof index !== 'number') return false;
@@ -416,11 +673,9 @@ layui.use(['table', 'form', 'layer'], function(){
             auth_type: field.auth_type || 'password',
             description: field.description || '',
             scope_node: field.scope_node || '',
-            // form.val() 可能省略未选中的 checkbox，显式读取开关状态。
             is_active: $layer.find('input[name="is_active"]').is(':checked')
         };
         if (submitData.auth_type === 'password') {
-            // 编辑模式下，如果密码框为空，不发送 password 字段（保留原密码）
             if (currentEdit && !field.password) {
                 submitData.password = undefined;
             } else {
@@ -443,7 +698,6 @@ layui.use(['table', 'form', 'layer'], function(){
             layer.msg(currentEdit ? t('common.updateSuccess') : t('common.addSuccess'), {icon: 1});
             layer.close(index);
             loadTable();
-            // 测试连接流程：保存成功后再用刚保存的数据发起测试。
             if (typeof afterSave === 'function') afterSave(res, submitData);
         };
         if (currentEdit) {
@@ -518,18 +772,87 @@ layui.use(['table', 'form', 'layer'], function(){
         openTabOrWindow(title, url);
     }
 
-    if (!LayuiUI.hasPerm('server:add')) $('#addServerBtn').addClass('layui-hide');
-    $('#addServerBtn').on('click', function() { openServerForm(null); });
+    // ==================== 批量执行 / 审计 / 定时任务 / 凭据 ====================
+    var servers = [];
+    function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+    function loadServers(cb){getApi('/admin/api/ops/servers/?page=1&page_size=100',function(res){if(res.code!==200){$('#serverChecks').text(I18N.trSource('加载失败'));return;}servers=(res.data&&res.data.list)||[];if(res.data&&res.data.total>servers.length){layer.msg(t('common.loadMoreHint',[res.data.page_size]),{icon:0});}cb&&cb();});}
 
-    // 批量执行 / 自动化审计：优先在父页面打开运维自动化页对应 Tab
-    function openOpsTab(hash) {
-        var url = '/static/layui/pages/ops-automation.html' + hash;
-        openTabOrWindow(t('server.automation'), url);
+    function renderChecks(){
+        $('#serverChecks').html(servers.map(function(s){return '<label style="display:inline-flex;align-items:center;gap:4px;margin-right:14px;"><input type="checkbox" class="batch-srv" value="'+s.id+'"> '+esc(s.name)+'</label>';}).join('')||'暂无服务器');
     }
-    $('#batchExecBtn').on('click', function() { openOpsTab('#batch'); });
-    $('#automationBtn').on('click', function() { openOpsTab('#audit'); });
+    loadServers(renderChecks);
 
-    // ==================== 操作列事件 ====================
+    $('#runBatchBtn').on('click',function(){
+        var ids=$('.batch-srv:checked').map(function(){return Number(this.value);}).get();
+        var cmd=$('#batchCommand').val().trim();
+        if(!ids.length){layer.msg('请选择服务器',{icon:2});return;}
+        if(!cmd){layer.msg('请输入命令',{icon:2});return;}
+        var $btn=$(this);$btn.prop('disabled',true);
+        $('#batchResult').text('执行中...');
+        var timeout=Number($('#batchTimeout').val())||30;
+        var batchPayload={server_ids:ids,command:cmd,timeout:timeout};batchPayload.request_id=opsIdempotencyKey(batchPayload);postApi('/admin/api/ops/batch-exec/',batchPayload,function(res){
+        $btn.prop('disabled',false);
+        if(res.code!==200){$('#batchResult').text(res.msg||'执行失败');return;}
+        var d=res.data;
+        $('#batchResult').text('批次 '+d.batch_id+' | 成功 '+d.success+'/'+d.total+'\n\n'+d.results.map(function(r){return (r.success?'[OK] ':'[FAIL] ')+r.server_name+' (exit '+r.exit_code+')\n'+(r.output||r.error||'');}).join('\n---\n'));
+        },Math.max(30000, timeout*1000+10000));
+    });
+
+    renderServerTable({elem:'#auditTable',cols:[[{field:'create_time',title:'时间',width:170},{field:'operator',title:'操作人',width:110},{field:'server',title:'服务器',width:160},{field:'command',title:'命令',minWidth:220},{field:'exit_code',title:'退出码',width:90},{field:'duration_ms',title:'耗时(ms)',width:100},{field:'success',title:'成功',width:80,templet:function(d){return d.success?'<span class="layui-badge layui-bg-green">'+I18N.trSource('是')+'</span>':'<span class="layui-badge layui-bg-red">'+I18N.trSource('否')+'</span>';}},{fixed:'right',title:t('common.operation'),width:90,templet:function(d){var actions=[{event:'detail',label:t('common.view'),className:'layui-btn-primary'}];return LayuiUI.rowActions(actions,d);}}]],url:'/admin/api/ops/ssh-logs/',page:true,limit:20});
+    $('#refreshAuditBtn').on('click',function(){table.reload('auditTable');});
+
+    renderServerTable({elem:'#schedTable',cols:[[{field:'name',title:'名称',width:150},{field:'cron_expression',title:'Cron',width:130},{field:'command',title:'命令',minWidth:200},{field:'is_active',title:'启用',width:80,templet:function(d){return I18N.trSource(d.is_active?'是':'否');}},{field:'last_run_at',title:'最后执行',width:170},{fixed:'right',title:t('common.operation'),width:140,templet:function(d){var actions=[];if(LayuiUI.hasPerm('server:edit'))actions.push({event:'edit',label:t('common.edit'),className:'layui-btn-normal'});if(LayuiUI.hasPerm('server:delete'))actions.push({event:'del',label:t('common.delete'),className:'layui-btn-danger'});return LayuiUI.rowActions(actions,d);}}]],url:'/admin/api/ops/scheduled-commands/',page:true,limit:20});
+    $('#refreshSchedBtn').on('click',function(){table.reload('schedTable');});
+    function openSched(row){
+        var saving=false;
+        var formLayero=null;
+        LayuiUI.dialog({
+        title:row?'编辑定时任务':'新增定时任务',area:['620px','auto'],maxHeight:'80vh',standard:true,
+        tplId:'schedFormTpl',filter:'schedForm',data:row||{},btn:[t('common.save'),t('common.cancel')],
+        success:function(layero){
+        formLayero=layero;
+        var $layero=$(layero);
+        var host=$layero.find('#schedServers');host.html(servers.map(function(s){var checked=row&&row.server_ids&&row.server_ids.indexOf(s.id)>=0;return '<label style="margin-right:12px;"><input type="checkbox" name="srv" value="'+esc(s.id)+'"'+(checked?' checked':'')+'> '+esc(s.name)+'</label>';}).join(''));form.render('checkbox','schedForm');
+        I18N.applySourceTranslations(layero&&layero[0]?layero[0]:layero);
+        },
+        yes:function(index){
+        if(saving)return;saving=true;
+        var d=form.val('schedForm');
+        d.is_active=formLayero?$(formLayero).find('input[name="is_active"]').is(':checked'):true;
+        d.timeout=Number(d.timeout)||30;
+        if(d.description==null)d.description='';
+        d.server_ids=formLayero?$(formLayero).find('input[name=srv]:checked').map(function(){return Number(this.value);}).get():[];
+        postApi('/admin/api/ops/scheduled-commands/save/',d,function(res){saving=false;if(res.code!==200){layer.msg(res.msg||'失败',{icon:2});return;}layer.close(index);table.reload('schedTable');}).catch(function(){saving=false;});
+        }
+        });}
+    $('#addSchedBtn').on('click',function(){openSched(null);});
+    table.on('tool(auditTable)',function(obj){var d=obj.data;if(obj.event==='detail'){getApi('/admin/api/ops/ssh-logs/'+d.id+'/',function(res){if(res.code!==200){layer.msg(res.msg||'加载失败',{icon:2});return;}var v=res.data;layer.alert('<b>命令：</b>'+esc(v.command)+'<br><br><b>输出摘要：</b><pre data-i18n-ignore style="white-space:pre-wrap;max-height:360px;overflow:auto;">'+esc(v.output_excerpt||I18N.trSource('（无）'))+'</pre>',{title:'审计详情 · '+esc(v.server),area:'640px'});});}});
+    table.on('tool(schedTable)',function(obj){var d=obj.data;if(obj.event==='edit')openSched(d);else if(obj.event==='del')layer.confirm(t('common.confirmDelete'),{icon:3,title:t('common.deleteConfirmTitle'),btn:[t('common.confirm'),t('common.cancel')]},function(i){deleteApi('/admin/api/ops/scheduled-commands/'+d.id+'/delete/',function(res){layer.close(i);layer.msg(res.msg||'删除成功',{icon:res.code===200?1:2});if(res.code===200)table.reload('schedTable');});});});
+
+    renderServerTable({elem:'#credTable',cols:[[{field:'name',title:'名称',width:150},{field:'code',title:'标识',width:140},{field:'cred_type',title:'类型',width:100},{field:'password_set',title:'密码',width:80,templet:function(d){return d.password_set?I18N.trSource('已配置'):'-';}},{field:'private_key_set',title:'私钥',width:80,templet:function(d){return d.private_key_set?I18N.trSource('已配置'):'-';}},{field:'is_active',title:'启用',width:80},{fixed:'right',title:t('common.operation'),width:140,templet:function(d){var actions=[];if(LayuiUI.hasPerm('server:edit'))actions.push({event:'edit',label:t('common.edit'),className:'layui-btn-normal'});if(LayuiUI.hasPerm('server:delete'))actions.push({event:'del',label:t('common.delete'),className:'layui-btn-danger'});return LayuiUI.rowActions(actions,d);}}]],url:'/admin/api/ops/credentials/',page:true,limit:20});
+    $('#refreshCredBtn').on('click',function(){table.reload('credTable');});
+    function openCred(row){
+        var saving=false;
+        var formLayero=null;
+        LayuiUI.dialog({
+        title:row?'编辑凭据':'新增凭据',area:['620px','auto'],maxHeight:'80vh',standard:true,
+        tplId:'credFormTpl',filter:'credForm',data:row||{},btn:[t('common.save'),t('common.cancel')],
+        success:function(layero){formLayero=layero;form.render(null,'credForm');I18N.applySourceTranslations(layero&&layero[0]?layero[0]:layero);},
+        yes:function(index){
+        if(saving)return;saving=true;
+        var d=form.val('credForm');
+        d.is_active=formLayero?$(formLayero).find('input[name="is_active"]').is(':checked'):true;
+        postApi('/admin/api/ops/credentials/save/',d,function(res){saving=false;if(res.code!==200){layer.msg(res.msg||'失败',{icon:2});return;}layer.close(index);table.reload('credTable');}).catch(function(){saving=false;});
+        }
+        });}
+    $('#addCredBtn').on('click',function(){openCred(null);});
+    table.on('tool(credTable)',function(obj){var d=obj.data;if(obj.event==='edit')openCred(d);else if(obj.event==='del')layer.confirm(t('common.confirmDelete'),{icon:3,title:t('common.deleteConfirmTitle'),btn:[t('common.confirm'),t('common.cancel')]},function(i){deleteApi('/admin/api/ops/credentials/'+d.id+'/delete/',function(res){layer.close(i);layer.msg(res.msg||'删除成功',{icon:res.code===200?1:2});if(res.code===200)table.reload('credTable');});});});
+
+    // 服务器 Tab 上的两个入口改为切换工作台内部 Tab，事件与权限码保持不变。
+    $('#batchExecBtn').on('click', function() { activateOpsTab('#batch'); });
+    $('#automationBtn').on('click', function() { activateOpsTab('#audit'); });
+
+    // ==================== 服务器列表事件 ====================
     table.on('tool(serverTable)', function(obj) {
         var data = obj.data;
         if (obj.event === 'view') {
@@ -588,6 +911,7 @@ layui.use(['table', 'form', 'layer'], function(){
 
     // 初始化
     loadTable();
+    activateHashTab();
 });
 </script>
 </body>

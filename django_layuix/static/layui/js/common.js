@@ -409,10 +409,17 @@ function getParentUser() {
     return null;
 }
 
-// 在父页面打开Tab
+// 在父页面打开Tab：统一工作台的子操作可能位于多层 iframe 中，
+// 优先使用顶层后台框架的 openTab，再回退到直接父页面。
 function openParentTab(title, url) {
     try {
-        if (window.parent && window.parent.openTab) {
+        if (window.top && window.top !== window && typeof window.top.openTab === 'function') {
+            window.top.openTab(title, url);
+            return;
+        }
+    } catch(e) {}
+    try {
+        if (window.parent && window.parent !== window && typeof window.parent.openTab === 'function') {
             window.parent.openTab(title, url);
         }
     } catch(e) {}

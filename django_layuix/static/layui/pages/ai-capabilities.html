@@ -7,9 +7,9 @@
     <title>AI 能力 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.59">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.59">
-    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.59">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.60">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.60">
+    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.60">
     <script>
         (function () {
             var mode = 'light';
@@ -37,13 +37,55 @@
         .layui-card-header { border-bottom: 1px solid var(--card-border); }
         .ai-page-title { display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; color: var(--text-primary); }
         .ai-page-desc { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
-        .cap-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
-        .cap-card { display: flex; flex-direction: column; gap: 10px; padding: 18px; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 12px; box-shadow: var(--shadow-sm); }
-        .cap-card h3 { margin: 0; font-size: 1.0625rem; font-weight: 600; overflow-wrap: anywhere; }
-        .cap-card .cap-code { font-size: 0.75rem; color: var(--text-secondary); }
-        .cap-card pre { margin: 0; padding: 10px; background: var(--bg-secondary); border-radius: 6px; font-size: 0.75rem; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 120px; overflow-y: auto; }
-        .cap-card-foot { display: flex; gap: 8px; margin-top: auto; flex-wrap: wrap; }
-        .cap-empty { grid-column: 1/-1; padding: 40px 16px; text-align: center; color: var(--text-secondary); border: 1px dashed var(--border-color); border-radius: 12px; }
+        .ai-resource-panel { min-height: 260px; }
+        .resource-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; padding: 4px 0; }
+        .resource-toolbar__heading h2 { margin: 0; font-size: 1rem; font-weight: 600; color: var(--text-primary); }
+        .resource-toolbar__heading p { margin: 4px 0 0; font-size: 0.75rem; color: var(--text-secondary); }
+        .ai-row-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        .ai-tag { display: inline-block; max-width: 100%; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; line-height: 1.5; color: var(--text-secondary); background: var(--bg-secondary); border: 1px solid var(--border-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+        .ai-tag--active { color: var(--success-color); border-color: var(--success-color); }
+        .ai-tag--inactive, .ai-tag--muted { color: var(--text-muted); }
+        .ai-tag--category, .ai-tag--stdio { color: var(--primary-color); border-color: var(--primary-color); background: var(--primary-light-bg, var(--bg-secondary)); }
+        .ai-tag--http { color: var(--warning-color); border-color: var(--warning-color); background: var(--bg-secondary); }
+        .ai-resource-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 40px 16px; text-align: center; color: var(--text-secondary); border: 1px dashed var(--border-color); border-radius: 12px; background: var(--card-bg); }
+        .ai-resource-empty strong { color: var(--text-primary); font-size: 0.875rem; }
+        .ai-resource-empty small { color: var(--text-muted); font-size: 0.75rem; }
+        .ai-resource-empty__icon { font-size: 24px; line-height: 1; color: var(--primary-color); }
+        .prompt-table { display: flex; flex-direction: column; gap: 8px; }
+        .prompt-table__head, .prompt-row { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(110px, 0.9fr) minmax(80px, 0.65fr) minmax(180px, 2fr) minmax(64px, 0.5fr) minmax(190px, 1.1fr); gap: 12px; align-items: center; }
+        .prompt-table__head { padding: 8px 14px; font-size: 0.75rem; font-weight: 600; color: var(--text-secondary); background: var(--bg-secondary); border: 1px solid var(--card-border); border-radius: 8px; }
+        .prompt-row { padding: 14px; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 10px; box-shadow: var(--shadow-sm); transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease; }
+        .prompt-row:hover { border-color: var(--primary-color); box-shadow: var(--shadow-md, var(--shadow-sm)); transform: translateY(-1px); }
+        .prompt-row__name { font-weight: 600; overflow-wrap: anywhere; }
+        .prompt-row__code code, .mcp-card__code { font-size: 0.75rem; color: var(--text-secondary); overflow-wrap: anywhere; }
+        .prompt-row__content { display: -webkit-box; max-height: 3em; overflow: hidden; font-size: 0.8125rem; line-height: 1.5; color: var(--text-secondary); -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+        .skill-list, .mcp-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+        .skill-card { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px; padding: 16px; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 12px; box-shadow: var(--shadow-sm); transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease; }
+        .skill-card:hover, .mcp-card:hover { border-color: var(--primary-color); box-shadow: var(--shadow-md, var(--shadow-sm)); transform: translateY(-1px); }
+        .skill-card__order { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 10px; background: var(--primary-light-bg, var(--bg-secondary)); color: var(--primary-color); font-size: 1rem; font-weight: 700; }
+        .skill-card__title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+        .skill-card__title h3, .mcp-card__title h3 { margin: 0; font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; }
+        .skill-card__title code { font-size: 0.75rem; color: var(--text-secondary); }
+        .skill-card__prompt { display: -webkit-box; margin: 8px 0; overflow: hidden; font-size: 0.8125rem; line-height: 1.6; color: var(--text-secondary); -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+        .skill-card__config, .mcp-card__meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+        .skill-card__actions, .mcp-card__actions { justify-content: flex-end; padding-top: 8px; border-top: 1px solid var(--card-border); }
+        .mcp-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 12px; box-shadow: var(--shadow-sm); transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease; }
+        .mcp-card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+        .mcp-card__title { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+        .mcp-card__endpoint { padding: 10px 12px; background: var(--bg-secondary); border: 1px solid var(--card-border); border-radius: 8px; }
+        .mcp-card__endpoint-label { display: block; margin-bottom: 4px; font-size: 0.75rem; color: var(--text-muted); }
+        .mcp-card__endpoint code { display: block; font-size: 0.8125rem; color: var(--text-primary); overflow-wrap: anywhere; }
+        .ai-form-hint { margin-bottom: 14px; padding: 10px 12px; background: var(--bg-secondary); border: 1px solid var(--card-border); border-radius: 8px; color: var(--text-secondary); font-size: 0.8125rem; line-height: 1.5; }
+        .ai-resource-form .layui-form-label { width: 110px; padding: 9px 12px 9px 0; }
+        .ai-resource-form .layui-input-block { margin-left: 130px; }
+        .ai-resource-form textarea { min-height: 96px; font-family: inherit; }
+        .ai-resource-form textarea[name="config"], .ai-resource-form textarea[name="headers"], .ai-resource-form textarea[name="env"] { font-family: monospace; font-size: 0.8125rem; }
+        .layui-form-item [title] { cursor: help; }
+        .ai-resource-panel :focus-visible, .ai-resource-form :focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+        @media (prefers-reduced-motion: reduce) {
+            .prompt-row, .skill-card, .mcp-card { transition: none; }
+            .prompt-row:hover, .skill-card:hover, .mcp-card:hover { transform: none; }
+        }
 
         .provider-tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 500; }
         .provider-openai { background: rgba(16,163,127,.12); color: #10a37f; }
@@ -62,7 +104,17 @@
         .preset-card.active .pc-name { color: var(--primary-color); }
         .preset-card .pc-name { font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 3px; }
         .preset-card .pc-model { font-size: 12px; color: var(--text-secondary); font-family: monospace; }
-        @media (max-width: 768px) { .page-container { padding: 16px; } .data-toolbar .data-keyword { width: 100%; } }
+        @media (max-width: 768px) {
+            .page-container { padding: 16px; }
+            .data-toolbar .data-keyword { width: 100%; }
+            .resource-toolbar { flex-direction: column; align-items: stretch; }
+            .prompt-table__head { display: none; }
+            .prompt-row { grid-template-columns: 1fr; gap: 8px; }
+            .prompt-row__content { max-height: none; display: block; }
+            .ai-row-actions, .skill-card__actions, .mcp-card__actions { justify-content: flex-start; }
+            .ai-resource-form .layui-form-label { width: 100%; padding: 0 0 6px; text-align: left; }
+            .ai-resource-form .layui-input-block { margin-left: 0; }
+        }
     </style>
 </head>
 <body>
@@ -93,16 +145,40 @@
                         <table id="aiConfigTable" lay-filter="aiConfigTable"></table>
                     </div>
                     <div class="layui-tab-item">
-                        <div class="data-toolbar"><button type="button" class="layui-btn layui-btn-sm layui-btn-normal" data-add="prompts" data-permission="ai_config:add">{{ t('common.add') }} 提示词</button></div>
-                        <div class="cap-grid" id="grid-prompts" role="list" aria-label="提示词列表"></div>
+                        <section class="ai-resource-panel" aria-labelledby="promptPanelTitle">
+                            <div class="resource-toolbar">
+                                <div class="resource-toolbar__heading">
+                                    <h2 id="promptPanelTitle">提示词库</h2>
+                                    <p>管理可复用提示词模板，支持变量占位符与渲染预览。</p>
+                                </div>
+                                <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" data-add="prompts" data-permission="ai_config:add" title="新增提示词模板">{{ t('common.add') }} 提示词</button>
+                            </div>
+                            <div class="prompt-table" id="grid-prompts" role="list" aria-label="提示词列表"></div>
+                        </section>
                     </div>
                     <div class="layui-tab-item">
-                        <div class="data-toolbar"><button type="button" class="layui-btn layui-btn-sm layui-btn-normal" data-add="skills" data-permission="ai_config:add">{{ t('common.add') }} 技能</button></div>
-                        <div class="cap-grid" id="grid-skills" role="list" aria-label="技能列表"></div>
+                        <section class="ai-resource-panel" aria-labelledby="skillPanelTitle">
+                            <div class="resource-toolbar">
+                                <div class="resource-toolbar__heading">
+                                    <h2 id="skillPanelTitle">Skill 技能</h2>
+                                    <p>按排序展示可注入会话的技能说明与参数配置。</p>
+                                </div>
+                                <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" data-add="skills" data-permission="ai_config:add" title="新增 Skill 技能">{{ t('common.add') }} 技能</button>
+                            </div>
+                            <div class="skill-list" id="grid-skills" role="list" aria-label="技能列表"></div>
+                        </section>
                     </div>
                     <div class="layui-tab-item">
-                        <div class="data-toolbar"><button type="button" class="layui-btn layui-btn-sm layui-btn-normal" data-add="mcp-servers" data-permission="ai_config:add">{{ t('common.add') }} MCP</button></div>
-                        <div class="cap-grid" id="grid-mcp-servers" role="list" aria-label="MCP 客户端列表"></div>
+                        <section class="ai-resource-panel" aria-labelledby="mcpPanelTitle">
+                            <div class="resource-toolbar">
+                                <div class="resource-toolbar__heading">
+                                    <h2 id="mcpPanelTitle">MCP 客户端</h2>
+                                    <p>配置 STDIO 命令或 HTTP/SSE 服务地址及连接参数。</p>
+                                </div>
+                                <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" data-add="mcp-servers" data-permission="ai_config:add" title="新增 MCP 客户端">{{ t('common.add') }} MCP</button>
+                            </div>
+                            <div class="mcp-list" id="grid-mcp-servers" role="list" aria-label="MCP 客户端列表"></div>
+                        </section>
                     </div>
                 </div>
             </div>
@@ -110,56 +186,103 @@
     </div>
 </div>
 
-<script type="text/html" id="capFormTpl">
-    <form class="layui-form admin-dialog-form" lay-filter="capForm">
+<script type="text/html" id="promptFormTpl">
+    <form class="layui-form admin-dialog-form ai-resource-form" lay-filter="promptForm">
+        <div class="ai-form-hint">提示词支持 &#123;&#123;变量名&#125;&#125; 占位符，保存后可点击“预览渲染”验证变量替换。</div>
         <input type="hidden" name="id">
         <div class="layui-form-item">
-            <label class="layui-form-label">名称</label>
-            <div class="layui-input-block"><input name="name" required class="layui-input"></div>
+            <label class="layui-form-label">提示词名称</label>
+            <div class="layui-input-block"><input name="name" required class="layui-input" placeholder="例如：日志分析助手" title="提示词的可读名称"></div>
         </div>
         <div class="layui-form-item">
             <label class="layui-form-label">标识</label>
-            <div class="layui-input-block"><input name="code" required class="layui-input"></div>
-        </div>
-        <div class="layui-form-item cap-extra" data-resource="prompts">
-            <label class="layui-form-label">分类</label>
-            <div class="layui-input-block"><input name="category" class="layui-input" value="general"></div>
-        </div>
-        <div class="layui-form-item cap-extra" data-resource="prompts">
-            <label class="layui-form-label">提示词</label>
-            <div class="layui-input-block"><textarea name="content" class="layui-textarea" placeholder="支持 &#123;&#123;变量名&#125;&#125;"></textarea></div>
-        </div>
-        <div class="layui-form-item cap-extra" data-resource="skills">
-            <label class="layui-form-label">技能提示词</label>
-            <div class="layui-input-block"><textarea name="prompt" class="layui-textarea"></textarea></div>
-        </div>
-        <div class="layui-form-item cap-extra" data-resource="skills">
-            <label class="layui-form-label">排序</label>
-            <div class="layui-input-block"><input name="sort" type="number" class="layui-input" value="0"></div>
-        </div>
-        <div class="layui-form-item cap-extra" data-resource="mcp-servers">
-            <label class="layui-form-label">传输方式</label>
-            <div class="layui-input-block"><select name="transport"><option value="stdio">STDIO</option><option value="http">HTTP/SSE</option></select></div>
-        </div>
-        <div class="layui-form-item cap-extra" data-resource="mcp-servers">
-            <label class="layui-form-label">启动命令</label>
-            <div class="layui-input-block"><input name="command" class="layui-input" placeholder="STDIO 方式命令"></div>
-        </div>
-        <div class="layui-form-item cap-extra" data-resource="mcp-servers">
-            <label class="layui-form-label">服务地址</label>
-            <div class="layui-input-block"><input name="url" class="layui-input" placeholder="HTTP 方式 URL"></div>
-        </div>
-        <div class="layui-form-item cap-extra" data-resource="mcp-servers">
-            <label class="layui-form-label">超时(秒)</label>
-            <div class="layui-input-block"><input name="timeout" type="number" class="layui-input" value="30"></div>
+            <div class="layui-input-block"><input name="code" required class="layui-input" placeholder="例如：log-analysis" title="全局唯一标识"></div>
         </div>
         <div class="layui-form-item">
-            <label class="layui-form-label">描述</label>
-            <div class="layui-input-block"><textarea name="description" class="layui-textarea"></textarea></div>
+            <label class="layui-form-label">分类</label>
+            <div class="layui-input-block"><input name="category" class="layui-input" value="general" placeholder="general" title="用于归类提示词"></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">提示词内容</label>
+            <div class="layui-input-block"><textarea name="content" required rows="8" class="layui-textarea" placeholder="支持 &#123;&#123;变量名&#125;&#125;" title="提示词正文，支持变量占位符"></textarea></div>
         </div>
         <div class="layui-form-item">
             <label class="layui-form-label">启用</label>
-            <div class="layui-input-block"><input type="checkbox" name="is_active" lay-skin="switch" lay-text="是|否" checked></div>
+            <div class="layui-input-block"><input type="checkbox" name="is_active" lay-skin="switch" lay-text="是|否" checked title="停用后不参与能力调用"></div>
+        </div>
+    </form>
+</script>
+
+<script type="text/html" id="skillFormTpl">
+    <form class="layui-form admin-dialog-form ai-resource-form" lay-filter="skillForm">
+        <div class="ai-form-hint">技能提示词会注入 AI 会话；配置必须使用 JSON 对象格式。</div>
+        <input type="hidden" name="id">
+        <div class="layui-form-item">
+            <label class="layui-form-label">技能名称</label>
+            <div class="layui-input-block"><input name="name" required class="layui-input" placeholder="例如：接口用例生成" title="技能的可读名称"></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">标识</label>
+            <div class="layui-input-block"><input name="code" required class="layui-input" placeholder="例如：api-case-generator" title="全局唯一标识"></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">排序</label>
+            <div class="layui-input-block"><input name="sort" type="number" class="layui-input" value="0" title="数值越小越靠前"></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">技能提示词</label>
+            <div class="layui-input-block"><textarea name="prompt" rows="6" class="layui-textarea" placeholder="描述技能能力、输入输出约束" title="注入到 AI 会话中的能力说明"></textarea></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">配置 JSON</label>
+            <div class="layui-input-block"><textarea name="config" rows="4" class="layui-textarea" placeholder='{"timeout":30,"format":"json"}' title="技能参数，必须是 JSON 对象">{}</textarea></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">启用</label>
+            <div class="layui-input-block"><input type="checkbox" name="is_active" lay-skin="switch" lay-text="是|否" checked title="停用后不参与能力调用"></div>
+        </div>
+    </form>
+</script>
+
+<script type="text/html" id="mcpFormTpl">
+    <form class="layui-form admin-dialog-form ai-resource-form" lay-filter="mcpForm">
+        <div class="ai-form-hint">请求头与环境变量不会明文回显；编辑时留空表示不修改，填 &#123;&#125; 表示清空。</div>
+        <input type="hidden" name="id">
+        <div class="layui-form-item">
+            <label class="layui-form-label">客户端名称</label>
+            <div class="layui-input-block"><input name="name" required class="layui-input" placeholder="例如：文件系统 MCP" title="MCP 客户端的可读名称"></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">标识</label>
+            <div class="layui-input-block"><input name="code" required class="layui-input" placeholder="例如：filesystem-mcp" title="全局唯一标识"></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">传输方式</label>
+            <div class="layui-input-block"><select name="transport" title="STDIO 或 HTTP/SSE"><option value="stdio">STDIO</option><option value="http">HTTP/SSE</option></select></div>
+        </div>
+        <div class="layui-form-item" data-mcp-field="command">
+            <label class="layui-form-label">启动命令</label>
+            <div class="layui-input-block"><input name="command" class="layui-input" placeholder="npx -y @modelcontextprotocol/server-filesystem /data" title="STDIO 方式使用的启动命令"></div>
+        </div>
+        <div class="layui-form-item" data-mcp-field="url">
+            <label class="layui-form-label">服务地址</label>
+            <div class="layui-input-block"><input name="url" class="layui-input" placeholder="https://example.com/mcp" title="HTTP/SSE 方式的服务 URL"></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">请求头 JSON</label>
+            <div class="layui-input-block"><textarea name="headers" rows="3" class="layui-textarea" placeholder='{"Authorization":"Bearer ..."}' title="可选；必须是 JSON 对象，留空表示不修改"></textarea></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">环境变量 JSON</label>
+            <div class="layui-input-block"><textarea name="env" rows="3" class="layui-textarea" placeholder='{"API_TOKEN":"..."}' title="可选；必须是 JSON 对象，留空表示不修改"></textarea></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">超时(秒)</label>
+            <div class="layui-input-block"><input name="timeout" type="number" class="layui-input" value="30" min="1" title="连接超时时间，单位秒"></div>
+        </div>
+        <div class="layui-form-item">
+            <label class="layui-form-label">启用</label>
+            <div class="layui-input-block"><input type="checkbox" name="is_active" lay-skin="switch" lay-text="是|否" checked title="停用后不参与能力调用"></div>
         </div>
     </form>
 </script>
@@ -215,8 +338,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.59"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.59"></script>
+<script src="/static/layui/js/common.js?v=3.1.60"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.60"></script>
 <script>
 I18N.getLang();
 document.documentElement.setAttribute('data-title-key', 'aiCapabilities.title');
@@ -431,29 +554,169 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
         }
     });
 
-    function renderResource(resource) {
-        var rows = rowsByResource[resource] || [];
-        var host = document.getElementById('grid-' + resource);
+    var RESOURCE_META = {
+        prompts: {
+            label: '提示词', tplId: 'promptFormTpl', filter: 'promptForm',
+            area: ['680px', 'auto'], empty: '暂无提示词'
+        },
+        skills: {
+            label: 'Skill 技能', tplId: 'skillFormTpl', filter: 'skillForm',
+            area: ['680px', 'auto'], empty: '暂无 Skill 技能'
+        },
+        'mcp-servers': {
+            label: 'MCP 客户端', tplId: 'mcpFormTpl', filter: 'mcpForm',
+            area: ['720px', 'auto'], empty: '暂未添加 MCP 客户端'
+        }
+    };
+    var INVALID_JSON = {};
+
+    function excerpt(value, max) {
+        var text = String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
+        if (!text) return '—';
+        return text.length > max ? text.slice(0, max) + '…' : text;
+    }
+
+    function asJsonObject(value) {
+        if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+        if (typeof value === 'string' && value.trim()) {
+            try {
+                var parsed = JSON.parse(value);
+                if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+            } catch (e) {}
+        }
+        return null;
+    }
+
+    function configChips(config) {
+        var obj = asJsonObject(config);
+        if (!obj || !Object.keys(obj).length) {
+            return '<span class="ai-tag ai-tag--muted" title="未配置参数">无配置</span>';
+        }
+        return Object.keys(obj).slice(0, 4).map(function (key) {
+            var raw = obj[key];
+            var text = raw && typeof raw === 'object' ? JSON.stringify(raw) : String(raw == null ? '' : raw);
+            return '<span class="ai-tag" title="' + esc(key + ': ' + text) + '">' + esc(key) + ': ' + esc(excerpt(text, 24)) + '</span>';
+        }).join('');
+    }
+
+    function statusTag(row) {
+        var active = !!row.is_active;
+        return '<span class="ai-tag ' + (active ? 'ai-tag--active' : 'ai-tag--inactive') + '" title="'
+            + (active ? '当前已启用' : '当前已停用') + '">' + (active ? '启用' : '停用') + '</span>';
+    }
+
+    function transportTag(transport) {
+        var isHttp = transport === 'http';
+        return '<span class="ai-tag ai-tag--' + (isHttp ? 'http' : 'stdio') + '" title="传输方式">'
+            + (isHttp ? 'HTTP/SSE' : 'STDIO') + '</span>';
+    }
+
+    function emptyState(message) {
+        return '<div class="ai-resource-empty" role="status">'
+            + '<span class="ai-resource-empty__icon" aria-hidden="true">◇</span>'
+            + '<strong>' + esc(message) + '</strong><small>点击上方按钮新增。</small></div>';
+    }
+
+    function applyResourcePermissions(host) {
+        if (typeof applyDataPermissions === 'function') applyDataPermissions(host);
+    }
+
+    function renderPrompts(rows) {
+        var host = document.getElementById('grid-prompts');
         if (!rows.length) {
-            host.innerHTML = '<div class="cap-empty">暂无配置，点击上方按钮新增。</div>';
+            host.innerHTML = emptyState(RESOURCE_META.prompts.empty);
             return;
         }
-        host.innerHTML = rows.map(function (row, i) {
-            var body = '';
-            if (resource === 'prompts') body = '<pre data-i18n-ignore>' + esc(row.content || '') + '</pre>';
-            else if (resource === 'skills') body = '<pre data-i18n-ignore>' + esc(row.prompt || I18N.trSource('（无技能提示词）')) + '</pre>';
-            else body = '<pre data-i18n-ignore>' + esc((row.transport || '') + ' · ' + (row.command || row.url || '')) + '</pre>';
-            return '<article class="cap-card">'
-                + '<h3 data-i18n-ignore>' + esc(row.name) + '</h3>'
-                + '<div class="cap-code">' + esc(row.code) + ' · ' + (row.is_active ? '启用' : '停用') + '</div>'
-                + body
-                + '<div class="cap-card-foot">'
-                + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-edit="' + i + '" data-permission="ai_config:edit">编辑</button>'
-                + '<button type="button" class="layui-btn layui-btn-xs layui-btn-danger" data-del="' + i + '" data-permission="ai_config:delete">删除</button>'
-                + (resource === 'prompts' ? '<button type="button" class="layui-btn layui-btn-xs layui-btn-normal" data-render="' + i + '" data-permission="ai_config:view">预览渲染</button>' : '')
-                + '</div></article>';
-        }).join('');
-        if (typeof applyDataPermissions === 'function') applyDataPermissions(host);
+        host.innerHTML = '<div class="prompt-table__head" aria-hidden="true">'
+            + '<span>名称</span><span>标识</span><span>分类</span><span>内容摘要</span><span>状态</span><span>操作</span></div>'
+            + rows.map(function (row, i) {
+                return '<article class="prompt-row" role="listitem">'
+                    + '<div class="prompt-row__name" data-i18n-ignore title="' + esc(row.name || '') + '">' + esc(row.name) + '</div>'
+                    + '<div class="prompt-row__code" data-i18n-ignore><code>' + esc(row.code) + '</code></div>'
+                    + '<div><span class="ai-tag ai-tag--category" title="分类">' + esc(row.category || 'general') + '</span></div>'
+                    + '<div class="prompt-row__content" data-i18n-ignore title="' + esc(row.content || '') + '">' + esc(excerpt(row.content, 90)) + '</div>'
+                    + '<div>' + statusTag(row) + '</div>'
+                    + '<div class="ai-row-actions">'
+                    + '<button type="button" class="layui-btn layui-btn-xs layui-btn-normal" data-render="' + i + '" data-permission="ai_config:view" title="按变量预览渲染结果">预览渲染</button>'
+                    + '<button type="button" class="layui-btn layui-btn-xs" data-edit="' + i + '" data-permission="ai_config:edit" title="编辑提示词">编辑</button>'
+                    + '<button type="button" class="layui-btn layui-btn-xs layui-btn-danger" data-del="' + i + '" data-permission="ai_config:delete" title="删除提示词">删除</button>'
+                    + '</div></article>';
+            }).join('');
+        applyResourcePermissions(host);
+    }
+
+    function renderSkills(rows) {
+        var host = document.getElementById('grid-skills');
+        if (!rows.length) {
+            host.innerHTML = emptyState(RESOURCE_META.skills.empty);
+            return;
+        }
+        var noPrompt = typeof I18N !== 'undefined' && I18N.trSource
+            ? I18N.trSource('（无技能提示词）') : '（无技能提示词）';
+        host.innerHTML = '<div class="skill-list">'
+            + rows.map(function (row, i) {
+                var sort = row.sort == null ? 0 : row.sort;
+                return '<article class="skill-card" role="listitem">'
+                    + '<div class="skill-card__order" title="排序值 ' + esc(sort) + '">' + esc(sort) + '</div>'
+                    + '<div class="skill-card__main">'
+                    + '<div class="skill-card__title">'
+                    + '<h3 data-i18n-ignore title="' + esc(row.name || '') + '">' + esc(row.name) + '</h3>'
+                    + '<code data-i18n-ignore>' + esc(row.code) + '</code>'
+                    + statusTag(row)
+                    + '</div>'
+                    + '<p class="skill-card__prompt" data-i18n-ignore title="' + esc(row.prompt || '') + '">'
+                    + esc(excerpt(row.prompt || noPrompt, 110)) + '</p>'
+                    + '<div class="skill-card__config" aria-label="技能配置摘要">' + configChips(row.config) + '</div>'
+                    + '</div>'
+                    + '<div class="ai-row-actions skill-card__actions">'
+                    + '<button type="button" class="layui-btn layui-btn-xs" data-edit="' + i + '" data-permission="ai_config:edit" title="编辑技能">编辑</button>'
+                    + '<button type="button" class="layui-btn layui-btn-xs layui-btn-danger" data-del="' + i + '" data-permission="ai_config:delete" title="删除技能">删除</button>'
+                    + '</div></article>';
+            }).join('') + '</div>';
+        applyResourcePermissions(host);
+    }
+
+    function renderMcp(rows) {
+        var host = document.getElementById('grid-mcp-servers');
+        if (!rows.length) {
+            host.innerHTML = emptyState(RESOURCE_META['mcp-servers'].empty);
+            return;
+        }
+        host.innerHTML = '<div class="mcp-list">'
+            + rows.map(function (row, i) {
+                var isHttp = row.transport === 'http';
+                var endpoint = isHttp ? row.url : row.command;
+                return '<article class="mcp-card" role="listitem">'
+                    + '<div class="mcp-card__head">'
+                    + '<div class="mcp-card__title">'
+                    + '<h3 data-i18n-ignore title="' + esc(row.name || '') + '">' + esc(row.name) + '</h3>'
+                    + '<code class="mcp-card__code" data-i18n-ignore>' + esc(row.code) + '</code>'
+                    + '</div>' + transportTag(row.transport) + '</div>'
+                    + '<div class="mcp-card__endpoint">'
+                    + '<span class="mcp-card__endpoint-label">' + (isHttp ? '服务地址' : '启动命令') + '</span>'
+                    + '<code data-i18n-ignore title="' + esc(endpoint || '') + '">' + esc(endpoint || '未配置') + '</code>'
+                    + '</div>'
+                    + '<div class="mcp-card__meta">'
+                    + '<span class="ai-tag" title="连接超时">超时 ' + esc(row.timeout == null ? 30 : row.timeout) + ' 秒</span>'
+                    + '<span class="ai-tag ' + (row.headers_set ? '' : 'ai-tag--muted') + '" title="请求头不明文回显">'
+                    + (row.headers_set ? '请求头已配置' : '请求头未配置') + '</span>'
+                    + '<span class="ai-tag ' + (row.env_set ? '' : 'ai-tag--muted') + '" title="环境变量不明文回显">'
+                    + (row.env_set ? '环境变量已配置' : '环境变量未配置') + '</span>'
+                    + statusTag(row)
+                    + '</div>'
+                    + '<div class="ai-row-actions mcp-card__actions">'
+                    + '<button type="button" class="layui-btn layui-btn-xs" data-edit="' + i + '" data-permission="ai_config:edit" title="编辑 MCP 客户端">编辑</button>'
+                    + '<button type="button" class="layui-btn layui-btn-xs layui-btn-danger" data-del="' + i + '" data-permission="ai_config:delete" title="删除 MCP 客户端">删除</button>'
+                    + '</div></article>';
+            }).join('') + '</div>';
+        applyResourcePermissions(host);
+    }
+
+    function renderResource(resource) {
+        var rows = rowsByResource[resource] || [];
+        if (resource === 'prompts') renderPrompts(rows);
+        else if (resource === 'skills') renderSkills(rows);
+        else renderMcp(rows);
     }
 
     function loadResource(resource) {
@@ -469,34 +732,100 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
 
     function openCapForm(resource, row) {
         var saving = false;
+        var meta = RESOURCE_META[resource];
+        if (!meta) return;
+        var formFilter = meta.filter;
+
+        function parseOptionalJson(text, label) {
+            var trimmed = String(text == null ? '' : text).trim();
+            if (!trimmed) return undefined;
+            var parsed;
+            try { parsed = JSON.parse(trimmed); } catch (e) {
+                layer.msg(label + '必须为合法 JSON 对象', {icon: 2});
+                return INVALID_JSON;
+            }
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                layer.msg(label + '必须为合法 JSON 对象', {icon: 2});
+                return INVALID_JSON;
+            }
+            return parsed;
+        }
+
         LayuiUI.dialog({
-            title: row ? '编辑' : '新增',
-            area: ['620px', 'auto'],
+            title: (row ? '编辑' : '新增') + ' ' + meta.label,
+            area: meta.area,
             maxHeight: '80vh',
             standard: true,
-            tplId: 'capFormTpl',
-            filter: 'capForm',
+            tplId: meta.tplId,
+            filter: formFilter,
             data: row || {},
             btn: [t('common.save'), t('common.cancel')],
             success: function (layero) {
                 var $layero = $(layero);
-                $layero.find('.cap-extra').hide();
-                $layero.find('.cap-extra[data-resource="' + resource + '"]').show();
-                form.render(null, 'capForm');
+                $layero.find('[name="is_active"]').prop('checked', row ? row.is_active !== false : true);
+                if (resource === 'skills') {
+                    var config = asJsonObject(row && row.config);
+                    $layero.find('[name="config"]').val(config ? JSON.stringify(config, null, 2) : '{}');
+                }
+                if (resource === 'mcp-servers') {
+                    // headers/env 不回显明文：留空表示不修改，填 {} 表示清空。
+                    $layero.find('[name="headers"]').val('');
+                    $layero.find('[name="env"]').val('');
+                    function syncMcpFields() {
+                        var transport = $layero.find('[name="transport"]').val();
+                        $layero.find('[data-mcp-field="command"]').toggle(transport === 'stdio');
+                        $layero.find('[data-mcp-field="url"]').toggle(transport === 'http');
+                    }
+                    $layero.find('[name="transport"]').off('change.capTransport').on('change.capTransport', function () {
+                        form.render('select', formFilter);
+                        syncMcpFields();
+                    });
+                    syncMcpFields();
+                }
+                form.render(null, formFilter);
                 I18N.applySourceTranslations(layero && layero[0] ? layero[0] : layero);
             },
             yes: function (index, layero) {
                 if (saving) return;
-                saving = true;
-                var data = form.val('capForm');
+                var $layero = $(layero);
+                var data = form.val(formFilter);
                 // form.val 对未选中的 switch 可能漏传 is_active，显式按弹窗勾选状态写入。
-                data.is_active = $(layero).find('[name="is_active"]').is(':checked');
+                data.is_active = $layero.find('[name="is_active"]').is(':checked');
                 data.name = String(data.name || '').trim();
                 data.code = String(data.code || '').trim();
                 if (!data.name || !data.code) {
-                    saving = false;
                     layer.msg('请填写名称与标识', {icon: 2}); return;
                 }
+
+                if (resource === 'skills') {
+                    var configText = String(data.config || '').trim() || '{}';
+                    var config;
+                    try { config = JSON.parse(configText); } catch (e) { layer.msg('配置必须为合法 JSON 对象', {icon: 2}); return; }
+                    if (!config || typeof config !== 'object' || Array.isArray(config)) { layer.msg('配置必须为合法 JSON 对象', {icon: 2}); return; }
+                    data.config = config;
+                    data.sort = Number(data.sort || 0);
+                    if (!Number.isFinite(data.sort)) data.sort = 0;
+                }
+
+                if (resource === 'mcp-servers') {
+                    data.transport = data.transport === 'http' ? 'http' : 'stdio';
+                    data.timeout = Number(data.timeout);
+                    if (!Number.isInteger(data.timeout) || data.timeout < 1) { layer.msg('超时需为正整数秒', {icon: 2}); return; }
+                    if (data.transport === 'stdio' && !String(data.command || '').trim()) { layer.msg('STDIO 方式请填写启动命令', {icon: 2}); return; }
+                    if (data.transport === 'http' && !String(data.url || '').trim()) { layer.msg('HTTP/SSE 方式请填写服务地址', {icon: 2}); return; }
+                    data[data.transport === 'stdio' ? 'url' : 'command'] = '';
+                    var jsonInvalid = false;
+                    ['headers', 'env'].forEach(function (key) {
+                        var label = key === 'headers' ? '请求头' : '环境变量';
+                        var parsed = parseOptionalJson(data[key], label);
+                        if (parsed === INVALID_JSON) { jsonInvalid = true; return; }
+                        if (parsed === undefined) delete data[key];
+                        else data[key] = parsed;
+                    });
+                    if (jsonInvalid) return;
+                }
+
+                saving = true;
                 postApi('/admin/api/ai/' + resource + '/save/', data, function (res) {
                     saving = false;
                     if (res.code !== 200) { layer.msg(res.msg || '保存失败', {icon: 2}); return; }

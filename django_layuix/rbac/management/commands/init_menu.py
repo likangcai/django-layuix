@@ -29,6 +29,9 @@ SERVER_MENU_WRONG_PATHS = (
     '/static/layui/pages/ai-config.html',
 )
 SERVER_MENU_PATH = '/static/layui/pages/server.html'
+# 旧运维自动化入口：仅精确匹配 name + path 才收敛/清理，避免误删管理员自定义菜单。
+OPS_AUTOMATION_MENU_NAME = '运维自动化'
+OPS_AUTOMATION_MENU_PATH = '/static/layui/pages/ops-automation.html'
 AI_MENU_WRONG_PATHS = (
     '/static/layui/pages/ai-config.html',
 )
@@ -122,6 +125,8 @@ class Command(BaseCommand):
         # 内置菜单路径自愈：非 --force 也执行。放在 register_page_permissions()
         # 之后，避免 repair_permission_paths() 再次把路径规范化为错误值。
         self._repair_builtin_menu_paths()
+        # 运维入口收敛：服务器菜单承载统一工作台，旧运维自动化菜单按 name+path 清理。
+        self._ensure_unified_ops_workbench()
 
         self._init_roles(force)
         self._init_default_configs(force)
@@ -552,6 +557,44 @@ class Command(BaseCommand):
             self.stdout.write(self.style.SUCCESS('  自愈菜单路径 %s' % item))
         return changed
 
+    def _ensure_unified_ops_workbench(self):
+        """把运维入口收敛到唯一的服务器工作台，幂等清理旧“运维自动化”菜单。
+
+        仅按 name + path 精确匹配内置旧菜单，管理员自定义路径的同名菜单不受影响。
+        服务器菜单保留内部 name 与 server:view 权限码，只更新展示名与路径。
+        """
+        server_menu = Menu.objects.filter(
+            name='服务器管理', path=SERVER_MENU_PATH
+        ).order_by('id').first()
+        if server_menu:
+            updated = []
+            if server_menu.name_zh_hans != '运维管理':
+                server_menu.name_zh_hans = '运维管理'
+                updated.append('name_zh_hans')
+            if server_menu.name_en != 'Ops Workbench':
+                server_menu.name_en = 'Ops Workbench'
+                updated.append('name_en')
+            if server_menu.permission != 'server:view':
+                server_menu.permission = 'server:view'
+                updated.append('permission')
+            if updated:
+                server_menu.save(update_fields=updated)
+
+        legacy = Menu.objects.filter(
+            name=OPS_AUTOMATION_MENU_NAME, path=OPS_AUTOMATION_MENU_PATH
+        ).order_by('id')
+        removed = 0
+        for menu in legacy:
+            if server_menu:
+                Menu.objects.filter(parent=menu).update(parent=server_menu)
+            menu.delete()
+            removed += 1
+        if removed:
+            self.stdout.write(self.style.SUCCESS(
+                '  收敛旧运维自动化菜单 %s 项' % removed
+            ))
+        return removed
+
     def _ensure_menu_grouping_v2(self, force=False):
         """按最终信息架构统一菜单父级与排序，保持权限码和页面路径不变。
 
@@ -617,9 +660,8 @@ class Command(BaseCommand):
             ('主题编辑器', '系统管理', 3, None, None),
             ('消息推送', '系统管理', 4, None, None),
             ('插件依赖', '系统管理', 5, '插件管理', 'Plugin Management'),
-            ('服务器管理', '运维管理', 1, None, None),
+            ('服务器管理', '运维管理', 1, '运维管理', 'Ops Workbench'),
             ('监控平台', '运维管理', 4, None, None),
-            ('运维自动化', '运维管理', 6, None, None),
             ('AI 能力', '运维管理', 2, None, None),
             ('操作日志', '运维管理', 3, '操作日志', 'Operation Log'),
             ('字典管理', '数据管理', 1, None, None),
@@ -629,7 +671,7 @@ class Command(BaseCommand):
         ]
         if not ops_installed:
             specs = [item for item in specs if item[0] not in (
-                '服务器管理', '监控平台', '运维自动化'
+                '服务器管理', '监控平台'
             )]
         if not ai_installed:
             specs = [item for item in specs if item[0] != 'AI 能力']
@@ -922,9 +964,8 @@ class Command(BaseCommand):
 
             # ---- 运维管理 ----
             ('运维管理', 'Operations', '运维管理', 'layui-icon-console', '', 1, 4, None),
-            ('服务器管理', 'Server', '服务器管理', 'layui-icon-console', '/ops/server', 2, 1, '运维管理'),
+            ('服务器管理', 'Ops Workbench', '运维管理', 'layui-icon-console', '/ops/server', 2, 1, '运维管理'),
             ('监控平台', 'Monitor Platforms', '监控平台', 'layui-icon-console', '/static/layui/pages/monitor.html', 2, 4, '运维管理'),
-            ('运维自动化', 'Ops Automation', '运维自动化', 'layui-icon-engine', '/static/layui/pages/ops-automation.html', 2, 6, '运维管理'),
             ('AI 能力', 'AI Capabilities', 'AI 能力', 'layui-icon-light', '/static/layui/pages/ai-capabilities.html', 2, 2, '运维管理'),
             ('操作日志', 'Operation Log', '操作日志', 'layui-icon-log', '/system/log', 2, 3, '运维管理'),
 
@@ -939,7 +980,7 @@ class Command(BaseCommand):
         if not ops_installed:
             menus_data = [
                 item for item in menus_data
-                if item[0] not in ('服务器管理', '监控平台', '运维自动化')
+                if item[0] not in ('服务器管理', '监控平台')
             ]
         if not ai_installed:
             menus_data = [

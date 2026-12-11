@@ -2,7 +2,7 @@
 
 作者：影子（Yingzi）　版本：v1.6　日期：2026-12-11
 
-适用版本：django-layuix 3.1.59+
+适用版本：django-layuix 3.1.60+
 
 ## 1. 配置来源与优先级
 
@@ -175,6 +175,10 @@ SSH 知名端口 `22`、Fernet 密文前缀、RSA `e=65537`/`2048` 位、HTTP �
 ### 3.7 ops 视图模块拆分（3.1.59+）
 
 `django_layuix/ops/views.py` 已按职责拆分为 `server_views.py`（服务器 CRUD / 日志 / 终端票据）、`command_views.py`（单机与批量执行）、`audit_views.py`（SSH 审计）、`credential_views.py`（凭据）、`scheduled_views.py`（定时任务）、`monitor_views.py`（监控平台）与 `common_views.py`（通用 helper）；命令安全校验收敛到 `ops/security.py`。`views.py` 现在只做 import / re-export，保持 `urls.py`、ARQ worker 与既有测试从 `ops.views` 导入的名称及 `mock.patch` 补丁点不变。上表中仍以 `ops/views.py` 标注的代码位置为公开兼容入口，实际实现位于上述拆分模块。
+
+### 3.8 统一运维工作台入口（3.1.60+）
+
+服务器管理与运维自动化已收敛为统一工作台，入口为 `/static/layui/pages/server.html`。旧地址 `/static/layui/pages/ops-automation.html` **仅为兼容跳转**，会把 `#batch` / `#audit` / `#scheduled` / `#credentials` 直接转到 `server.html` 对应 Tab，不再承载独立功能；内置「运维自动化」菜单已由 `django_layuix_rbac.0021_remove_ops_automation_menu` 清理。新部署与快捷链接请直接指向 `server.html`，不要再把旧地址配置为菜单或入口。启动进程矩阵见 `README.md` 与 `OPS_AI_INTEGRATION.md`：Daphne 提供 HTTP + WS + 后台终端 SSH，arq worker 只负责定时任务，旧 webssh 服务不需要。
 
 ## 4. 环境变量（密钥类）
 

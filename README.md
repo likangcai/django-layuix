@@ -233,11 +233,25 @@ python manage.py createsuperuser
 # 启动开发服务器（仅验证页面）
 python manage.py runserver
 
-# 使用后台终端需以 Daphne 启动 ASGI：
+# 后台终端：一个 Daphne 进程同时提供 HTTP + WebSocket + 终端 SSH
 daphne -b 0.0.0.0 -p 8000 myproject.asgi:application
+
+# 定时任务：仅启用 ARQ 时需要，与 Daphne 并行常驻
+arq myproject.arq_worker.WorkerSettings
 ```
 
 > `runserver` 可用于常规页面验证，但不提供终端 WebSocket；启用 `django_layuix.ops` 并使用后台终端时必须用 Daphne 启动。示例工程默认 `DEBUG=0`，但 `example/myproject/urls.py` 会在本地直接托管源码静态文件，因此 `runserver` 下 CSS/JS 可正常加载。
+
+**启动矩阵**（按实际启用的能力选择进程，旧 webssh 独立服务不再需要）：
+
+| 能力 | 需要的命令 | 说明 |
+|------|------|------|
+| 常规页面、服务器管理、批量执行、日志查看 | `python manage.py runserver`（开发验证）或 Daphne | 不涉及 WebSocket |
+| 后台交互终端（SSH） | `daphne -b 0.0.0.0 -p 8000 myproject.asgi:application` | Daphne 在同一端口提供 HTTP + WS，终端 SSH 由 Channels Consumer + Paramiko 承载；`runserver` 不提供终端 WebSocket |
+| 定时任务（ARQ） | 另起 `arq myproject.arq_worker.WorkerSettings` | worker **只负责定时任务**，与 Daphne 并行常驻；项目内没有 `myproject/arq_worker.py` 时需先按 [文档](docs/OPS_AI_INTEGRATION.md) 第 9.4 节创建，否则定时任务不会执行 |
+| 旧 webssh 独立服务 | **不需要** | 3.1.53 起已移除 `/webssh/` 代理路由、依赖与配置，不要再启动独立 WS 进程 |
+
+> 同时启用终端与定时任务时：Daphne 与 arq worker 各起一个进程、互不替代。若项目里没有 `myproject/arq_worker.py`，按 [运维监控与 AI 集成指南](docs/OPS_AI_INTEGRATION.md) 第 9.4 节创建该文件后，定时任务才会生效。
 
 **正式部署安全清单**：
 
@@ -264,7 +278,7 @@ daphne -b 0.0.0.0 -p 8000 myproject.asgi:application
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.59',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.60',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -381,7 +395,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.59） |
+| `system_version` | 版本号 | 包版本（当前 3.1.60） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -975,7 +989,7 @@ python manage.py encrypt_ops_credentials
 
 > **为什么审计输出要截断**：SSH 命令输出可能极大（`cat` 大文件、`find /`、日志 tail），全量入库会撑爆审计表并拖慢列表查询；摘要也减少密码/令牌回显的泄露面。审计的目标是"谁在何时执行了什么命令、结果如何"，不是完整输出归档。默认 2000 字符，可通过 `LAYUIX_OPS_AUDIT_OUTPUT_LIMIT=0` 关闭截断（需自行评估存储与合规风险）。
 
-ARQ worker 启动：
+ARQ worker 启动（仅定时任务需要，不提供 HTTP 或终端 WebSocket）：
 
 ```python
 # myproject/arq_worker.py
@@ -986,6 +1000,8 @@ WorkerSettings = build_worker_settings()
 ```bash
 arq myproject.arq_worker.WorkerSettings
 ```
+
+> **若项目里还没有 `myproject/arq_worker.py`，必须按上面内容创建，定时任务才会生效**；只运行 Daphne 不会执行任何定时命令。worker 只负责 ARQ 定时任务，不替代 Daphne 提供的 HTTP / WS / 后台终端 SSH，也不需要旧 webssh 服务。
 
 详见 [运维监控与 AI 集成指南](docs/OPS_AI_INTEGRATION.md) 第 9 节。
 
