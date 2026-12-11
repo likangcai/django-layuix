@@ -17,6 +17,18 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.57] - 2026-12-11
+
+作者：影子（Yingzi）
+
+### 🧩 菜单与 AI 能力修复
+- 🟠 修复存量库中「服务器管理」菜单 path 被写成 `monitor.html` 导致打开监控平台、两个菜单同时高亮的问题；新增 `django_layuix_rbac.0020_repair_ops_menu_paths` 数据迁移与 `init_menu` 自愈逻辑，只修正已知错误路径，不覆盖自定义配置
+- 🟠 修复 AI 能力页「提示词 / Skill 技能 / MCP 客户端」新增弹窗的 `Laytpl RenderError: 变量名 is not defined`：模板中的字面量 `{{变量名}}` 改为 HTML 实体，laytpl 不再将其当 JS 表达式执行
+- 🟡 运维自动化页面按项目全局后台风格重构：统一卡片、表单栅格、Tab、工具栏与表格容器，保持原有接口、字段与交互不变
+
+### 📚 文档澄清
+- 🟡 明确 `/ai-code-review`、`/pm-master`、`/Frontend Design Optimizer` 是开发辅助 Skill，不是后台「AI 能力」页中的业务提示词、Skill 或 MCP 客户端配置
+
 ## [3.1.56] - 2026-12-11
 
 作者：影子（Yingzi）

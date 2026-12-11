@@ -56,6 +56,8 @@ pip install django-layuix[ai]     # 只装 openai 依赖
 
 页面通过 hash 定位 Tab：`#config`、`#prompts`、`#skills`、`#mcp-servers`。权限码保持 `ai_config:view/add/edit/delete/test/set_default`，本期不新增权限码。
 
+> 概念区分：`/ai-code-review`、`/pm-master`、`/Frontend Design Optimizer` 是开发工具侧提供的辅助 Skill，用于代码审查、产品分析和前端设计优化；它们不是本后台页面中的业务提示词、Skill 记录或 MCP 客户端。后台“AI 能力”页管理的是业务数据，不会自动把开发侧 Skill 注册为页面记录。
+
 ## 4. 运维监控平台集成
 
 页面：`/static/layui/pages/monitor.html`（运维管理菜单）

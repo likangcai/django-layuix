@@ -21,6 +21,19 @@ from django_layuix.rbac.models import (
     Dictionary, DictionaryItem, Menu, Role, SystemConfig,
 )
 
+# 内置菜单历史错误路径自愈表：仅当 path 命中确切错误值时纠正，
+# 不覆盖管理员为这些菜单自定义的其他路径。
+SERVER_MENU_WRONG_PATHS = (
+    '/static/layui/pages/monitor.html',
+    '/ops/server',
+    '/static/layui/pages/ai-config.html',
+)
+SERVER_MENU_PATH = '/static/layui/pages/server.html'
+AI_MENU_WRONG_PATHS = (
+    '/static/layui/pages/ai-config.html',
+)
+AI_MENU_PATH = '/static/layui/pages/ai-capabilities.html'
+
 
 class Command(BaseCommand):
     help = '初始化默认菜单和角色数据（包含图标修复功能）'
@@ -105,6 +118,10 @@ class Command(BaseCommand):
         # 但不影响新建菜单（快照中没有它们）。
         if menu_order_snapshot is not None:
             self._restore_menu_order(menu_order_snapshot)
+
+        # 内置菜单路径自愈：非 --force 也执行。放在 register_page_permissions()
+        # 之后，避免 repair_permission_paths() 再次把路径规范化为错误值。
+        self._repair_builtin_menu_paths()
 
         self._init_roles(force)
         self._init_default_configs(force)
@@ -512,6 +529,28 @@ class Command(BaseCommand):
                 restored += 1
         if restored:
             self.stdout.write(self.style.SUCCESS('  恢复 %s 项菜单自定义排序' % restored))
+
+    def _repair_builtin_menu_paths(self):
+        """自愈内置菜单的历史错误 path（不区分 --force，每次初始化都执行）。
+
+        仅当 path 命中已知错误值时才纠正，绝不覆盖管理员自定义的其他路径。
+        放在 register_page_permissions() 之后调用，避免其 repair_permission_paths()
+        再次把权限目录/菜单路径规范化为错误值。
+        """
+        repairs = (
+            ('服务器管理', SERVER_MENU_WRONG_PATHS, SERVER_MENU_PATH),
+            ('AI 能力', AI_MENU_WRONG_PATHS, AI_MENU_PATH),
+        )
+        changed = []
+        for name, wrong_paths, correct_path in repairs:
+            for menu in Menu.objects.filter(name=name, path__in=wrong_paths).order_by('id'):
+                old_path = menu.path
+                menu.path = correct_path
+                menu.save(update_fields=['path'])
+                changed.append('%s: %s -> %s' % (name, old_path, correct_path))
+        for item in changed:
+            self.stdout.write(self.style.SUCCESS('  自愈菜单路径 %s' % item))
+        return changed
 
     def _ensure_menu_grouping_v2(self, force=False):
         """按最终信息架构统一菜单父级与排序，保持权限码和页面路径不变。

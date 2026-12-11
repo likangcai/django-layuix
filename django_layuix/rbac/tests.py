@@ -11849,3 +11849,53 @@ class StaticAssetVersionTests(TestCase):
             ['dept.html', 'job-level.html', 'member-level.html',
              'permission.html', 'position.html', 'region.html'],
         )
+
+
+class AiCapabilitiesAndMenuRepairTests(TestCase):
+    """AI 能力模板与运维菜单路径修复回归。"""
+
+    def test_ai_form_templates_escape_literal_mustache(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                  / 'ai-capabilities.html').read_text(encoding='utf-8')
+        self.assertNotIn('placeholder="支持 {{变量名}}"', source)
+        self.assertIn('placeholder="支持 &#123;&#123;变量名&#125;&#125;"', source)
+        for resource in ('prompts', 'skills', 'mcp-servers'):
+            self.assertIn('data-resource="%s"' % resource, source)
+        self.assertIn("'/admin/api/ai/' + resource + '/", source)
+        self.assertIn("'/admin/api/ai/' + resource + '/save/'", source)
+        self.assertIn("/admin/api/ai/prompts/' + row.id + '/render/'", source)
+
+    def test_init_menu_repairs_wrong_ops_menu_paths(self):
+        from django.core.management import call_command
+
+        from django_layuix.rbac.models import Menu
+
+        call_command('init_menu', verbosity=0)
+        server = Menu.objects.filter(name='服务器管理').order_by('id').first()
+        ai = Menu.objects.filter(name='AI 能力').order_by('id').first()
+        self.assertIsNotNone(server)
+        self.assertIsNotNone(ai)
+
+        server.path = '/static/layui/pages/monitor.html'
+        server.save(update_fields=['path'])
+        ai.path = '/static/layui/pages/ai-config.html'
+        ai.save(update_fields=['path'])
+
+        call_command('init_menu', verbosity=0)
+        server.refresh_from_db()
+        ai.refresh_from_db()
+        self.assertEqual(server.path, '/static/layui/pages/server.html')
+        self.assertEqual(ai.path, '/static/layui/pages/ai-capabilities.html')
+
+    def test_ops_automation_uses_global_page_structure(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                  / 'ops-automation.html').read_text(encoding='utf-8')
+        self.assertIn('class="page-container"', source)
+        self.assertIn('class="layui-card"', source)
+        self.assertIn('class="layui-card-header"', source)
+        self.assertIn('ops-form-grid', source)
+        self.assertIn('ops-checklist', source)
+        self.assertIn('class="data-toolbar"', source)
+        self.assertIn('class="table-wrap"', source)
