@@ -13050,3 +13050,22 @@ metadata:
         ):
             with self.subTest(token=token):
                 self.assertIn(token, source)
+
+
+class DashboardRealtimeTests(SimpleTestCase):
+    """首页系统监控实时刷新启动时序回归。"""
+
+    def test_realtime_start_runs_after_handler_is_defined(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                  / 'dashboard.html').read_text(encoding='utf-8')
+        definition = source.find('window.__dashboardStartRealtime = function')
+        startup = source.find(
+            "if (modeKnown && typeof window.__dashboardStartRealtime === 'function')"
+        )
+        self.assertNotEqual(definition, -1)
+        self.assertNotEqual(startup, -1)
+        self.assertGreater(startup, definition)
+        self.assertIn('if (realtimeStarted) return;', source)
+        self.assertIn("new EventSource('/admin/api/rbac/system/info/stream/')", source)
+        self.assertIn('setInterval(function()', source)

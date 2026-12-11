@@ -17,6 +17,15 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.66] - 2026-12-11
+
+作者：影子（Yingzi）
+
+### 🐛 首页监控实时刷新修复
+- 🟠 修复父窗口已给出 `theme_only: false` 时实时刷新未启动的问题：原逻辑在 `window.__dashboardStartRealtime` 定义前尝试调用，导致 SSE/轮询均未启动，CPU、内存、网络图表只有首次采样点或空白
+- 🟡 在实时处理函数定义完成后补启动调用，并增加 `realtimeStarted` 防重复保护，避免与 mode API 兜底回调重复建立连接
+- 🟡 新增 `DashboardRealtimeTests` 固化启动时序与 SSE/轮询降级契约
+
 ## [3.1.65] - 2026-12-11
 
 作者：影子（Yingzi）
