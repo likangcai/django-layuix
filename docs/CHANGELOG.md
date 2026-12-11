@@ -17,6 +17,14 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.58] - 2026-12-11
+
+作者：影子（Yingzi）
+
+### 🛠 权限路径与部署开关
+- 🟠 修复 `repair_permission_paths()` 会把同一权限码的多个合法页面强制改回首个路径的问题：`server:view` 与 `ai_config:view` 的合法页面路径集合现在会被保留，避免菜单自愈与权限目录规范化互相覆盖
+- 🟡 示例工程 `LAYUIX_SERVE_STATIC` 恢复环境变量读取，正式部署可通过 `LAYUIX_SERVE_STATIC=0` 关闭 Django 托管源码静态文件，与 README 部署说明一致
+
 ## [3.1.57] - 2026-12-11
 
 作者：影子（Yingzi）

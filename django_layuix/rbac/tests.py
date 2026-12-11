@@ -11899,3 +11899,31 @@ class AiCapabilitiesAndMenuRepairTests(TestCase):
         self.assertIn('ops-checklist', source)
         self.assertIn('class="data-toolbar"', source)
         self.assertIn('class="table-wrap"', source)
+
+
+class PermissionPathRepairTests(TestCase):
+    """权限路径规范化不得把合法的多映射页面改回首个路径。"""
+
+    def test_repair_permission_paths_preserves_valid_server_page(self):
+        from django_layuix.rbac.models import Menu
+        from django_layuix.rbac.permission_registry import (
+            page_paths_for_permission, repair_permission_paths,
+        )
+
+        paths = page_paths_for_permission('server:view')
+        self.assertIn('/static/layui/pages/server.html', paths)
+        self.assertIn('/static/layui/pages/monitor.html', paths)
+        self.assertIn('/static/layui/pages/ops-automation.html', paths)
+
+        menu = Menu.objects.create(
+            name='服务器管理路径回归', permission='server:view',
+            path='/static/layui/pages/server.html', menu_type=2,
+        )
+        repair_permission_paths()
+        menu.refresh_from_db()
+        self.assertEqual(menu.path, '/static/layui/pages/server.html')
+
+    def test_example_serve_static_setting_reads_environment(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'example' / 'myproject' / 'settings.py').read_text(encoding='utf-8')
+        self.assertIn("os.environ.get('LAYUIX_SERVE_STATIC', '1')", source)

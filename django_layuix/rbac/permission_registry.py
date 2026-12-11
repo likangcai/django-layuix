@@ -172,19 +172,25 @@ def is_page_permission(code):
     return str(code or '').strip() in PAGE_PERMISSION_CODES
 
 
-def page_path_for_permission(code):
-    """返回权限码所属页面路径，按钮权限按其前缀关联到对应页面。"""
+def page_paths_for_permission(code):
+    """返回权限码可对应的全部页面路径，按钮权限按前缀关联到对应页面。"""
     code = str(code or '').strip()
     if not code:
-        return ''
-    for path, page_code in PAGE_PERMISSIONS.items():
-        if page_code == code:
-            return path
+        return []
+    paths = [path for path, page_code in PAGE_PERMISSIONS.items() if page_code == code]
+    if paths:
+        return paths
     prefix = code.partition(':')[0]
-    for path, page_code in PAGE_PERMISSIONS.items():
-        if page_code.partition(':')[0] == prefix:
-            return path
-    return ''
+    return [
+        path for path, page_code in PAGE_PERMISSIONS.items()
+        if page_code.partition(':')[0] == prefix
+    ]
+
+
+def page_path_for_permission(code):
+    """返回权限码的默认页面路径，保持既有调用方契约。"""
+    paths = page_paths_for_permission(code)
+    return paths[0] if paths else ''
 
 
 def _table_columns(table_name):
@@ -215,7 +221,12 @@ def repair_permission_paths(model=None):
         updated = 0
         rows = Menu._base_manager.filter(permission__gt='').select_related('parent')
         for row in rows.iterator():
+            # 同一权限码可能对应多个内置页面（如 server:view）。若当前路径
+            # 已是其中一个合法页面，保留它，避免把服务器管理改回监控平台。
+            allowed_paths = page_paths_for_permission(row.permission)
             path = page_path_for_permission(row.permission)
+            if allowed_paths and row.path in allowed_paths:
+                continue
             if not path and row.parent_id and row.parent.path:
                 path = row.parent.path
             if not path or row.path == path:
@@ -241,7 +252,11 @@ def repair_permission_paths(model=None):
         parent_paths = {row['id']: row['path'] for row in rows}
         updated = 0
         for row in rows:
+            # 兼容历史表结构：同样保留任意合法页面路径，不强制回退到首个映射。
+            allowed_paths = page_paths_for_permission(row['permission'])
             path = page_path_for_permission(row['permission'])
+            if allowed_paths and row['path'] in allowed_paths:
+                continue
             if not path and row['parent_id']:
                 path = parent_paths.get(row['parent_id'], '')
             if not path or row['path'] == path:
