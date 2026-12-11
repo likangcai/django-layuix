@@ -1895,6 +1895,113 @@ function opsIdempotencyKey(params) {
     return 'batch-' + hash.toString(16).padStart(8, '0');
 }
 
+/**
+ * 可搜索的 Layui 图标选择器，与菜单管理弹窗保持一致。
+ * 通过 LayuiUI.iconPicker({ value, onSelect }) 调用。
+ */
+var LAYUI_ICON_NAMES = [
+    'layui-icon-home', 'layui-icon-app', 'layui-icon-template', 'layui-icon-template-1',
+    'layui-icon-component', 'layui-icon-layouts', 'layui-icon-list', 'layui-icon-table',
+    'layui-icon-tree', 'layui-icon-tabs', 'layui-icon-console', 'layui-icon-util',
+    'layui-icon-layer', 'layui-icon-carousel', 'layui-icon-user', 'layui-icon-username',
+    'layui-icon-password', 'layui-icon-auz', 'layui-icon-friends', 'layui-icon-group',
+    'layui-icon-male', 'layui-icon-female', 'layui-icon-logout', 'layui-icon-file',
+    'layui-icon-file-b', 'layui-icon-folder', 'layui-icon-folder-open', 'layui-icon-read',
+    'layui-icon-note', 'layui-icon-log', 'layui-icon-survey', 'layui-icon-form',
+    'layui-icon-edit', 'layui-icon-delete', 'layui-icon-add-1', 'layui-icon-add-circle',
+    'layui-icon-add-circle-fine', 'layui-icon-addition', 'layui-icon-subtraction',
+    'layui-icon-reduce-circle', 'layui-icon-close', 'layui-icon-close-fill', 'layui-icon-clear',
+    'layui-icon-ok', 'layui-icon-ok-circle', 'layui-icon-refresh', 'layui-icon-refresh-1',
+    'layui-icon-refresh-3', 'layui-icon-backspace', 'layui-icon-set', 'layui-icon-set-fill',
+    'layui-icon-set-sm', 'layui-icon-engine', 'layui-icon-theme', 'layui-icon-senior',
+    'layui-icon-release', 'layui-icon-about', 'layui-icon-help', 'layui-icon-tips',
+    'layui-icon-tips-fill', 'layui-icon-search', 'layui-icon-find-fill', 'layui-icon-upload',
+    'layui-icon-upload-drag', 'layui-icon-upload-circle', 'layui-icon-download-circle',
+    'layui-icon-layim-download', 'layui-icon-layim-uploadfile', 'layui-icon-export',
+    'layui-icon-transfer', 'layui-icon-chart', 'layui-icon-chart-screen', 'layui-icon-cols',
+    'layui-icon-print', 'layui-icon-shrink-right', 'layui-icon-spread-left', 'layui-icon-prev',
+    'layui-icon-next', 'layui-icon-prev-circle', 'layui-icon-down', 'layui-icon-up',
+    'layui-icon-left', 'layui-icon-right', 'layui-icon-top', 'layui-icon-return',
+    'layui-icon-triangle-r', 'layui-icon-triangle-d', 'layui-icon-more', 'layui-icon-more-vertical',
+    'layui-icon-picture', 'layui-icon-picture-fine', 'layui-icon-camera', 'layui-icon-camera-fill',
+    'layui-icon-video', 'layui-icon-play', 'layui-icon-pause', 'layui-icon-headset',
+    'layui-icon-voice', 'layui-icon-speaker', 'layui-icon-music', 'layui-icon-mute',
+    'layui-icon-mike', 'layui-icon-sound', 'layui-icon-chat', 'layui-icon-dialogue',
+    'layui-icon-email', 'layui-icon-notice', 'layui-icon-reply-fill', 'layui-icon-menu-fill',
+    'layui-icon-share', 'layui-icon-at', 'layui-icon-rss', 'layui-icon-login-weibo',
+    'layui-icon-login-qq', 'layui-icon-login-wechat', 'layui-icon-gitee', 'layui-icon-github',
+    'layui-icon-date', 'layui-icon-time', 'layui-icon-location', 'layui-icon-flag',
+    'layui-icon-lock', 'layui-icon-key', 'layui-icon-vercode', 'layui-icon-disabled',
+    'layui-icon-cellphone', 'layui-icon-cellphone-fine', 'layui-icon-android', 'layui-icon-ios',
+    'layui-icon-windows', 'layui-icon-chrome', 'layui-icon-firefox', 'layui-icon-edge',
+    'layui-icon-ie', 'layui-icon-bluetooth', 'layui-icon-wifi', 'layui-icon-cart',
+    'layui-icon-cart-simple', 'layui-icon-rmb', 'layui-icon-dollar', 'layui-icon-diamond',
+    'layui-icon-gift', 'layui-icon-website', 'layui-icon-code-circle', 'layui-icon-link',
+    'layui-icon-unlink', 'layui-icon-screen-full', 'layui-icon-screen-restore',
+    'layui-icon-fonts-del', 'layui-icon-fonts-html', 'layui-icon-fonts-code',
+    'layui-icon-fonts-strong', 'layui-icon-fonts-u', 'layui-icon-fonts-i',
+    'layui-icon-fonts-clear', 'layui-icon-align-left', 'layui-icon-align-center',
+    'layui-icon-align-right', 'layui-icon-star', 'layui-icon-star-fill', 'layui-icon-rate',
+    'layui-icon-rate-solid', 'layui-icon-rate-half', 'layui-icon-snowflake', 'layui-icon-leaf',
+    'layui-icon-fire', 'layui-icon-water', 'layui-icon-light', 'layui-icon-moon',
+    'layui-icon-heart', 'layui-icon-heart-fill', 'layui-icon-bot', 'layui-icon-face-smile',
+    'layui-icon-face-smile-b', 'layui-icon-face-smile-fine', 'layui-icon-face-cry',
+    'layui-icon-face-surprised', 'layui-icon-error', 'layui-icon-success', 'layui-icon-question',
+    'layui-icon-loading', 'layui-icon-loading-1', 'layui-icon-circle', 'layui-icon-circle-dot',
+    'layui-icon-indeterminate', 'layui-icon-radio', 'layui-icon-slider', 'layui-icon-praise',
+    'layui-icon-tread', 'layui-icon-layim-theme', 'layui-icon-test', 'layui-icon-service',
+    'layui-icon-templeate-1'
+];
+
+function openStandardIconPicker(options) {
+    var settings = Object.assign({}, options || {});
+    var api = _getLayui();
+    var layer = api && api.layer;
+    var $ = (api && api.$) || window.jQuery;
+    if (!layer || !$) return null;
+    var content = '<div class="monitor-icon-picker">'
+        + '<input type="search" id="monitorIconSearchInput" class="layui-input"'
+        + ' placeholder="搜索图标名称，如 website" autocomplete="off" aria-label="搜索图标">'
+        + '<div id="monitorIconGrid" class="monitor-icon-grid"></div></div>';
+    var height = Math.min(520, window.innerHeight - 80);
+    var index = openStandardDialog({
+        type: 1,
+        title: '选择图标',
+        area: ['580px', height + 'px'],
+        maxHeight: height + 'px',
+        content: content,
+        btn: [],
+        success: function(layero) {
+            var $root = $(layero);
+            function renderIcons(keyword) {
+                var word = String(keyword || '').trim().toLowerCase();
+                var filtered = word
+                    ? LAYUI_ICON_NAMES.filter(function(icon) { return icon.indexOf(word) > -1; })
+                    : LAYUI_ICON_NAMES;
+                var html = filtered.map(function(icon) {
+                    return '<button type="button" class="monitor-icon-item'
+                        + (icon === settings.value ? ' monitor-icon-item--active' : '')
+                        + '" data-icon="' + escapeHtml(icon) + '" title="' + escapeHtml(icon) + '">'
+                        + '<i class="layui-icon ' + escapeHtml(icon) + '"></i></button>';
+                }).join('');
+                $root.find('#monitorIconGrid').html(
+                    html || '<div class="monitor-icon-empty">未找到匹配图标</div>'
+                );
+            }
+            renderIcons('');
+            $root.find('#monitorIconSearchInput').on('input', function() {
+                renderIcons($(this).val());
+            });
+            $root.on('click', '.monitor-icon-item', function() {
+                var icon = $(this).data('icon');
+                if (typeof settings.onSelect === 'function') settings.onSelect(icon);
+                layer.close(index);
+            });
+        }
+    });
+    return index;
+}
+
 window.LayuiUI = {
     standardPage: getStandardTablePage,
     listHeight: getStandardListHeight,
@@ -1907,6 +2014,8 @@ window.LayuiUI = {
     rowActions: renderRowActions,
     virtualTable: renderVirtualTable,
     dialog: openStandardDialog,
+    iconPicker: openStandardIconPicker,
+    icons: LAYUI_ICON_NAMES,
     enforcePagePermission: enforcePagePermission,
     requiredPagePermission: requiredPagePermission,
     ensureCurrentUser: ensureCurrentUser,

@@ -13218,3 +13218,48 @@ class OpsListSearchUiTests(SimpleTestCase):
         common = (root / 'django_layuix' / 'static' / 'layui' / 'js'
                   / 'common.js').read_text(encoding='utf-8')
         self.assertIn('view.__layuiStretch = null', common)
+
+
+class MonitorStyleTests(SimpleTestCase):
+    """监控平台页工具栏、卡片与图标选择器样式契约。"""
+
+    def test_toolbar_order_and_card_contract(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                  / 'monitor.html').read_text(encoding='utf-8')
+        positions = [
+            source.find('id="keywordInput"'),
+            source.find('id="categoryFilter"'),
+            source.find('id="searchMonitorBtn"'),
+            source.find('id="resetMonitorBtn"'),
+            source.find('id="addMonitorBtn"'),
+            source.find('id="initPresetsBtn"'),
+        ]
+        self.assertTrue(all(position >= 0 for position in positions))
+        self.assertEqual(positions, sorted(positions))
+        for token in (
+            'class="data-toolbar monitor-toolbar"',
+            'monitor-toolbar-filters', 'monitor-toolbar-actions',
+            '.monitor-badge {', 'position: absolute; top: 16px; right: 16px;',
+            'white-space: nowrap;',
+            'text-overflow: ellipsis', '-webkit-line-clamp: 2',
+            'title="' + "'" + ' + esc(row.name) + ' + "'" + '"',
+            'monitor-form-row', 'id="monitorIconPickerBtn"',
+            'LayuiUI.iconPicker({',
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, source)
+
+    def test_shared_icon_picker_is_available(self):
+        root = Path(__file__).resolve().parents[2]
+        common = (root / 'django_layuix' / 'static' / 'layui' / 'js'
+                  / 'common.js').read_text(encoding='utf-8')
+        for token in (
+            'var LAYUI_ICON_NAMES = [',
+            'function openStandardIconPicker(options)',
+            'iconPicker: openStandardIconPicker',
+            'monitorIconSearchInput',
+            'monitorIconGrid',
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, common)

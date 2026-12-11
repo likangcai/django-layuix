@@ -17,6 +17,16 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.70] - 2026-12-11
+
+作者：影子（Yingzi）
+
+### 🎨 监控平台页样式统一
+- 🟢 工具栏按全局规范重排：搜索框、分类、查询/重置在左，新增平台与初始化模板在右；输入框与下拉宽度统一
+- 🟢 卡片补齐设计规范：标题/标识/URL 单行省略并支持悬浮查看，描述两行截断，状态徽标固定右上角且不再换行；卡片悬浮提升并高亮边框
+- 🟢 平台弹窗图标改为公共可搜索图标选择器，与菜单管理一致；排序与启用开关合并为同一行
+- 🟡 公共 `common.js` 新增 `LayuiUI.iconPicker` 与完整 Layui 图标清单；新增 `MonitorStyleTests` 固化样式与交互契约
+
 ## [3.1.69] - 2026-12-11
 
 作者：影子（Yingzi）
