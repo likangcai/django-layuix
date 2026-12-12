@@ -1479,6 +1479,11 @@ a:hover {
     overflow-x: auto;
 }
 
+/* 默认工具栏为空时，回收 Layui 为右侧工具预留的 120px，避免自定义按钮换行 */
+.layui-table-view.layui-table-toolbar-no-default-tools .layui-table-tool-temp {
+    padding-right: 0;
+}
+
 .layui-table,
 #result_list {
     width: 100%;

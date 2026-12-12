@@ -8847,6 +8847,27 @@ class FrontendVisibilityTests(SimpleTestCase):
         self.assertIn('.user-picker-list {', css)
         self.assertIn('max-height: 180px', css)
 
+    def test_empty_default_table_toolbar_uses_full_width(self):
+        """默认工具栏为空时，自定义工具栏不应为右侧工具保留空白。"""
+        common = self._read(self.js_dir / 'common.js')
+        css = (self.root / 'django_layuix/static/layui/css/admin.css').read_text(
+            encoding='utf-8-sig'
+        )
+        dept = self._read(self.pages_dir / 'dept.html')
+        region = self._read(self.pages_dir / 'region.html')
+        self.assertIn('function syncTableToolbarSpacing(root)', common)
+        self.assertIn('syncTableToolbarSpacing(document);', common)
+        self.assertIn('syncTableToolbarSpacing: syncTableToolbarSpacing', common)
+        self.assertIn(
+            '.layui-table-view.layui-table-toolbar-no-default-tools .layui-table-tool-temp',
+            css,
+        )
+        self.assertIn('padding-right: 0;', css)
+        for page in (dept, region):
+            self.assertIn('defaultToolbar: []', page)
+            self.assertIn('toolbar: DataAdmin.tableToolbar(', page)
+        self.assertIn('LayuiUI.stretchAllStandardTables();', region)
+
     def test_user_position_start_date_roundtrip_ui(self):
         """用户任职生效日期需要回显到编辑弹窗并出现在列表。"""
         page = self._read(self.pages_dir / 'user.html')

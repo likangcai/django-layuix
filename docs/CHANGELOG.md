@@ -17,6 +17,15 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.83] - 2026-12-12
+
+作者：影子（Yingzi）
+
+### 🎨 表格工具栏布局修复
+- 🟠 修复部门管理、地区管理页表格工具栏按钮在仍有横向空间时换行的问题：根因是 Layui 默认给右侧工具保留 `120px`，而页面已设置 `defaultToolbar: []`
+- 🟠 在公共表格渲染入口按实际 DOM 同步空工具栏标记，回收无用留白；普通 `table.render` 与 `treeTable.render` 均生效，不针对页面写局部补丁
+- 🟡 新增 `FrontendVisibilityTests` 回归断言，并在 1100px 视口验证两页导入/导出/批量操作按钮均在同一行；静态资源缓存版本同步到 3.1.83
+
 ## [3.1.82] - 2026-12-12
 
 作者：影子（Yingzi）

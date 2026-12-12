@@ -916,6 +916,23 @@ var STRETCH_FIELD_WEIGHTS = {
     level_display: 1
 };
 
+/**
+ * Layui 默认给工具栏右侧保留 120px 给默认工具；defaultToolbar 为空时该空间无用，
+ * 会让自定义工具栏最后一个按钮换行。这里按实际 DOM 状态同步标记，供全局样式回收空间。
+ */
+function syncTableToolbarSpacing(root) {
+    var scope = root || document;
+    var views = scope.querySelectorAll ? scope.querySelectorAll('.layui-table-view') : [];
+    Array.prototype.forEach.call(views, function(view) {
+        var temp = view.querySelector('.layui-table-tool-temp');
+        if (!temp) return;
+        var selfTools = view.querySelector('.layui-table-tool-self');
+        var hasDefaultTools = !!(selfTools && selfTools.children.length);
+        if (hasDefaultTools) view.classList.remove('layui-table-toolbar-no-default-tools');
+        else view.classList.add('layui-table-toolbar-no-default-tools');
+    });
+}
+
 function stretchStandardTableToContainer(view) {
     if (!view || !view.querySelector) return;
     var main = view.querySelector('.layui-table-main');
@@ -991,6 +1008,7 @@ function stretchStandardTableToContainer(view) {
 
 function stretchAllStandardTables() {
     var views = document.querySelectorAll('.layui-table-view');
+    syncTableToolbarSpacing(document);
     Array.prototype.forEach.call(views, stretchStandardTableToContainer);
 }
 
@@ -2012,6 +2030,7 @@ window.LayuiUI = {
     containerTableHeight: getContainerTableHeight,
     hasPerm: hasPagePermission,
     syncSwitchHints: syncSwitchHints,
+    syncTableToolbarSpacing: syncTableToolbarSpacing,
     stretchAllStandardTables: stretchAllStandardTables,
     table: renderStandardTable,
     serverTable: renderServerTable,
