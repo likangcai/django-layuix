@@ -17,6 +17,16 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.77] - 2026-12-11
+
+作者：影子（Yingzi）
+
+### 📐 全局页面容器居中
+- 🟠 修复 AI 能力等页面卡片几乎铺满 iframe、左右外留白过窄的问题：标准页面容器统一改为 `width: calc(100% - 64px)`、`max-width: 1440px`、`margin: 0 auto`
+- 🟡 残留页面局部 `padding: 16px 18px` / `18px` 统一为全局 `20px 24px`，确保与 AI 能力页容器左右留白一致
+- 🟡 窄屏下恢复全宽并保留 12px 内边距，避免小屏被过度压缩
+- 🟡 更新 `PageContainerLayoutTests` 固化全局容器居中契约，静态资源缓存版本同步到 3.1.77
+
 ## [3.1.76] - 2026-12-11
 
 作者：影子（Yingzi）

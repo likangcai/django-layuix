@@ -2581,6 +2581,9 @@ a:hover {
 .profile-container,
 .frontend-content {
     box-sizing: border-box;
+    width: calc(100% - 64px);
+    max-width: 1440px;
+    margin: 0 auto;
     min-height: 100%;
     padding: 20px 24px;
     background: var(--bg-body);
@@ -2832,7 +2835,7 @@ textarea:focus-visible,
     .log-container,
     .dashboard-container,
     .profile-container,
-    .frontend-content { padding: 12px; }
+    .frontend-content { width: 100%; max-width: 100%; padding: 12px; }
     .page-container .layui-form-label,
     .log-container .layui-form-label,
     .layui-layer-page .layui-form-label,

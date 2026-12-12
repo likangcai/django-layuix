@@ -13285,6 +13285,9 @@ class PageContainerLayoutTests(SimpleTestCase):
         global_css = (root / 'django_layuix' / 'static' / 'layui' / 'css'
                       / 'admin.css').read_text(encoding='utf-8')
         self.assertIn('padding: 20px 24px;', global_css)
+        self.assertIn('width: calc(100% - 64px);', global_css)
+        self.assertIn('max-width: 1440px;', global_css)
+        self.assertIn('margin: 0 auto;', global_css)
 
         for name in ('server.html', 'ai-capabilities.html', 'monitor.html'):
             with self.subTest(page=name):
@@ -13292,6 +13295,15 @@ class PageContainerLayoutTests(SimpleTestCase):
                           / name).read_text(encoding='utf-8')
                 self.assertIn('padding: 20px 24px;', source)
                 self.assertNotIn('.page-container { padding: 16px; }', source)
+
+        for name in ('abac-debug.html', 'dept.html', 'dict.html', 'job-level.html',
+                     'member-level.html', 'message.html', 'permission.html',
+                     'position.html', 'region.html', 'user.html'):
+            with self.subTest(page=name):
+                source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                          / name).read_text(encoding='utf-8')
+                self.assertNotIn('padding: 16px 18px;', source)
+                self.assertNotIn('.page-container { padding: 18px; }', source)
 
 
 class IconPickerSharingTests(SimpleTestCase):
