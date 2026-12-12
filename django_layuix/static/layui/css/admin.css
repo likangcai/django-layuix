@@ -2700,11 +2700,17 @@ a:hover {
     text-align: left;
 }
 .page-container .search-bar .layui-inline {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
     vertical-align: middle;
     margin-bottom: 0;
 }
-.page-container .search-bar .layui-input-inline { display: inline-block; vertical-align: middle; }
+.page-container .search-bar .layui-input-inline {
+    float: none;
+    display: inline-block;
+    vertical-align: middle;
+}
 .page-container .search-bar .search-btns { flex: 0 0 auto; margin-left: auto; }
 
 .page-container .layui-form-label,

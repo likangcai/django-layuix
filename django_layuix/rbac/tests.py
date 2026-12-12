@@ -13535,6 +13535,9 @@ class SearchToolbarLayoutTests(SimpleTestCase):
             'float: none;',
             'width: auto;',
             '.page-container .search-bar .layui-inline {',
+            'display: inline-flex;',
+            '.page-container .search-bar .layui-input-inline {',
+            'float: none;',
             'vertical-align: middle;',
             '.page-container .search-bar .search-btns { flex: 0 0 auto; margin-left: auto; }',
         ):

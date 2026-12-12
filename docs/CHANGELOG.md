@@ -17,6 +17,15 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.80] - 2026-12-12
+
+作者：影子（Yingzi）
+
+### 🐛 搜索栏标签顺序修复
+- 🟠 修复全局搜索栏中输入框显示在标签前面的问题：`.layui-input-inline` 的 `float:left` 脱离文档流，导致视觉顺序与 DOM 顺序相反
+- 🟡 搜索栏表单项改为 `inline-flex` 顺序布局并显式取消输入框浮动，确保“标签 → 输入框”稳定呈现
+- 🟡 更新 `SearchToolbarLayoutTests` 固化标签顺序契约，静态资源缓存版本同步到 3.1.80
+
 ## [3.1.79] - 2026-12-12
 
 作者：影子（Yingzi）
