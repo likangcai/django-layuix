@@ -13597,3 +13597,30 @@ class MissingSearchAndLayoutTests(TestCase):
         server = (pages / 'server.html').read_text(encoding='utf-8')
         self.assertIn('.ops-workbench .layui-tab {', server)
         self.assertIn('box-shadow: none;', server)
+
+
+class TokenUsageAndFilterTests(TestCase):
+    """访问令牌最后使用时间与搜索栏规范回归。"""
+
+    def test_successful_token_verification_updates_last_used_at(self):
+        from django_layuix.rbac.models import AuthToken
+        from django_layuix.rbac.token_auth import generate_token, verify_token
+
+        user = get_user_model().objects.create_user(
+            username='token-usage-user', password='pass12345'
+        )
+        token = generate_token(user)
+        result = verify_token(token)
+        self.assertTrue(result.get('valid'), result.get('error'))
+
+        jti = result['payload']['jti']
+        record = AuthToken.objects.get(jti=jti)
+        self.assertIsNotNone(record.last_used_at)
+
+    def test_token_toolbar_uses_global_status_width(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                  / 'token.html').read_text(encoding='utf-8')
+        self.assertIn('flex: 0 0 110px; width: 110px; min-width: 110px;', source)
+        self.assertIn('min-width: 160px;', source)
+        self.assertNotIn('min-width: 220px;', source)

@@ -252,9 +252,17 @@ def _check_token_state(payload, user, refresh=False):
     record = AuthToken.objects.filter(**lookup).first()
     if not record or record.status != 1 or record.user_id != user.id:
         return False
+    now = timezone.now()
     expires_at = record.refresh_expires_at if refresh else record.expires_at
-    if expires_at and expires_at < timezone.now():
+    if expires_at and expires_at < now:
         return False
+    # 访问令牌每次成功校验后更新“最后使用”，但限制写入频率为 60 秒，
+    # 避免高频接口把 AuthToken 变成热点写表。
+    if not refresh and (
+            not record.last_used_at
+            or (now - record.last_used_at).total_seconds() >= 60):
+        AuthToken.objects.filter(pk=record.pk).update(last_used_at=now)
+        record.last_used_at = now
     remaining = max(1, int(payload.get('exp', 0) - time.time()))
     _safe_cache_set(_token_cache_key(jti), {
         'status': 1, 'user_id': user.id, 'exp': payload.get('exp', 0),
