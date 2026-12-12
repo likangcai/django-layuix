@@ -17,6 +17,19 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.81] - 2026-12-12
+
+作者：影子（Yingzi）
+
+### 🔍 搜索能力恢复
+- 🟢 角色管理、系统配置恢复搜索栏，支持按名称/标识/描述与配置键/值/描述过滤，查询/重置与回车触发
+- 🟢 `role_list`、`config_list` 增加 `keyword` 查询参数，分页与运行时权限过滤保持不变
+
+### 🎨 样式回归修复
+- 🟠 修复主题编辑器“实时预览”标题与按钮在窄卡片下换行且左对齐的问题，恢复标题左、操作右的同一行布局
+- 🟠 修复运维管理页双层边框：根因是 layui `.layui-tab` 自带 `1px` 边框与阴影，不是页面容器多套一层；统一工作台内移除该组件边框与阴影
+- 🟡 新增 `MissingSearchAndLayoutTests` 固化搜索入口与两处样式修复，静态资源缓存版本同步到 3.1.81
+
 ## [3.1.80] - 2026-12-12
 
 作者：影子（Yingzi）

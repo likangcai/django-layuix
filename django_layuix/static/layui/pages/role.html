@@ -6,8 +6,8 @@
     <title data-i18n="role.title">角色管理</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.80">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.80">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.81">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.81">
     <script>
         function syncParentTheme() {
             var themeMode = 'dark';
@@ -106,6 +106,22 @@
             </span>
         </div>
         <div class="layui-card-body">
+            <div class="search-bar">
+                <form class="layui-form" lay-filter="roleSearchForm">
+                    <div class="layui-form-item">
+                        <div class="layui-inline">
+                            <label class="layui-form-label" data-i18n="common.keyword">关键词</label>
+                            <div class="layui-input-inline w-200">
+                                <input type="search" name="keyword" id="roleKeyword" placeholder="搜索角色名称、标识或描述" aria-label="搜索角色" autocomplete="off" class="layui-input">
+                            </div>
+                        </div>
+                        <div class="layui-inline search-btns">
+                            <button type="button" class="layui-btn layui-btn-sm" id="roleQuery">{{ t('common.search') }}</button>
+                            <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="roleReset">{{ t('common.reset') }}</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
             <table id="roleTable" lay-filter="roleTable"></table>
         </div>
     </div>
@@ -261,8 +277,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=3.1.80"></script>
-    <script src="/static/layui/js/i18n.js?v=3.1.80"></script>
+    <script src="/static/layui/js/common.js?v=3.1.81"></script>
+    <script src="/static/layui/js/i18n.js?v=3.1.81"></script>
     <script>
 inheritTheme();
 
@@ -465,6 +481,7 @@ layui.use(['table', 'tree', 'form', 'layer', 'element', 'dropdown'], function(){
                 toolbar: '#toolbarTpl',
                 defaultToolbar: [],
                 url: '/admin/api/rbac/roles/',
+                where: {keyword: $('#roleKeyword').val().trim()},
                 request: {pageName: 'page', limitName: 'page_size'},
                 parseData: function(response) {
                     var payload = (response && response.data) || {};
@@ -492,6 +509,22 @@ layui.use(['table', 'tree', 'form', 'layer', 'element', 'dropdown'], function(){
             }
         });
     }
+
+    function reloadRoleTable() {
+        if (!roleTableReady) return;
+        table.reload('roleTable', {
+            where: {keyword: $('#roleKeyword').val().trim()},
+            page: {curr: 1}
+        });
+    }
+    $('#roleQuery').on('click', reloadRoleTable);
+    $('#roleReset').on('click', function () {
+        $('#roleKeyword').val('');
+        reloadRoleTable();
+    });
+    $('#roleKeyword').on('keypress', function (event) {
+        if (event.which === 13) reloadRoleTable();
+    });
 
     // 构建权限树数据（layui tree格式）
     function buildPermTreeData(menuTree, checkedIdSet) {

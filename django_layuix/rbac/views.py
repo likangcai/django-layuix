@@ -2341,12 +2341,20 @@ def role_list(request):
     """GET /api/rbac/roles/ - 角色列表"""
     from .models import Role
 
+    from django.db.models import Q
+
     roles = Role.objects.prefetch_related(
         'parent_roles', 'children', 'child_roles', 'menus'
     ).order_by('id')
     roles, denied = _guard_runtime_queryset(request, roles, 'rbac.Role', 'view')
     if denied:
         return denied
+    keyword = str(request.GET.get('keyword') or '').strip()
+    if keyword:
+        roles = roles.filter(
+            Q(name__icontains=keyword) | Q(code__icontains=keyword)
+            | Q(description__icontains=keyword)
+        )
     page_raw = request.GET.get('page')
     if page_raw is None:
         return success_response([_role_payload(role) for role in roles])
@@ -3653,10 +3661,18 @@ def config_list(request):
     """GET /api/rbac/configs/ - 系统配置列表"""
     from .models import SystemConfig
 
+    from django.db.models import Q
+
     configs = SystemConfig.objects.all().order_by('sort', 'id')
     configs, denied = _guard_runtime_queryset(request, configs, 'rbac.SystemConfig', 'view')
     if denied:
         return denied
+    keyword = str(request.GET.get('keyword') or '').strip()
+    if keyword:
+        configs = configs.filter(
+            Q(key__icontains=keyword) | Q(value__icontains=keyword)
+            | Q(description__icontains=keyword)
+        )
 
     def payload(config):
         return {

@@ -13543,3 +13543,57 @@ class SearchToolbarLayoutTests(SimpleTestCase):
         ):
             with self.subTest(token=token):
                 self.assertIn(token, css)
+
+
+class MissingSearchAndLayoutTests(TestCase):
+    """角色/配置搜索恢复与主题/运维样式回归。"""
+
+    def setUp(self):
+        from django_layuix.rbac.models import Role
+
+        self.admin = get_user_model().objects.create_superuser(
+            username='missing-search-admin', email='missing-search@example.com',
+            password='pass12345'
+        )
+        force_login_with_token(self.client, self.admin)
+        Role.objects.create(
+            name='搜索测试角色', code='search-test-role', description='搜索描述唯一标记'
+        )
+
+    def test_role_and_config_accept_keyword_filter(self):
+        roles = self.client.get('/admin/api/rbac/roles/', {
+            'page': 1, 'page_size': 10, 'keyword': 'search-test-role'
+        })
+        self.assertEqual(roles.status_code, 200)
+        rows = roles.json()['data']['list']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['code'], 'search-test-role')
+
+        configs = self.client.get('/admin/api/rbac/configs/', {
+            'page': 1, 'page_size': 10, 'keyword': 'system_name'
+        })
+        self.assertEqual(configs.status_code, 200)
+        config_rows = configs.json()['data']['list']
+        self.assertTrue(any(row['key'] == 'system_name' for row in config_rows))
+
+    def test_search_and_layout_static_contract(self):
+        root = Path(__file__).resolve().parents[2]
+        pages = root / 'django_layuix' / 'static' / 'layui' / 'pages'
+
+        role = (pages / 'role.html').read_text(encoding='utf-8')
+        self.assertIn('id="roleKeyword"', role)
+        self.assertIn('id="roleQuery"', role)
+        self.assertIn("where: {keyword: $('#roleKeyword').val().trim()}", role)
+
+        config = (pages / 'config.html').read_text(encoding='utf-8')
+        self.assertIn('id="configKeyword"', config)
+        self.assertIn('id="configQuery"', config)
+        self.assertIn("where: {keyword: $('#configKeyword').val().trim()}", config)
+
+        theme = (pages / 'theme-editor.html').read_text(encoding='utf-8')
+        self.assertIn('.theme-preview-head { display: flex;', theme)
+        self.assertIn('flex: 0 0 auto;', theme)
+
+        server = (pages / 'server.html').read_text(encoding='utf-8')
+        self.assertIn('.ops-workbench .layui-tab {', server)
+        self.assertIn('box-shadow: none;', server)
