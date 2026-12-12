@@ -13496,3 +13496,27 @@ class CodeReviewStaticTests(SimpleTestCase):
                       / name).read_text(encoding='utf-8')
             self.assertIn("{{ t('menu.iconPicker.title') }}", source)
             self.assertNotIn('>选择图标</button>', source)
+
+
+class AiCapabilitiesStyleTests(SimpleTestCase):
+    """AI 能力页筛选区与空状态全局样式契约。"""
+
+    def test_filters_are_compact_and_empty_state_is_full_width(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                  / 'ai-capabilities.html').read_text(encoding='utf-8')
+        for token in (
+            '.cap-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0;',
+            'background: transparent; border: 0; border-radius: 0;',
+            '.cap-grid > .cap-empty { grid-column: 1 / -1; }',
+            'min-height: 220px;',
+            'aria-label="搜索技能"',
+            'aria-label="搜索 MCP 客户端"',
+            'aria-label="传输方式"',
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, source)
+        self.assertNotIn(
+            '.cap-filters { display: flex; flex-wrap: wrap; align-items: flex-end;',
+            source,
+        )

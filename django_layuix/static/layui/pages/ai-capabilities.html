@@ -7,9 +7,9 @@
     <title>AI 能力 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.77">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.77">
-    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.77">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.78">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.78">
+    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.78">
     <script>
         (function () {
             var mode = 'light';
@@ -47,11 +47,15 @@
         .cap-stat__label { margin: 0; font-size: 0.75rem; color: var(--text-secondary); }
         .cap-stat__value { margin: 6px 0 0; font-size: 1.5rem; font-weight: 700; line-height: 1.2; color: var(--text-primary); }
         .cap-stat__hint { margin: 4px 0 0; font-size: 0.72rem; color: var(--text-muted); }
-        .cap-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; padding: 14px; background: var(--bg-secondary); border: 1px solid var(--card-border); border-radius: 10px; }
-        .cap-filter { display: flex; flex-direction: column; gap: 6px; min-width: 160px; }
-        .cap-filter--grow { flex: 1 1 220px; }
-        .cap-filter__label { font-size: 0.75rem; color: var(--text-secondary); }
-        .cap-filter__control { width: 100%; }
+        .cap-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0; background: transparent; border: 0; border-radius: 0; margin-bottom: 0; }
+        .cap-filter { position: relative; display: flex; align-items: center; min-width: 140px; }
+        .cap-filter--grow { flex: 1 1 280px; }
+        .cap-filter__label {
+            position: absolute; width: 1px; height: 1px; overflow: hidden;
+            clip: rect(0, 0, 0, 0); white-space: nowrap;
+        }
+        .cap-filter__control { width: 140px; }
+        .cap-filter--grow .cap-filter__control { width: 100%; }
         .cap-filter__actions { display: flex; gap: 8px; margin-left: auto; }
         .cap-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
         .cap-tab { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 1px solid var(--border-color); border-radius: 999px; background: var(--card-bg); color: var(--text-secondary); font-size: 0.8rem; cursor: pointer; transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease; }
@@ -80,7 +84,8 @@
         .cap-tag--inactive, .cap-tag--muted { color: var(--text-muted); }
         .cap-tag--category, .cap-tag--stdio { color: var(--primary-color); border-color: var(--primary-color); background: var(--primary-light-bg, var(--bg-secondary)); }
         .cap-tag--http { color: var(--warning-color); border-color: var(--warning-color); background: var(--bg-secondary); }
-        .cap-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 40px 16px; text-align: center; color: var(--text-secondary); border: 1px dashed var(--border-color); border-radius: 12px; background: var(--card-bg); }
+        .cap-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 220px; padding: 48px 16px; text-align: center; color: var(--text-secondary); border: 1px dashed var(--border-color); border-radius: 12px; background: var(--card-bg); }
+        .cap-grid > .cap-empty { grid-column: 1 / -1; }
         .cap-empty strong { color: var(--text-primary); font-size: 0.875rem; }
         .cap-empty small { color: var(--text-muted); font-size: 0.75rem; }
         .cap-empty__icon { font-size: 24px; line-height: 1; color: var(--primary-color); }
@@ -150,6 +155,7 @@
             .cap-hero__actions { justify-content: flex-start; }
             .cap-filters { flex-direction: column; align-items: stretch; }
             .cap-filter, .cap-filter--grow { width: 100%; min-width: 0; }
+            .cap-filter__control, .cap-filter--grow .cap-filter__control { width: 100%; }
             .cap-filter__actions { margin-left: 0; }
             .cap-card__actions, .cap-card__footer { justify-content: flex-start; }
             .cap-guide { grid-template-columns: 1fr; }
@@ -207,7 +213,7 @@
                             <form class="cap-filters" id="filter-skills" aria-label="技能筛选">
                                 <label class="cap-filter cap-filter--grow">
                                     <span class="cap-filter__label">关键字</span>
-                                    <input type="search" id="skillKeyword" class="layui-input cap-filter__control" placeholder="搜索名称、标识或提示词" autocomplete="off">
+                                    <input type="search" id="skillKeyword" class="layui-input cap-filter__control" placeholder="搜索名称、标识或提示词" aria-label="搜索技能" autocomplete="off">
                                 </label>
                                 <div class="cap-filter__actions">
                                     <button type="button" id="skillReset" class="layui-btn layui-btn-sm layui-btn-primary">重置</button>
@@ -238,19 +244,19 @@
                             <form class="cap-filters" id="filter-mcp" aria-label="MCP 筛选">
                                 <label class="cap-filter cap-filter--grow">
                                     <span class="cap-filter__label">名称</span>
-                                    <input type="search" id="mcpKeyword" class="layui-input cap-filter__control" placeholder="搜索名称或标识" autocomplete="off">
+                                    <input type="search" id="mcpKeyword" class="layui-input cap-filter__control" placeholder="搜索名称或标识" aria-label="搜索 MCP 客户端" autocomplete="off">
                                 </label>
                                 <label class="cap-filter">
                                     <span class="cap-filter__label">传输方式</span>
-                                    <select id="mcpTransport" class="cap-filter__control"><option value="">全部传输</option><option value="stdio">STDIO</option><option value="http">HTTP/SSE</option></select>
+                                    <select id="mcpTransport" class="cap-filter__control" aria-label="传输方式"><option value="">全部传输</option><option value="stdio">STDIO</option><option value="http">HTTP/SSE</option></select>
                                 </label>
                                 <label class="cap-filter">
                                     <span class="cap-filter__label">类型</span>
-                                    <select id="mcpType" class="cap-filter__control"><option value="">全部类型</option><option value="官方">官方</option><option value="社区">社区</option><option value="自定义">自定义</option></select>
+                                    <select id="mcpType" class="cap-filter__control" aria-label="服务类型"><option value="">全部类型</option><option value="官方">官方</option><option value="社区">社区</option><option value="自定义">自定义</option></select>
                                 </label>
                                 <label class="cap-filter">
                                     <span class="cap-filter__label">状态</span>
-                                    <select id="mcpStatus" class="cap-filter__control"><option value="">全部状态</option><option value="active">已启用</option><option value="inactive">未启用</option><option value="with_tools">有工具</option><option value="no_tools">无工具</option></select>
+                                    <select id="mcpStatus" class="cap-filter__control" aria-label="状态"><option value="">全部状态</option><option value="active">已启用</option><option value="inactive">未启用</option><option value="with_tools">有工具</option><option value="no_tools">无工具</option></select>
                                 </label>
                                 <div class="cap-filter__actions">
                                     <button type="button" id="mcpReset" class="layui-btn layui-btn-sm layui-btn-primary">重置</button>
@@ -485,8 +491,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.77"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.77"></script>
+<script src="/static/layui/js/common.js?v=3.1.78"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.78"></script>
 <script>
 I18N.getLang();
 document.documentElement.setAttribute('data-title-key', 'aiCapabilities.title');

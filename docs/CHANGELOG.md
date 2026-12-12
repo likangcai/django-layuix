@@ -17,6 +17,16 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.78] - 2026-12-12
+
+作者：影子（Yingzi）
+
+### 🎨 AI 能力页样式统一
+- 🟡 Skill / MCP 筛选区改为全局紧凑工具栏样式：移除大块灰底与上方标签，查询/重置保持右侧对齐，输入控件宽度统一
+- 🟡 技能与 MCP 空状态改为横跨整行，不再只占卡片网格一列造成大片空白
+- 🟡 为视觉隐藏的筛选标签补充 `aria-label`，保持键盘与读屏可用性；窄屏下控件恢复全宽
+- 🟡 新增 `AiCapabilitiesStyleTests` 固化筛选栏与空状态样式契约，静态资源缓存版本同步到 3.1.78
+
 ## [3.1.77] - 2026-12-11
 
 作者：影子（Yingzi）
