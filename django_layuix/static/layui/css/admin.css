@@ -2690,6 +2690,23 @@ a:hover {
     margin: 0;
 }
 
+/* 搜索栏标签采用自然宽度，避免容器收窄后按钮组被挤到下一行 */
+.page-container .search-bar .layui-form-item { gap: 8px 12px; }
+.page-container .search-bar .layui-form-label {
+    display: inline-block;
+    float: none;
+    width: auto;
+    padding: 9px 8px 9px 0;
+    text-align: left;
+}
+.page-container .search-bar .layui-inline {
+    display: inline-block;
+    vertical-align: middle;
+    margin-bottom: 0;
+}
+.page-container .search-bar .layui-input-inline { display: inline-block; vertical-align: middle; }
+.page-container .search-bar .search-btns { flex: 0 0 auto; margin-left: auto; }
+
 .page-container .layui-form-label,
 .log-container .layui-form-label,
 .dashboard-container .layui-form-label,

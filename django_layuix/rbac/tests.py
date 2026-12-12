@@ -13520,3 +13520,23 @@ class AiCapabilitiesStyleTests(SimpleTestCase):
             '.cap-filters { display: flex; flex-wrap: wrap; align-items: flex-end;',
             source,
         )
+
+
+class SearchToolbarLayoutTests(SimpleTestCase):
+    """全局搜索栏紧凑布局回归。"""
+
+    def test_search_bar_labels_are_inline_and_buttons_stay_on_same_row(self):
+        root = Path(__file__).resolve().parents[2]
+        css = (root / 'django_layuix' / 'static' / 'layui' / 'css'
+               / 'admin.css').read_text(encoding='utf-8')
+        for token in (
+            '.page-container .search-bar .layui-form-label {',
+            'display: inline-block;',
+            'float: none;',
+            'width: auto;',
+            '.page-container .search-bar .layui-inline {',
+            'vertical-align: middle;',
+            '.page-container .search-bar .search-btns { flex: 0 0 auto; margin-left: auto; }',
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, css)
