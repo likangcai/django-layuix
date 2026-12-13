@@ -17,6 +17,15 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.100] - 2026-12-13
+
+作者：影子（Yingzi）
+
+### 🎨 搜索工具栏换行规则
+- 🟠 修正公共搜索工具栏被固定为两行的问题：空间足够时条件与按钮恢复同一行，空间不足时按钮组自动换到第二行右对齐
+- 🟠 `.search-fields` 改为弹性条件组，`.search-actions`/`.data-toolbar-actions` 恢复 `margin-left:auto`，保留窄屏紧凑样式
+- 🟡 同步公共样式注释、契约测试、版本号与静态缓存参数到 3.1.100
+
 ## [3.1.99] - 2026-12-13
 
 作者：影子（Yingzi）

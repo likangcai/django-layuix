@@ -2697,12 +2697,12 @@ a:hover {
     margin: 0;
 }
 
-/* 统一搜索工具栏：搜索框与全部筛选条件第一行，全部按钮第二行右对齐 */
+/* 统一搜索工具栏：条件靠左、按钮靠右；放得下同一行，放不下时按钮组整行右对齐 */
 .page-container .search-fields,
 .log-container .search-fields,
 .page-container .data-toolbar .search-fields {
     display: flex;
-    flex: 0 0 100%;
+    flex: 1 1 240px;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px 12px;
@@ -2711,9 +2711,9 @@ a:hover {
 .page-container .search-actions,
 .log-container .search-actions,
 .page-container .data-toolbar .search-actions {
-    flex: 0 0 100%;
+    flex: 0 1 auto;
     flex-wrap: wrap;
-    margin-left: 0;
+    margin-left: auto;
     min-width: 0;
 }
 .page-container .search-actions .layui-btn,
