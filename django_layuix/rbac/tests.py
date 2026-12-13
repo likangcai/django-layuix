@@ -5034,7 +5034,12 @@ class RuntimeGovernanceTests(TestCase):
             'server.html': ('searchServerBtn', 'addServerBtn', 'resetServerBtn'),
             'menu.html': ('menuTableSearchBtn', 'addMenuTopBtn', 'menuTableResetBtn'),
             'dept.html': ('searchDeptBtn', 'addDeptBtn', 'resetDeptBtn'),
-            'position.html': ('searchPositionBtn', 'addPositionBtn', 'resetPositionBtn'),
+            'position.html': (
+                'positionKeyword', 'positionStatus', 'searchPositionBtn',
+                'addPositionBtn', 'resetPositionBtn', 'positionImportBtn',
+                'positionExportBtn', 'positionEnableBtn', 'positionDisableBtn',
+                'positionDeleteBtn',
+            ),
             'member-level.html': ('searchLevelBtn', 'addLevelBtn', 'resetLevelBtn'),
             'job-level.html': ('searchJobLevelBtn', 'addJobLevelBtn', 'resetJobLevelBtn'),
             'dict.html': (
@@ -5062,6 +5067,33 @@ class RuntimeGovernanceTests(TestCase):
             self.assertNotIn('lay-event="refresh"', source, page_name)
             self.assertNotIn('common.refresh', source, page_name)
             self.assertNotIn('refreshChangesBtn', source, page_name)
+
+    def test_position_toolbar_uses_wrapped_action_group(self):
+        """岗位管理搜索工具栏使用可换行的右侧操作组与统一动作。"""
+        root = Path(__file__).resolve().parents[2]
+        pages = root / 'django_layuix/static/layui/pages'
+        position = (pages / 'position.html').read_text(encoding='utf-8-sig')
+        css = (root / 'django_layuix/static/layui/css/data-admin.css').read_text(
+            encoding='utf-8-sig'
+        )
+        js = (root / 'django_layuix/static/layui/js/data-admin.js').read_text(
+            encoding='utf-8'
+        )
+        self.assertIn('class="data-toolbar-actions"', position)
+        self.assertNotIn("toolbar: DataAdmin.tableToolbar('positions')", position)
+        for action in (
+            'data-import', 'data-export', 'data-enable', 'data-disable', 'data-delete',
+        ):
+            self.assertIn('data-data-action="%s"' % action, position)
+        delete_button = next(
+            line for line in position.splitlines() if 'id="positionDeleteBtn"' in line
+        )
+        self.assertIn('layui-btn-danger', delete_button)
+        self.assertIn('.data-toolbar-actions {', css)
+        self.assertIn('flex-wrap: wrap;', css)
+        self.assertIn('justify-content: flex-end;', css)
+        self.assertIn('function handleToolbarAction(', js)
+        self.assertIn("jq(document).off('click' + namespace)", js)
 
     def test_list_tables_show_returned_time_fields(self):
         root = Path(__file__).resolve().parents[2]

@@ -312,28 +312,39 @@
         });
     }
 
+    function handleToolbarAction(event, table, tableId, resource, reload) {
+        var ids = selectedIds(table, tableId);
+        if (event === 'data-export') {
+            openExportDialog(resource);
+            return;
+        }
+        if (event === 'data-import') {
+            openImportDialog(resource, reload);
+            return;
+        }
+        if (!ids.length) {
+            notify(typeof t === 'function' ? t('data.noSelection') : 'Select rows first', 0);
+            return;
+        }
+        if (event === 'data-enable') {
+            batchStatus(resource, ids, true, reload);
+        } else if (event === 'data-disable') {
+            batchStatus(resource, ids, false, reload);
+        } else if (event === 'data-delete') {
+            batchDelete(resource, ids, reload);
+        }
+    }
+
     function bindTableToolbar(table, tableId, resource, reload) {
         table.on('toolbar(' + tableId + ')', function (obj) {
-            var ids = selectedIds(table, tableId);
-            if (obj.event === 'data-export') {
-                openExportDialog(resource);
-                return;
-            }
-            if (obj.event === 'data-import') {
-                openImportDialog(resource, reload);
-                return;
-            }
-            if (!ids.length) {
-                notify(typeof t === 'function' ? t('data.noSelection') : 'Select rows first', 0);
-                return;
-            }
-            if (obj.event === 'data-enable') {
-                batchStatus(resource, ids, true, reload);
-            } else if (obj.event === 'data-disable') {
-                batchStatus(resource, ids, false, reload);
-            } else if (obj.event === 'data-delete') {
-                batchDelete(resource, ids, reload);
-            }
+            handleToolbarAction(obj.event, table, tableId, resource, reload);
+        });
+        // 搜索栏中的操作按钮与表格工具栏共用同一套动作，避免各页面重复绑定。
+        var jq = window.jQuery || (window.layui && window.layui.jquery);
+        if (!jq) return;
+        var namespace = '.dataToolbarButtons.' + tableId;
+        jq(document).off('click' + namespace).on('click' + namespace, '[data-data-action]', function () {
+            handleToolbarAction(jq(this).attr('data-data-action'), table, tableId, resource, reload);
         });
     }
 

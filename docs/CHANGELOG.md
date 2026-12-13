@@ -17,6 +17,15 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.87] - 2026-12-13
+
+作者：影子（Yingzi）
+
+### 🎨 岗位管理搜索工具栏
+- 🟠 将岗位管理的状态筛选、搜索、新增、重置、导入、导出、启用、停用、删除统一收进可换行操作组，搜索框保持左侧弹性占位
+- 🟠 按“放得下单行、放不下两行”的响应式规则调整：宽屏全部同行，窄屏操作组自动落到第二行并右对齐；显示顺序与全局按钮语义保持一致
+- 🟡 公共 `DataAdmin.bindTableToolbar` 支持搜索栏按钮复用表格工具栏动作，新增 `RuntimeGovernanceTests` 固化顺序、颜色类与换行契约；静态资源缓存版本同步到 3.1.87
+
 ## [3.1.86] - 2026-12-13
 
 作者：影子（Yingzi）
