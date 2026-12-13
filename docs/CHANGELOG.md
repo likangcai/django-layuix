@@ -17,6 +17,15 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.86] - 2026-12-13
+
+作者：影子（Yingzi）
+
+### 🐛 查看弹窗统一修复
+- 🟠 修复角色管理“查看”弹窗中“取消”按钮无响应的问题：根因是只读弹窗只有一个按钮时页面未配置 `yes` 回调
+- 🟠 在公共 `LayuiUI.dialog` 中统一处理单“取消”按钮场景，角色、用户、系统配置、服务器、日志等查看弹窗一并生效；不需要逐页补回调
+- 🟡 新增 `FrontendVisibilityTests` 固化公共关闭契约，并在浏览器验证角色查看弹窗标题、取消按钮可见且点击后关闭；静态资源缓存版本同步到 3.1.86
+
 ## [3.1.85] - 2026-12-13
 
 作者：影子（Yingzi）

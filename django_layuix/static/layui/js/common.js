@@ -1314,6 +1314,11 @@ function openStandardDialog(options) {
             layer.close(idx);
         };
     }
+    // 只读查看类弹窗只有一个“取消”按钮时，统一关闭；避免页面漏写 yes 回调导致按钮无响应。
+    if (!config.yes && Array.isArray(config.btn) && config.btn.length === 1
+        && config.btn[0] === uiText('common.cancel', 'Cancel')) {
+        config.yes = function(idx) { layer.close(idx); };
+    }
     if (config.area && config.area.length) {
         var width = String(config.area[0] || '');
         var match = /^(\d+)px$/i.exec(width);

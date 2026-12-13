@@ -8904,6 +8904,16 @@ class FrontendVisibilityTests(SimpleTestCase):
             user,
         )
 
+    def test_single_cancel_dialog_closes_from_common_layer(self):
+        """只读查看弹窗的单个取消按钮由公共 dialog 统一关闭。"""
+        common = self._read(self.js_dir / 'common.js')
+        role = self._read(self.pages_dir / 'role.html')
+        self.assertIn("config.btn[0] === uiText('common.cancel', 'Cancel')", common)
+        self.assertIn('config.yes = function(idx) { layer.close(idx); };', common)
+        self.assertIn('function showRoleDetail(data)', role)
+        self.assertIn("btn: [t('common.cancel')]", role)
+        self.assertNotIn('standard: true', role[role.find('function showRoleDetail'):role.find('function showRoleDetail') + 1200])
+
     def test_user_position_start_date_roundtrip_ui(self):
         """用户任职生效日期需要回显到编辑弹窗并出现在列表。"""
         page = self._read(self.pages_dir / 'user.html')
