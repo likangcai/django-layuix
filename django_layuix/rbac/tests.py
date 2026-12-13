@@ -8870,6 +8870,40 @@ class FrontendVisibilityTests(SimpleTestCase):
             self.assertIn('toolbar: DataAdmin.tableToolbar(', page)
         self.assertIn('LayuiUI.stretchAllStandardTables();', region)
 
+    def test_data_toolbar_buttons_are_text_only_and_short(self):
+        """导入/导出/启用/停用/删除按钮统一为纯文案短标签。"""
+        js = self._read(self.js_dir / 'data-admin.js')
+        i18n = self._read(self.js_dir / 'i18n.js')
+        user = self._read(self.pages_dir / 'user.html')
+        start = js.find('function tableToolbar(resource)')
+        end = js.find('function selectedIds(', start)
+        toolbar = js[start:end]
+        self.assertGreater(start, -1)
+        self.assertGreater(end, start)
+        for icon in (
+            'layui-icon-upload', 'layui-icon-download-circle',
+            'layui-icon-play', 'layui-icon-pause', 'layui-icon-delete',
+        ):
+            self.assertNotIn(icon, toolbar)
+        for key, label in (
+            ('data.batchEnable', '启用'),
+            ('data.batchDisable', '停用'),
+            ('data.batchDelete', '删除'),
+            ('user.batchDelete', '删除'),
+        ):
+            self.assertIn("'%s': '%s'" % (key, label), i18n)
+        for key, label in (
+            ('data.batchEnable', 'Enable'),
+            ('data.batchDisable', 'Disable'),
+            ('data.batchDelete', 'Delete'),
+            ('user.batchDelete', 'Delete'),
+        ):
+            self.assertIn("'%s': '%s'" % (key, label), i18n)
+        self.assertNotIn(
+            '<i class="layui-icon layui-icon-delete"></i> {{ t(\'user.batchDelete\') }}',
+            user,
+        )
+
     def test_user_position_start_date_roundtrip_ui(self):
         """用户任职生效日期需要回显到编辑弹窗并出现在列表。"""
         page = self._read(self.pages_dir / 'user.html')

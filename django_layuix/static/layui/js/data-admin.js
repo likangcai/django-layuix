@@ -134,19 +134,19 @@
         var html = '<div class="layui-btn-container data-table-toolbar">';
         if (hasPerm(prefix + ':add')) {
             html += '<button type="button" class="layui-btn layui-btn-sm layui-btn-primary" lay-event="data-import">' +
-                '<i class="layui-icon layui-icon-upload"></i>' + (typeof t === 'function' ? t('data.import') : 'Import') + '</button>';
+                (typeof t === 'function' ? t('data.import') : 'Import') + '</button>';
         }
         html += '<button type="button" class="layui-btn layui-btn-sm layui-btn-primary" lay-event="data-export">' +
-            '<i class="layui-icon layui-icon-download-circle"></i>' + (typeof t === 'function' ? t('data.export') : 'Export') + '</button>';
+            (typeof t === 'function' ? t('data.export') : 'Export') + '</button>';
         if (hasPerm(prefix + ':edit')) {
             html += '<button type="button" class="layui-btn layui-btn-sm layui-btn-primary" lay-event="data-enable">' +
-                '<i class="layui-icon layui-icon-play"></i>' + (typeof t === 'function' ? t('data.batchEnable') : 'Batch enable') + '</button>';
+                (typeof t === 'function' ? t('data.batchEnable') : 'Enable') + '</button>';
             html += '<button type="button" class="layui-btn layui-btn-sm layui-btn-primary" lay-event="data-disable">' +
-                '<i class="layui-icon layui-icon-pause"></i>' + (typeof t === 'function' ? t('data.batchDisable') : 'Batch disable') + '</button>';
+                (typeof t === 'function' ? t('data.batchDisable') : 'Disable') + '</button>';
         }
         if (hasPerm(prefix + ':delete')) {
             html += '<button type="button" class="layui-btn layui-btn-sm layui-btn-danger" lay-event="data-delete">' +
-                '<i class="layui-icon layui-icon-delete"></i>' + (typeof t === 'function' ? t('data.batchDelete') : 'Batch delete') + '</button>';
+                (typeof t === 'function' ? t('data.batchDelete') : 'Delete') + '</button>';
         }
         html += '</div>';
         var hostId = 'data-toolbar-' + resource;
