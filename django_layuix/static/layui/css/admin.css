@@ -2697,7 +2697,7 @@ a:hover {
     margin: 0;
 }
 
-/* 统一搜索工具栏：条件靠左，下拉与按钮靠右；宽度不足时操作组整行右对齐 */
+/* 统一搜索工具栏：搜索框与全部筛选条件第一行，全部按钮第二行右对齐 */
 .page-container .search-fields,
 .log-container .search-fields,
 .page-container .data-toolbar .search-fields {

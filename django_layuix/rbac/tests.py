@@ -5156,6 +5156,10 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('.page-container .search-fields', css)
         self.assertIn('.page-container .search-actions', css)
         self.assertIn('justify-content: flex-end;', css)
+        self.assertIn(
+            '/* 统一搜索工具栏：搜索框与全部筛选条件第一行，全部按钮第二行右对齐 */',
+            css,
+        )
 
     def test_list_tables_show_returned_time_fields(self):
         root = Path(__file__).resolve().parents[2]

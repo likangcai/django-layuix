@@ -17,6 +17,15 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.99] - 2026-12-13
+
+作者：影子（Yingzi）
+
+### 🛠 代码审查修复
+- 🟠 修正公共搜索工具栏 CSS 注释，使其与“搜索条件第一行、全部按钮第二行右对齐”的最终交互规则一致
+- 🟡 扩展 `RuntimeGovernanceTests` 固化注释契约，防止后续维护再次引入过时描述
+- 🟡 同步版本号、静态缓存参数与打包校验脚本，版本升至 3.1.99
+
 ## [3.1.98] - 2026-12-13
 
 作者：影子（Yingzi）
