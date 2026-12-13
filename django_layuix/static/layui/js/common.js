@@ -1252,9 +1252,10 @@ function openStandardDialog(options) {
                     var contentEl = $content[0];
                     if (contentEl) {
                         var overflowPx = contentEl.scrollHeight - contentEl.clientHeight;
-                        if (overflowPx > 0 && overflowPx <= 24) {
+                        var expandedHeight = contentEl.scrollHeight + 4;
+                        if (overflowPx > 0 && overflowPx <= 24 && expandedHeight <= available) {
                             $content.css({
-                                maxHeight: (contentEl.scrollHeight + 4) + 'px',
+                                maxHeight: expandedHeight + 'px',
                                 overflow: 'visible',
                                 overflowX: 'visible'
                             });
@@ -1328,6 +1329,26 @@ function openStandardDialog(options) {
         }
     }
     return layer.open(config);
+}
+
+/** 视口变化时重新计算已打开弹窗的内容高度，避免 max-height 停留在打开时的视口值。 */
+function fitAllStandardDialogs() {
+    var jq = window.jQuery || (window.layui && window.layui.$);
+    if (!jq) return;
+    var layers = document.querySelectorAll('.layui-layer.layui-layer-admin');
+    Array.prototype.forEach.call(layers, function(layerEl) {
+        var $layer = jq(layerEl);
+        var fit = $layer.data('layuixFitLayer');
+        if (typeof fit === 'function') fit();
+    });
+}
+
+if (!window.__layuiDialogFitBound) {
+    window.__layuiDialogFitBound = true;
+    window.addEventListener('resize', function() {
+        if (window.__layuiDialogFitTimer) clearTimeout(window.__layuiDialogFitTimer);
+        window.__layuiDialogFitTimer = setTimeout(fitAllStandardDialogs, 100);
+    });
 }
 
 /**

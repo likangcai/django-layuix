@@ -72,6 +72,7 @@
     min-width: 0;
     margin-left: auto;
 }
+.data-toolbar-actions [data-toolbar-actions] { display: contents; }
 .data-table-host { flex: 1; min-height: 0; }
 .data-tree-host { flex: 1; min-height: 0; overflow: auto; padding: 8px 4px; }
 .data-tree-tools { display: flex; gap: 6px; margin-bottom: 8px; }
@@ -131,6 +132,11 @@
     .data-side { width: 100%; min-width: 0; flex: 0 0 auto; height: 320px; }
     .data-main { height: 640px; }
     .data-form-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 900px) {
+    .data-toolbar-actions { flex: 0 0 100%; gap: 4px; margin-left: 0; }
+    .data-toolbar-actions .data-status { width: 80px; flex: 0 0 80px; }
+    .data-toolbar-actions .layui-btn { padding: 0 6px !important; min-width: 0; }
 }
 .data-export-dialog { display: flex; gap: 12px; padding: 24px; }
 .data-export-dialog .data-export-choice { flex: 1; height: 48px; line-height: 46px; }

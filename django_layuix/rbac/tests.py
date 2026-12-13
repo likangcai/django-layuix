@@ -5036,9 +5036,7 @@ class RuntimeGovernanceTests(TestCase):
             'dept.html': ('searchDeptBtn', 'addDeptBtn', 'resetDeptBtn'),
             'position.html': (
                 'positionKeyword', 'positionStatus', 'searchPositionBtn',
-                'addPositionBtn', 'resetPositionBtn', 'positionImportBtn',
-                'positionExportBtn', 'positionEnableBtn', 'positionDisableBtn',
-                'positionDeleteBtn',
+                'addPositionBtn', 'resetPositionBtn',
             ),
             'member-level.html': ('searchLevelBtn', 'addLevelBtn', 'resetLevelBtn'),
             'job-level.html': ('searchJobLevelBtn', 'addJobLevelBtn', 'resetJobLevelBtn'),
@@ -5081,30 +5079,36 @@ class RuntimeGovernanceTests(TestCase):
         config = (pages / 'config.html').read_text(encoding='utf-8-sig')
         self.assertIn("page: LayuiUI.standardPage({curr: 1})", config)
 
-    def test_position_toolbar_uses_wrapped_action_group(self):
-        """岗位管理搜索工具栏使用可换行的右侧操作组与统一动作。"""
+    def test_data_pages_use_shared_toolbar_action_group(self):
+        """岗位/职级/会员等级/部门/地区统一复用可换行工具栏动作组。"""
         root = Path(__file__).resolve().parents[2]
         pages = root / 'django_layuix/static/layui/pages'
-        position = (pages / 'position.html').read_text(encoding='utf-8-sig')
         css = (root / 'django_layuix/static/layui/css/data-admin.css').read_text(
             encoding='utf-8-sig'
         )
         js = (root / 'django_layuix/static/layui/js/data-admin.js').read_text(
             encoding='utf-8'
         )
-        self.assertIn('class="data-toolbar-actions"', position)
-        self.assertNotIn("toolbar: DataAdmin.tableToolbar('positions')", position)
+        rules = {
+            'position.html': 'positions',
+            'job-level.html': 'job_levels',
+            'member-level.html': 'member_levels',
+            'dept.html': 'departments',
+            'region.html': 'regions',
+        }
+        for page_name, resource in rules.items():
+            source = (pages / page_name).read_text(encoding='utf-8-sig')
+            self.assertIn('class="data-toolbar-actions"', source, page_name)
+            self.assertIn('data-toolbar-actions="%s"' % resource, source, page_name)
+            self.assertNotIn('toolbar: DataAdmin.tableToolbar(', source, page_name)
+            self.assertIn('DataAdmin.bindTableToolbar(', source, page_name)
+        self.assertIn('function toolbarActionButtons(resource)', js)
         for action in (
             'data-import', 'data-export', 'data-enable', 'data-disable', 'data-delete',
         ):
-            self.assertIn('data-data-action="%s"' % action, position)
-        delete_button = next(
-            line for line in position.splitlines() if 'id="positionDeleteBtn"' in line
-        )
-        self.assertIn('layui-btn-danger', delete_button)
-        self.assertIn('.data-toolbar-actions {', css)
-        self.assertIn('flex-wrap: wrap;', css)
-        self.assertIn('justify-content: flex-end;', css)
+            self.assertIn('data-data-action="%s"' % action, js)
+        self.assertIn('layui-btn-danger', js)
+        self.assertIn('.data-toolbar-actions [data-toolbar-actions] { display: contents; }', css)
         self.assertIn('function handleToolbarAction(', js)
         self.assertIn("jq(document).off('click' + namespace)", js)
 
@@ -8911,8 +8915,10 @@ class FrontendVisibilityTests(SimpleTestCase):
         )
         self.assertIn('padding-right: 0;', css)
         for page in (dept, region):
-            self.assertIn('defaultToolbar: []', page)
-            self.assertIn('toolbar: DataAdmin.tableToolbar(', page)
+            self.assertNotIn('toolbar: DataAdmin.tableToolbar(', page)
+            self.assertIn('class="data-toolbar-actions"', page)
+        self.assertIn('data-toolbar-actions="departments"', dept)
+        self.assertIn('data-toolbar-actions="regions"', region)
         self.assertIn('LayuiUI.stretchAllStandardTables();', region)
 
     def test_data_toolbar_buttons_are_text_only_and_short(self):
@@ -8958,6 +8964,15 @@ class FrontendVisibilityTests(SimpleTestCase):
         self.assertIn('function showRoleDetail(data)', role)
         self.assertIn("btn: [t('common.cancel')]", role)
         self.assertNotIn('standard: true', role[role.find('function showRoleDetail'):role.find('function showRoleDetail') + 1200])
+
+    def test_dialog_height_refits_on_viewport_resize(self):
+        """弹窗高度在视口变化时重新计算，不能停留在打开时的 max-height。"""
+        common = self._read(self.js_dir / 'common.js')
+        self.assertIn('function fitAllStandardDialogs()', common)
+        self.assertIn("window.__layuiDialogFitBound = true", common)
+        self.assertIn("window.__layuiDialogFitTimer = setTimeout(fitAllStandardDialogs, 100)", common)
+        self.assertIn("$layer.data('layuixFitLayer')", common)
+        self.assertIn('expandedHeight <= available', common)
 
     def test_user_position_start_date_roundtrip_ui(self):
         """用户任职生效日期需要回显到编辑弹窗并出现在列表。"""

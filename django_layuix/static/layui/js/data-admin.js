@@ -160,6 +160,37 @@
         return '#' + hostId;
     }
 
+    function toolbarActionButtons(resource) {
+        var prefix = permissionPrefix(resource);
+        var idPrefix = String(prefix).replace(/[^A-Za-z0-9_]/g, '_');
+        var label = function(key, fallback) {
+            return typeof t === 'function' ? t(key) : fallback;
+        };
+        var neutral = 'layui-btn layui-btn-sm layui-btn-primary';
+        var html = '';
+        html += '<button type="button" class="' + neutral + ' permission-hidden" data-permission="' + prefix + ':add" data-data-action="data-import" id="' + idPrefix + 'ImportBtn">' + label('data.import', 'Import') + '</button>';
+        html += '<button type="button" class="' + neutral + '" data-data-action="data-export" id="' + idPrefix + 'ExportBtn">' + label('data.export', 'Export') + '</button>';
+        html += '<button type="button" class="' + neutral + ' permission-hidden" data-permission="' + prefix + ':edit" data-data-action="data-enable" id="' + idPrefix + 'EnableBtn">' + label('data.batchEnable', 'Enable') + '</button>';
+        html += '<button type="button" class="' + neutral + ' permission-hidden" data-permission="' + prefix + ':edit" data-data-action="data-disable" id="' + idPrefix + 'DisableBtn">' + label('data.batchDisable', 'Disable') + '</button>';
+        html += '<button type="button" class="layui-btn layui-btn-sm layui-btn-danger permission-hidden" data-permission="' + prefix + ':delete" data-data-action="data-delete" id="' + idPrefix + 'DeleteBtn">' + label('data.batchDelete', 'Delete') + '</button>';
+        return html;
+    }
+
+    function renderToolbarActionGroups(root) {
+        var groups = (root || document).querySelectorAll('[data-toolbar-actions]');
+        Array.prototype.forEach.call(groups, function(group) {
+            var resource = group.getAttribute('data-toolbar-actions');
+            if (resource) group.innerHTML = toolbarActionButtons(resource);
+        });
+        if (typeof applyDataPermissions === 'function') applyDataPermissions(document);
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function() { renderToolbarActionGroups(document); });
+    } else {
+        renderToolbarActionGroups(document);
+    }
+
     function selectedIds(table, tableId) {
         var rows = (table.checkStatus(tableId).data) || [];
         return rows.map(function (row) { return row.id; });
@@ -485,6 +516,8 @@
         confirmDelete: confirmDelete,
         permissionPrefix: permissionPrefix,
         tableToolbar: tableToolbar,
+        toolbarActionButtons: toolbarActionButtons,
+        renderToolbarActionGroups: renderToolbarActionGroups,
         selectedIds: selectedIds,
         downloadExport: downloadExport,
         openExportDialog: openExportDialog,

@@ -17,6 +17,24 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.93] - 2026-12-13
+
+作者：影子（Yingzi）
+
+### 🎨 数据页工具栏全局统一
+- 🟠 将岗位管理验证过的响应式工具栏模式推广到职级管理、会员等级、部门管理和地区管理：搜索框左侧弹性占位，状态与全部操作按钮进入右侧可换行操作组
+- 🟠 新增 `DataAdmin.toolbarActionButtons()` 公共生成器，统一生成导入、导出、启用、停用、删除按钮及权限属性；页面只保留一个 `data-toolbar-actions` 占位符
+- 🟡 公共 `DataAdmin.bindTableToolbar()` 同时绑定搜索栏按钮与表格工具栏动作，五个页面移除重复表格工具栏模板；扩展 `RuntimeGovernanceTests` 固化全局契约，静态资源缓存版本同步到 3.1.93
+
+## [3.1.90] - 2026-12-13
+
+作者：影子（Yingzi）
+
+### 🎨 弹窗高度自适应
+- 🟠 修复角色管理“查看”弹窗在视口变小后仍保持打开时 `max-height` 的问题：公共 `LayuiUI.dialog` 现在监听 resize 并重新计算已打开弹窗高度
+- 🟠 内容少时按内容高度收缩，内容多时仅在内容区滚动，底部取消/保存按钮始终可见；角色、用户、系统配置等所有标准弹窗一并受益
+- 🟡 新增 `FrontendVisibilityTests` 固化 resize 重算契约；浏览器在 800px 与 520px 视口验证弹窗高度与按钮位置；静态资源缓存版本同步到 3.1.90
+
 ## [3.1.88] - 2026-12-13
 
 作者：影子（Yingzi）
