@@ -17,6 +17,14 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.98] - 2026-12-13
+
+作者：影子（Yingzi）
+
+### 🎨 运维按钮文案
+- 🟠 定时任务与 SSH 凭据的新增按钮统一显示“新增”，分别保留 `addSchedBtn`、`addCredBtn` 的既有事件绑定
+- 🟡 新增 `RuntimeGovernanceTests` 固化按钮文案契约；静态资源缓存版本同步到 3.1.98
+
 ## [3.1.97] - 2026-12-13
 
 作者：影子（Yingzi）

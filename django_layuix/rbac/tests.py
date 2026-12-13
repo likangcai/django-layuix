@@ -5112,6 +5112,20 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('function handleToolbarAction(', js)
         self.assertIn("jq(document).off('click' + namespace)", js)
 
+    def test_ops_add_buttons_use_common_add_label(self):
+        """定时任务与凭据的新增按钮统一显示“新增”。"""
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/static/layui/pages/server.html').read_text(
+            encoding='utf-8-sig'
+        )
+        for button_id in ('addSchedBtn', 'addCredBtn'):
+            button = next(
+                line for line in source.splitlines() if 'id="%s"' % button_id in line
+            )
+            self.assertIn("{{ t('common.add') }}", button, button_id)
+            self.assertNotIn('新增定时任务', button, button_id)
+            self.assertNotIn('新增凭据', button, button_id)
+
     def test_list_pages_use_unified_search_toolbar_groups(self):
         """列表搜索区统一使用 search-fields/search-actions 两组结构。"""
         root = Path(__file__).resolve().parents[2]
