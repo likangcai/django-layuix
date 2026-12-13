@@ -5068,6 +5068,19 @@ class RuntimeGovernanceTests(TestCase):
             self.assertNotIn('common.refresh', source, page_name)
             self.assertNotIn('refreshChangesBtn', source, page_name)
 
+    def test_table_reload_keeps_standard_pagination_layout(self):
+        """表格重载必须保留全局分页布局，不能让“共 X 条”掉到跳转之后。"""
+        root = Path(__file__).resolve().parents[2]
+        pages = root / 'django_layuix/static/layui/pages'
+        for page_name in ('config.html', 'role.html', 'server.html'):
+            source = (pages / page_name).read_text(encoding='utf-8-sig')
+            self.assertNotIn('page: {curr: 1}', source, page_name)
+            self.assertNotIn('page:{curr:1}', source, page_name)
+            self.assertNotIn('page:true,limit:20', source, page_name)
+            self.assertIn('LayuiUI.standardPage(', source, page_name)
+        config = (pages / 'config.html').read_text(encoding='utf-8-sig')
+        self.assertIn("page: LayuiUI.standardPage({curr: 1})", config)
+
     def test_position_toolbar_uses_wrapped_action_group(self):
         """岗位管理搜索工具栏使用可换行的右侧操作组与统一动作。"""
         root = Path(__file__).resolve().parents[2]

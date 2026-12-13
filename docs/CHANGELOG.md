@@ -17,6 +17,15 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.88] - 2026-12-13
+
+作者：影子（Yingzi）
+
+### 🐛 分页布局统一修复
+- 🟠 修复系统配置页搜索/重置后“共 X 条”掉到“跳至/确定”之后的问题：根因是 `table.reload` 传入了局部 `page: {curr:1}`，覆盖全局 `layout`
+- 🟠 系统配置、角色管理、运维审计/定时任务/凭据表格的重载统一改为 `LayuiUI.standardPage({...})`，保留 `count → prev → page → next → skip → limit` 顺序
+- 🟡 新增 `RuntimeGovernanceTests` 固化表格重载不得使用裸 `page:{curr:1}` 的契约；浏览器验证搜索后分页首位仍为“共 X 条”；静态资源缓存版本同步到 3.1.88
+
 ## [3.1.87] - 2026-12-13
 
 作者：影子（Yingzi）
