@@ -4925,7 +4925,7 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('code: obj.data.code', source)
         self.assertIn("description: obj.data.description || ''", source)
         self.assertIn('sort: obj.data.sort || 0', source)
-        self.assertIn('.dict-panel-left .dict-toolbar { flex-wrap: nowrap; }', source)
+        self.assertIn('.dict-panel-left .dict-toolbar { flex-wrap: wrap; }', source)
         self.assertIn('.dict-toolbar .layui-form-select { width: 96px; flex: 0 0 96px; }', source)
         self.assertIn("field: 'status', title: t('dict.status')", source)
         self.assertIn("field: 'code', title: t('dict.code')", source)
@@ -5098,7 +5098,7 @@ class RuntimeGovernanceTests(TestCase):
         }
         for page_name, resource in rules.items():
             source = (pages / page_name).read_text(encoding='utf-8-sig')
-            self.assertIn('class="data-toolbar-actions"', source, page_name)
+            self.assertIn('class="data-toolbar-actions search-actions"', source, page_name)
             self.assertIn('data-toolbar-actions="%s"' % resource, source, page_name)
             self.assertNotIn('toolbar: DataAdmin.tableToolbar(', source, page_name)
             self.assertIn('DataAdmin.bindTableToolbar(', source, page_name)
@@ -5111,6 +5111,37 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('.data-toolbar-actions [data-toolbar-actions] { display: contents; }', css)
         self.assertIn('function handleToolbarAction(', js)
         self.assertIn("jq(document).off('click' + namespace)", js)
+
+    def test_list_pages_use_unified_search_toolbar_groups(self):
+        """列表搜索区统一使用 search-fields/search-actions 两组结构。"""
+        root = Path(__file__).resolve().parents[2]
+        pages = root / 'django_layuix/static/layui/pages'
+        css = (root / 'django_layuix/static/layui/css/admin.css').read_text(
+            encoding='utf-8-sig'
+        )
+        with_keyword = (
+            'user.html', 'role.html', 'config.html', 'permission.html',
+            'ai-capabilities.html', 'server.html', 'dept.html', 'job-level.html',
+            'member-level.html', 'position.html', 'region.html', 'log.html',
+            'dict.html', 'menu.html', 'log-analysis.html',
+        )
+        all_pages = with_keyword + ('batch-task.html',)
+        for page_name in with_keyword:
+            source = (pages / page_name).read_text(encoding='utf-8-sig')
+            self.assertIn('search-fields', source, page_name)
+        for page_name in all_pages:
+            source = (pages / page_name).read_text(encoding='utf-8-sig')
+            self.assertIn('search-actions', source, page_name)
+            action_block = re.search(
+                r'class="[^"]*search-actions[^"]*"[^>]*>(.*?)</div>',
+                source,
+                re.S,
+            )
+            self.assertIsNotNone(action_block, page_name)
+            self.assertNotIn('<select', action_block.group(1), page_name)
+        self.assertIn('.page-container .search-fields', css)
+        self.assertIn('.page-container .search-actions', css)
+        self.assertIn('justify-content: flex-end;', css)
 
     def test_list_tables_show_returned_time_fields(self):
         root = Path(__file__).resolve().parents[2]
@@ -8916,7 +8947,7 @@ class FrontendVisibilityTests(SimpleTestCase):
         self.assertIn('padding-right: 0;', css)
         for page in (dept, region):
             self.assertNotIn('toolbar: DataAdmin.tableToolbar(', page)
-            self.assertIn('class="data-toolbar-actions"', page)
+            self.assertIn('class="data-toolbar-actions search-actions"', page)
         self.assertIn('data-toolbar-actions="departments"', dept)
         self.assertIn('data-toolbar-actions="regions"', region)
         self.assertIn('LayuiUI.stretchAllStandardTables();', region)

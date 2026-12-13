@@ -2683,7 +2683,9 @@ a:hover {
 }
 
 .page-container .search-btns,
+.page-container .search-actions,
 .log-container .search-btns,
+.log-container .search-actions,
 .page-container .form-actions,
 .layui-layer-page .form-actions,
 .layui-layer-dialog .form-actions {
@@ -2693,6 +2695,31 @@ a:hover {
     gap: 8px;
     padding: 0;
     margin: 0;
+}
+
+/* 统一搜索工具栏：条件靠左，下拉与按钮靠右；宽度不足时操作组整行右对齐 */
+.page-container .search-fields,
+.log-container .search-fields,
+.page-container .data-toolbar .search-fields {
+    display: flex;
+    flex: 0 0 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    min-width: 0;
+}
+.page-container .search-actions,
+.log-container .search-actions,
+.page-container .data-toolbar .search-actions {
+    flex: 0 0 100%;
+    flex-wrap: wrap;
+    margin-left: 0;
+    min-width: 0;
+}
+.page-container .search-actions .layui-btn,
+.log-container .search-actions .layui-btn,
+.page-container .data-toolbar .search-actions .layui-btn {
+    margin-left: 0;
 }
 
 /* 搜索栏标签采用自然宽度，避免容器收窄后按钮组被挤到下一行 */
@@ -2858,6 +2885,25 @@ textarea:focus-visible,
 .h-32 { height: 32px !important; }
 .h-80 { height: 80px !important; }
 
+@media (max-width: 900px) {
+    .page-container .search-fields,
+    .log-container .search-fields,
+    .page-container .data-toolbar .search-fields {
+        flex: 1 1 100%;
+    }
+    .page-container .search-actions,
+    .log-container .search-actions,
+    .page-container .data-toolbar .search-actions {
+        flex: 1 1 100%;
+        margin-left: 0;
+        justify-content: flex-end;
+    }
+    .page-container .search-actions .layui-inline,
+    .log-container .search-actions .layui-inline {
+        margin-right: 0;
+    }
+}
+
 @media (max-width: 768px) {
     .page-container,
     .log-container,
@@ -2880,8 +2926,9 @@ textarea:focus-visible,
         margin-right: 0;
         margin-bottom: 8px;
     }
-    .page-container .search-bar .search-btns {
-        justify-content: flex-start;
+    .page-container .search-bar .search-btns,
+    .page-container .search-bar .search-actions {
+        justify-content: flex-end;
         margin-top: 8px;
     }
 }

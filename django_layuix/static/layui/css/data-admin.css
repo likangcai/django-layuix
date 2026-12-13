@@ -64,13 +64,13 @@
 .data-toolbar .layui-btn { height: var(--button-height-md, 36px); line-height: 1; margin-left: 0; }
 .data-toolbar-actions {
     display: flex;
-    flex: 1 1 auto;
+    flex: 0 0 100%;
     flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
     gap: 8px;
     min-width: 0;
-    margin-left: auto;
+    margin-left: 0;
 }
 .data-toolbar-actions [data-toolbar-actions] { display: contents; }
 .data-table-host { flex: 1; min-height: 0; }
