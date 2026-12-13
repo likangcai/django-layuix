@@ -17,6 +17,15 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.84] - 2026-12-13
+
+作者：影子（Yingzi）
+
+### 🎨 列表工具栏布局统一
+- 🟠 修复角色管理、系统配置页“新增/批量删除”按钮与搜索框分成两行的问题：按钮原本放在 Layui 表格工具栏模板中，被渲染为表格上方独立一行
+- 🟠 操作按钮统一收进 `.search-bar .search-btns`，与搜索/重置同处一行，并移除表格工具栏里重复的“刷新”入口；角色、系统配置不再保留 `#toolbarTpl`
+- 🟡 扩展 `RuntimeGovernanceTests` 与 `MissingSearchAndLayoutTests` 固化按钮顺序、权限控制和无表格工具栏契约，静态资源缓存版本同步到 3.1.84
+
 ## [3.1.83] - 2026-12-12
 
 作者：影子（Yingzi）

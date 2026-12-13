@@ -6,8 +6,8 @@
     <title data-i18n="role.title">角色管理</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.83">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.83">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.84">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.84">
     <script>
         function syncParentTheme() {
             var themeMode = 'dark';
@@ -117,6 +117,8 @@
                         </div>
                         <div class="layui-inline search-btns">
                             <button type="button" class="layui-btn layui-btn-sm" id="roleQuery">{{ t('common.search') }}</button>
+                            <button type="button" class="layui-btn layui-btn-sm layui-btn-normal permission-hidden" data-permission="role:add" id="roleAddBtn">{{ t('common.add') }}</button>
+                            <button type="button" class="layui-btn layui-btn-sm layui-btn-danger permission-hidden" data-permission="role:delete" id="roleBatchDeleteBtn">{{ t('data.batchDelete') }}</button>
                             <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="roleReset">{{ t('common.reset') }}</button>
                         </div>
                     </div>
@@ -126,26 +128,6 @@
         </div>
     </div>
 </div>
-
-<!-- 工具栏模板 -->
-<script type="text/html" id="toolbarTpl">
-    <div class="layui-btn-container">
-        {{# var cu = (window.parent && window.parent.currentUser) || {}; var perms = cu.permissions || []; }}
-        {{# if(LayuiUI.hasPerm('role:add')){ }}
-        <button class="layui-btn layui-btn-sm layui-btn-normal" lay-event="add">
-            {{ t('common.add') }}
-        </button>
-        {{# } }}
-        {{# if((cu.is_superuser || false) || LayuiUI.hasPerm('role:delete')){ }}
-        <button class="layui-btn layui-btn-sm layui-btn-danger" lay-event="batchDelete">
-            {{ t('data.batchDelete') }}
-        </button>
-        {{# } }}
-        <button class="layui-btn layui-btn-sm layui-btn-primary" lay-event="refresh">
-             {{ t('common.refresh') }}
-        </button>
-    </div>
-</script>
 
 <!-- 操作列模板 -->
 <script type="text/html" id="operateTpl">
@@ -277,8 +259,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=3.1.83"></script>
-    <script src="/static/layui/js/i18n.js?v=3.1.83"></script>
+    <script src="/static/layui/js/common.js?v=3.1.84"></script>
+    <script src="/static/layui/js/i18n.js?v=3.1.84"></script>
     <script>
 inheritTheme();
 
@@ -478,8 +460,6 @@ layui.use(['table', 'tree', 'form', 'layer', 'element', 'dropdown'], function(){
             var options = {
                 elem: '#roleTable',
                 id: 'roleTable',
-                toolbar: '#toolbarTpl',
-                defaultToolbar: [],
                 url: '/admin/api/rbac/roles/',
                 where: {keyword: $('#roleKeyword').val().trim()},
                 request: {pageName: 'page', limitName: 'page_size'},
@@ -994,34 +974,31 @@ layui.use(['table', 'tree', 'form', 'layer', 'element', 'dropdown'], function(){
         return false;
     });
 
-    // 工具栏事件
-    table.on('toolbar(roleTable)', function(obj) {
-        if (obj.event === 'add') {
-            openRoleForm(null);
-        } else if (obj.event === 'batchDelete') {
-            var checked = table.checkStatus('roleTable').data || [];
-            var ids = checked.map(function(row) { return row.id; });
-            if (!ids.length) {
-                layer.msg(t('data.selectRowsFirst') || '请先选择角色', {icon: 2});
-                return;
-            }
-            layer.confirm(t('data.batchDeleteConfirm') || '确认批量删除所选角色？', {
-                title: t('role.title'), skin: 'layui-layer-admin',
-                btn: [t('common.confirm'), t('common.cancel')]
-            }, function(index) {
-                layer.close(index);
-                postApi('/admin/api/rbac/roles/batch-delete/', {ids: ids}, function(res) {
-                    if (res.code !== 200) {
-                        layer.msg(res.msg || t('common.fail'), {icon: 2});
-                        return;
-                    }
-                    layer.msg(t('common.deleteSuccess'), {icon: 1});
-                    loadTable();
-                });
-            });
-        } else if (obj.event === 'refresh') {
-            loadTable();
+    // 搜索栏操作按钮：与用户管理等页面保持同一行布局
+    $(document).off('click.roleAdd').on('click.roleAdd', '#roleAddBtn', function() {
+        openRoleForm(null);
+    });
+    $(document).off('click.roleBatchDelete').on('click.roleBatchDelete', '#roleBatchDeleteBtn', function() {
+        var checked = table.checkStatus('roleTable').data || [];
+        var ids = checked.map(function(row) { return row.id; });
+        if (!ids.length) {
+            layer.msg(t('data.selectRowsFirst') || '请先选择角色', {icon: 2});
+            return;
         }
+        layer.confirm(t('data.batchDeleteConfirm') || '确认批量删除所选角色？', {
+            title: t('role.title'), skin: 'layui-layer-admin',
+            btn: [t('common.confirm'), t('common.cancel')]
+        }, function(index) {
+            layer.close(index);
+            postApi('/admin/api/rbac/roles/batch-delete/', {ids: ids}, function(res) {
+                if (res.code !== 200) {
+                    layer.msg(res.msg || t('common.fail'), {icon: 2});
+                    return;
+                }
+                layer.msg(t('common.deleteSuccess'), {icon: 1});
+                loadTable();
+            });
+        });
     });
 
     // 查看角色已有与继承权限

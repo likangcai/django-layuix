@@ -5027,7 +5027,9 @@ class RuntimeGovernanceTests(TestCase):
         root = Path(__file__).resolve().parents[2]
         pages = root / 'django_layuix/static/layui/pages'
         order_rules = {
-            'user.html': ('searchBtn', 'toolbarAddBtn', 'resetBtn'),
+            'user.html': ('searchBtn', 'toolbarAddBtn', 'batchDeleteBtn', 'resetBtn'),
+            'role.html': ('roleQuery', 'roleAddBtn', 'roleBatchDeleteBtn', 'roleReset'),
+            'config.html': ('configQuery', 'configAddBtn', 'configReset'),
             'ai-capabilities.html': ('searchBtn', 'addAiConfigBtn', 'resetBtn'),
             'server.html': ('searchServerBtn', 'addServerBtn', 'resetServerBtn'),
             'menu.html': ('menuTableSearchBtn', 'addMenuTopBtn', 'menuTableResetBtn'),
@@ -5053,8 +5055,8 @@ class RuntimeGovernanceTests(TestCase):
             self.assertEqual(positions, sorted(positions), page_name)
 
         for page_name in (
-            'ai-capabilities.html', 'menu.html', 'position-change.html',
-            'server.html', 'user.html',
+            'ai-capabilities.html', 'config.html', 'menu.html',
+            'position-change.html', 'role.html', 'server.html', 'user.html',
         ):
             source = (pages / page_name).read_text(encoding='utf-8-sig')
             self.assertNotIn('lay-event="refresh"', source, page_name)
@@ -13604,11 +13606,18 @@ class MissingSearchAndLayoutTests(TestCase):
         role = (pages / 'role.html').read_text(encoding='utf-8')
         self.assertIn('id="roleKeyword"', role)
         self.assertIn('id="roleQuery"', role)
+        self.assertIn('id="roleAddBtn"', role)
+        self.assertIn('id="roleBatchDeleteBtn"', role)
+        self.assertNotIn('id="toolbarTpl"', role)
+        self.assertNotIn("toolbar: '#toolbarTpl'", role)
         self.assertIn("where: {keyword: $('#roleKeyword').val().trim()}", role)
 
         config = (pages / 'config.html').read_text(encoding='utf-8')
         self.assertIn('id="configKeyword"', config)
         self.assertIn('id="configQuery"', config)
+        self.assertIn('id="configAddBtn"', config)
+        self.assertNotIn('id="toolbarTpl"', config)
+        self.assertNotIn("toolbar: '#toolbarTpl'", config)
         self.assertIn("where: {keyword: $('#configKeyword').val().trim()}", config)
 
         theme = (pages / 'theme-editor.html').read_text(encoding='utf-8')
