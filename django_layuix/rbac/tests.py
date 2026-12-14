@@ -5180,6 +5180,7 @@ class RuntimeGovernanceTests(TestCase):
             'ai-capabilities.html', 'server.html', 'dept.html', 'job-level.html',
             'member-level.html', 'position.html', 'region.html', 'log.html',
             'dict.html', 'menu.html', 'log-analysis.html', 'position-change.html',
+            'token.html', 'message.html',
         )
         all_pages = with_keyword + ('batch-task.html',)
         for page_name in with_keyword:
@@ -5202,6 +5203,16 @@ class RuntimeGovernanceTests(TestCase):
             '/* 统一搜索工具栏：条件靠左、按钮靠右；放得下同一行，放不下时按钮组整行右对齐 */',
             css,
         )
+
+    def test_workbench_and_permission_toolbars_share_action_group(self):
+        root = Path(__file__).resolve().parents[2]
+        pages = root / 'django_layuix/static/layui/pages'
+        server = (pages / 'server.html').read_text(encoding='utf-8-sig')
+        permission = (pages / 'permission.html').read_text(encoding='utf-8-sig')
+        self.assertEqual(server.count('class="data-toolbar-actions search-actions"'), 4)
+        self.assertIn('class="data-toolbar-actions search-actions"', permission)
+        self.assertIn('class="search-fields"', server)
+        self.assertIn('class="search-fields"', permission)
 
     def test_list_tables_show_returned_time_fields(self):
         root = Path(__file__).resolve().parents[2]

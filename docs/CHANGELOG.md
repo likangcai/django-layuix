@@ -17,6 +17,15 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.128] - 2026-12-14
+
+作者：影子（Yingzi）
+
+### 🎨 搜索栏全局契约补齐
+- 🟠 运维工作台的服务器管理、操作审计、定时任务、SSH 凭据四个 Tab 按钮组补齐 `data-toolbar-actions search-actions`；批量执行表单保持专用结构不变
+- 🟠 `permission.html` 补齐 `data-toolbar-actions`；`token.html`、`message.html` 补 `search-fields` / `search-actions` 结构，保留原有 ID、宽度与事件绑定
+- 🟡 扩展搜索栏枚举与工作台按钮组契约测试；同步版本号与静态缓存参数，版本升至 3.1.128
+
 ## [3.1.127] - 2026-12-14
 
 作者：影子（Yingzi）
