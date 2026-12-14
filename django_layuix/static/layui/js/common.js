@@ -2076,12 +2076,47 @@ function getChartPalette() {
     };
 }
 
+/** 密码输入框可见性切换；按钮通过 data-password-toggle="#inputId" 指向目标输入框。 */
+function enablePasswordToggles(root) {
+    var scope = root || document;
+    var buttons = scope.querySelectorAll
+        ? scope.querySelectorAll('[data-password-toggle]') : [];
+    function label(key, fallback) {
+        return typeof t === 'function' ? t(key) : fallback;
+    }
+    Array.prototype.forEach.call(buttons, function(button) {
+        if (button.__passwordToggleBound) return;
+        button.__passwordToggleBound = true;
+        function apply(visible) {
+            var text = label(visible ? 'common.hide' : 'common.show', visible ? '隐藏' : '显示');
+            var aria = label(visible ? 'common.hidePassword' : 'common.showPassword',
+                visible ? '隐藏密码' : '显示密码');
+            button.textContent = text;
+            button.setAttribute('aria-label', aria);
+            button.setAttribute('title', aria);
+            button.setAttribute('aria-pressed', visible ? 'true' : 'false');
+        }
+        apply(false);
+        button.addEventListener('click', function(event) {
+            event.preventDefault();
+            var selector = button.getAttribute('data-password-toggle');
+            var input = selector ? scope.querySelector(selector) : null;
+            if (!input) return;
+            var visible = input.type === 'password';
+            input.type = visible ? 'text' : 'password';
+            apply(visible);
+            input.focus();
+        });
+    });
+}
+
 window.LayuiUI = {
     standardPage: getStandardTablePage,
     listHeight: getStandardListHeight,
     containerTableHeight: getContainerTableHeight,
     hasPerm: hasPagePermission,
     syncSwitchHints: syncSwitchHints,
+    passwordToggles: enablePasswordToggles,
     getChartPalette: getChartPalette,
     syncTableToolbarSpacing: syncTableToolbarSpacing,
     stretchAllStandardTables: stretchAllStandardTables,

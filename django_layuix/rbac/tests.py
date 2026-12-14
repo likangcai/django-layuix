@@ -13622,6 +13622,25 @@ class OpsBatchResultTableTests(SimpleTestCase):
         for source_text in ('未选择服务器', '未找到服务器', '搜索中...'):
             self.assertIn('"%s"' % source_text, i18n)
 
+    def test_server_password_fields_support_visibility_toggle(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/static/layui/pages/server.html').read_text(
+            encoding='utf-8'
+        )
+        common_js = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8'
+        )
+        for token in (
+            'data-password-toggle="#serverPassword"',
+            'data-password-toggle="#credPassword"',
+            'LayuiUI.passwordToggles(layero[0])',
+            'class="ops-password-toggle"',
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, source)
+        self.assertIn('function enablePasswordToggles(root)', common_js)
+        self.assertIn('passwordToggles: enablePasswordToggles', common_js)
+
 
 class OpsListFilterTests(TestCase):
     """审计、定时任务、凭据列表筛选接口回归。"""
