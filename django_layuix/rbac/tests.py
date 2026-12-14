@@ -4989,7 +4989,12 @@ class RuntimeGovernanceTests(TestCase):
                 re.S,
             )
             self.assertIsNotNone(match, page_name)
-            self.assertNotIn('layui-icon', match.group(1), page_name)
+            if page_name == 'server.html':
+                self.assertIn("icon: 'layui-icon-engine'", match.group(1))
+                self.assertIn('iconOnly: true', match.group(1))
+                self.assertEqual(match.group(1).count('layui-icon'), 1)
+            else:
+                self.assertNotIn('layui-icon', match.group(1), page_name)
 
     def test_add_buttons_use_plain_common_add_label(self):
         root = Path(__file__).resolve().parents[2]
@@ -7058,6 +7063,7 @@ class RuntimeGovernanceTests(TestCase):
         from unittest import mock
         from django.core.exceptions import ImproperlyConfigured
         from django.contrib.auth import get_user_model
+        from django.test import override_settings
         from django_layuix.ops.crypto import ENV_KEY, encrypt, decrypt, is_encrypted
         from django_layuix.ops.models import Server
 
@@ -7093,7 +7099,9 @@ class RuntimeGovernanceTests(TestCase):
             self.assertNotIn('gAAAAA', body)  # 密文也不外泄
 
         # 密钥缺失：明确报错，不静默降级
-        with mock.patch.dict(os.environ, {}, clear=True):
+        with mock.patch.dict(os.environ, {}, clear=True), override_settings(
+            LAYUIX_OPS_FERNET_KEY=''
+        ):
             with self.assertRaises(ImproperlyConfigured):
                 encrypt('some-value')
 
@@ -13796,12 +13804,32 @@ class OpsBatchResultTableTests(SimpleTestCase):
         self.assertIn('function enablePasswordToggles(root)', common_js)
         self.assertIn('passwordToggles: enablePasswordToggles', common_js)
 
-    def test_server_test_connection_uses_edited_server_id(self):
+    def test_server_test_connection_moves_to_row_actions(self):
         root = Path(__file__).resolve().parents[2]
         source = (root / 'django_layuix/static/layui/pages/server.html').read_text(
             encoding='utf-8'
         )
-        self.assertIn('|| currentEditData.id || savedData.id;', source)
+        common_js = (root / 'django_layuix/static/layui/js/common.js').read_text(
+            encoding='utf-8'
+        )
+        css = (root / 'django_layuix/static/layui/css/admin.css').read_text(
+            encoding='utf-8'
+        )
+        for token in (
+            "event: 'test'",
+            "icon: 'layui-icon-engine'",
+            'iconOnly: true',
+            'LayuiUI.rowActions(actions, {primaryCount: 3})',
+            "obj.event === 'test'",
+            'data.index === 1 && typeof refreshServerList',
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, source)
+        self.assertNotIn('id="testConnectBtn"', source)
+        self.assertNotIn('afterSave', source)
+        self.assertIn('var iconHtml = action.icon', common_js)
+        self.assertIn('options && options.primaryCount', common_js)
+        self.assertIn('.ui-row-actions .ui-row-action-icon .layui-icon', css)
 
 
 class OpsListFilterTests(TestCase):

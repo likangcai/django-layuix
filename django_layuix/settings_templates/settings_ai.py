@@ -1,4 +1,4 @@
-﻿"""Django settings for myproject project.
+"""Django settings for myproject project.
 
 django-layuix 配置模板：AI 能力（ai）
 

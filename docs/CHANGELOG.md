@@ -17,6 +17,18 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.153] - 2026-12-14
+
+作者：影子（Yingzi）
+
+### 🎨 运维工作台服务器交互
+- 🟠 切换到批量执行 Tab 时重新拉取服务器列表，新增服务器立即可搜索，无需刷新整页
+- 🟠 新增/编辑弹窗移除“测试连接”按钮，改到服务器列表操作列，仅显示图标并带 `title`/`aria-label`
+- 🟠 `LayuiUI.rowActions()` 支持 `icon` / `iconOnly` 与 `primaryCount`，全局行操作样式补充图标按钮显示规则
+- 🟠 清理示例 settings 中误提交的硬编码 Fernet 密钥，密钥与多租户开关统一改为环境变量读取
+- 🟠 清理四套 settings 模板的 BOM，恢复模板可被 `ast.parse` 正常解析
+- 🟡 更新工作台交互、示例配置与加密配置测试；同步版本号与静态缓存参数，版本升至 3.1.153
+
 ## [3.1.152] - 2026-12-14
 
 作者：影子（Yingzi）

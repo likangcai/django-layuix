@@ -285,8 +285,9 @@ LAYUIX_JWT_CLOCK_SKEW_SECONDS = 60
 LAYUIX_STREAM_TICKET_TTL_SECONDS = 60
 OAUTH2_AUTH_CODE_EXPIRE_SECONDS = 600
 LAYUIX_SERVE_STATIC = os.environ.get('LAYUIX_SERVE_STATIC', '1') == '1'
-LAYUIX_ENABLE_MULTI_TENANT = True
-LAYUIX_OPS_FERNET_KEY = 'Emj9g2NQtyprJtTHdE0dVXQipWe1Q2xQEdV0NkollCw='
+# 多租户与凭据加密密钥均从环境变量读取（本地可用 example/.env），不在代码库写入密钥。
+LAYUIX_ENABLE_MULTI_TENANT = os.environ.get('LAYUIX_ENABLE_MULTI_TENANT', '0') == '1'
+LAYUIX_OPS_FERNET_KEY = os.environ.get('LAYUIX_OPS_FERNET_KEY', '')
 # ============================================================
 # ⑨ ASGI / Channels：后台终端 WebSocket 需以 Daphne 在同端口提供 HTTP/WS
 # ============================================================
