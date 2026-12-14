@@ -14,6 +14,7 @@ import re
 from urllib.parse import urlsplit
 
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 from django.db.utils import OperationalError, ProgrammingError
 from django.http import JsonResponse
 
@@ -422,3 +423,25 @@ class RbacSessionMiddleware:
             if active_ids is not None:
                 user._layui_active_role_ids = active_ids
         return self.get_response(request)
+
+
+class OpsCryptoConfigMiddleware:
+    """运维凭据加密配置异常转为可读 API 错误，避免返回空白 500。"""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        return self.get_response(request)
+
+    def process_exception(self, request, exception):
+        if not isinstance(exception, ImproperlyConfigured):
+            return None
+        message = str(exception)
+        if str(request.path).startswith('/admin/api/ops/') and (
+            'FERNET' in message or 'Fernet' in message
+        ):
+            return JsonResponse(
+                {'code': 500, 'msg': '请联系管理员更新配置！'}, status=500
+            )
+        return None

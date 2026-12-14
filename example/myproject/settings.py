@@ -286,6 +286,7 @@ LAYUIX_STREAM_TICKET_TTL_SECONDS = 60
 OAUTH2_AUTH_CODE_EXPIRE_SECONDS = 600
 LAYUIX_SERVE_STATIC = os.environ.get('LAYUIX_SERVE_STATIC', '1') == '1'
 LAYUIX_ENABLE_MULTI_TENANT = True
+LAYUIX_OPS_FERNET_KEY = 'Emj9g2NQtyprJtTHdE0dVXQipWe1Q2xQEdV0NkollCw='
 # ============================================================
 # ⑨ ASGI / Channels：后台终端 WebSocket 需以 Daphne 在同端口提供 HTTP/WS
 # ============================================================

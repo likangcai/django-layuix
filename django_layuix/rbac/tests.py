@@ -2517,6 +2517,28 @@ class RbacFinalAuditTests(TestCase):
         env_example = (root / 'example' / '.env.example').read_text(encoding='utf-8')
         self.assertIn('LAYUIX_ENABLE_MULTI_TENANT=0', env_example)
 
+    def test_ops_crypto_config_error_returns_readable_message(self):
+        import os
+        from unittest import mock
+
+        from django.test import Client, override_settings
+
+        client = Client()
+        force_login_with_token(client, self.admin)
+        payload = {
+            'name': 'crypto-config-test', 'host': '127.0.0.1', 'port': 22,
+            'username': 'root', 'auth_type': 'password', 'password': 'secret',
+            'private_key': '', 'description': '', 'scope_node': '', 'is_active': True,
+        }
+        with override_settings(LAYUIX_OPS_FERNET_KEY=''), mock.patch.dict(
+            os.environ, {'LAYUIX_OPS_FERNET_KEY': ''}
+        ):
+            response = client.post(
+                '/admin/api/ops/servers/create/', payload, content_type='application/json'
+            )
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.json()['msg'], '请联系管理员更新配置！')
+
     def test_server_list_filters_keyword_auth_type_and_status(self):
         from django.test import Client
 

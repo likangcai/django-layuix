@@ -34,6 +34,7 @@ class RbacConfig(AppConfig):
         self._register_operation_log_middleware()
         self._register_rbac_session_middleware()
         self._register_api_origin_guard_middleware()
+        self._register_ops_crypto_config_middleware()
         from django.db.models.signals import post_migrate
 
         post_migrate.connect(
@@ -298,6 +299,13 @@ class RbacConfig(AppConfig):
         from django.conf import settings
 
         middleware_path = 'django_layuix.rbac.middleware.ApiOriginGuardMiddleware'
+        if middleware_path not in settings.MIDDLEWARE:
+            settings.MIDDLEWARE.insert(0, middleware_path)
+
+    def _register_ops_crypto_config_middleware(self):
+        from django.conf import settings
+
+        middleware_path = 'django_layuix.rbac.middleware.OpsCryptoConfigMiddleware'
         if middleware_path not in settings.MIDDLEWARE:
             settings.MIDDLEWARE.insert(0, middleware_path)
 

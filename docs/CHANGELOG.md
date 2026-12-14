@@ -17,6 +17,15 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.147] - 2026-12-14
+
+作者：影子（Yingzi）
+
+### 🐛 运维加密配置错误提示
+- 🟠 新增 `OpsCryptoConfigMiddleware`：运维 API 遇到 Fernet 配置缺失/格式错误时返回 JSON 提示“请联系管理员更新配置！”，不再返回空白 500 页面
+- 🟢 非运维 API 与非加密配置异常继续原样抛出，避免掩盖真实错误
+- 🟡 新增配置异常响应契约测试；同步版本号与静态缓存参数，版本升至 3.1.147
+
 ## [3.1.146] - 2026-12-14
 
 作者：影子（Yingzi）
