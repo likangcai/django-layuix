@@ -177,7 +177,9 @@ def server_update(request, pk):
             version = server.version
     except Exception:
         return error_response(_('更新服务器失败'), 500)
-    return success_response({'version': version}, msg=_('更新成功'))
+    return success_response(
+        {'id': server.pk, 'version': version}, msg=_('更新成功')
+    )
 
 
 @csrf_exempt

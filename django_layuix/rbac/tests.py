@@ -11334,6 +11334,26 @@ class OpsReviewRegressionTests(TestCase):
         self.assertEqual(server.name, '第一次修改')
         self.assertEqual(server.version, 1)
 
+    def test_server_update_response_includes_server_id(self):
+        import json as json_module
+
+        from django_layuix.ops.models import Server
+
+        admin = get_user_model().objects.create_superuser(
+            'ops-update-id-admin', 'ops-update-id@example.com', 'pass12345'
+        )
+        force_login_with_token(self.client, admin)
+        server = Server.objects.create(
+            name='更新返回ID', host='127.0.0.1', port=22, username='root'
+        )
+        response = self.client.put(
+            '/admin/api/ops/servers/%s/update/' % server.pk,
+            json_module.dumps({'version': server.version, 'name': '更新返回ID'}),
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['data']['id'], server.pk)
+
 
 class OpsFullReviewFixTests(TestCase):
     """本轮运维/AI 全量审查修复的行为回归。"""
@@ -13757,6 +13777,13 @@ class OpsBatchResultTableTests(SimpleTestCase):
                 self.assertIn(token, source)
         self.assertIn('function enablePasswordToggles(root)', common_js)
         self.assertIn('passwordToggles: enablePasswordToggles', common_js)
+
+    def test_server_test_connection_uses_edited_server_id(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/static/layui/pages/server.html').read_text(
+            encoding='utf-8'
+        )
+        self.assertIn('|| currentEditData.id || savedData.id;', source)
 
 
 class OpsListFilterTests(TestCase):
