@@ -27,7 +27,7 @@ API_FIELD_REGISTRY = {
         'last_login', 'date_joined',
     ),
     'rbac.OperationLog': (
-        'id', 'user', 'user_id', 'module', 'action', 'ip', 'method',
+        'id', 'user', 'user_id', 'module', 'module_display', 'action', 'ip', 'method',
         'url', 'status', 'status_display', 'create_time',
     ),
     'rbac.SystemConfig': (

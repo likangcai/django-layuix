@@ -3574,6 +3574,7 @@ def user_toggle_status(request, pk):
 @field_whitelisted('rbac.OperationLog')
 def log_list(request):
     """GET /api/rbac/logs/ - 操作日志列表（支持搜索和分页）"""
+    from .middleware import MODULE_NAME_MAP
     from .models import OperationLog
 
     logs = OperationLog.objects.select_related('user').all()
@@ -3622,6 +3623,7 @@ def log_list(request):
             'user': log.user.username if log.user else '',
             'user_id': log.user_id,
             'module': log.module,
+            'module_display': MODULE_NAME_MAP.get(log.module, log.module),
             'action': log.action,
             'ip': log.ip or '',
             'method': log.method,

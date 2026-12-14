@@ -4685,6 +4685,8 @@ class RuntimeGovernanceTests(TestCase):
             log_page,
         )
         self.assertIn('.search-card .search-btns .layui-btn { height: 36px;', log_page)
+        self.assertIn("'theme': t('log.module.theme')", log_page)
+        self.assertIn('d.module_display', log_page)
 
     def test_menu_tree_edit_uses_full_row(self):
         root = Path(__file__).resolve().parents[2]
@@ -12539,6 +12541,28 @@ class FinalHardeningRegressionTests(TestCase):
         with override_settings(**trusted):
             middleware._record_log(request, HttpResponse(status=200))
         self.assertEqual(OperationLog.objects.latest('pk').ip, '203.0.113.9')
+
+    def test_operation_log_module_uses_friendly_names(self):
+        from django_layuix.rbac.middleware import OperationLogMiddleware
+
+        from .models import OperationLog
+
+        middleware = OperationLogMiddleware(lambda request: None)
+        self.assertEqual(middleware._get_module('/admin/api/ops/theme/list/'), '主题编辑器')
+        self.assertEqual(middleware._get_module('/admin/api/ops/monitor/'), '监控平台')
+
+        admin = self._create_admin('module-label-admin')
+        force_login_with_token(self.client, admin)
+        OperationLog.objects.create(
+            user=admin, module='theme', action='新增theme',
+            ip='127.0.0.1', method='POST', url='/admin/api/ops/theme/save/',
+        )
+        response = self.client.get('/admin/api/rbac/logs/', {'page': 1, 'page_size': 10})
+        self.assertEqual(response.status_code, 200, response.content)
+        rows = response.json()['data']['list']
+        theme_row = next((row for row in rows if row['module'] == 'theme'), None)
+        self.assertIsNotNone(theme_row)
+        self.assertEqual(theme_row['module_display'], '主题编辑器')
 
     def test_ai_base_url_save_rejects_private_and_injected_values(self):
         admin = self._create_admin('ai-ssrf-admin')

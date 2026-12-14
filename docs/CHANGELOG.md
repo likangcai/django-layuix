@@ -17,6 +17,15 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.119] - 2026-12-14
+
+作者：影子（Yingzi）
+
+### 🐛 操作日志模块显示
+- 🟠 补齐 `theme`、`monitor`、`skills`、`mcp-servers` 等 API 路径段的中文模块映射，新写入日志不再保存原始英文模块名
+- 🟠 日志列表接口增加 `module_display`，前端优先静态映射、其次使用接口显示名，历史英文数据也能正确显示中文
+- 🟠 新增中英文 i18n 键并补充回归测试；同步版本号与静态缓存参数，版本升至 3.1.119
+
 ## [3.1.118] - 2026-12-14
 
 作者：影子（Yingzi）
