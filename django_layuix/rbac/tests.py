@@ -13440,16 +13440,18 @@ class DashboardRealtimeTests(SimpleTestCase):
 
 
 class OpsBatchResultTableTests(SimpleTestCase):
-    """批量执行两行表单与结果列表契约回归。"""
+    """批量执行单行表单与结果列表契约回归。"""
 
-    def test_batch_form_uses_two_rows_and_result_table(self):
+    def test_batch_form_uses_single_row_and_result_table(self):
         root = Path(__file__).resolve().parents[2]
         source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
                   / 'server.html').read_text(encoding='utf-8')
         for token in (
             'class="layui-form ops-form-grid ops-batch-form"',
-            '.ops-batch-form { grid-template-columns: minmax(0, 1fr) 180px;',
+            '.ops-batch-form { display: flex; flex-wrap: wrap;',
             'class="layui-form-item ops-batch-target"',
+            'id="serverPickerInput"',
+            'class="ops-server-picker"',
             'class="layui-form-item ops-batch-timeout"',
             'class="layui-form-item ops-batch-command"',
             'class="layui-form-item ops-batch-action"',

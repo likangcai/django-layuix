@@ -6,9 +6,9 @@
     <title>运维工作台 - 后台管理</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.119">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.119">
-    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.119">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.120">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.120">
+    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.120">
     <script>
         function syncParentTheme() {
             var themeMode = 'light';
@@ -87,12 +87,29 @@
         .ops-form-grid .ops-field-full { grid-column: 1 / -1; }
         .ops-form-grid .layui-form-label { width: 96px; padding: 9px 12px 9px 0; }
         .ops-form-grid .layui-input-block { margin-left: 96px; min-height: 36px; }
-        .ops-batch-form { grid-template-columns: minmax(0, 1fr) 180px; align-items: end; gap: 12px 16px; }
-        .ops-batch-form .ops-batch-target,
-        .ops-batch-form .ops-batch-command { grid-column: 1; }
-        .ops-batch-form .ops-batch-timeout,
-        .ops-batch-form .ops-batch-action { grid-column: 2; }
-        .ops-batch-form .ops-batch-action { margin-bottom: 0; }
+        .ops-batch-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+        .ops-batch-form .layui-form-item { display: flex; flex: 0 1 auto; align-items: center; gap: 8px; margin-bottom: 0; }
+        .ops-batch-form .layui-form-label { width: auto; padding: 0; white-space: nowrap; }
+        .ops-batch-form .layui-input-block { margin-left: 0; min-height: 0; }
+        .ops-batch-form .ops-batch-target { flex: 1 1 240px; }
+        .ops-batch-form .ops-batch-command { flex: 1 1 220px; }
+        .ops-batch-form .ops-batch-timeout .layui-input { width: 90px; }
+        .ops-batch-form .ops-batch-action { flex: 0 0 auto; }
+        .ops-server-picker { position: relative; width: 100%; }
+        .ops-server-picker__control { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 36px; padding: 4px 8px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-primary, var(--card-bg)); cursor: text; }
+        .ops-server-picker__control:focus-within { border-color: var(--primary-color); }
+        .ops-server-picker__chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+        .ops-server-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 999px; background: var(--primary-light-bg, var(--bg-secondary)); color: var(--primary-color); font-size: 12px; }
+        .ops-server-chip input { display: none; }
+        .ops-server-chip__remove { padding: 0 2px; border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 14px; line-height: 1; }
+        .ops-server-picker__input { flex: 1 1 100px; min-width: 80px; height: 26px; padding: 0; border: 0; outline: 0; background: transparent; color: var(--text-primary); }
+        .ops-server-picker__list { display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 30; max-height: 220px; margin-top: 4px; overflow: auto; padding: 4px; border: 1px solid var(--card-border); border-radius: 8px; background: var(--card-bg); box-shadow: var(--shadow-md, var(--shadow-sm)); }
+        .ops-server-picker.is-open .ops-server-picker__list { display: block; }
+        .ops-server-option { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; color: var(--text-primary); font-size: 13px; }
+        .ops-server-option:hover { background: var(--bg-secondary); }
+        .ops-server-option input { accent-color: var(--primary-color); }
+        .ops-server-option__meta { margin-left: auto; color: var(--text-muted); font-size: 12px; }
+        .ops-server-empty { padding: 10px; text-align: center; color: var(--text-muted); font-size: 12px; }
         .ops-batch-result-wrap { border: 0; border-top: 1px solid var(--card-border); border-radius: 0; }
         .ops-batch-detail { padding: 16px 20px 20px; }
         .ops-batch-detail__meta {
@@ -165,8 +182,8 @@
         .auth-tag.key { background: rgba(24, 144, 255, 0.1); color: var(--primary-color); }
 
         @media (max-width: 860px) {
-            .ops-form-grid, .ops-batch-form { grid-template-columns: minmax(0, 1fr); }
-            .ops-batch-form > .layui-form-item { grid-column: 1; }
+            .ops-form-grid { grid-template-columns: minmax(0, 1fr); }
+            .ops-batch-form > .layui-form-item { flex: 1 1 100%; }
             .ops-batch-detail__meta { grid-template-columns: minmax(0, 1fr); }
         }
         @media (max-width: 768px) {
@@ -235,21 +252,26 @@
                         <div class="ops-section">
                             <div class="layui-form ops-form-grid ops-batch-form">
                                 <div class="layui-form-item ops-batch-target">
-                                    <span class="layui-form-label" id="serverChecksLabel">目标服务器</span>
+                                    <label class="layui-form-label" id="serverChecksLabel" for="serverPickerInput">目标服务器</label>
                                     <div class="layui-input-block">
-                                        <div class="ops-checklist" id="serverChecks" role="group" aria-labelledby="serverChecksLabel"><span class="ops-empty-hint">加载中...</span></div>
+                                        <div class="ops-server-picker" id="serverPicker">
+                                            <div class="ops-server-picker__control" id="serverPickerControl">
+                                                <div class="ops-server-picker__chips" id="serverChecks" role="group" aria-labelledby="serverChecksLabel"><span class="ops-empty-hint">加载中...</span></div>
+                                                <input type="text" class="ops-server-picker__input" id="serverPickerInput" placeholder="搜索服务器" autocomplete="off" aria-label="搜索服务器">
+                                            </div>
+                                            <div class="ops-server-picker__list" id="serverPickerList" role="listbox"></div>
+                                        </div>
                                     </div>
-                                </div>
-                                <div class="layui-form-item ops-batch-timeout">
-                                    <label class="layui-form-label" for="batchTimeout">超时(秒)</label>
-                                    <div class="layui-input-block"><input id="batchTimeout" type="number" class="layui-input" value="30" min="1" max="300"></div>
                                 </div>
                                 <div class="layui-form-item ops-batch-command">
                                     <label class="layui-form-label" for="batchCommand">执行命令</label>
                                     <div class="layui-input-block"><input id="batchCommand" class="layui-input" placeholder="如：uptime" autocomplete="off"></div>
                                 </div>
+                                <div class="layui-form-item ops-batch-timeout">
+                                    <label class="layui-form-label" for="batchTimeout">超时(秒)</label>
+                                    <div class="layui-input-block"><input id="batchTimeout" type="number" class="layui-input" value="30" min="1" max="300"></div>
+                                </div>
                                 <div class="layui-form-item ops-batch-action">
-                                    <span class="layui-form-label" aria-hidden="true"></span>
                                     <div class="layui-input-block">
                                         <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="runBatchBtn">执行</button>
                                     </div>
@@ -442,8 +464,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.119"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.119"></script>
+<script src="/static/layui/js/common.js?v=3.1.120"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.120"></script>
 <script>
 inheritTheme();
 
@@ -844,9 +866,49 @@ layui.use(['table', 'form', 'layer', 'element'], function(){
     function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
     function loadServers(cb){getApi('/admin/api/ops/servers/?page=1&page_size=100',function(res){if(res.code!==200){$('#serverChecks').text(I18N.trSource('加载失败'));return;}servers=(res.data&&res.data.list)||[];if(res.data&&res.data.total>servers.length){layer.msg(t('common.loadMoreHint',[res.data.page_size]),{icon:0});}cb&&cb();});}
 
+    const selectedServerIds = new Set();
     function renderChecks(){
-        $('#serverChecks').html(servers.map(function(s){return '<label style="display:inline-flex;align-items:center;gap:4px;margin-right:14px;"><input type="checkbox" class="batch-srv" value="'+s.id+'"> '+esc(s.name)+'</label>';}).join('')||'暂无服务器');
+        const keyword = String($('#serverPickerInput').val() || '').trim().toLowerCase();
+        const selected = servers.filter(function(s){ return selectedServerIds.has(Number(s.id)); });
+        $('#serverChecks').html(selected.length
+            ? selected.map(function(s){
+                return '<span class="ops-server-chip"><span>' + esc(s.name) + '</span><input type="checkbox" class="batch-srv" value="' + esc(s.id) + '" checked><button type="button" class="ops-server-chip__remove" data-remove-server="' + esc(s.id) + '" aria-label="' + I18N.trSource('移除') + ' ' + esc(s.name) + '">×</button></span>';
+            }).join('')
+            : '<span class="ops-empty-hint">' + I18N.trSource('暂无服务器') + '</span>');
+        const filtered = servers.filter(function(s){
+            const text = String(s.name || '') + ' ' + String(s.ip || '') + ' ' + String(s.code || '');
+            return !keyword || text.toLowerCase().indexOf(keyword) > -1;
+        });
+        $('#serverPickerList').html(filtered.length
+            ? filtered.map(function(s){
+                const id = Number(s.id);
+                return '<label class="ops-server-option"><input type="checkbox" class="ops-server-option-check" value="' + id + '"' + (selectedServerIds.has(id) ? ' checked' : '') + '><span>' + esc(s.name) + '</span><span class="ops-server-option__meta">' + esc(s.ip || '') + '</span></label>';
+            }).join('')
+            : '<div class="ops-server-empty">' + I18N.trSource('暂无服务器') + '</div>');
     }
+    $('#serverPickerControl').on('click', function(event){
+        if (event.target.closest('.ops-server-chip__remove')) return;
+        $('#serverPicker').addClass('is-open');
+        $('#serverPickerInput').trigger('focus');
+    });
+    $('#serverPickerInput').on('input', renderChecks).on('focus', function(){ $('#serverPicker').addClass('is-open'); });
+    $('#serverPickerList').on('change', '.ops-server-option-check', function(){
+        const id = Number(this.value);
+        if (this.checked) selectedServerIds.add(id);
+        else selectedServerIds.delete(id);
+        renderChecks();
+    });
+    $('#serverChecks').on('click', '.ops-server-chip__remove', function(event){
+        event.stopPropagation();
+        selectedServerIds.delete(Number(this.getAttribute('data-remove-server')));
+        renderChecks();
+    });
+    $(document).on('click', function(event){
+        if (!$(event.target).closest('#serverPicker').length) $('#serverPicker').removeClass('is-open');
+    });
+    $(document).on('keydown', function(event){
+        if (event.key === 'Escape') $('#serverPicker').removeClass('is-open');
+    });
     loadServers(renderChecks);
 
     var batchTableReady = false;
