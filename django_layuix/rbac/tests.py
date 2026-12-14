@@ -13499,7 +13499,10 @@ class DashboardRealtimeTests(SimpleTestCase):
         self.assertNotEqual(startup, -1)
         self.assertGreater(startup, definition)
         self.assertIn('if (realtimeStarted) return;', source)
-        self.assertIn("new EventSource('/admin/api/rbac/system/info/stream/')", source)
+        self.assertIn('/admin/api/rbac/system/info/stream-ticket/', source)
+        self.assertIn("new EventSource(streamUrl)", source)
+        self.assertIn('stream_ticket=', source)
+        self.assertNotIn('layui_sse_failed', source)
         self.assertIn('setInterval(function()', source)
 
 

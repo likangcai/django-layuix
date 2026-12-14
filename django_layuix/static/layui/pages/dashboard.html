@@ -6,8 +6,8 @@
     <title>Dashboard</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.122">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.122">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.123">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.123">
     <script>
         function syncParentTheme() {
             var themeMode = 'dark';
@@ -237,8 +237,8 @@
     </div>
 
     <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=3.1.122"></script>
-    <script src="/static/layui/js/i18n.js?v=3.1.122"></script>
+    <script src="/static/layui/js/common.js?v=3.1.123"></script>
+    <script src="/static/layui/js/i18n.js?v=3.1.123"></script>
     <script>
         // 主题继承：从父窗口读取当前主题并应用
         (function() {
@@ -911,44 +911,47 @@
                     });
                 }, 5000);
             }
-            var sseFailed = false;
-            try {
-                sseFailed = sessionStorage.getItem('layui_sse_failed') === '1';
-            } catch(e) {}
+
+            // EventSource 不能携带 Authorization 头，先用 Bearer 换取短期票据。
+            function startSse() {
+                getApi('/admin/api/rbac/system/info/stream-ticket/', function(ticketRes) {
+                    if (!ticketRes || ticketRes.code !== 200 || !ticketRes.data || !ticketRes.data.ticket) {
+                        startPolling();
+                        return;
+                    }
+                    try {
+                        var streamUrl = '/admin/api/rbac/system/info/stream/?stream_ticket='
+                            + encodeURIComponent(ticketRes.data.ticket);
+                        var eventSource = new EventSource(streamUrl);
+
+                        eventSource.onmessage = function(event) {
+                            try {
+                                var data = JSON.parse(event.data);
+                                if (data.code === 200 && data.data) {
+                                    updateSystemInfo(data.data);
+                                }
+                            } catch(e) {
+                                console.error('SSE parse error:', e);
+                            }
+                        };
+
+                        eventSource.onerror = function() {
+                            eventSource.close();
+                            startPolling();
+                        };
+                    } catch(e) {
+                        startPolling();
+                    }
+                });
+            }
 
             window.__dashboardStartRealtime = function () {
               if (realtimeStarted) return;
               realtimeStarted = true;
-              if (sseFailed || DASHBOARD_MODE.theme_only) {
+              if (DASHBOARD_MODE.theme_only) {
                 startPolling();
               } else {
-                try {
-                    var eventSource = new EventSource('/admin/api/rbac/system/info/stream/');
-
-                    eventSource.onmessage = function(event) {
-                        try {
-                            var data = JSON.parse(event.data);
-                            if (data.code === 200 && data.data) {
-                                updateSystemInfo(data.data);
-                            }
-                        } catch(e) {
-                            console.error('SSE parse error:', e);
-                        }
-                    };
-
-                    eventSource.onerror = function() {
-                        eventSource.close();
-                        try {
-                            sessionStorage.setItem('layui_sse_failed', '1');
-                        } catch(e) {}
-                        startPolling();
-                    };
-                } catch(e) {
-                    try {
-                        sessionStorage.setItem('layui_sse_failed', '1');
-                    } catch(err) {}
-                    startPolling();
-                }
+                startSse();
               }
             };
 

@@ -17,6 +17,15 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.123] - 2026-12-14
+
+作者：影子（Yingzi）
+
+### 🐛 仪表盘 SSE 降级
+- 🟠 EventSource 无法携带 Bearer 头，改为先调用 `/system/info/stream-ticket/` 获取短期票据，再以 `stream_ticket` 连接 SSE，不再因 401 直接降级
+- 🟠 移除 `sessionStorage` 永久失败标记，SSE 失败仅在当前页降级为轮询，下次进入仪表盘重新尝试
+- 🟡 更新实时数据契约测试；同步版本号与静态缓存参数，版本升至 3.1.123
+
 ## [3.1.122] - 2026-12-14
 
 作者：影子（Yingzi）
