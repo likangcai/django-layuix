@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """服务器视图：CRUD、SSH 连通性测试、日志查看与终端票据。"""
+import logging
 import posixpath
 import re
 import shlex
@@ -24,6 +25,8 @@ from .common_views import (
     fmt_time, get_request_body,
 )
 from .terminal_tickets import get_ticket_ttl_seconds, issue_terminal_ticket
+
+logger = logging.getLogger(__name__)
 
 # ==================== 服务器 CRUD ====================
 @csrf_exempt
@@ -417,10 +420,12 @@ def server_log(request, pk):
         output = stdout.read().decode('utf-8', errors='replace')
         error = stderr.read().decode('utf-8', errors='replace')
         if error and not output:
-            return error_response(_('获取日志失败: %(error)s') % {'error': error}, 500)
+            logger.warning('获取服务器日志失败，server=%s, path=%s, stderr=%s', pk, safe_path, error)
+            return error_response('请联系管理员！', 500)
         return success_response({'content': output})
-    except Exception as e:
-        return error_response(_('获取日志失败: %(error)s') % {'error': str(e)}, 500)
+    except Exception:
+        logger.exception('获取服务器日志异常，server=%s, path=%s', pk, safe_path)
+        return error_response('请联系管理员！', 500)
     finally:
         if client is not None:
             try:

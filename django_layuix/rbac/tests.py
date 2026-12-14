@@ -4680,8 +4680,9 @@ class RuntimeGovernanceTests(TestCase):
             encoding='utf-8-sig'
         )
         self.assertNotIn('else if (!context || !context.content) queryLog();', page)
-        self.assertIn('height: calc(100vh - 220px)', page)
-        self.assertIn('max-height: 560px', page)
+        self.assertIn('height: calc(100vh - 180px)', page)
+        self.assertIn('min-height: 720px', page)
+        self.assertIn('max-height: 960px', page)
         self.assertNotIn('.log-analysis-grid > .pc-panel { display: flex; flex-direction: column; min-height: 0; height: 100%; }', page)
         self.assertIn('<header class="pc-page-head">', page)
         self.assertIn('class="pc-head-copy"', page)
@@ -7104,6 +7105,30 @@ class RuntimeGovernanceTests(TestCase):
         ):
             with self.assertRaises(ImproperlyConfigured):
                 encrypt('some-value')
+
+    def test_server_log_error_uses_generic_message(self):
+        from unittest import mock
+
+        from django.contrib.auth import get_user_model
+        from django_layuix.ops.models import Server
+
+        admin = get_user_model().objects.create_superuser(
+            'log-error-admin', 'log-error@example.com', 'pass12345'
+        )
+        force_login_with_token(self.client, admin)
+        server = Server.objects.create(
+            name='日志异常服务器', host='127.0.0.1', port=22, username='root',
+            auth_type='password', password='secret',
+        )
+        with mock.patch.object(Server, 'get_ssh_client', side_effect=TimeoutError('timed out')):
+            response = self.client.post(
+                '/admin/api/ops/servers/%d/log/' % server.pk,
+                {'log_path': '/var/log/syslog', 'lines': 200},
+                content_type='application/json',
+            )
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.json()['msg'], '请联系管理员！')
+        self.assertNotIn('timed out', response.content.decode())
 
     def test_ai_app_split_compatibility(self):
         """AI 拆 App 后：re-export 可用、Skill/MCP 模型存在，提示词模型已移除。"""
