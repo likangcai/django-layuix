@@ -1657,6 +1657,17 @@ class RbacFinalAuditTests(TestCase):
         )
         self.assertEqual(token_authenticate(request).pk, self.admin.pk)
 
+    def test_system_info_stream_is_async_and_non_blocking(self):
+        import inspect
+
+        from django_layuix.rbac import views
+
+        self.assertTrue(inspect.iscoroutinefunction(views.system_info_stream))
+        source = inspect.getsource(views.system_info_stream)
+        self.assertIn('await asyncio.to_thread', source)
+        self.assertIn('await asyncio.sleep(3)', source)
+        self.assertNotIn('time.sleep(3)', source)
+
     def test_disabled_plugin_menus_are_hidden(self):
         from .engine import visible_menu_queryset
         from .models import PluginRegistry

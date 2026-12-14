@@ -461,175 +461,170 @@ def system_info_stream_ticket(request):
     })
 
 
-@csrf_exempt
-def system_info_stream(request):
-    """
-    SSE (Server-Sent Events) 流式推送系统信息
-    支持Token认证和Session认证
-    
-    推送频率：每3秒一次（平衡实时性和服务器性能）
-    最大推送次数：300次（约15分钟，之后客户端会自动重连）
-    
-    注意: Django开发服务器使用WSGI，可能不支持真正的流式推送。
-    在生产环境中建议使用 ASGI (Daphne/Uvicorn) 或 Nginx 代理。
-    """
+def _build_system_info_payload():
+    """采集一次系统信息快照，供 SSE 在线程池中调用。"""
     import psutil
+
+    data = {
+        'python_version': platform.python_version(),
+        'django_version': _get_django_version(),
+        'system': platform.system(),
+        'system_release': platform.release(),
+        'architecture': platform.machine(),
+        'hostname': socket.gethostname(),
+        'server_time': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+    }
+
+    try:
+        data['cpu_count'] = psutil.cpu_count(logical=True)
+        data['cpu_percent'] = psutil.cpu_percent(interval=0.3)
+    except Exception:
+        data['cpu_percent'] = 0
+
+    try:
+        mem = psutil.virtual_memory()
+        data['memory'] = {
+            'total': mem.total,
+            'used': mem.used,
+            'free': mem.free,
+            'available': mem.available,
+            'percent': mem.percent,
+            'total_human': _bytes_to_human(mem.total),
+            'used_human': _bytes_to_human(mem.used),
+            'available_human': _bytes_to_human(mem.available),
+        }
+    except Exception:
+        data['memory'] = {}
+
+    try:
+        total_disk = used_disk = free_disk = 0
+        if platform.system() == 'Windows':
+            for part in psutil.disk_partitions():
+                if 'cdrom' in part.opts.lower() or part.fstype == '':
+                    continue
+                try:
+                    usage = psutil.disk_usage(part.mountpoint)
+                    total_disk += usage.total
+                    used_disk += usage.used
+                    free_disk += usage.free
+                except (PermissionError, OSError):
+                    continue
+        else:
+            for part in psutil.disk_partitions():
+                if part.fstype in ('tmpfs', 'devtmpfs', 'overlay', 'proc', 'sysfs',
+                                   'cgroup', 'cgroup2', 'devpts', 'mqueue', 'hugetlbfs',
+                                   'nfs', 'nfs4', 'squashfs', 'iso9660', 'fuseblk'):
+                    continue
+                try:
+                    usage = psutil.disk_usage(part.mountpoint)
+                    total_disk += usage.total
+                    used_disk += usage.used
+                    free_disk += usage.free
+                except (PermissionError, OSError):
+                    continue
+
+        if total_disk > 0:
+            data['disk'] = {
+                'total': total_disk,
+                'used': used_disk,
+                'free': free_disk,
+                'percent': round(used_disk / total_disk * 100, 2),
+                'total_human': _bytes_to_human(total_disk),
+                'used_human': _bytes_to_human(used_disk),
+                'free_human': _bytes_to_human(free_disk),
+            }
+        else:
+            try:
+                disk = psutil.disk_usage('/')
+                data['disk'] = {
+                    'total': disk.total,
+                    'used': disk.used,
+                    'free': disk.free,
+                    'percent': round(disk.used / disk.total * 100, 2),
+                    'total_human': _bytes_to_human(disk.total),
+                    'used_human': _bytes_to_human(disk.used),
+                    'free_human': _bytes_to_human(disk.free),
+                }
+            except Exception:
+                data['disk'] = {}
+    except Exception:
+        data['disk'] = {}
+
+    try:
+        net = psutil.net_io_counters()
+        data['network'] = {
+            'bytes_sent': net.bytes_sent,
+            'bytes_recv': net.bytes_recv,
+            'packets_sent': net.packets_sent,
+            'packets_recv': net.packets_recv,
+            'bytes_sent_human': _bytes_to_human(net.bytes_sent),
+            'bytes_recv_human': _bytes_to_human(net.bytes_recv),
+        }
+    except Exception:
+        data['network'] = {}
+
+    return data
+
+
+def _authenticate_stream_request(request):
+    """同步校验 SSE 连接身份，避免在事件循环中执行 ORM 查询。"""
     from .token_auth import token_authenticate
-    
-    # Token认证或Session认证
+
     user = token_authenticate(request)
     if not user:
         user = request.user
-    
     if not user or not user.is_authenticated:
-        return error_response(_('未登录'), 401)
+        return None, 401, _('未登录')
     from .permissions import has_permission
     if not has_permission(user, 'config:view', request):
-        return error_response(_('无权限'), 403)
+        return None, 403, _('无权限')
+    return user, 200, ''
 
-    def event_stream():
-        """生成SSE事件流"""
+
+@csrf_exempt
+async def system_info_stream(request):
+    """
+    SSE 异步流式推送系统信息。
+
+    采集与鉴权放到线程池执行，间隔使用 asyncio.sleep，避免在 Daphne/ASGI
+    下占用同步线程执行器，导致只推送首帧或阻塞其他请求。
+    """
+    import asyncio
+    from asgiref.sync import sync_to_async
+
+    _, status, message = await sync_to_async(
+        _authenticate_stream_request, thread_sensitive=False
+    )(request)
+    if status != 200:
+        return error_response(message, status)
+
+    async def event_stream():
         try:
-            # 发送初始连接消息
-            yield f": connected\n\n"
-            
+            yield ': connected\n\n'
             count = 0
-            max_iterations = 300  # 最多推送300次（约5分钟），避免长时间占用
-            
+            max_iterations = 300
             while count < max_iterations:
-                # 获取系统信息
-                data = {
-                    'python_version': platform.python_version(),
-                    'django_version': _get_django_version(),
-                    'system': platform.system(),
-                    'system_release': platform.release(),
-                    'architecture': platform.machine(),
-                    'hostname': socket.gethostname(),
-                    'server_time': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-                }
-                
-                # CPU 信息
-                try:
-                    data['cpu_count'] = psutil.cpu_count(logical=True)
-                    data['cpu_percent'] = psutil.cpu_percent(interval=0.3)
-                except Exception:
-                    data['cpu_percent'] = 0
-                
-                # 内存
-                try:
-                    mem = psutil.virtual_memory()
-                    data['memory'] = {
-                        'total': mem.total,
-                        'used': mem.used,
-                        'free': mem.free,
-                        'available': mem.available,
-                        'percent': mem.percent,
-                        'total_human': _bytes_to_human(mem.total),
-                        'used_human': _bytes_to_human(mem.used),
-                        'available_human': _bytes_to_human(mem.available),
-                    }
-                except Exception:
-                    data['memory'] = {}
-                
-                # 磁盘
-                try:
-                    total_disk = used_disk = free_disk = 0
-                    if platform.system() == 'Windows':
-                        for part in psutil.disk_partitions():
-                            if 'cdrom' in part.opts.lower() or part.fstype == '':
-                                continue
-                            try:
-                                usage = psutil.disk_usage(part.mountpoint)
-                                total_disk += usage.total
-                                used_disk += usage.used
-                                free_disk += usage.free
-                            except (PermissionError, OSError):
-                                continue
-                    else:
-                        for part in psutil.disk_partitions():
-                            if part.fstype in ('tmpfs', 'devtmpfs', 'overlay', 'proc', 'sysfs',
-                                               'cgroup', 'cgroup2', 'devpts', 'mqueue', 'hugetlbfs',
-                                               'nfs', 'nfs4', 'squashfs', 'iso9660', 'fuseblk'):
-                                continue
-                            try:
-                                usage = psutil.disk_usage(part.mountpoint)
-                                total_disk += usage.total
-                                used_disk += usage.used
-                                free_disk += usage.free
-                            except (PermissionError, OSError):
-                                continue
-                    
-                    if total_disk > 0:
-                        data['disk'] = {
-                            'total': total_disk,
-                            'used': used_disk,
-                            'free': free_disk,
-                            'percent': round(used_disk / total_disk * 100, 2),
-                            'total_human': _bytes_to_human(total_disk),
-                            'used_human': _bytes_to_human(used_disk),
-                            'free_human': _bytes_to_human(free_disk),
-                        }
-                    else:
-                        try:
-                            disk = psutil.disk_usage('/')
-                            data['disk'] = {
-                                'total': disk.total,
-                                'used': disk.used,
-                                'free': disk.free,
-                                'percent': round(disk.used / disk.total * 100, 2),
-                                'total_human': _bytes_to_human(disk.total),
-                                'used_human': _bytes_to_human(disk.used),
-                                'free_human': _bytes_to_human(disk.free),
-                            }
-                        except Exception:
-                            data['disk'] = {}
-                except Exception:
-                    data['disk'] = {}
-                
-                # 网络
-                try:
-                    net = psutil.net_io_counters()
-                    data['network'] = {
-                        'bytes_sent': net.bytes_sent,
-                        'bytes_recv': net.bytes_recv,
-                        'packets_sent': net.packets_sent,
-                        'packets_recv': net.packets_recv,
-                        'bytes_sent_human': _bytes_to_human(net.bytes_sent),
-                        'bytes_recv_human': _bytes_to_human(net.bytes_recv),
-                    }
-                except Exception:
-                    data['network'] = {}
-                
-                # 发送SSE事件
+                data = await asyncio.to_thread(_build_system_info_payload)
                 try:
                     yield f"data: {json.dumps({'code': 200, 'data': data})}\n\n"
                 except Exception:
-                    # 客户端断开连接
                     break
-                
                 count += 1
-                # 每3秒推送一次数据（降低服务器压力）
-                time.sleep(3)
-                
-        except GeneratorExit:
-            # 客户端断开连接
-            pass
-        except Exception as e:
-            # 发生错误时也发送错误信息
+                await asyncio.sleep(3)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
             try:
-                yield f"data: {json.dumps({'code': 500, 'msg': str(e)})}\n\n"
+                yield f"data: {json.dumps({'code': 500, 'msg': str(exc)})}\n\n"
             except Exception:
                 pass
-    
-    # 返回SSE响应
+
     response = StreamingHttpResponse(
         event_stream(),
         content_type='text/event-stream',
     )
-    # 设置SSE相关的响应头
     response['Cache-Control'] = 'no-cache'
-    response['X-Accel-Buffering'] = 'no'  # Nginx禁用缓冲
-    
+    response['X-Accel-Buffering'] = 'no'
     return response
 
 

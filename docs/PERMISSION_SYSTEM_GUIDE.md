@@ -936,4 +936,4 @@ def product_list(request):
 
 **文档版本**: v1.1
 **最后更新**: 2026-11-24
-**适用版本**: django-layuix 3.1.128+
+**适用版本**: django-layuix 3.1.129+
