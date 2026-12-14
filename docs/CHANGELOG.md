@@ -17,6 +17,16 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.158] - 2026-12-14
+
+作者：影子（Yingzi）
+
+### 🤖 AI 日志分析提示词可控化
+- 🟠 重写内置日志分析提示词：要求区分事实/推测、保留关键证据、按 P0/P1/P2 给出修复建议与复核命令
+- 🟠 新增 `LAYUIX_AI_LOG_ANALYSIS_PROMPT` 配置项，留空使用内置提示词，四套模板已提供
+- 🟠 日志分析页新增“分析技能”下拉，可选择已启用 Skill，将其 prompt 注入本次分析系统提示词
+- 🟡 新增 Skill 注入与页面契约测试；同步版本号与静态缓存参数，版本升至 3.1.158
+
 ## [3.1.157] - 2026-12-14
 
 作者：影子（Yingzi）

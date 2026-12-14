@@ -2,7 +2,7 @@
 
 作者：影子（Yingzi）　版本：v1.6　日期：2026-12-11
 
-适用版本：django-layuix 3.1.157+
+适用版本：django-layuix 3.1.158+
 
 ## 1. 配置来源与优先级
 
@@ -113,6 +113,7 @@
 | `LAYUIX_AI_LOG_MAX_CHARS` | `50000` | AI 日志分析截断长度 | `django_layuix\ai\views.py` |
 | `LAYUIX_AI_ANALYSIS_TEMPERATURE` | `0.3` | 日志分析采样温度 | `django_layuix\ai\views.py` |
 | `LAYUIX_AI_ANALYSIS_MAX_TOKENS` | `8000` | 日志分析最大输出 token | `django_layuix\ai\views.py` |
+| `LAYUIX_AI_LOG_ANALYSIS_PROMPT` | `''` | 日志分析系统提示词；留空使用内置提示词 | `django_layuix\ai\views.py` |
 | `LAYUIX_OIDC_FALLBACK_BASE_URL` | `'http://localhost:8000'` | 无 request 时的 issuer 基址 | `django_layuix\rbac\oidc.py` |
 | `LAYUIX_JWT_CLOCK_SKEW_SECONDS` | `60` | JWT `iat` 时钟偏差容忍 | `django_layuix\rbac\token_auth.py` |
 | `LAYUIX_STREAM_TICKET_TTL_SECONDS` | `60` | SSE 短期票据有效期 | `django_layuix\rbac\token_auth.py` |

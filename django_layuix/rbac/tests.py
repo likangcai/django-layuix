@@ -4702,6 +4702,9 @@ class RuntimeGovernanceTests(TestCase):
             'ai-truncated-hint',
             'payload.input_truncated',
             'payload.output_truncated',
+            'id="analysisSkillSelect"',
+            'function loadAnalysisSkills()',
+            "skill_id: $('#analysisSkillSelect').val() || undefined",
         ):
             with self.subTest(token=token):
                 self.assertIn(token, page)
@@ -11770,6 +11773,46 @@ class OpsFullReviewFixTests(TestCase):
         self.assertTrue(payload['data']['input_truncated'])
         self.assertEqual(payload['data']['input_chars'], 1000)
         self.assertTrue(payload['data']['output_truncated'])
+
+    def test_ai_analyze_log_injects_active_skill_prompt(self):
+        import json as json_module
+        from types import SimpleNamespace
+
+        from django_layuix.ai.models import SkillDefinition
+        from django_layuix.ai.views import ai_analyze_log
+
+        admin = get_user_model().objects.create_superuser(
+            'ops-ai-skill-admin', 'ops-ai-skill@example.com', 'pass12345'
+        )
+        skill = SkillDefinition.objects.create(
+            name='安全日志分析', code='security-log-skill',
+            prompt='重点检查暴力破解与异常登录来源', is_active=True,
+        )
+        request = RequestFactory().post(
+            '/admin/api/ai/analyze-log/',
+            json_module.dumps({'content': 'Failed password for root', 'skill_id': skill.pk}),
+            content_type='application/json',
+        )
+        request.user = admin
+        config = {'api_key': 'test-key', 'base_url': '', 'model': 'test-model'}
+        choice = SimpleNamespace(
+            message=SimpleNamespace(content='分析结果'),
+            finish_reason='stop',
+        )
+        client = SimpleNamespace(
+            chat=SimpleNamespace(
+                completions=SimpleNamespace(
+                    create=mock.Mock(return_value=SimpleNamespace(choices=[choice]))
+                )
+            )
+        )
+        with mock.patch(
+            'django_layuix.ai.views._get_default_ai_config', return_value=config
+        ), mock.patch('openai.OpenAI', return_value=client):
+            response = ai_analyze_log(request)
+        self.assertEqual(response.status_code, 200)
+        system_prompt = client.chat.completions.create.call_args.kwargs['messages'][0]['content']
+        self.assertIn('重点检查暴力破解与异常登录来源', system_prompt)
 
     def test_scheduled_command_list_returns_full_long_command(self):
         from django_layuix.ops.models import ScheduledCommand

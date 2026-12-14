@@ -1466,6 +1466,17 @@ def ai_mcp_import(request):
 
 
 # ==================== AI 日志分析 ====================
+DEFAULT_LOG_ANALYSIS_PROMPT = """你是资深 SRE 与运维安全分析师。请严格基于用户提供的日志分析，不要编造日志中不存在的事件。
+
+输出要求：
+1. 用中文、Markdown 格式，结构依次为：结论摘要、关键证据、异常与风险、根因分析、修复建议、复核命令。
+2. 严格区分“日志事实”和“推测判断”；推测必须写明依据与不确定性。
+3. 关键证据保留原始日志片段、时间戳、主机名与进程名，必要时用 Markdown 表格呈现。
+4. 修复建议按 P0/P1/P2 优先级排列，给出可直接复制执行的命令，并标明命令风险。
+5. 若证据不足，明确列出需要补充的日志、命令输出或时间范围，不要给出确定结论。
+6. 代码块使用围栏语法并保留原始换行；不要截断关键行。"""
+
+
 @csrf_exempt
 @api_login_required
 @api_permission_required('ai_config:test')
@@ -1478,6 +1489,7 @@ def ai_analyze_log(request):
     log_content = str(body.get('content') or '').strip()
     server_name = body.get('server_name', '')
     log_path = body.get('log_path', '')
+    skill_id = body.get('skill_id')
 
     if not log_content:
         return error_response(_('日志内容不能为空'), 400)
@@ -1507,14 +1519,18 @@ def ai_analyze_log(request):
             client_kwargs['base_url'] = config['base_url']
         client = OpenAI(**client_kwargs)
 
-        system_prompt = """你是一个专业的运维工程师，擅长分析服务器日志。
-请对用户提供的日志进行分析，包括：
-1. **日志概览**：日志类型、时间范围、总体状态
-2. **异常检测**：识别错误、警告、异常模式
-3. **根因分析**：分析可能的原因
-4. **修复建议**：给出具体的修复建议和命令
+        system_prompt = str(
+            getattr(settings, 'LAYUIX_AI_LOG_ANALYSIS_PROMPT', '') or ''
+        ).strip() or DEFAULT_LOG_ANALYSIS_PROMPT
 
-请用中文回复，使用 Markdown 格式，结构清晰。"""
+        skill_prompt = ''
+        if skill_id:
+            skill = SkillDefinition.objects.filter(pk=skill_id, is_active=True).first()
+            if not skill:
+                return error_response(_('分析技能不存在或已停用'), 400)
+            skill_prompt = (skill.prompt or skill.description or '').strip()
+            if skill_prompt:
+                system_prompt += '\n\n用户选择的技能要求：\n' + skill_prompt
 
         user_prompt = f"服务器: {server_name}\n日志路径: {log_path}\n\n请分析以下日志内容：\n\n```\n{log_content}\n```"
 

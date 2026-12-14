@@ -6,8 +6,8 @@
     <title>{{ t('server.logAnalysis') }}</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.157">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.157">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.158">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.158">
     <script>
         (function() {
             var mode = localStorage.getItem('theme') || 'light';
@@ -28,6 +28,7 @@
         .log-analysis-toolbar { flex: 0 0 auto; margin-bottom: 16px; }
         .log-analysis-toolbar form { display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; }
         .log-analysis-toolbar .search-fields { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; }
+        .log-analysis-toolbar .analysis-skill-select { width: 170px; }
         .log-analysis-toolbar .search-actions { flex: 0 0 auto; min-width: 0; margin-left: 0; flex-wrap: nowrap; }
         .log-analysis-toolbar .layui-btn { flex: 0 0 auto; white-space: nowrap; }
         .log-analysis-grid {
@@ -114,6 +115,14 @@
                         <input type="number" name="lines" value="200" min="1" max="10000" aria-label="日志行数" class="layui-input">
                     </div>
                 </div>
+                <div class="layui-inline">
+                    <label class="layui-form-label w-80">{{ t('server.ai.skill') }}</label>
+                    <div class="layui-input-inline analysis-skill-select">
+                        <select id="analysisSkillSelect" aria-label="{{ t('server.ai.skill') }}">
+                            <option value="">{{ t('server.ai.defaultSkill') }}</option>
+                        </select>
+                    </div>
+                </div>
             </div>
             <div class="search-actions">
                 <button type="button" class="layui-btn layui-btn-sm" id="queryLogBtn">{{ t('server.log.query') }}</button>
@@ -156,8 +165,8 @@
 </div>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.157"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.157"></script>
+<script src="/static/layui/js/common.js?v=3.1.158"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.158"></script>
 <script>
 inheritTheme();
 I18N.getLang();
@@ -443,6 +452,28 @@ layui.use(['form', 'layer'], function() {
         return html.join('');
     }
 
+    function loadAnalysisSkills() {
+        if (window.LayuiUI && typeof LayuiUI.hasPerm === 'function'
+            && !LayuiUI.hasPerm('ai_config:view')) return;
+        getApi('/admin/api/ai/skills/?page=1&page_size=100', function(res) {
+            if (!res || res.code !== 200 || !res.data) return;
+            var previous = $('#analysisSkillSelect').val();
+            var rows = Array.isArray(res.data.list) ? res.data.list : [];
+            var options = ['<option value="">' + escapeHtml(t('server.ai.defaultSkill')) + '</option>'];
+            rows.filter(function(row) {
+                return row.is_active !== false && (row.prompt || row.description);
+            }).forEach(function(row) {
+                options.push('<option value="' + escapeHtml(row.id) + '">'
+                    + escapeHtml(row.name || row.code) + '</option>');
+            });
+            $('#analysisSkillSelect').html(options.join(''));
+            if (previous && rows.some(function(row) { return String(row.id) === previous; })) {
+                $('#analysisSkillSelect').val(previous);
+            }
+            form.render('select');
+        });
+    }
+
     function analyzeWithAI() {
         if (aiBusy) return;
         if (!currentLogContent) {
@@ -458,7 +489,8 @@ layui.use(['form', 'layer'], function() {
         postApi('/admin/api/ai/analyze-log/', {
             content: currentLogContent,
             server_name: (context.server.name || '') + ' (' + context.server.host + ')',
-            log_path: currentLogPath
+            log_path: currentLogPath,
+            skill_id: $('#analysisSkillSelect').val() || undefined
         }, function(res) {
             if (seq !== aiSeq) return;
             // 后端已将“未配置”改为业务码 422（兼容历史 401）；优先展示去配置提示，不走登出。
@@ -504,6 +536,7 @@ layui.use(['form', 'layer'], function() {
         });
     }
 
+    loadAnalysisSkills();
     $('#queryLogBtn').on('click', queryLog);
     $('#aiAnalyzeBtn').on('click', analyzeWithAI);
     $('#logKeyword').on('input', renderLogContent).on('keydown', function(event) {
