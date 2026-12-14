@@ -3175,8 +3175,9 @@ textarea:focus-visible,
 .policy-console { padding: 24px; }
 .pc-page-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-end;
-    justify-content: flex-end;
+    justify-content: space-between;
     gap: 24px;
     margin-bottom: 24px;
 }

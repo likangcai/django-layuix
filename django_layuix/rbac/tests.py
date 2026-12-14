@@ -4683,6 +4683,16 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('height: calc(100vh - 220px)', page)
         self.assertIn('max-height: 560px', page)
         self.assertNotIn('.log-analysis-grid > .pc-panel { display: flex; flex-direction: column; min-height: 0; height: 100%; }', page)
+        self.assertIn('<header class="pc-page-head">', page)
+        self.assertIn('class="pc-head-copy"', page)
+        css = (root / 'django_layuix/static/layui/css/admin.css').read_text(
+            encoding='utf-8-sig'
+        )
+        self.assertIn(
+            '.pc-page-head {\n    display: flex;\n    flex-wrap: wrap;\n'
+            '    align-items: flex-end;\n    justify-content: space-between;',
+            css,
+        )
 
     def test_switches_have_hover_hints(self):
         root = Path(__file__).resolve().parents[2]
