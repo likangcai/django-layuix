@@ -6,9 +6,9 @@
     <title>运维工作台 - 后台管理</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.125">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.125">
-    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.125">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.126">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.126">
+    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.126">
     <script>
         function syncParentTheme() {
             var themeMode = 'light';
@@ -464,8 +464,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.125"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.125"></script>
+<script src="/static/layui/js/common.js?v=3.1.126"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.126"></script>
 <script>
 inheritTheme();
 
@@ -863,44 +863,70 @@ layui.use(['table', 'form', 'layer', 'element'], function(){
 
     // ==================== 批量执行 / 审计 / 定时任务 / 凭据 ====================
     var servers = [];
+    var selectedServers = new Map();
+    var serverSearchTimer = null;
+    var serverSearchSeq = 0;
     function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
-    function loadServers(cb){getApi('/admin/api/ops/servers/?page=1&page_size=100',function(res){if(res.code!==200){$('#serverChecks').text(I18N.trSource('加载失败'));return;}servers=(res.data&&res.data.list)||[];if(res.data&&res.data.total>servers.length){layer.msg(t('common.loadMoreHint',[res.data.page_size]),{icon:0});}cb&&cb();});}
-
-    const selectedServerIds = new Set();
-    function renderChecks(){
-        const keyword = String($('#serverPickerInput').val() || '').trim().toLowerCase();
-        const selected = servers.filter(function(s){ return selectedServerIds.has(Number(s.id)); });
+    function fetchServers(keyword, cb) {
+        var url = '/admin/api/ops/servers/?page=1&page_size=100';
+        if (keyword) url += '&keyword=' + encodeURIComponent(keyword);
+        getApi(url, function(res) {
+            if (!res || res.code !== 200) {
+                servers = [];
+                cb && cb((res && res.msg) || t('server.loadFailed'));
+                return;
+            }
+            servers = (res.data && res.data.list) || [];
+            cb && cb();
+        });
+    }
+    function renderChecks(message) {
+        var selected = Array.from(selectedServers.values());
         $('#serverChecks').html(selected.length
             ? selected.map(function(s){
-                return '<span class="ops-server-chip"><span>' + esc(s.name) + '</span><input type="checkbox" class="batch-srv" value="' + esc(s.id) + '" checked><button type="button" class="ops-server-chip__remove" data-remove-server="' + esc(s.id) + '" aria-label="' + I18N.trSource('移除') + ' ' + esc(s.name) + '">×</button></span>';
+                return '<span class="ops-server-chip"><span>' + esc(s.name) + '</span><input type="checkbox" class="batch-srv" value="' + esc(s.id) + '" checked><button type="button" class="ops-server-chip__remove" data-remove-server="' + esc(s.id) + '" aria-label="' + t('common.remove') + ' ' + esc(s.name) + '">×</button></span>';
             }).join('')
-            : '<span class="ops-empty-hint">' + I18N.trSource('暂无服务器') + '</span>');
-        const filtered = servers.filter(function(s){
-            const text = String(s.name || '') + ' ' + String(s.ip || '') + ' ' + String(s.code || '');
-            return !keyword || text.toLowerCase().indexOf(keyword) > -1;
+            : '<span class="ops-empty-hint">' + t('ops.server.unselected') + '</span>');
+        $('#serverPickerList').html(message
+            ? '<div class="ops-server-empty">' + esc(message) + '</div>'
+            : servers.length
+                ? servers.map(function(s){
+                    const id = Number(s.id);
+                    return '<label class="ops-server-option"><input type="checkbox" class="ops-server-option-check" value="' + id + '"' + (selectedServers.has(id) ? ' checked' : '') + '><span>' + esc(s.name) + '</span><span class="ops-server-option__meta">' + esc(s.host || '') + '</span></label>';
+                }).join('')
+                : '<div class="ops-server-empty">' + t('ops.server.noResult') + '</div>');
+    }
+    function refreshServerList(keyword) {
+        const seq = ++serverSearchSeq;
+        renderChecks(t('ops.server.searching'));
+        fetchServers(keyword, function(message) {
+            if (seq !== serverSearchSeq) return;
+            renderChecks(message);
         });
-        $('#serverPickerList').html(filtered.length
-            ? filtered.map(function(s){
-                const id = Number(s.id);
-                return '<label class="ops-server-option"><input type="checkbox" class="ops-server-option-check" value="' + id + '"' + (selectedServerIds.has(id) ? ' checked' : '') + '><span>' + esc(s.name) + '</span><span class="ops-server-option__meta">' + esc(s.ip || '') + '</span></label>';
-            }).join('')
-            : '<div class="ops-server-empty">' + I18N.trSource('暂无服务器') + '</div>');
     }
     $('#serverPickerControl').on('click', function(event){
         if (event.target.closest('.ops-server-chip__remove')) return;
         $('#serverPicker').addClass('is-open');
         $('#serverPickerInput').trigger('focus');
     });
-    $('#serverPickerInput').on('input', renderChecks).on('focus', function(){ $('#serverPicker').addClass('is-open'); });
+    $('#serverPickerInput').on('input', function(){
+        clearTimeout(serverSearchTimer);
+        const keyword = String(this.value || '').trim().toLowerCase();
+        serverSearchTimer = setTimeout(function(){ refreshServerList(keyword); }, 200);
+    }).on('focus', function(){ $('#serverPicker').addClass('is-open'); });
     $('#serverPickerList').on('change', '.ops-server-option-check', function(){
         const id = Number(this.value);
-        if (this.checked) selectedServerIds.add(id);
-        else selectedServerIds.delete(id);
+        if (this.checked) {
+            const server = servers.find(function(s){ return Number(s.id) === id; });
+            selectedServers.set(id, server || {id: id, name: String(this.value)});
+        } else {
+            selectedServers.delete(id);
+        }
         renderChecks();
     });
     $('#serverChecks').on('click', '.ops-server-chip__remove', function(event){
         event.stopPropagation();
-        selectedServerIds.delete(Number(this.getAttribute('data-remove-server')));
+        selectedServers.delete(Number(this.getAttribute('data-remove-server')));
         renderChecks();
     });
     $(document).on('click', function(event){
@@ -909,7 +935,7 @@ layui.use(['table', 'form', 'layer', 'element'], function(){
     $(document).on('keydown', function(event){
         if (event.key === 'Escape') $('#serverPicker').removeClass('is-open');
     });
-    loadServers(renderChecks);
+    refreshServerList('');
 
     var batchTableReady = false;
 

@@ -13541,6 +13541,31 @@ class OpsBatchResultTableTests(SimpleTestCase):
             '.ops-batch-form .ops-batch-action .layui-btn { min-width:', source
         )
 
+    def test_server_picker_searches_remote_servers(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/static/layui/pages/server.html').read_text(
+            encoding='utf-8'
+        )
+        i18n = (root / 'django_layuix/static/layui/js/i18n.js').read_text(
+            encoding='utf-8'
+        )
+        for token in (
+            "'/admin/api/ops/servers/?page=1&page_size=100'",
+            "'&keyword='",
+            'function refreshServerList(keyword)',
+            'setTimeout(function(){ refreshServerList(keyword); }, 200)',
+            'selectedServers.has(id)',
+            'serverSearchSeq',
+            "'ops.server.unselected'",
+            "'ops.server.noResult'",
+            "'ops.server.searching'",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, source)
+        self.assertNotIn('selectedServerIds', source)
+        for key in ('ops.server.unselected', 'ops.server.noResult', 'ops.server.searching'):
+            self.assertIn("'%s'" % key, i18n)
+
 
 class OpsListFilterTests(TestCase):
     """审计、定时任务、凭据列表筛选接口回归。"""
