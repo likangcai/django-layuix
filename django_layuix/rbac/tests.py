@@ -8802,6 +8802,8 @@ class FrontendVisibilityTests(SimpleTestCase):
             'data-tips="{{ t(\'tenantSettings.switchSelectHint\') }}"',
             'class="tenant-field tenant-field--switch"',
             '.tenant-field--switch { display: flex; align-items: center;',
+            '<dt data-i18n="tenantSettings.statusLabel">',
+            'isTrue(payload.tenant.status)',
         ):
             with self.subTest(token=token):
                 self.assertIn(token, page)
