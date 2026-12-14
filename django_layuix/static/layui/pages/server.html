@@ -6,9 +6,9 @@
     <title>运维工作台 - 后台管理</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.131">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.131">
-    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.131">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.132">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.132">
+    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.132">
     <script>
         function syncParentTheme() {
             var themeMode = 'light';
@@ -257,7 +257,7 @@
                                         <div class="ops-server-picker" id="serverPicker">
                                             <div class="ops-server-picker__control" id="serverPickerControl">
                                                 <div class="ops-server-picker__chips" id="serverChecks" role="group" aria-labelledby="serverChecksLabel"><span class="ops-empty-hint">加载中...</span></div>
-                                                <input type="text" class="ops-server-picker__input" id="serverPickerInput" placeholder="搜索服务器" autocomplete="off" aria-label="搜索服务器">
+                                                <input type="text" class="ops-server-picker__input control-exempt" id="serverPickerInput" placeholder="搜索服务器" autocomplete="off" aria-label="搜索服务器">
                                             </div>
                                             <div class="ops-server-picker__list" id="serverPickerList" role="listbox"></div>
                                         </div>
@@ -464,8 +464,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.131"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.131"></script>
+<script src="/static/layui/js/common.js?v=3.1.132"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.132"></script>
 <script>
 inheritTheme();
 
@@ -886,7 +886,7 @@ layui.use(['table', 'form', 'layer', 'element'], function(){
             ? selected.map(function(s){
                 return '<span class="ops-server-chip"><span>' + esc(s.name) + '</span><input type="checkbox" class="batch-srv" value="' + esc(s.id) + '" checked><button type="button" class="ops-server-chip__remove" data-remove-server="' + esc(s.id) + '" aria-label="' + t('common.remove') + ' ' + esc(s.name) + '">×</button></span>';
             }).join('')
-            : '<span class="ops-empty-hint">' + t('ops.server.unselected') + '</span>');
+            : '<span class="ops-empty-hint">' + I18N.trSource('未选择服务器') + '</span>');
         $('#serverPickerList').html(message
             ? '<div class="ops-server-empty">' + esc(message) + '</div>'
             : servers.length
@@ -894,11 +894,11 @@ layui.use(['table', 'form', 'layer', 'element'], function(){
                     const id = Number(s.id);
                     return '<label class="ops-server-option"><input type="checkbox" class="ops-server-option-check" value="' + id + '"' + (selectedServers.has(id) ? ' checked' : '') + '><span>' + esc(s.name) + '</span><span class="ops-server-option__meta">' + esc(s.host || '') + '</span></label>';
                 }).join('')
-                : '<div class="ops-server-empty">' + t('ops.server.noResult') + '</div>');
+                : '<div class="ops-server-empty">' + I18N.trSource('未找到服务器') + '</div>');
     }
     function refreshServerList(keyword) {
         const seq = ++serverSearchSeq;
-        renderChecks(t('ops.server.searching'));
+        renderChecks(I18N.trSource('搜索中...'));
         fetchServers(keyword, function(message) {
             if (seq !== serverSearchSeq) return;
             renderChecks(message);

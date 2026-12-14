@@ -2910,6 +2910,9 @@ var I18N = {
      * @returns {string}
      */
     zhToEn: {
+        "未选择服务器": "No server selected",
+        "未找到服务器": "No servers found",
+        "搜索中...": "Searching...",
         "可选 pip 包会用当前 Python 解释器安装；失败时回滚注册状态、菜单与代码缓存，pip 包本身需手动清理。": "The optional pip package is installed with the current Python interpreter. On failure the registry row, menus and code cache are rolled back; the pip package itself must be removed manually.",
         "带 Django 模型或 INSTALLED_APPS 变更的插件会提示迁移/重启后生效。接口分别要求": "plugins with Django model or INSTALLED_APPS changes require migrations/a restart. The endpoints require",
         "当前没有插件注册记录。安装纯 Python 插件后即可在这里看到代码级状态；停用/失败项也会列出。": "No plugin records yet. Install a pure-Python plugin to see its code-level status here; disabled and failed entries are also listed.",

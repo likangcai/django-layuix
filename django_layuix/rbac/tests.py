@@ -13611,15 +13611,16 @@ class OpsBatchResultTableTests(SimpleTestCase):
             'setTimeout(function(){ refreshServerList(keyword); }, 200)',
             'selectedServers.has(id)',
             'serverSearchSeq',
-            "'ops.server.unselected'",
-            "'ops.server.noResult'",
-            "'ops.server.searching'",
+            'class="ops-server-picker__input control-exempt"',
+            "I18N.trSource('未选择服务器')",
+            "I18N.trSource('未找到服务器')",
+            "I18N.trSource('搜索中...')",
         ):
             with self.subTest(token=token):
                 self.assertIn(token, source)
         self.assertNotIn('selectedServerIds', source)
-        for key in ('ops.server.unselected', 'ops.server.noResult', 'ops.server.searching'):
-            self.assertIn("'%s'" % key, i18n)
+        for source_text in ('未选择服务器', '未找到服务器', '搜索中...'):
+            self.assertIn('"%s"' % source_text, i18n)
 
 
 class OpsListFilterTests(TestCase):
