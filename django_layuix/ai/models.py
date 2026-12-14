@@ -28,6 +28,10 @@ class AIModelConfig(models.Model):
     api_key = models.CharField('API Key', max_length=500, blank=True, default='', help_text='服务商提供的 API 密钥')
     base_url = models.CharField('Base URL', max_length=500, blank=True, default='', help_text='API 基础地址，留空则使用默认地址')
     model = models.CharField('模型名称', max_length=100, help_text='例如：gpt-4o-mini, qwen-turbo, glm-4')
+    max_tokens = models.PositiveIntegerField(
+        '最大输出Token', default=8000,
+        help_text='AI 单次回复的最大 token 数；需低于模型上下文窗口',
+    )
     is_default = models.BooleanField('默认配置', default=False, help_text='标记为默认使用的配置')
     is_active = models.BooleanField('启用状态', default=True)
     description = models.TextField('描述', blank=True, default='')

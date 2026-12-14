@@ -151,7 +151,7 @@ def _save_ai_configs(configs):
     from django_layuix.ai.models import AIModelConfig
 
     fields = ('name', 'provider', 'api_key', 'base_url', 'model',
-              'is_default', 'is_active')
+              'max_tokens', 'is_default', 'is_active')
     try:
         for cfg_data in configs:
             config_id = cfg_data.get('id')
@@ -203,6 +203,7 @@ def _get_default_ai_config():
                 'api_key': default_config.api_key,
                 'base_url': default_config.base_url,
                 'model': default_config.model,
+                'max_tokens': default_config.max_tokens,
             }
     except Exception:
         pass
@@ -212,6 +213,7 @@ def _get_default_ai_config():
         'api_key': getattr(settings, 'LAYUI_AI_API_KEY', ''),
         'base_url': getattr(settings, 'LAYUI_AI_BASE_URL', ''),
         'model': getattr(settings, 'LAYUI_AI_MODEL', 'gpt-4o-mini'),
+        'max_tokens': get_int_setting('LAYUIX_AI_ANALYSIS_MAX_TOKENS', 8000, minimum=1),
     }
 
 
@@ -227,6 +229,7 @@ def _ai_config_list_payload(row):
         'api_key_set': bool(row.api_key),
         'base_url': row.base_url or '',
         'model': row.model or '',
+        'max_tokens': int(row.max_tokens or 0),
         'is_default': bool(row.is_default),
         'create_time': fmt_time(row.create_time),
         'update_time': fmt_time(row.update_time),
@@ -243,6 +246,7 @@ def _ai_config_detail_payload(row):
         'api_key_set': bool(row.api_key),
         'base_url': row.base_url or '',
         'model': row.model or '',
+        'max_tokens': int(row.max_tokens or 0),
         'is_default': bool(row.is_default),
     }
 
@@ -323,9 +327,16 @@ def ai_config_save(request):
     api_key = str(body.get('api_key') or '').strip()
     model = str(body.get('model') or '').strip()
     is_default = bool(body.get('is_default', False))
+    raw_max_tokens = body.get('max_tokens')
+    try:
+        max_tokens = 8000 if raw_max_tokens in (None, '') else int(raw_max_tokens)
+    except (TypeError, ValueError):
+        return error_response(_('最大输出Token无效'), 400)
 
     if not model:
         return error_response(_('模型名称不能为空'), 400)
+    if not 1 <= max_tokens <= 128000:
+        return error_response(_('最大输出Token需在 1 到 128000 之间'), 400)
     try:
         base_url = _validate_ai_base_url(body.get('base_url'))
     except ValueError as exc:
@@ -337,6 +348,7 @@ def ai_config_save(request):
         'provider': provider,
         'base_url': base_url,
         'model': model,
+        'max_tokens': max_tokens,
     }
     if config_id:
         if not config_id.isdigit():
@@ -1541,7 +1553,11 @@ def ai_analyze_log(request):
                 {"role": "user", "content": user_prompt},
             ],
             temperature=_float_setting('LAYUIX_AI_ANALYSIS_TEMPERATURE', 0.3, maximum=1.0),
-            max_tokens=get_int_setting('LAYUIX_AI_ANALYSIS_MAX_TOKENS', 8000, minimum=1),
+            max_tokens=int(
+                config.get('max_tokens') or get_int_setting(
+                    'LAYUIX_AI_ANALYSIS_MAX_TOKENS', 8000, minimum=1
+                )
+            ),
         )
         choice = response.choices[0]
         analysis = choice.message.content

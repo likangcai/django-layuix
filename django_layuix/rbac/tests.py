@@ -11750,7 +11750,10 @@ class OpsFullReviewFixTests(TestCase):
             content_type='application/json',
         )
         request.user = admin
-        config = {'api_key': 'test-key', 'base_url': '', 'model': 'test-model'}
+        config = {
+            'api_key': 'test-key', 'base_url': '', 'model': 'test-model',
+            'max_tokens': 8192,
+        }
         choice = SimpleNamespace(
             message=SimpleNamespace(content='分析结果'),
             finish_reason='length',
@@ -11773,6 +11776,7 @@ class OpsFullReviewFixTests(TestCase):
         self.assertTrue(payload['data']['input_truncated'])
         self.assertEqual(payload['data']['input_chars'], 1000)
         self.assertTrue(payload['data']['output_truncated'])
+        self.assertEqual(client.chat.completions.create.call_args.kwargs['max_tokens'], 8192)
 
     def test_ai_analyze_log_injects_active_skill_prompt(self):
         import json as json_module
@@ -13099,7 +13103,7 @@ class FinalHardeningRegressionTests(TestCase):
             response = self.client.post('/admin/api/ai/config/save/', {
                 'id': target.pk, 'name': 'target-updated', 'provider': 'custom',
                 'model': 'new-model', 'api_key': 'sk-target-new',
-                'base_url': 'https://new.example.com/v1',
+                'base_url': 'https://new.example.com/v1', 'max_tokens': 4096,
             }, content_type='application/json')
         self.assertEqual(response.status_code, 200)
 
@@ -13107,6 +13111,7 @@ class FinalHardeningRegressionTests(TestCase):
         other.refresh_from_db()
         self.assertEqual(target.api_key, 'sk-target-new')
         self.assertEqual(target.model, 'new-model')
+        self.assertEqual(target.max_tokens, 4096)
         self.assertEqual(other.api_key, 'sk-other-original')
         self.assertEqual(other.model, 'other-model')
         self.assertEqual(other.base_url, 'https://other.example.com/v1')
@@ -14362,6 +14367,9 @@ class AiCapabilitiesStyleTests(SimpleTestCase):
         source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
                   / 'ai-capabilities.html').read_text(encoding='utf-8')
         for token in (
+            'name="max_tokens"',
+            "{{ t('ai.maxTokens') }}",
+            'fields.max_tokens = Number(fields.max_tokens) || 0;',
             'name="bundle_files"',
             '/bundle/`',
             'data-skill-upload-file',
