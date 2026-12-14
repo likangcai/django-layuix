@@ -278,7 +278,7 @@ arq myproject.arq_worker.WorkerSettings
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.138',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.139',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -395,7 +395,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.138） |
+| `system_version` | 版本号 | 包版本（当前 3.1.139） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -1195,7 +1195,7 @@ LAYUIX_SCOPE_TREE = {
 | `init_message_templates` | 初始化消息推送默认模板（markdown/html/text 各一个） | `--force` | 是 |
 | `import_auth_users` | 从宿主旧用户表导入用户（密码哈希原样迁移、角色映射） | `--source-table`、`--role`、`--role-map`、`--dry-run`、`--skip-existing` | 是 |
 | `generate_ops_key` | 生成运维凭据加密密钥（`LAYUIX_OPS_FERNET_KEY`） | 无 | 否 |
-| `encrypt_ops_credentials` | 把存量明文 Server 密码/私钥加密（幂等） | `--dry-run` | 是 |
+| `encrypt_ops_credentials` | 把存量明文 Server/Credential/MonitorPlatform 敏感字段加密（幂等） | `--dry-run`、`--rotate` | 是 |
 | `install_plugin` | 安装并热加载插件（纯 Python 即时生效，含模型需迁移重启） | `<key>`、`<module_path>`、`--package` | 是 |
 | `rename_app_labels` | 旧库升级：修正迁移记录与 ContentType 的 app label | 无 | 是 |
 | `sync_db_comments` | 生成或写入数据库表/字段中文注释 | `--app-label`、`--output`、`--apply`、`--no-columns`、`--exclude-auto-created` | 仅 `--apply` 时 |
@@ -1379,6 +1379,8 @@ python manage.py encrypt_ops_credentials
 ```
 
 未配置密钥时，加密操作明确报错而不静默降级为明文；存量明文在读取时兼容，保存时自动加密。
+
+主密钥与历史密钥优先读 settings `LAYUIX_OPS_FERNET_KEY` / `LAYUIX_OPS_FERNET_OLD_KEYS`，未配置时回退同名环境变量；密钥不落数据库。轮换时把旧密钥加入 `LAYUIX_OPS_FERNET_OLD_KEYS`（settings 可用列表/元组，环境变量用逗号分隔），再执行 `python manage.py encrypt_ops_credentials --rotate`。
 
 #### import_auth_users
 

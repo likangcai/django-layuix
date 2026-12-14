@@ -50,10 +50,11 @@ python manage.py runserver
 
 ### 运维 / 全部
 
-- 凭据加密：生成密钥并设 `LAYUIX_OPS_FERNET_KEY` 环境变量
+- 凭据加密：生成密钥并设 `LAYUIX_OPS_FERNET_KEY` 环境变量；ops/all 模板已提供同名 settings 项并自动读取环境变量
   ```bash
-  python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+  python manage.py generate_ops_key
   ```
+  轮换时把旧密钥加入 `LAYUIX_OPS_FERNET_OLD_KEYS`（settings 可用列表/元组，环境变量用逗号分隔），再执行 `python manage.py encrypt_ops_credentials --rotate`。密钥不落数据库。
 - 命令与输出安全（3.1.50+）：默认 `LAYUIX_OPS_COMMAND_WHITELIST=True`，可用 `LAYUIX_OPS_ALLOWED_COMMANDS` 追加例外；日志查看仅允许 `LAYUIX_OPS_LOG_ALLOWED_DIRS` 列出的目录（3.1.59 起默认为 `/var/log,/var/logs,/data/logs,/opt/logs`，不再包含 `/home`），SSH 输出按 `LAYUIX_OPS_SSH_OUTPUT_LIMIT` 截断，批量幂等缓存由 `LAYUIX_OPS_IDEMPOTENCY_TTL` 控制。四套含运维配置块的模板均已写入包内默认值，按需覆盖并重启生效
 - 客户端 IP 与代理信任（3.1.59+）：模板默认 `LAYUIX_TRUST_X_FORWARDED_FOR = False`、`LAYUIX_TRUSTED_PROXY_IPS = ()`，即只信 `REMOTE_ADDR`。只有部署在反向代理之后，才开启开关并把代理出口 IP 写入白名单，此时才取 `X-Forwarded-For` 首段（且须为合法 IP）；不要把公网入口加入白名单
 - 代码结构（3.1.59+）：`ops/views.py` 已拆分为 `server_views` / `command_views` / `audit_views` / `credential_views` / `scheduled_views` / `monitor_views` / `common_views`，安全校验收敛到 `ops/security.py`，`views.py` 仅为兼容 re-export；模板使用者无需改动 URL 或导入路径。插件依赖重复提示已修复；`arq` 已在 `pyproject.toml` 的 `ops` / `all` extras 声明并写入 `uv.lock`

@@ -13,7 +13,7 @@ class Command(BaseCommand):
         parser.add_argument('--dry-run', action='store_true', help='只统计，不写库')
         parser.add_argument(
             '--rotate', action='store_true',
-            help='密钥轮换后把旧密钥加密的密文重加密为新密钥（需配置 OLD_KEYS）',
+            help='密钥轮换后重新加密：settings.LAYUIX_OPS_FERNET_OLD_KEYS 或环境变量 LAYUIX_OPS_FERNET_OLD_KEYS 必须包含旧密钥',
         )
 
     def handle(self, *args, **options):

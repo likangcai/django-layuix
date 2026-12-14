@@ -2472,6 +2472,38 @@ class RbacFinalAuditTests(TestCase):
         self.assertNotIn('password', data)
         self.assertNotIn('private_key', data)
 
+    def test_ops_fernet_keys_use_settings_before_environment(self):
+        import os
+        from unittest import mock
+
+        from cryptography.fernet import Fernet
+        from django.test import override_settings
+
+        from django_layuix.ops.crypto import _load_keys
+
+        key = Fernet.generate_key().decode()
+        old_key = Fernet.generate_key().decode()
+        with override_settings(
+            LAYUIX_OPS_FERNET_KEY=key,
+            LAYUIX_OPS_FERNET_OLD_KEYS=[old_key],
+        ):
+            with mock.patch.dict(os.environ, {'LAYUIX_OPS_FERNET_KEY': 'bad'}):
+                current, old_keys = _load_keys()
+        self.assertEqual(current, key)
+        self.assertEqual(old_keys, [old_key])
+
+    def test_settings_templates_expose_fernet_key_config(self):
+        root = Path(__file__).resolve().parents[2]
+        templates = root / 'django_layuix' / 'settings_templates'
+        for name in ('settings_ops.py', 'settings_all.py'):
+            source = (templates / name).read_text(encoding='utf-8')
+            with self.subTest(name=name):
+                self.assertIn(
+                    "LAYUIX_OPS_FERNET_KEY = os.environ.get('LAYUIX_OPS_FERNET_KEY', '')",
+                    source,
+                )
+                self.assertIn('LAYUIX_OPS_FERNET_OLD_KEYS = [', source)
+
     def test_server_list_filters_keyword_auth_type_and_status(self):
         from django.test import Client
 

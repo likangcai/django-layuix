@@ -188,6 +188,13 @@ LAYUIX_TRUST_X_FORWARDED_FOR = False
 # 仅当上方开关为 True 且 REMOTE_ADDR 命中此白名单时才采用 XFF 首段
 LAYUIX_TRUSTED_PROXY_IPS = ()
 LAYUIX_ARQ_REDIS_URL = os.environ.get('LAYUIX_ARQ_REDIS_URL', 'redis://127.0.0.1:6379/0')
+# 凭据加密密钥：从环境变量读取，不把密钥硬编码进文件。
+# 主密钥用于加密；历史密钥仅用于解密，支持列表或逗号分隔字符串。
+LAYUIX_OPS_FERNET_KEY = os.environ.get('LAYUIX_OPS_FERNET_KEY', '')
+LAYUIX_OPS_FERNET_OLD_KEYS = [
+    key.strip() for key in os.environ.get('LAYUIX_OPS_FERNET_OLD_KEYS', '').split(',')
+    if key.strip()
+]
 LAYUI_AI_MODEL = 'gpt-4o-mini'
 LAYUI_AI_BASE_URL = ''
 LAYUI_AI_API_KEY = os.environ.get('LAYUI_AI_API_KEY', '')

@@ -158,7 +158,7 @@ MCP 在既有 `transport`、`command`、`url`、`headers`、`env`、`timeout` �
 1. 历史版本 `ops_server.password` / `private_key` 明文入库，且 `server_detail` API 曾原样返回。
 2. 
 
-- 字段级 Fernet 加密：密钥来自环境变量 `LAYUIX_OPS_FERNET_KEY`，未配置时**明确报错、不静默降级**
+- 字段级 Fernet 加密：主密钥读 settings `LAYUIX_OPS_FERNET_KEY`，未配置时回退同名环境变量；未配置时**明确报错、不静默降级**。密钥不落数据库，数据库只保存密文
 - `Server.set_password()/get_password()`、`set_private_key()/get_private_key()` 提供显式接口；`save()` 自动加密明文输入
 - 存量兼容：Fernet 密文以 `gAAAAA` 开头；历史明文读取时原样返回、保存时自动加密，无需停机迁移
 - SSH 连接使用解密后的值；`server_detail` 只返回 `password_set`/`private_key_set` 标记，不再回显明文
@@ -171,8 +171,18 @@ python manage.py encrypt_ops_credentials --dry-run
 python manage.py encrypt_ops_credentials
 ```
 
+也可在 settings.py 显式设置（模板已提供同名项，值仍从环境变量读取）：
+
+```python
+LAYUIX_OPS_FERNET_KEY = os.environ.get('LAYUIX_OPS_FERNET_KEY', '')
+LAYUIX_OPS_FERNET_OLD_KEYS = [
+    key.strip() for key in os.environ.get('LAYUIX_OPS_FERNET_OLD_KEYS', '').split(',')
+    if key.strip()
+]
+```
+
 1. 密钥由部署方保管，丢失后已加密凭据无法恢复；项目不落盘密钥、不提供密钥找回。
-2. 密钥轮换（3.1.11+）：设置 `LAYUIX_OPS_FERNET_OLD_KEYS` 后执行 `python manage.py encrypt_ops_credentials --rotate`，覆盖 Server/Credential/MonitorPlatform 的 password/private_key/auth_token。
+2. 密钥轮换（3.1.11+）：把旧密钥加入 settings `LAYUIX_OPS_FERNET_OLD_KEYS`（列表/元组）或同名环境变量（逗号分隔），再执行 `python manage.py encrypt_ops_credentials --rotate`，覆盖 Server/Credential/MonitorPlatform 的 password/private_key/auth_token。
 
 ## 8. 参考项目对标
 

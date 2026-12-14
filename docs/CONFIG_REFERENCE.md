@@ -2,7 +2,7 @@
 
 作者：影子（Yingzi）　版本：v1.6　日期：2026-12-11
 
-适用版本：django-layuix 3.1.138+
+适用版本：django-layuix 3.1.139+
 
 ## 1. 配置来源与优先级
 
@@ -188,12 +188,12 @@ SSH 知名端口 `22`、Fernet 密文前缀、RSA `e=65537`/`2048` 位、HTTP �
 | `DJANGO_DEBUG` | `1` 开启调试，默认 `0` | `django_layuix\settings_templates\settings_*.py` |
 | `DJANGO_ALLOWED_HOSTS` | 逗号分隔的允许域名 | `django_layuix\settings_templates\settings_*.py` |
 | `LAYUIX_ALLOW_LEGACY_TOKEN` | 示例/模板默认 `0`，库级兼容默认仍为 `True` | `example\myproject\settings.py` |
-| `LAYUIX_OPS_FERNET_KEY` | 凭据加密密钥 | `django_layuix\ops\crypto.py` |
-| `LAYUIX_OPS_FERNET_OLD_KEYS` | 凭据加密密钥 | `django_layuix\ops\crypto.py` |
+| `LAYUIX_OPS_FERNET_KEY` | 凭据加密主密钥（加密） | `django_layuix\ops\crypto.py`；模板 `settings_ops.py` / `settings_all.py` |
+| `LAYUIX_OPS_FERNET_OLD_KEYS` | 历史密钥（仅解密，用于轮换） | `django_layuix\ops\crypto.py`；模板 `settings_ops.py` / `settings_all.py` |
 
 `example/.env.example` 已列出 `DJANGO_SECRET_KEY` / `DJANGO_DEBUG` / `DJANGO_ALLOWED_HOSTS` / `LAYUIX_ALLOW_LEGACY_TOKEN`；示例工程未设置 `DJANGO_SECRET_KEY` 时只生成进程内临时密钥，不能用于生产。
 
-`LAYUIX_OPS_FERNET_KEY` 为主密钥（加密），`LAYUIX_OPS_FERNET_OLD_KEYS` 为历史密钥（仅解密，逗号分隔），详见 `OPS_AI_INTEGRATION.md`。
+`LAYUIX_OPS_FERNET_KEY` 为主密钥（加密），`LAYUIX_OPS_FERNET_OLD_KEYS` 为历史密钥（仅解密）。两者优先读 settings 同名配置，未配置时回退环境变量；settings 中 `OLD_KEYS` 可用列表/元组，环境变量用逗号分隔。密钥不落数据库，数据库只保存 `gAAAAA` 开头的密文；详见 `OPS_AI_INTEGRATION.md`。
 
 示例默认 SQLite；MySQL 通过 `LAYUIX_DB_*` 环境变量配置，参见 `example/.env.example`。
 

@@ -6,9 +6,12 @@
 # -----------------------------
 """运维凭据字段级加解密，支持密钥轮换。
 
-密钥来源：
+密钥来源（settings 优先，环境变量兜底）：
 - LAYUIX_OPS_FERNET_KEY：当前主密钥，用于**加密**；
-- LAYUIX_OPS_FERNET_OLD_KEYS：历史密钥（逗号分隔），**只用于解密**。
+- LAYUIX_OPS_FERNET_OLD_KEYS：历史密钥（列表/元组或逗号分隔），**只用于解密**。
+
+settings 模板会把同名环境变量读入 settings，因此部署时可任选一种方式；
+密钥本身不落数据库，数据库只保存密文。
 
 用 MultiFernet 实现平滑轮换：新密钥写、所有密钥读。轮换流程：
 1. 生成新密钥，设为 LAYUIX_OPS_FERNET_KEY；
@@ -32,16 +35,24 @@ CIPHER_PREFIX = 'gAAAAA'
 
 def _load_keys():
     """返回 (当前密钥, 历史密钥列表)，格式错误时抛 ImproperlyConfigured。"""
+    from django.conf import settings
     from cryptography.fernet import Fernet
 
-    current = os.environ.get(ENV_KEY, '').strip()
+    current = str(getattr(settings, ENV_KEY, '') or '').strip()
+    if not current:
+        current = os.environ.get(ENV_KEY, '').strip()
     if not current:
         raise ImproperlyConfigured(
-            '未配置 %s。请先生成密钥：python -c "from cryptography.fernet import Fernet; '
-            'print(Fernet.generate_key().decode())"，然后将其设为环境变量。' % ENV_KEY
+            '未配置 %s。请先生成密钥：python manage.py generate_ops_key，'
+            '然后设为环境变量或在 settings.py 中设置同名配置。' % ENV_KEY
         )
-    raw_old = os.environ.get(ENV_OLD_KEYS, '').strip()
-    old_keys = [item.strip() for item in raw_old.split(',') if item.strip()]
+    raw_old = getattr(settings, ENV_OLD_KEYS, None)
+    if raw_old is None:
+        raw_old = os.environ.get(ENV_OLD_KEYS, '')
+    if isinstance(raw_old, (list, tuple, set)):
+        old_keys = [str(item).strip() for item in raw_old if str(item).strip()]
+    else:
+        old_keys = [item.strip() for item in str(raw_old or '').split(',') if item.strip()]
     keys = [current] + [key for key in old_keys if key != current]
     for key in keys:
         try:

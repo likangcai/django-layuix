@@ -17,6 +17,16 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.139] - 2026-12-14
+
+作者：影子（Yingzi）
+
+### 🔐 运维凭据密钥配置
+- 🟠 `LAYUIX_OPS_FERNET_KEY` / `LAYUIX_OPS_FERNET_OLD_KEYS` 改为优先读 settings、回退环境变量；OLD_KEYS 支持列表/元组或逗号分隔
+- 🟠 `settings_ops.py` / `settings_all.py` 从注释改为显式配置项，值仍从环境变量读取，不把密钥硬编码进文件
+- 🟠 更新 `CONFIG_REFERENCE.md`、`OPS_AI_INTEGRATION.md`、`README.md`、模板 README 与两个管理命令的轮换说明
+- 🟡 新增 settings 优先级与模板显式配置契约测试；同步版本号与静态缓存参数，版本升至 3.1.139
+
 ## [3.1.138] - 2026-12-14
 
 作者：影子（Yingzi）
