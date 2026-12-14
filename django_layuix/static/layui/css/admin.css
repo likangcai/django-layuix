@@ -3566,12 +3566,22 @@ textarea:not(.control-exempt):not([data-control-exempt]) {
     color: var(--text-primary);
     font-size: var(--control-font-size);
 }
+/* 页面下拉列表选项过多时自适应高度并滚动 */
 .layui-form-select dl:not(.control-exempt):not([data-control-exempt]) {
     border: 1px solid var(--control-border);
     border-radius: var(--control-radius);
     background: var(--dropdown-bg, var(--bg-primary));
     box-shadow: var(--shadow-md);
-    overflow: hidden;
+    max-height: min(320px, 45vh);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--primary-color) transparent;
+}
+.layui-form-select dl:not(.control-exempt):not([data-control-exempt])::-webkit-scrollbar { width: 8px; }
+.layui-form-select dl:not(.control-exempt):not([data-control-exempt])::-webkit-scrollbar-thumb {
+    background: var(--primary-color); border-radius: 8px;
 }
 .layui-form-select dl dd:not(.control-exempt):not([data-control-exempt]),
 .layui-form-select dl dt:not(.control-exempt):not([data-control-exempt]) {

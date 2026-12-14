@@ -8948,6 +8948,8 @@ class FrontendVisibilityTests(SimpleTestCase):
         self.assertIn('.layui-select-filter {', css)
         self.assertNotIn('.layui-select-search {', css)
         self.assertIn('.layui-select-empty', css)
+        self.assertIn('页面下拉列表选项过多时自适应高度并滚动', css)
+        self.assertIn('max-height: min(320px, 45vh);', css)
 
     def test_batch_task_dashboard_visualization(self):
         """概览保留状态分布与进度排行图表，任务列表使用卡片网格而非分组图表。"""
