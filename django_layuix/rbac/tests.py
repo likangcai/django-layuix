@@ -13969,6 +13969,24 @@ class AiCapabilitiesStyleTests(SimpleTestCase):
             source,
         )
 
+    def test_model_config_uses_global_search_bar(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                  / 'ai-capabilities.html').read_text(encoding='utf-8')
+        for token in (
+            '<div class="search-bar">',
+            'lay-filter="aiConfigSearchForm"',
+            'class="layui-inline search-btns search-actions"',
+            'data-i18n="common.keyword"',
+            'id="searchInput"',
+            'id="searchBtn"',
+            'id="addAiConfigBtn"',
+            'id="resetBtn"',
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, source)
+        self.assertNotIn('<div class="data-toolbar">', source)
+
     def test_detail_and_edit_forms_expose_consistent_information(self):
         root = Path(__file__).resolve().parents[2]
         source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'

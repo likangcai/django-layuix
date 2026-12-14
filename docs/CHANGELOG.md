@@ -17,6 +17,15 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.127] - 2026-12-14
+
+作者：影子（Yingzi）
+
+### 🎨 模型配置搜索栏
+- 🟠 模型配置 Tab 改用全局 `search-bar > form > layui-form-item` 结构，补充关键词标签与 `layui-inline` 包装
+- 🟠 按钮组使用 `search-btns search-actions`，右对齐与窄屏换行规则与全站一致；保留原有搜索/新增/重置事件绑定
+- 🟡 新增模型配置搜索栏结构契约测试；同步版本号与静态缓存参数，版本升至 3.1.127
+
 ## [3.1.126] - 2026-12-14
 
 作者：影子（Yingzi）
