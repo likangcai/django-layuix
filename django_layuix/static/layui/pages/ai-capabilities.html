@@ -7,9 +7,9 @@
     <title>AI 能力 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.101">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.101">
-    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.101">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.103">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.103">
+    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.103">
     <script>
         (function () {
             var mode = 'light';
@@ -37,13 +37,13 @@
         .layui-card-header { border-bottom: 1px solid var(--card-border); }
         .ai-page-title { display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; color: var(--text-primary); }
         .ai-page-desc { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
-        .cap-panel { display: flex; flex-direction: column; gap: 16px; min-height: 260px; }
+        .cap-panel { display: flex; flex-direction: column; gap: 12px; min-height: 260px; }
         .cap-hero { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
         .cap-hero__title { margin: 0; font-size: 1.125rem; font-weight: 600; color: var(--text-primary); }
         .cap-hero__lead { margin: 5px 0 0; font-size: 0.8rem; line-height: 1.5; color: var(--text-secondary); }
         .cap-hero__actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
         .cap-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
-        .cap-stat { padding: 14px 16px; background: var(--card-bg); border: 1px solid var(--card-border); border-left: 3px solid var(--primary-color); border-radius: 10px; box-shadow: var(--shadow-sm); }
+        .cap-stat { padding: 12px 14px; background: var(--card-bg); border: 1px solid var(--card-border); border-left: 3px solid var(--primary-color); border-radius: 10px; box-shadow: var(--shadow-sm); }
         .cap-stat__label { margin: 0; font-size: 0.75rem; color: var(--text-secondary); }
         .cap-stat__value { margin: 6px 0 0; font-size: 1.5rem; font-weight: 700; line-height: 1.2; color: var(--text-primary); }
         .cap-stat__hint { margin: 4px 0 0; font-size: 0.72rem; color: var(--text-muted); }
@@ -107,6 +107,10 @@
         .cap-form__static { margin: 0; padding: 9px 0; color: var(--text-secondary); font-size: 0.8125rem; }
         .cap-form .layui-form-label { width: 110px; padding: 9px 12px 9px 0; }
         .cap-form .layui-input-block { margin-left: 130px; }
+        .cap-form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+        .cap-form-row:after { display: none; }
+        .cap-form-row .layui-form-label { width: 80px; }
+        .cap-form-row .layui-input-block { margin-left: 90px; min-height: 36px; }
         .cap-form textarea { min-height: 96px; font-family: inherit; }
         .cap-form textarea[name="prompt"], .cap-form textarea[name="metadata"], .cap-form textarea[name="config"], .cap-form textarea[name="headers"], .cap-form textarea[name="env"] { font-family: monospace; font-size: 0.8125rem; }
         .cap-tag--official { color: var(--success-color); border-color: var(--success-color); }
@@ -157,6 +161,7 @@
             .cap-filter, .cap-filter--grow { width: 100%; min-width: 0; }
             .cap-filter__control, .cap-filter--grow .cap-filter__control { width: 100%; }
             .cap-filter__actions { margin-left: 0; }
+            .cap-form-row { grid-template-columns: 1fr; }
             .cap-card__actions, .cap-card__footer { justify-content: flex-start; }
             .cap-guide { grid-template-columns: 1fr; }
             .cap-detail__grid, .cap-detail__files { grid-template-columns: 1fr; }
@@ -168,7 +173,7 @@
 </head>
 <body>
 <div class="page-container">
-    <div class="layui-card">
+    <div class="layui-card app-workbench">
         <div class="layui-card-header">
             <div>
                 <div class="ai-page-title"><i class="layui-icon layui-icon-light" style="color:var(--primary-color);"></i> <span data-i18n="aiCapabilities.title">AI 能力</span></div>
@@ -345,13 +350,15 @@
                 <label class="layui-form-label">配置 JSON</label>
                 <div class="layui-input-block"><textarea name="config" rows="4" class="layui-textarea" placeholder='{"timeout":30,"output":"json"}' title="平台技能参数，必须是 JSON 对象">{}</textarea><p class="cap-form__note">兼容旧数据用，不再承载分类/版本/标签。</p></div>
             </div>
-            <div class="layui-form-item">
-                <label class="layui-form-label">排序</label>
-                <div class="layui-input-block"><input name="sort" type="number" class="layui-input" value="0" title="数值越小越靠前"></div>
-            </div>
-            <div class="layui-form-item">
-                <label class="layui-form-label">启用</label>
-                <div class="layui-input-block"><input type="checkbox" name="is_active" lay-skin="switch" lay-text="是|否" checked title="停用后不参与能力调用"></div>
+            <div class="layui-form-item cap-form-row">
+                <div class="cap-form-col">
+                    <label class="layui-form-label">排序</label>
+                    <div class="layui-input-block"><input name="sort" type="number" class="layui-input" value="0" title="数值越小越靠前"></div>
+                </div>
+                <div class="cap-form-col">
+                    <label class="layui-form-label">启用</label>
+                    <div class="layui-input-block"><input type="checkbox" name="is_active" lay-skin="switch" lay-text="是|否" checked title="停用后不参与能力调用"></div>
+                </div>
             </div>
         </div>
     </form>
@@ -433,13 +440,15 @@
             <label class="layui-form-label">环境变量 JSON</label>
             <div class="layui-input-block"><textarea name="env" rows="3" class="layui-textarea" placeholder='{"API_TOKEN":"..."}' title="可选；必须是 JSON 对象，留空表示不修改"></textarea></div>
         </div>
-        <div class="layui-form-item">
-            <label class="layui-form-label">超时(秒)</label>
-            <div class="layui-input-block"><input name="timeout" type="number" class="layui-input" value="30" min="1" title="连接超时时间，单位秒"></div>
-        </div>
-        <div class="layui-form-item">
-            <label class="layui-form-label">启用</label>
-            <div class="layui-input-block"><input type="checkbox" name="is_active" lay-skin="switch" lay-text="是|否" checked title="停用后不参与能力调用"></div>
+        <div class="layui-form-item cap-form-row">
+            <div class="cap-form-col">
+                <label class="layui-form-label">超时(秒)</label>
+                <div class="layui-input-block"><input name="timeout" type="number" class="layui-input" value="30" min="1" title="连接超时时间，单位秒"></div>
+            </div>
+            <div class="cap-form-col">
+                <label class="layui-form-label">启用</label>
+                <div class="layui-input-block"><input type="checkbox" name="is_active" lay-skin="switch" lay-text="是|否" checked title="停用后不参与能力调用"></div>
+            </div>
         </div>
     </form>
 </script>
@@ -495,8 +504,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.101"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.101"></script>
+<script src="/static/layui/js/common.js?v=3.1.103"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.103"></script>
 <script>
 I18N.getLang();
 document.documentElement.setAttribute('data-title-key', 'aiCapabilities.title');

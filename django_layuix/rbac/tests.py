@@ -5112,6 +5112,19 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('function handleToolbarAction(', js)
         self.assertIn("jq(document).off('click' + namespace)", js)
 
+    def test_workbench_pages_use_single_card_tab_shell(self):
+        """运维与 AI 工作台复用单卡片 Tab 外壳，避免嵌套卡片边框。"""
+        root = Path(__file__).resolve().parents[2]
+        pages = root / 'django_layuix/static/layui/pages'
+        css = (root / 'django_layuix/static/layui/css/admin.css').read_text(
+            encoding='utf-8-sig'
+        )
+        for page_name in ('server.html', 'ai-capabilities.html'):
+            source = (pages / page_name).read_text(encoding='utf-8-sig')
+            self.assertIn('app-workbench', source, page_name)
+        self.assertIn('.app-workbench .layui-tab {', css)
+        self.assertIn('box-shadow: none;', css)
+
     def test_ops_add_buttons_use_common_add_label(self):
         """定时任务与凭据的新增按钮统一显示“新增”。"""
         root = Path(__file__).resolve().parents[2]

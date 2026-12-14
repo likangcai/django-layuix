@@ -1353,6 +1353,20 @@ a:hover {
     z-index: 10;
 }
 
+/* 工作台式页面：单卡片 + 顶部 Tab，避免卡片内再套一层 Layui Tab 边框 */
+.app-workbench .layui-tab {
+    margin: 0;
+    border: 0;
+    box-shadow: none;
+    background: transparent;
+}
+.app-workbench .layui-tab-title {
+    border-bottom-color: var(--card-border);
+    margin: 0;
+    padding: 0 8px;
+}
+.app-workbench .layui-tab-content { padding: var(--space-4) 0 0; }
+
 /* ==================== 通用组件样式 ==================== */
 
 /* ---- Buttons ---- */
