@@ -4991,12 +4991,7 @@ class RuntimeGovernanceTests(TestCase):
                 re.S,
             )
             self.assertIsNotNone(match, page_name)
-            if page_name == 'server.html':
-                self.assertIn("icon: 'layui-icon-engine'", match.group(1))
-                self.assertIn('iconOnly: true', match.group(1))
-                self.assertEqual(match.group(1).count('layui-icon'), 1)
-            else:
-                self.assertNotIn('layui-icon', match.group(1), page_name)
+            self.assertNotIn('layui-icon', match.group(1), page_name)
 
     def test_add_buttons_use_plain_common_add_label(self):
         root = Path(__file__).resolve().parents[2]
@@ -13835,17 +13830,9 @@ class OpsBatchResultTableTests(SimpleTestCase):
         source = (root / 'django_layuix/static/layui/pages/server.html').read_text(
             encoding='utf-8'
         )
-        common_js = (root / 'django_layuix/static/layui/js/common.js').read_text(
-            encoding='utf-8'
-        )
-        css = (root / 'django_layuix/static/layui/css/admin.css').read_text(
-            encoding='utf-8'
-        )
         for token in (
-            "event: 'test'",
-            "icon: 'layui-icon-engine'",
-            'iconOnly: true',
-            'LayuiUI.rowActions(actions, {primaryCount: 3})',
+            "event: 'test', label: t('server.testConnect')",
+            '{{- LayuiUI.rowActions(actions) }}',
             "obj.event === 'test'",
             'data.index === 1 && typeof refreshServerList',
         ):
@@ -13853,9 +13840,8 @@ class OpsBatchResultTableTests(SimpleTestCase):
                 self.assertIn(token, source)
         self.assertNotIn('id="testConnectBtn"', source)
         self.assertNotIn('afterSave', source)
-        self.assertIn('var iconHtml = action.icon', common_js)
-        self.assertIn('options && options.primaryCount', common_js)
-        self.assertIn('.ui-row-actions .ui-row-action-icon .layui-icon', css)
+        self.assertNotIn('primaryCount', source)
+        self.assertNotIn('iconOnly', source)
 
 
 class OpsListFilterTests(TestCase):

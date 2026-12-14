@@ -3769,7 +3769,6 @@ textarea:not(.control-exempt):not([data-control-exempt]):focus-visible {
 .layui-table-cell:has(.ui-row-actions) { display: flex; align-items: center; justify-content: center; padding: 0 6px; line-height: normal; text-overflow: clip; }
 .ui-row-actions .layui-btn { margin-left: 0; flex: 0 0 auto; white-space: nowrap; }
 .ui-row-actions .layui-icon { display: none; }
-.ui-row-actions .ui-row-action-icon .layui-icon { display: inline-block; margin-right: 0; }
 .ui-row-more { position: relative; display: inline-flex; flex: 0 0 auto; }
 .ui-more-btn .layui-icon { margin-left: 2px; font-size: 12px; }
 .ui-more-events { display: none; }

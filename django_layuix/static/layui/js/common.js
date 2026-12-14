@@ -1065,26 +1065,20 @@ function renderServerTable(options) {
  * 统一行操作列：最多展示两个常用按钮，其余操作收进“更多”菜单。
  * actions: [{event, label, className, icon}]
  */
-function renderRowActions(actions, options) {
+function renderRowActions(actions) {
     var list = actions || [];
-    var primaryCount = Math.max(1, Number(options && options.primaryCount) || 2);
-    var primary = list.slice(0, primaryCount);
-    var more = list.slice(primaryCount);
+    var primary = list.slice(0, 2);
+    var more = list.slice(2);
     var html = '<div class="ui-row-actions">';
 
     function actionLink(action, hidden) {
         var cls = action.className || 'layui-btn-primary';
         var label = action.shortLabel || action.label || '';
         var title = action.title || action.label || '';
-        var iconHtml = action.icon ? '<i class="layui-icon ' + escapeHtml(action.icon) + '"></i>' : '';
-        if (action.iconOnly) {
-            cls += ' ui-row-action-icon';
-            label = '';
-        }
         // 使用原生 button 以支持 Enter/Space 键盘触发，外观仍由 layui-btn 保持。
         return '<button type="button" class="layui-btn layui-btn-xs ' + cls + '" lay-event="' + escapeHtml(action.event) + '"'
-            + ' title="' + escapeHtml(title) + '" aria-label="' + escapeHtml(title) + '"'
-            + (hidden ? ' tabindex="-1"' : '') + '>' + iconHtml + escapeHtml(label) + '</button>';
+            + ' title="' + escapeHtml(title) + '"'
+            + (hidden ? ' tabindex="-1"' : '') + '>' + escapeHtml(label) + '</button>';
     }
 
     primary.forEach(function(action) { html += actionLink(action, false); });
