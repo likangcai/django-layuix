@@ -8800,6 +8800,8 @@ class FrontendVisibilityTests(SimpleTestCase):
             'class="tenant-switch-fields"',
             'class="field-help"',
             'data-tips="{{ t(\'tenantSettings.switchSelectHint\') }}"',
+            'class="tenant-field tenant-field--switch"',
+            '.tenant-field--switch { display: flex; align-items: center;',
         ):
             with self.subTest(token=token):
                 self.assertIn(token, page)
