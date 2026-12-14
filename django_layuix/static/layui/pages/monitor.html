@@ -7,9 +7,9 @@
     <title>监控平台集成 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.103">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.103">
-    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.103">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.104">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.104">
+    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.104">
     <script>
         (function () {
             var mode = 'light';
@@ -209,8 +209,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.103"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.103"></script>
+<script src="/static/layui/js/common.js?v=3.1.104"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.104"></script>
 <script>
 I18N.getLang();
 document.documentElement.setAttribute('data-title-key', 'monitor.title');
@@ -240,7 +240,7 @@ layui.use(['form', 'layer', 'jquery'], function () {
 
     function renderRows(rows) {
         if (!rows.length) {
-            grid.innerHTML = '<div class="monitor-empty">暂无监控平台配置，点击"新增平台"或"初始化常用平台模板"。</div>';
+            grid.innerHTML = '<div class="monitor-empty">暂无监控平台配置，点击"新增"或"初始化平台模板"。</div>';
             return;
         }
         grid.innerHTML = rows.map(function (row, i) {
@@ -259,7 +259,7 @@ layui.use(['form', 'layer', 'jquery'], function () {
                 + '<div class="monitor-url" data-i18n-ignore title="' + esc(row.url) + '"><a href="' + safeUrl(row.url) + '" target="_blank" rel="noopener noreferrer">' + esc(row.url) + '</a></div>'
                 + '<div class="monitor-desc" data-i18n-ignore title="' + esc(row.description || I18N.trSource('暂无描述')) + '">' + esc(row.description || I18N.trSource('暂无描述')) + '</div>'
                 + '<div class="monitor-card-foot">'
-                + '<a class="layui-btn layui-btn-xs" href="' + safeUrl(row.url) + '" target="_blank" rel="noopener noreferrer">打开平台</a>'
+                + '<a class="layui-btn layui-btn-xs" href="' + safeUrl(row.url) + '" target="_blank" rel="noopener noreferrer">' + I18N.t('monitor.open') + '</a>'
                 + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-check="' + i + '" data-permission="server:edit">检测连通</button>'
                 + '<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-edit="' + i + '" data-permission="server:add">编辑</button>'
                 + '<button type="button" class="layui-btn layui-btn-xs layui-btn-danger" data-del="' + i + '" data-permission="server:delete">删除</button>'
@@ -288,7 +288,7 @@ layui.use(['form', 'layer', 'jquery'], function () {
         var saving = false;
         var formLayero = null;
         LayuiUI.dialog({
-            title: row ? '编辑平台' : '新增平台',
+            title: row ? '编辑平台' : I18N.t('monitor.add'),
             area: ['620px', 'auto'],
             maxHeight: '80vh',
             standard: true,

@@ -17,6 +17,15 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.104] - 2026-12-14
+
+作者：影子（Yingzi）
+
+### 🎨 监控平台按钮文案
+- 🟠 平台卡片「打开平台」改为「打开」，工具栏「新增平台」改为「新增」、「初始化常用平台模板」改为「初始化平台模板」；弹窗标题与空状态提示同步调整
+- 🟠 新增 `monitor.open` 多语言键，中英文分别显示「打开 / Open」，避免依赖宽泛的源码替换映射
+- 🟡 同步版本号与静态缓存参数，版本升至 3.1.104
+
 ## [3.1.103] - 2026-12-14
 
 作者：影子（Yingzi）

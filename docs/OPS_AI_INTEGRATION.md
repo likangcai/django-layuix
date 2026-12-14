@@ -4,7 +4,7 @@
 
 ## 1. 结论（TL;DR）
 
-2.4.98 起：AI 能力从 `django_layuix.ops` 拆为独立 `django_layuix.ai` App（`db_table` 保持 `ops_ai_model_config`，**零数据迁移**）；新增监控平台集成（11 类预置模板 + 连通性探测）；新增 Skill/MCP 客户端配置。3.1.62 起提示词（PromptTemplate）功能已移除，迁移 `ai.0005_delete_prompt_template` 以 state-only 方式移除模型状态，物理表 `ai_prompt_template` 保留但不执行 DDL。3.1.103 起 Skill 兼容官方 Agent Skills 的 `SKILL.md` 目录格式，支持 ZIP 导入与包内文件查看，并保留后台新增、编辑、删除能力。3.1.103 起 Skill 的分类/版本/标签/创建人拆为独立字段，支持 URL 与本机目录导入及包内文件管理；MCP 补齐独立分类、类型、工具列表、封面图标、批量导入/导出与模板下载。
+2.4.98 起：AI 能力从 `django_layuix.ops` 拆为独立 `django_layuix.ai` App（`db_table` 保持 `ops_ai_model_config`，**零数据迁移**）；新增监控平台集成（11 类预置模板 + 连通性探测）；新增 Skill/MCP 客户端配置。3.1.62 起提示词（PromptTemplate）功能已移除，迁移 `ai.0005_delete_prompt_template` 以 state-only 方式移除模型状态，物理表 `ai_prompt_template` 保留但不执行 DDL。3.1.104 起 Skill 兼容官方 Agent Skills 的 `SKILL.md` 目录格式，支持 ZIP 导入与包内文件查看，并保留后台新增、编辑、删除能力。3.1.104 起 Skill 的分类/版本/标签/创建人拆为独立字段，支持 URL 与本机目录导入及包内文件管理；MCP 补齐独立分类、类型、工具列表、封面图标、批量导入/导出与模板下载。
 
 `ai` 可单独启用（需要 `openai` 与 `PyYAML` 依赖），无需 `ops`（paramiko/arq/channels/daphne）；`ops` 仅保留 `AIModelConfig` 模型 re-export，AI 视图与旧路由已移除。
 
@@ -59,7 +59,7 @@ pip install django-layuix[ai]     # 安装 openai 与 PyYAML 依赖
 
 > 概念区分：`/ai-code-review`、`/pm-master`、`/Frontend Design Optimizer` 是开发工具侧提供的辅助 Skill，用于代码审查、产品分析和前端设计优化；它们不是本后台页面中的 Skill 记录或 MCP 客户端。后台“AI 能力”页管理的是业务数据，不会自动把开发侧 Skill 注册为页面记录。
 
-### 3.1 Skill 官方包兼容（3.1.103+）
+### 3.1 Skill 官方包兼容（3.1.104+）
 
 Skill 支持官方 Agent Skills 目录约定：ZIP 顶层必须只有一个目录，且该目录名必须与 `SKILL.md` frontmatter 的 `name` 一致；`SKILL.md` 必须包含 `name` 与 `description`，可选字段为 `license`、`compatibility`、`metadata`、`allowed-tools`。`name` 只允许 1–64 位小写字母、数字和连字符，不能首尾或连续使用连字符；`metadata` 必须是字符串到字符串的映射。
 
@@ -72,7 +72,7 @@ Skill 支持官方 Agent Skills 目录约定：ZIP 顶层必须只有一个目�
 | `name` | `code` / `name` | 同时作为 ZIP 顶层目录名校验依据；`code` 仍是平台唯一键 |
 | `description` | `description` | SKILL.md 必填描述，也是独立表单项 |
 | `license` / `compatibility` / `allowed-tools` | 同名平台字段 | 表单与详情均可见 |
-| `metadata.category` / `config.category` | `category` | 3.1.103 起为独立字段，导入时自动回填 |
+| `metadata.category` / `config.category` | `category` | 3.1.104 起为独立字段，导入时自动回填 |
 | `metadata.version` / `config.version` | `version` | 独立字段，卡片与详情展示 |
 | `metadata.tags` / `config.tags` | `tags` | 独立 JSON 数组，表单以逗号分隔编辑 |
 | SKILL.md 正文 | `prompt` | 保留 Markdown 正文，手工编辑仍可修改 |
@@ -80,7 +80,7 @@ Skill 支持官方 Agent Skills 目录约定：ZIP 顶层必须只有一个目�
 
 导入按 `code` 或 `name` 匹配已有技能并覆盖更新，`source` 标记为 `zip`、`url` 或 `directory`；后台表单手工新增或编辑会标记为 `manual`，不会清除已导入的包文件。查看、新增、编辑、删除仍使用原 `ai_config` 权限码，导入允许 `add` 或 `edit` 权限。分页列表额外支持 `category`、`source`、`type` 查询参数，关键字覆盖名称、标识、描述、分类与标签。
 
-### 3.2 MCP 服务市场字段（3.1.103+）
+### 3.2 MCP 服务市场字段（3.1.104+）
 
 MCP 在既有 `transport`、`command`、`url`、`headers`、`env`、`timeout` 之外新增独立字段：
 
