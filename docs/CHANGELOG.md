@@ -17,6 +17,15 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.134] - 2026-12-14
+
+作者：影子（Yingzi）
+
+### 🎨 菜单树工具栏
+- 🟠 菜单树搜索框与展开/折叠按钮改为单行不换行，搜索区可压缩、按钮组固定宽度
+- 🟠 按钮收为 30×30 图标按钮，避免 280px 侧栏内被全局搜索区默认宽度挤到下一行
+- 🟡 新增单行布局契约测试；同步版本号与静态缓存参数，版本升至 3.1.134
+
 ## [3.1.133] - 2026-12-14
 
 作者：影子（Yingzi）

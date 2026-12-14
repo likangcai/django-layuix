@@ -5333,6 +5333,20 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('height: tableHeight', source)
         self.assertNotIn("'full-", source)
 
+    def test_menu_tree_toolbar_stays_on_one_line(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/static/layui/pages/menu.html').read_text(
+            encoding='utf-8-sig'
+        )
+        for token in (
+            '.menu-tree-toolbar { display: flex; flex-wrap: nowrap;',
+            '.menu-tree-toolbar .search-fields { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; }',
+            '.menu-tree-toolbar .search-actions { flex: 0 0 auto; margin-left: 0; flex-wrap: nowrap; gap: 4px; }',
+            '.menu-tree-toolbar .layui-btn { flex: 0 0 auto; width: 30px; height: 30px;',
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, source)
+
     def test_init_menu_registers_v111_features(self):
         root = Path(__file__).resolve().parents[2]
         source = (root / 'django_layuix/rbac/management/commands/init_menu.py').read_text(
