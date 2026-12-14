@@ -17,6 +17,15 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.107] - 2026-12-14
+
+作者：影子（Yingzi）
+
+### 🔁 恢复分类快捷标签
+- 🟠 按使用反馈恢复 Skill 技能页「全部类型」与 MCP 客户端页「全部分类」标签，点击可快速清除分类筛选
+- 🟠 同步移除无数据时的标签栏隐藏逻辑；卡片审计行与详情右侧抽屉保持不变
+- 🟡 同步版本号与静态缓存参数，版本升至 3.1.107
+
 ## [3.1.106] - 2026-12-14
 
 作者：影子（Yingzi）
