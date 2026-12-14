@@ -17,6 +17,15 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.108] - 2026-12-14
+
+作者：影子（Yingzi）
+
+### 🎨 MCP 使用指南交互
+- 🟠 移除 MCP 服务市场底部常驻的「使用指南」面板，改为标题右侧 `!` 提示图标；鼠标悬浮或键盘聚焦时弹出指南
+- 🟠 提示面板支持悬浮停留与窄屏宽度收口，保留原有四条指南文案；通过 `aria-describedby`/`role="tooltip"` 保持可访问性
+- 🟡 同步版本号与静态缓存参数，版本升至 3.1.108
+
 ## [3.1.107] - 2026-12-14
 
 作者：影子（Yingzi）

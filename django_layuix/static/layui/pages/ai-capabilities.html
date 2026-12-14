@@ -7,9 +7,9 @@
     <title>AI 能力 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.107">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.107">
-    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.107">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.108">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.108">
+    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.108">
     <script>
         (function () {
             var mode = 'light';
@@ -39,6 +39,7 @@
         .ai-page-desc { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
         .cap-panel { display: flex; flex-direction: column; gap: 12px; min-height: 260px; }
         .cap-hero { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+        .cap-hero__title-row { display: flex; align-items: center; }
         .cap-hero__title { margin: 0; font-size: 1.125rem; font-weight: 600; color: var(--text-primary); }
         .cap-hero__lead { margin: 5px 0 0; font-size: 0.8rem; line-height: 1.5; color: var(--text-secondary); }
         .cap-hero__actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
@@ -93,10 +94,16 @@
         .cap-empty strong { color: var(--text-primary); font-size: 0.875rem; }
         .cap-empty small { color: var(--text-muted); font-size: 0.75rem; }
         .cap-empty__icon { font-size: 24px; line-height: 1; color: var(--primary-color); }
-        .cap-guide { display: grid; grid-template-columns: minmax(180px, 0.6fr) minmax(0, 1.4fr); gap: 16px; padding: 16px; background: var(--bg-secondary); border: 1px solid var(--card-border); border-radius: 12px; }
-        .cap-guide__title { margin: 0; font-size: 0.95rem; font-weight: 600; color: var(--text-primary); }
-        .cap-guide__lead { margin: 6px 0 0; font-size: 0.78rem; color: var(--text-secondary); }
-        .cap-guide__list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin: 0; padding-left: 18px; color: var(--text-secondary); font-size: 0.8125rem; line-height: 1.6; }
+        .cap-guide-popover { position: relative; display: inline-flex; align-items: center; vertical-align: middle; }
+        .cap-guide-trigger { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin-left: 6px; padding: 0; border: 1px solid var(--border-color); border-radius: 50%; background: var(--bg-secondary); color: var(--text-muted); font-size: 0.75rem; font-weight: 700; line-height: 1; cursor: help; }
+        .cap-guide-popover:hover .cap-guide-trigger, .cap-guide-popover:focus-within .cap-guide-trigger { border-color: var(--primary-color); color: var(--primary-color); }
+        .cap-guide-popover :focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+        .cap-guide-panel { display: none; position: absolute; top: 100%; left: 0; z-index: 30; width: min(520px, calc(100vw - 48px)); padding-top: 8px; }
+        .cap-guide-popover:hover .cap-guide-panel, .cap-guide-popover:focus-within .cap-guide-panel { display: block; }
+        .cap-guide-panel__inner { display: block; padding: 14px 16px; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 10px; box-shadow: var(--shadow-lg, var(--shadow-md, var(--shadow-sm))); }
+        .cap-guide__title { margin: 0 0 6px; font-size: 0.875rem; font-weight: 600; color: var(--text-primary); }
+        .cap-guide__lead { margin: 0 0 8px; font-size: 0.78rem; color: var(--text-secondary); line-height: 1.6; }
+        .cap-guide__list { display: grid; grid-template-columns: 1fr; gap: 6px; margin: 0; padding-left: 18px; color: var(--text-secondary); font-size: 0.8125rem; line-height: 1.6; }
         .cap-detail { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px; background: var(--card-bg); color: var(--text-primary); }
         .cap-detail__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
         .cap-detail__head h3 { margin: 0; font-size: 1rem; }
@@ -167,7 +174,7 @@
             .cap-filter__actions { margin-left: 0; }
             .cap-form-row { grid-template-columns: 1fr; }
             .cap-card__actions, .cap-card__footer { justify-content: flex-start; }
-            .cap-guide { grid-template-columns: 1fr; }
+            .cap-guide-panel { width: min(360px, calc(100vw - 32px)); }
             .cap-detail__grid, .cap-detail__files { grid-template-columns: 1fr; }
             .cap-form__section { padding: 10px; }
             .cap-form .layui-form-label { width: 100%; padding: 0 0 6px; text-align: left; }
@@ -240,7 +247,24 @@
                         <section class="cap-panel" aria-labelledby="mcpPanelTitle">
                             <header class="cap-hero">
                                 <div>
-                                    <h2 class="cap-hero__title" id="mcpPanelTitle">MCP 服务市场</h2>
+                                    <div class="cap-hero__title-row">
+                                        <h2 class="cap-hero__title" id="mcpPanelTitle">MCP 服务市场</h2>
+                                        <div class="cap-guide-popover">
+                                            <button type="button" class="cap-guide-trigger" aria-label="MCP 使用指南" aria-describedby="mcpGuidePanel">!</button>
+                                            <div class="cap-guide-panel" id="mcpGuidePanel" role="tooltip">
+                                                <div class="cap-guide-panel__inner">
+                                                    <strong class="cap-guide__title">使用指南</strong>
+                                                    <p class="cap-guide__lead">从左侧菜单进入会话能力配置后，客户端会自动加载已启用的 MCP 服务。</p>
+                                                    <ol class="cap-guide__list">
+                                                        <li>STDIO 类型需填写启动命令，命令中的路径以运行服务的机器为准。</li>
+                                                        <li>HTTP/SSE 类型需填写可访问的服务地址，并按实际情况设置超时秒数。</li>
+                                                        <li>请求头与环境变量不明文回显；编辑时留空表示不修改，填 &#123;&#125; 表示清空。</li>
+                                                        <li>导入文件支持数组或 &#123;"list":[...]&#125; 结构；导出只含字段与凭据配置状态，不下发明文密钥。</li>
+                                                    </ol>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
                                     <p class="cap-hero__lead">按分类与类型浏览 MCP 服务；支持工具清单、封面图标、导入导出与模板下载。</p>
                                 </div>
                                 <div class="cap-hero__actions">
@@ -277,18 +301,6 @@
                                 </div>
                             </form>
                             <div class="cap-grid" id="grid-mcp-servers" role="list" aria-label="MCP 客户端列表"></div>
-                            <footer class="cap-guide" id="mcpGuide">
-                                <div>
-                                    <h3 class="cap-guide__title">使用指南</h3>
-                                    <p class="cap-guide__lead">从左侧菜单进入会话能力配置后，客户端会自动加载已启用的 MCP 服务。</p>
-                                </div>
-                                <ol class="cap-guide__list">
-                                    <li>STDIO 类型需填写启动命令，命令中的路径以运行服务的机器为准。</li>
-                                    <li>HTTP/SSE 类型需填写可访问的服务地址，并按实际情况设置超时秒数。</li>
-                                    <li>请求头与环境变量不明文回显；编辑时留空表示不修改，填 &#123;&#125; 表示清空。</li>
-                                    <li>导入文件支持数组或 &#123;"list":[...]&#125; 结构；导出只含字段与凭据配置状态，不下发明文密钥。</li>
-                                </ol>
-                            </footer>
                         </section>
                     </div>
                 </div>
@@ -508,8 +520,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.107"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.107"></script>
+<script src="/static/layui/js/common.js?v=3.1.108"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.108"></script>
 <script>
 I18N.getLang();
 document.documentElement.setAttribute('data-title-key', 'aiCapabilities.title');
