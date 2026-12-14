@@ -5150,7 +5150,7 @@ class RuntimeGovernanceTests(TestCase):
             'user.html', 'role.html', 'config.html', 'permission.html',
             'ai-capabilities.html', 'server.html', 'dept.html', 'job-level.html',
             'member-level.html', 'position.html', 'region.html', 'log.html',
-            'dict.html', 'menu.html', 'log-analysis.html',
+            'dict.html', 'menu.html', 'log-analysis.html', 'position-change.html',
         )
         all_pages = with_keyword + ('batch-task.html',)
         for page_name in with_keyword:
@@ -5336,8 +5336,8 @@ class RuntimeGovernanceTests(TestCase):
             encoding='utf-8-sig'
         )
         for marker in (
-            'pc-flow-card', 'pc-flow-steps', 'position-change-toolbar',
-            'pc-toolbar-actions', 'pc-table-head', 'positionChangeCount',
+            'pc-flow-card', 'pc-flow-steps', 'position-change-search-form',
+            'search-fields', 'search-actions', 'pc-table-head', 'positionChangeCount',
             'pc-form-grid', 'positionChangeReasonTpl',
             'positionChangeApproverTpl', "field: 'creator_name'",
             "field: 'approver_username'",
