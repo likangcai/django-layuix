@@ -370,6 +370,9 @@
                 }
             });
             $('#sidebarMenu').html(html || '<div class="empty-state"><p>' + t('sidebar.noPermission') + '</p></div>');
+            // 兜底：无论菜单数据或缓存带来何种初始态，登录后目录一律收起。
+            $('#sidebarMenu .menu-group-title').addClass('collapsed').attr('aria-expanded', 'false');
+            $('#sidebarMenu .sub-menu').removeClass('open');
         }
 
         function renderDirectory(menu) {

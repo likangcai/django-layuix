@@ -12787,11 +12787,16 @@ class FinalHardeningRegressionTests(TestCase):
         i18n = (package / 'static' / 'layui' / 'js' / 'i18n.js').read_text(
             encoding='utf-8'
         )
+        base = (package / 'templates' / 'admin' / 'base.html').read_text(
+            encoding='utf-8'
+        )
         self.assertIn('class="menu-group-title collapsed"', index)
         self.assertIn('aria-expanded="false"', index)
         self.assertIn('<div class="sub-menu" id=', index)
+        self.assertIn("attr('aria-expanded', 'false')", index)
         self.assertIn('div class="menu-group-title collapsed"', sidebar)
         self.assertIn('div class="sub-menu"', sidebar)
+        self.assertIn("title.classList.add('collapsed')", base)
         self.assertIn("'header.home': '仪表盘'", i18n)
         self.assertIn("'header.home': 'Dashboard'", i18n)
 

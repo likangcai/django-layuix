@@ -242,6 +242,13 @@
     <script>
     // 侧边栏菜单点击事件：直接跳转（服务端渲染的菜单项）
     (function(){
+        // 服务端渲染的目录同样默认收起，避免旧模板或缓存保留展开态。
+        document.querySelectorAll('.sidebar-menu .menu-group-title').forEach(function(title) {
+            title.classList.add('collapsed');
+            title.setAttribute('aria-expanded', 'false');
+            var subMenu = title.nextElementSibling;
+            if (subMenu && subMenu.classList.contains('sub-menu')) subMenu.classList.remove('open');
+        });
         document.addEventListener('click', function(e) {
             var target = e.target.closest('.menu-item[data-url]');
             if (target) {
