@@ -40,6 +40,10 @@ python manage.py runserver
 
 ## 各场景特有配置
 
+### 通用开关（四套模板均提供）
+
+- `LAYUIX_ENABLE_MULTI_TENANT`：默认读取环境变量 `LAYUIX_ENABLE_MULTI_TENANT`（`1` 开启、`0` 关闭）；也可在 `settings.py` 直接设为 `True`。修改后需重启服务，后台“租户管理”页面只展示状态、不提供运行时切换。
+
 ### 主题-only
 
 - `LAYUI_CONFIG.theme_only = True`（关键）

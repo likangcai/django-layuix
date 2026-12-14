@@ -2504,6 +2504,19 @@ class RbacFinalAuditTests(TestCase):
                 )
                 self.assertIn('LAYUIX_OPS_FERNET_OLD_KEYS = [', source)
 
+    def test_settings_templates_expose_multi_tenant_switch(self):
+        root = Path(__file__).resolve().parents[2]
+        templates = root / 'django_layuix' / 'settings_templates'
+        for name in ('settings_rbac.py', 'settings_ops.py', 'settings_ai.py', 'settings_all.py'):
+            source = (templates / name).read_text(encoding='utf-8')
+            with self.subTest(name=name):
+                self.assertIn(
+                    "LAYUIX_ENABLE_MULTI_TENANT = os.environ.get('LAYUIX_ENABLE_MULTI_TENANT', '0') == '1'",
+                    source,
+                )
+        env_example = (root / 'example' / '.env.example').read_text(encoding='utf-8')
+        self.assertIn('LAYUIX_ENABLE_MULTI_TENANT=0', env_example)
+
     def test_server_list_filters_keyword_auth_type_and_status(self):
         from django.test import Client
 

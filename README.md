@@ -278,7 +278,7 @@ arq myproject.arq_worker.WorkerSettings
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.144',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.145',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -395,7 +395,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.144） |
+| `system_version` | 版本号 | 包版本（当前 3.1.145） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -1030,7 +1030,7 @@ LAYUIX_ALLOW_ORIGINLESS_PUBLIC_WRITES = False
 LAYUIX_AI_ALLOW_PRIVATE_BASE_URL = False  # 默认禁止私网/本机地址；仅测试用途才开启
 
 # 多租户 / OIDC
-LAYUIX_ENABLE_MULTI_TENANT = False
+LAYUIX_ENABLE_MULTI_TENANT = False  # 四套 settings 模板默认读取同名环境变量（1 开启、0 关闭），修改后需重启
 LAYUI_PUBLIC_BASE_URL = ''             # OIDC 对外访问地址
 
 # 审计输出摘要长度（0 表示不截断）

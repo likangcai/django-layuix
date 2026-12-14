@@ -2,7 +2,7 @@
 
 作者：影子（Yingzi）　版本：v1.0　日期：2026-12-01
 
-适用版本：django-layuix 3.1.144+
+适用版本：django-layuix 3.1.145+
 
 ## 结论（TL;DR）
 
@@ -23,7 +23,13 @@
 
 已有的 ABAC 行级策略与数据范围（见 `ABAC_GUIDE.md`）可与租户过滤叠加，但不能互相替代：ABAC 管“能不能看”，租户管“属于哪个租户”。
 
-【开关】多租户默认关闭；接入方需显式设置 `LAYUIX_ENABLE_MULTI_TENANT = True`。开关关闭时租户越权校验直接放行；开启后普通用户只能访问自己已加入且启用的租户，超级管理员具备全部启用租户的访问能力，`/tenants/switch/` 对越权 `tenant_id` 返回 403。
+【开关】多租户默认关闭；接入方需显式设置 `LAYUIX_ENABLE_MULTI_TENANT = True`。四套 settings 模板已提供同名配置，默认读取环境变量 `LAYUIX_ENABLE_MULTI_TENANT`（`1` 开启、`0` 关闭）：
+
+```python
+LAYUIX_ENABLE_MULTI_TENANT = os.environ.get('LAYUIX_ENABLE_MULTI_TENANT', '0') == '1'
+```
+
+也可在 `settings.py` 直接写 `True`；修改后必须重启服务。后台“租户管理”页面只展示该开关状态，不提供运行时切换。开关关闭时租户越权校验直接放行；开启后普通用户只能访问自己已加入且启用的租户，超级管理员具备全部启用租户的访问能力，`/tenants/switch/` 对越权 `tenant_id` 返回 403。
 
 `get_active_tenant_id()` 不再回退全库首个租户：会话或令牌中的 `tenant_id` 必须先经 `can_access_tenant()` 校验，无成员或无权限时返回 `None`。超级管理员虽有全部租户访问能力，但仍需通过 `/tenants/switch/` 明确选择租户，不会自动取首租户。
 

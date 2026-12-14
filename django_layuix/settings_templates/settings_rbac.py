@@ -1,4 +1,4 @@
-"""Django settings for myproject project.
+﻿"""Django settings for myproject project.
 
 django-layuix 配置模板：核心 RBAC（rbac）
 
@@ -168,6 +168,8 @@ LAYUIX_TOKEN_CACHE_PREFIX = 'layuix:auth:'
 LAYUIX_REQUIRE_TOKEN_FOR_WRITES = True
 LAYUI_RBAC_ALLOW_UNREGISTERED_PERMISSIONS = False
 LAYUI_ALLOW_REGISTRATION = False
+# 多租户总开关：默认关闭；设为 True 后启用租户隔离与切换校验
+LAYUIX_ENABLE_MULTI_TENANT = os.environ.get('LAYUIX_ENABLE_MULTI_TENANT', '0') == '1'
 LAYUI_RBAC_SEED_VILLAGES = False
 
 # 多实例部署可启用 Redis 共享缓存

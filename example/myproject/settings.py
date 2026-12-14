@@ -285,7 +285,7 @@ LAYUIX_JWT_CLOCK_SKEW_SECONDS = 60
 LAYUIX_STREAM_TICKET_TTL_SECONDS = 60
 OAUTH2_AUTH_CODE_EXPIRE_SECONDS = 600
 LAYUIX_SERVE_STATIC = os.environ.get('LAYUIX_SERVE_STATIC', '1') == '1'
-
+LAYUIX_ENABLE_MULTI_TENANT = True
 # ============================================================
 # ⑨ ASGI / Channels：后台终端 WebSocket 需以 Daphne 在同端口提供 HTTP/WS
 # ============================================================
