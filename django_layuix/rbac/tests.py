@@ -8762,6 +8762,10 @@ class FrontendVisibilityTests(SimpleTestCase):
             'LayuiUI.syncSwitchHints',
             'LIST_QUERY',
             'id="tenantListCount"',
+            '.tenant-switch-panel { display: flex; flex-wrap: nowrap;',
+            'class="tenant-switch-fields"',
+            'class="field-help"',
+            'data-tips="{{ t(\'tenantSettings.switchSelectHint\') }}"',
         ):
             with self.subTest(token=token):
                 self.assertIn(token, page)
