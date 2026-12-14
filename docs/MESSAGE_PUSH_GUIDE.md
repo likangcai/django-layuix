@@ -1,6 +1,6 @@
 ﻿# 消息推送管理指南
 
-作者：影子（Yingzi）　版本：v2.7　适用版本：django-layuix 3.1.50+
+作者：影子（Yingzi）　版本：v2.8　适用版本：django-layuix 3.1.124+
 
 ## 结论
 

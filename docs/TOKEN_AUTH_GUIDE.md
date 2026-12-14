@@ -1,6 +1,6 @@
-# 纯跨域 Token 认证接入指南
+﻿# 纯跨域 Token 认证接入指南
 
-版本：v4.80　适用版本：django-layuix 1.18.0+
+版本：v4.81　适用版本：django-layuix 3.1.124+
 
 ## 结论（TL;DR）
 1. 1.9.0 起，后台 API 的写请求默认必须使用显式 Token，登录/注册除外。
@@ -11,7 +11,7 @@
 6. 1.18.0 起登录签发 access/refresh 令牌对，支持刷新 Token 轮换。
 7. 后台提供设备维度的 Token 管理页，用户可查看当前账户的令牌、设备、IP、User-Agent 并撤销指定令牌。
 8. 过期 Token 可通过 management command、cron 或 Celery Beat 定期清理。
-9. 是否增加 `aud`/`nbf` 声明。
+9. JWT 当前签发标准 `exp`/`iat`/`jti` 声明，`aud`/`nbf` 暂未启用。
 
 ---
 

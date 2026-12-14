@@ -1,8 +1,8 @@
-# Django Channels 权限校验指南
+﻿# Django Channels 权限校验指南
 
 作者：影子（Yingzi）　版本：v1.0　日期：2026-12-01
 
-适用版本：django-layuix 1.22.0+（原待确认能力落地）
+适用版本：django-layuix 3.1.124+
 
 ## 结论（TL;DR）
 
@@ -200,7 +200,7 @@ async function connectSystemInfo() {
 1. 既有 SSE `/admin/api/rbac/system/info/stream/` 使用 `config:view` 与票据机制；Channels 示例复用同一口径，不替代 SSE。
 2. 权限码必须在菜单/按钮管理中注册；`has_permission()` 对未注册码返回 False。
 3. Channel Layer 消息级的行级过滤、按租户自动隔离连接、Consumer 级别的对象权限钩子。
-4. 是否需要把 4401/4403 映射为统一前端错误码，由接入方 SPA 约定。
+4. 4401/4403 错误码不强制映射为统一前端错误码，由接入方 SPA 约定。
 
 ## 5. 验收清单
 

@@ -1,15 +1,15 @@
-# 官方插件模板仓库约定
+﻿# 官方插件模板仓库约定
 
 作者：影子（Yingzi）　版本：v1.2　日期：2026-12-09
 
-适用版本：django-layuix 3.1.49+（manifest 示例最低版本同步为该版本）
+适用版本：django-layuix 3.1.124+（manifest 示例最低版本为 3.1.49）
 
 ## 结论（TL;DR）
 
 1. 当前核心通过 `PluginConfig.get_plugin_metadata()` 读取插件元数据，通过 `entry_points` 或 `INSTALLED_APPS` 发现插件；核心没有内置 `manifest.json` 加载器，但已提供独立的 i18n 注册 API。
 2. 官方模板仓库应以 `manifest.json` 作为唯一约定源，`apps.py` 读取它并映射到 `PluginConfig`，避免元数据在 Python、TOML、文档三处漂移。
 3. 不在核心新增 manifest 解析；核心已提供 `install_plugin` 管理命令与安装 API（`POST /admin/api/rbac/plugins/install/`，见 `PLUGIN_GUIDE.md` 第 9.1 节）；i18n 注册接口见 `django_layuix.i18n_registry.register_plugin_messages()`。
-4. 是否由官方仓库提供 Cookiecutter 脚手架与发布流水线模板。
+4. 官方仓库暂未提供 Cookiecutter 脚手架与发布流水线模板，按本文目录约定自建即可。
 
 ---
 

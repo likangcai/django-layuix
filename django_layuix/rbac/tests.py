@@ -13757,6 +13757,7 @@ class PackagingPreflightTests(SimpleTestCase):
         for token in (
             '@Author    : 影子（Yingzi）',
             'def read_version()',
+            'def check_docs(',
             'def check_sdist(',
             'def check_wheel(',
             'License-Expression',

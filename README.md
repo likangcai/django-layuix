@@ -278,7 +278,7 @@ arq myproject.arq_worker.WorkerSettings
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.123',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.124',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -395,7 +395,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.123） |
+| `system_version` | 版本号 | 包版本（当前 3.1.124） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -1593,6 +1593,8 @@ django-layuix 内置浅色、深色、高对比度三套主题切换功能：
 
 ### 核心功能
 - [首页自定义快速链接配置](docs/HOME_QUICK_LINKS_GUIDE.md) - 仪表盘的快速入口配置
+- [数据管理模块指南](docs/DATA_MANAGEMENT_GUIDE.md) - 字典、地区、会员等级等通用数据模块
+- [数据字典指南](docs/DATA_DICTIONARY_GUIDE.md) - 数据字典字段口径与使用约定
 - [消息推送管理指南](docs/MESSAGE_PUSH_GUIDE.md) - 企微/钉钉/飞书/邮箱/Webhook/API 渠道配置与发送记录
 - [异步任务集成示例](docs/ASYNC_TASK_EXAMPLES.md) - Celery/django-Q 集成与批量任务进度反馈
 - [SPA 动态路由生成示例](docs/SPA_ROUTE_GENERATION.md) - Vue Router 从菜单数据生成动态路由
@@ -1612,6 +1614,10 @@ django-layuix 内置浅色、深色、高对比度三套主题切换功能：
 - [国际化 (i18n) 使用指南](docs/I18N_GUIDE.md) - 中英文双语切换与多语言开发
 
 ### 高级特性
+- [多租户隔离指南](docs/MULTI_TENANT_GUIDE.md) - 租户模型、上下文与隔离边界
+- [OAuth2 / OIDC 服务端指南](docs/OAUTH2_GUIDE.md) - 授权流程、PKCE、discovery/JWKS 与 id_token
+- [django-Q 集成指南](docs/DJANGO_Q_INTEGRATION.md) - django-Q 任务与批量任务进度看板
+- [Channels 权限指南](docs/CHANNELS_PERMISSION_GUIDE.md) - WebSocket 握手鉴权与权限复核
 - [多主题系统使用指南](docs/THEME_SYSTEM_GUIDE.md) - 浅色/深色/高对比度三套主题切换与定制
 - [前台菜单可见性控制指南](docs/FRONTEND_MENU_GUIDE.md) - frontend_visible 前后台菜单独立控制
 

@@ -1,12 +1,16 @@
 # Django-Layuix AJAX Admin 使用指南
 
+作者：影子（Yingzi）　版本：v1.1　日期：2026-12-14
+
+适用版本：django-layuix 3.1.124+
+
 ## 结论（TL;DR）
 1. `LayuiAjaxAdmin` 为 Django Admin 增加 AJAX 批量操作与异步交互能力。
 2. 增强功能默认不改变原生 Admin 的读写语义，适合逐步接入。
-3. 自动改写所有第三方 ModelAdmin。
+3. 需在自定义 ModelAdmin 中显式继承 `LayuiAjaxAdmin` 才会启用，不会自动改写第三方 ModelAdmin。
 4. 批量进度条 `LayuiUI.batchProgress()` 已提供。
-5. 是否提供前端确认模板的定制 API。
-6. 异步任务示例见 `ASYNC_TASK_EXAMPLES.md`。
+5. 前端确认模板目前沿用 Layui 弹窗默认模板，未提供独立定制 API。
+6. 异步任务示例见 [ASYNC_TASK_EXAMPLES.md](ASYNC_TASK_EXAMPLES.md)。
 
 ---
 

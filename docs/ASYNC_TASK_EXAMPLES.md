@@ -1,15 +1,15 @@
-# 异步任务集成示例（Celery / django-Q）
+﻿# 异步任务集成示例（Celery / django-Q）
 
 作者：影子（Yingzi）　版本：v1.0　日期：2026-12-01
 
-适用版本：django-layuix 1.17.0+（原 1.12.0 候选池能力）
+适用版本：django-layuix 3.1.124+（业务侧 Celery / django-Q 示例不绑定核心包）
 
 ## 结论（TL;DR）
 
 1. django-layuix 自带 RBAC 权限判定、用户信息接口与前端实时通道；Celery、django-Q 属于业务侧选型，核心包不绑定任何任务队列。
 2. 异步任务应复用 Web 请求侧的 RBAC 权限码，但工作进程必须重新查询用户并按当前权限复核，不能只相信前端传来的权限快照。
 3. 不新增后端任务 API、不引入 Celery/django-Q 依赖、不改动核心路由。
-【版本边界】django-Q 监控页 PoC 结论仅适用 1.17.0–1.20.0；1.22.0+ 以 `DJANGO_Q_INTEGRATION.md` 为准，业务侧 Celery/django-Q 示例仍有效。
+django-Q 监控页与批量任务看板的当前口径以 `DJANGO_Q_INTEGRATION.md` 为准；本文保留业务侧 Celery/django-Q 示例。
 
 ---
 
@@ -355,24 +355,6 @@ def export_progress_q(request):
 
 前端复用第 1.5 节的 `watchExportTask(taskId)`，仅需把查询地址换成 `/admin/api/demo/export-q/progress/`；进度到顶后同样调用 `progress.finish(...)`，最终展示由 `batchProgress` 负责。
 
-### 2.5 django-Q 监控页 PoC 边界（1.17.0–1.20.0）
-
-【版本边界】本节 PoC 结论仅适用 1.17.0–1.20.0；1.22.0+ 以 `DJANGO_Q_INTEGRATION.md` 为准；业务侧 Celery/django-Q 示例仍有效。
-1. 1.17.0–1.20.0 中仓库未声明 django-q 依赖、未提供监控路由，也没有把 django-q 自带监控视图纳入 RBAC 菜单与权限体系。
-2. 1.17.0–1.20.0 的实现只能把“监控页”列为待 PoC，不得当作已交付能力对外承诺。
-
-PoC 必须验证：
-
-1. 监控入口是否作为菜单注册，并绑定已注册权限码（建议单独的 `demo:q_monitor:view`，不要直接复用 `config:view`）；
-2. django-q 自带视图与 `api_login_required` / Token 解析是否兼容；若iframe 内无法携带 Bearer/X-Token，应由业务侧只读代理视图转发；
-3. 集群任务状态、成功/失败结果、进度缓存三者的一致性，以及多 worker 下的轮询频率；
-4. `batchProgress` 所需字段与 django-q 状态字段的映射边界，失败态是否保留进度条供人工处理；
-5. 停用/卸载任务能力后，菜单、权限码与监控入口是否同步清理。
-
-PoC 不包含：修改核心 `urls.py`、发布正式监控页、承诺任务热插拔、把 django-q 作为 django-layuix 运行时依赖。
-
----
-
 ## 3. 验收清单
 
 - [ ] 任务接口与进度接口均返回 `{code: 200, data: ...}` 结构，并由 `api_permission_required` 保护。
@@ -380,4 +362,3 @@ PoC 不包含：修改核心 `urls.py`、发布正式监控页、承诺任务热
 - [ ] 进度回调只写入结构化状态，浏览器侧统一通过 `LayuiUI.batchProgress` 渲染。
 - [ ] 失败态调用 `finish({autoClose: false})`，成功态允许自动关闭。
 - [ ] 后台接口权限码已注册到菜单/按钮，否则 `has_permission` 会按“未注册权限默认拒绝”处理。
-- [ ] django-Q 监控页 PoC 结论仅适用 1.17.0–1.20.0；1.22.0+ 以 `DJANGO_Q_INTEGRATION.md` 为准。

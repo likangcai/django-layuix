@@ -8,7 +8,7 @@
 
 用法：
     python scripts/verify_package.py
-    python scripts/verify_package.py --tag v3.1.123
+    python scripts/verify_package.py --tag v3.1.124
     python scripts/verify_package.py --no-build
 
 脚本不会推送 Git，也不会上传 PyPI；仅用于 Tag 前本地验收。
@@ -84,6 +84,24 @@ def read_version():
     return version
 
 
+def check_docs(version):
+    """校验文档索引版本与其中列出的 Markdown 文件仍然存在。"""
+    docs_dir = ROOT / "docs"
+    index = docs_dir / "DOCS_INDEX.md"
+    if not index.is_file():
+        fail("缺少 docs/DOCS_INDEX.md")
+    text = index.read_text(encoding="utf-8-sig")
+    if "当前项目版本为 %s" % version not in text:
+        fail("DOCS_INDEX.md 当前版本不是 %s" % version)
+    refs = set(re.findall(r"`([^`]+\.md)`", text))
+    missing = sorted(
+        ref for ref in refs if not (docs_dir / ref).resolve().is_file()
+    )
+    if missing:
+        fail("DOCS_INDEX.md 引用了不存在的文档：%s" % ", ".join(missing))
+    print("OK: 文档索引版本与 %d 个文档引用一致" % len(refs))
+
+
 def run_build(out_dir):
     out_dir.mkdir(parents=True, exist_ok=True)
     if shutil.which("uv"):
@@ -141,6 +159,7 @@ def main():
 
     version = read_version()
     print("OK: pyproject 与包内版本一致：%s" % version)
+    check_docs(version)
     if args.tag:
         tag = args.tag[1:] if args.tag.startswith("v") else args.tag
         if tag != version:

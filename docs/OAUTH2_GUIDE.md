@@ -1,8 +1,8 @@
-# OAuth2 服务端接入指南
+﻿# OAuth2 服务端接入指南
 
 作者：影子（Yingzi）　版本：v1.0　日期：2026-12-01
 
-适用版本：django-layuix 1.22.0+
+适用版本：django-layuix 3.1.124+
 
 ## 结论（TL;DR）
 

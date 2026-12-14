@@ -1,9 +1,13 @@
 # 首页自定义快速链接配置指南
 
+作者：影子（Yingzi）　版本：v1.1　日期：2026-12-14
+
+适用版本：django-layuix 3.1.124+
+
 ## 结论（TL;DR）
 1. 首页快捷链接通过 `LAYUI_CONFIG['home_quick_links']` 配置，支持内部路径与外部 URL。
 2. 若链接包含 `javascript:` 协议，仅允许用户显式声明的白名单无参函数，避免任意脚本执行。
-3. 复杂带参快捷调用；如需动态操作，请在页面代码中注册具名函数后再配置。
+3. 不支持复杂带参快捷调用；如需动态操作，请在页面代码中注册具名函数后再配置。
 
 ---
 
@@ -103,7 +107,7 @@ layui-icon-chart         - 图表
 ```python
 LAYUI_CONFIG = {
     'system_name': '我的管理系统',
-    'system_version': django_layuix.__version__,  # 随包版本自动同步（当前 3.1.123）
+    'system_version': django_layuix.__version__,  # 随包版本自动同步（当前 3.1.124）
     'logo_icon': 'layui-icon-code-circle',
     
     # 首页自定义快速链接

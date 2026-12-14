@@ -1,4 +1,4 @@
-# django-layuix 权限系统使用指南
+﻿# django-layuix 权限系统使用指南
 
 ## 结论（TL;DR）
 1. 权限内核统一走 `rbac/engine.py`，支持菜单、按钮权限码、角色继承与 SSD/DSD 约束。
@@ -936,4 +936,4 @@ def product_list(request):
 
 **文档版本**: v1.1
 **最后更新**: 2026-11-24
-**适用版本**: django-layuix >= 1.4.2
+**适用版本**: django-layuix 3.1.124+
