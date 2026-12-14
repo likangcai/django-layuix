@@ -6,8 +6,8 @@
     <title data-i18n="token.title">访问令牌</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.139">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.139">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.140">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.140">
     <script>
         (function() {
             var themeMode = 'light';
@@ -21,42 +21,42 @@
         })();
     </script>
     <style>
-        .token-toolbar {
-            display: flex; flex-wrap: wrap; align-items: center;
-            gap: 12px; padding: 16px 18px;
-        }
-        .token-toolbar .search-fields .layui-input { flex: 1 1 280px; min-width: 160px; }
-        .token-toolbar .search-fields .layui-form-select {
+        .search-bar .token-keyword .layui-input { min-width: 160px; }
+        .search-bar .token-status .layui-input-inline { width: 110px; }
+        .search-bar .token-status .layui-form-select {
             flex: 0 0 110px; width: 110px; min-width: 110px;
         }
-        .token-toolbar .layui-btn { margin-left: 0; height: 36px; line-height: 36px; }
-        .token-toolbar .search-fields { flex: 1 1 auto; min-width: 0; }
-        .token-toolbar-actions { display: flex; flex: 0 0 auto; gap: 8px; margin-left: auto; }
-        .token-toolbar-actions .layui-btn { flex: 0 0 auto; min-width: 64px; white-space: nowrap; }
-        @media (max-width: 768px) {
-            .token-toolbar .search-fields .layui-input,
-            .token-toolbar .search-fields .layui-form-select { flex-basis: 100%; width: 100%; }
-            .token-toolbar-actions { margin-left: 0; width: 100%; }
-            .token-toolbar-actions .layui-btn { flex: 1; }
-        }
+        .search-bar .search-actions .layui-btn { min-width: 64px; white-space: nowrap; }
     </style>
 </head>
 <body>
 <div class="page-container policy-console">
-    <div class="search-card">
-        <form class="layui-form token-toolbar" lay-filter="tokenSearchForm">
-            <div class="search-fields">
-                <input type="text" id="tokenKeyword" class="layui-input" placeholder="{{ t('token.searchPlaceholder') }}" autocomplete="off">
-                <select id="tokenStatusFilter" aria-label="{{ t('token.status') }}">
-                    <option value="">{{ t('token.allStatus') }}</option>
-                    <option value="1">{{ t('token.active') }}</option>
-                    <option value="2">{{ t('token.expired') }}</option>
-                    <option value="0">{{ t('token.revoked') }}</option>
-                </select>
-            </div>
-            <div class="token-toolbar-actions search-actions">
-                <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="searchTokensBtn" data-ui-action="search">{{ t('common.search') }}</button>
-                <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="resetTokensBtn" data-ui-action="reset">{{ t('common.reset') }}</button>
+    <div class="search-bar">
+        <form class="layui-form" lay-filter="tokenSearchForm">
+            <div class="layui-form-item">
+                <div class="search-fields">
+                    <div class="layui-inline">
+                        <label class="layui-form-label" data-i18n="common.keyword">关键词</label>
+                        <div class="layui-input-inline token-keyword">
+                            <input type="text" id="tokenKeyword" class="layui-input" placeholder="{{ t('token.searchPlaceholder') }}" autocomplete="off">
+                        </div>
+                    </div>
+                    <div class="layui-inline">
+                        <label class="layui-form-label" data-i18n="token.status">状态</label>
+                        <div class="layui-input-inline token-status">
+                            <select id="tokenStatusFilter" aria-label="{{ t('token.status') }}">
+                                <option value="">{{ t('token.allStatus') }}</option>
+                                <option value="1">{{ t('token.active') }}</option>
+                                <option value="2">{{ t('token.expired') }}</option>
+                                <option value="0">{{ t('token.revoked') }}</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-inline search-btns search-actions">
+                    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="searchTokensBtn" data-ui-action="search">{{ t('common.search') }}</button>
+                    <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="resetTokensBtn" data-ui-action="reset">{{ t('common.reset') }}</button>
+                </div>
             </div>
         </form>
     </div>
@@ -91,8 +91,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.139"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.139"></script>
+<script src="/static/layui/js/common.js?v=3.1.140"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.140"></script>
 <script>
 I18N.getLang();
 renderI18n();
