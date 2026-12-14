@@ -13635,6 +13635,8 @@ class OpsBatchResultTableTests(SimpleTestCase):
             "I18N.trSource('未选择服务器')",
             "I18N.trSource('未找到服务器')",
             "I18N.trSource('搜索中...')",
+            '.ops-server-picker.is-open .ops-empty-hint,',
+            '.ops-server-picker__control:focus-within .ops-empty-hint { display: none; }',
         ):
             with self.subTest(token=token):
                 self.assertIn(token, source)

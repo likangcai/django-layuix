@@ -6,9 +6,9 @@
     <title>运维工作台 - 后台管理</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.137">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.137">
-    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.137">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.138">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.138">
+    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.138">
     <script>
         function syncParentTheme() {
             var themeMode = 'light';
@@ -102,6 +102,8 @@
         .ops-server-picker { position: relative; width: 100%; }
         .ops-server-picker__control { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 36px; padding: 4px 8px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-primary, var(--card-bg)); cursor: text; }
         .ops-server-picker__control:focus-within { border-color: var(--primary-color); }
+        .ops-server-picker.is-open .ops-empty-hint,
+        .ops-server-picker__control:focus-within .ops-empty-hint { display: none; }
         .ops-server-picker__chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
         .ops-server-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 999px; background: var(--primary-light-bg, var(--bg-secondary)); color: var(--primary-color); font-size: 12px; }
         .ops-server-chip input { display: none; }
@@ -471,8 +473,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.137"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.137"></script>
+<script src="/static/layui/js/common.js?v=3.1.138"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.138"></script>
 <script>
 inheritTheme();
 
