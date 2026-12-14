@@ -7,13 +7,13 @@
     <title></title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.120">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.120">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.121">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.121">
     <script src="/static/layui/lib/layui.js"></script>
     <!-- 沿用首页的本地 ECharts，避免 CDN 被浏览器安全策略拦截 -->
     <script src="/static/layui/js/echarts.min.js"></script>
-    <script src="/static/layui/js/common.js?v=3.1.120"></script>
-    <script src="/static/layui/js/i18n.js?v=3.1.120"></script>
+    <script src="/static/layui/js/common.js?v=3.1.121"></script>
+    <script src="/static/layui/js/i18n.js?v=3.1.121"></script>
     <style>
         body { margin: 0; background: var(--bg-primary); color: var(--text-primary); font-size: 0.875rem; line-height: 1.6; }
         .batch-page { display: grid; gap: 24px; padding: 24px; }
@@ -60,39 +60,18 @@
         .batch-progress-track { height: 10px; overflow: hidden; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 999px; }
         .batch-progress-fill { height: 100%; background: var(--primary-color); border-radius: 999px; }
         .batch-progress-text { font-size: 0.75rem; color: var(--text-secondary); }
-        .batch-spinner { display: inline-block; width: 0.75rem; height: 0.75rem; margin-right: 8px; border: 2px solid currentColor; border-radius: 50%; animation: batch-spin 0.8s linear infinite; vertical-align: -1px; }
-        .batch-spinner[hidden] { display: none; }
-        @keyframes batch-spin { to { transform: rotate(360deg); } }
         .batch-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-        .batch-overview { margin-bottom: 24px; }
-        .batch-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 24px; }
-        .batch-metric { padding: 16px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-md); }
+        .batch-overview { margin-bottom: var(--space-6); }
+        .batch-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-4); margin-bottom: var(--space-6); }
+        .batch-metric { padding: var(--space-4); background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-md); }
         .batch-metric-value { display: block; font-size: 1.75rem; font-weight: 700; line-height: 1.2; color: var(--text-primary); }
         .batch-metric-label { display: block; margin-top: 6px; font-size: 0.75rem; color: var(--text-secondary); }
-        .batch-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
-        .batch-chart-panel { min-width: 0; padding: 20px; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 8px; box-shadow: var(--shadow-sm); }
-        .batch-chart-panel .panel-header { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--card-border); font-weight: 600; }
+        .batch-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6); }
+        .batch-chart-panel { min-width: 0; padding: var(--space-5); background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); }
+        .batch-chart-panel .panel-header { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-4); padding-bottom: var(--space-3); border-bottom: 1px solid var(--card-border); font-weight: 600; }
         .batch-chart-panel .panel-header i { color: var(--primary-color); font-size: 16px; }
-        .batch-chart-container { width: 100%; height: 280px; }
+        .batch-chart-container { width: 100%; height: var(--chart-height); }
         .batch-chart-fallback { display: grid; place-items: center; height: 100%; color: var(--text-muted); font-size: 0.8125rem; }
-        .batch-chart-card { min-width: 0; padding: 16px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-md); }
-        .batch-chart-card h3 { margin: 0 0 16px; font-size: 0.9375rem; font-weight: 600; color: var(--text-primary); }
-        .batch-donut { position: relative; display: grid; place-items: center; width: 160px; height: 160px; margin: 0 auto 18px; border-radius: 50%; background: var(--border-color); }
-        .batch-donut::after { content: ''; position: absolute; width: 112px; height: 112px; border-radius: 50%; background: var(--card-bg); }
-        .batch-donut-center { position: relative; z-index: 1; text-align: center; }
-        .batch-donut-value { display: block; font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
-        .batch-donut-label { display: block; font-size: 0.75rem; color: var(--text-secondary); }
-        .batch-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin: 0; padding: 0; list-style: none; }
-        .batch-legend-item { display: flex; align-items: center; gap: 6px; font-size: 0.75rem; color: var(--text-secondary); }
-        .batch-legend-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
-        .batch-legend-count { margin-left: auto; color: var(--text-primary); font-weight: 600; }
-        .batch-ranking { display: grid; gap: 12px; }
-        .batch-ranking-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, 1.2fr) 48px; gap: 10px; align-items: center; font-size: 0.75rem; }
-        .batch-ranking-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
-        .batch-ranking-track { height: 8px; overflow: hidden; background: var(--bg-primary); border-radius: 999px; }
-        .batch-ranking-fill { height: 100%; background: var(--primary-color); border-radius: 999px; }
-        .batch-ranking-value { text-align: right; color: var(--text-secondary); }
-        .batch-ranking-empty { padding: 24px 0; text-align: center; font-size: 0.8125rem; color: var(--text-secondary); }
         @media (max-width: 1200px) {
             .batch-layout, .batch-charts { grid-template-columns: 1fr; }
         }
@@ -103,7 +82,6 @@
             .batch-filter-field { width: 100%; }
         }
         @media (prefers-reduced-motion: reduce) {
-            .batch-spinner { animation: none; }
         }
     </style>
 </head>
@@ -217,6 +195,7 @@ layui.use(['layer', 'form'], function() {
     var layer = layui.layer;
     var form = layui.form;
     var TASKS_URL = '/admin/api/rbac/batch-tasks/';
+    var SUMMARY_URL = '/admin/api/rbac/batch-tasks/summary/';
     var UPDATE_URL = '/admin/api/rbac/batch-tasks/update/';
     var main = document.getElementById('main-content');
     var errorBox = document.getElementById('batchError');
@@ -226,9 +205,37 @@ layui.use(['layer', 'form'], function() {
     var createButton = document.getElementById('batchCreateButton');
     var tableRows = document.getElementById('batchTableRows');
     var tasks = [];
+    var currentSummary = null;
     var metricsBox = document.getElementById('batchMetrics');
     var statusChartInstance = null;
     var progressChartInstance = null;
+
+    function initBatchCharts() {
+        if (typeof echarts === 'undefined') {
+            ['batchStatusChart', 'batchProgressChart'].forEach(function(id) {
+                document.getElementById(id).innerHTML =
+                    '<div class="batch-chart-fallback">' + escapeHtml(t('batchTask.noTasks')) + '</div>';
+            });
+            return;
+        }
+        if (!statusChartInstance) statusChartInstance = echarts.init(document.getElementById('batchStatusChart'));
+        if (!progressChartInstance) progressChartInstance = echarts.init(document.getElementById('batchProgressChart'));
+        var palette = window.LayuiUI && LayuiUI.getChartPalette ? LayuiUI.getChartPalette() : null;
+        var loadingStyle = palette ? {
+            text: t('batchTask.loading'), color: palette.primary,
+            textColor: palette.muted, maskColor: palette.withAlpha(palette.surface, 0.7)
+        } : { text: t('batchTask.loading') };
+        statusChartInstance.showLoading('default', loadingStyle);
+        progressChartInstance.showLoading('default', loadingStyle);
+        if (typeof ResizeObserver !== 'undefined') {
+            var observer = new ResizeObserver(function() {
+                statusChartInstance && statusChartInstance.resize();
+                progressChartInstance && progressChartInstance.resize();
+            });
+            observer.observe(document.getElementById('batchStatusChart'));
+            observer.observe(document.getElementById('batchProgressChart'));
+        }
+    }
 
     function text(value) {
         return value == null ? '' : String(value);
@@ -286,12 +293,13 @@ layui.use(['layer', 'form'], function() {
         return 'var(--text-muted)';
     }
 
-    function statusChartColor(status) {
-        if (status === 'pending') return '#FFB800';
-        if (status === 'running') return '#1E9FFF';
-        if (status === 'success') return '#16B777';
-        if (status === 'failed') return '#FF5722';
-        return '#94A3B8';
+    function statusChartColor(status, palette) {
+        var colors = palette || (window.LayuiUI && LayuiUI.getChartPalette());
+        if (status === 'pending') return colors.warning;
+        if (status === 'running') return colors.primary;
+        if (status === 'success') return colors.success;
+        if (status === 'failed') return colors.danger;
+        return colors.muted;
     }
 
     function percentTooltip(params) {
@@ -317,7 +325,7 @@ layui.use(['layer', 'form'], function() {
         return Math.max(0, Math.min(100, Math.round(raw)));
     }
 
-    function renderOverview(rows) {
+    function renderOverview(rows, summary) {
         var statuses = ['pending', 'running', 'success', 'failed'];
         var counts = {pending: 0, running: 0, success: 0, failed: 0};
         var percentSum = 0;
@@ -325,9 +333,19 @@ layui.use(['layer', 'form'], function() {
             if (counts[row.status] !== undefined) counts[row.status] += 1;
             percentSum += toPercent(row);
         });
-        var total = rows.length;
-        var successRate = total ? Math.round(counts.success * 100 / total) : 0;
-        var avgProgress = total ? Math.round(percentSum / total) : 0;
+        var hasSummary = summary && typeof summary === 'object';
+        var total = hasSummary && summary.total !== undefined ? (Number(summary.total) || 0) : rows.length;
+        if (hasSummary && summary.counts) {
+            statuses.forEach(function(status) {
+                counts[status] = Number(summary.counts[status]) || 0;
+            });
+        }
+        var successRate = hasSummary && summary.success_rate !== undefined
+            ? (Number(summary.success_rate) || 0)
+            : (total ? Math.round(counts.success * 100 / total) : 0);
+        var avgProgress = hasSummary && summary.avg_progress !== undefined
+            ? (Number(summary.avg_progress) || 0)
+            : (total ? Math.round(percentSum / total) : 0);
         var unit = t('batchTask.taskUnit');
         var metrics = [
             {value: total + ' ' + unit, label: t('batchTask.metricTotal')},
@@ -349,14 +367,32 @@ layui.use(['layer', 'form'], function() {
         }
         if (!statusChartInstance) statusChartInstance = echarts.init(document.getElementById('batchStatusChart'));
         if (!progressChartInstance) progressChartInstance = echarts.init(document.getElementById('batchProgressChart'));
+        statusChartInstance.hideLoading();
+        progressChartInstance.hideLoading();
 
+        var palette = window.LayuiUI && LayuiUI.getChartPalette ? LayuiUI.getChartPalette() : {
+            primary: '#1E9FFF', success: '#5FB878', warning: '#FFB800',
+            danger: '#FF5722', muted: '#64748B', border: '#E2E8F0'
+        };
+        if (!total) {
+            var emptyOption = {
+                graphic: [{
+                    type: 'text', left: 'center', top: 'middle',
+                    style: {text: t('batchTask.noTasks'), fill: palette.muted, fontSize: 13}
+                }],
+                series: []
+            };
+            statusChartInstance.setOption(emptyOption, true);
+            progressChartInstance.setOption(emptyOption, true);
+            return;
+        }
         var pieData = statuses.map(function(status) {
-            return {name: statusLabel(status), value: counts[status], itemStyle: {color: statusChartColor(status)}};
+            return {name: statusLabel(status), value: counts[status], itemStyle: {color: statusChartColor(status, palette)}};
         });
-        if (!total) pieData = [{name: t('batchTask.noTasks'), value: 1, itemStyle: {color: '#cbd5e1'}}];
         statusChartInstance.setOption({
+            graphic: [],
             tooltip: {trigger: 'item', formatter: countTooltip},
-            legend: {bottom: 0, textStyle: {color: '#64748b', fontSize: 12}},
+            legend: {bottom: 0, textStyle: {color: palette.muted, fontSize: 12}},
             series: [{
                 type: 'pie', radius: ['42%', '68%'], center: ['50%', '45%'],
                 avoidLabelOverlap: true, label: {show: true, formatter: '{b}\n{c}'},
@@ -364,23 +400,26 @@ layui.use(['layer', 'form'], function() {
             }]
         }, true);
 
-        var ranked = rows.slice().sort(function(a, b) {
-            return toPercent(b) - toPercent(a);
-        }).slice(0, 6);
+        var ranked = hasSummary && Array.isArray(summary.ranking)
+            ? summary.ranking
+            : rows.slice().sort(function(a, b) {
+                return toPercent(b) - toPercent(a);
+            }).slice(0, 6);
         var barData = ranked.map(function(row) { return toPercent(row); });
         var barNames = ranked.map(function(row) { return row.name || row.task_key; });
         progressChartInstance.setOption({
+            graphic: [],
             tooltip: {trigger: 'axis', axisPointer: {type: 'shadow'}, formatter: percentTooltip},
             grid: {left: 120, right: 32, top: 16, bottom: 24},
-            xAxis: {type: 'value', min: 0, max: 100, splitLine: {lineStyle: {color: '#e2e8f0'}}},
+            xAxis: {type: 'value', min: 0, max: 100, splitLine: {lineStyle: {color: palette.border}}},
             yAxis: {
                 type: 'category', inverse: true, data: barNames,
-                axisLabel: {color: '#64748b', fontSize: 12, width: 110, overflow: 'truncate'}
+                axisLabel: {color: palette.muted, fontSize: 12, width: 110, overflow: 'truncate'}
             },
             series: [{
                 type: 'bar', data: barData, barWidth: 14,
-                itemStyle: {color: '#1E9FFF', borderRadius: [0, 8, 8, 0]},
-                label: {show: true, position: 'right', formatter: '{c}%', color: '#64748b'}
+                itemStyle: {color: palette.primary, borderRadius: [0, 8, 8, 0]},
+                label: {show: true, position: 'right', formatter: '{c}%', color: palette.muted}
             }]
         }, true);
     }
@@ -388,6 +427,9 @@ layui.use(['layer', 'form'], function() {
     window.addEventListener('resize', function() {
         statusChartInstance && statusChartInstance.resize();
         progressChartInstance && progressChartInstance.resize();
+    });
+    window.addEventListener('themeChange', function() {
+        if (typeof echarts !== 'undefined') renderOverview(tasks, currentSummary);
     });
 
     function renderTaskCard(row, index) {
@@ -420,9 +462,10 @@ layui.use(['layer', 'form'], function() {
             + '</article>';
     }
 
-    function renderTasks(data) {
+    function renderTasks(data, summary) {
         tasks = Array.isArray(data && data.list) ? data.list : [];
-        renderOverview(tasks);
+        currentSummary = summary || null;
+        renderOverview(tasks, summary);
         if (!tasks.length) {
             tableRows.innerHTML = '<div class="batch-empty-cell">'
                 + escapeHtml(t('batchTask.noTasks')) + '</div>';
@@ -447,8 +490,12 @@ layui.use(['layer', 'form'], function() {
                 announce(t('batchTask.loadFailed'));
                 return;
             }
-            renderTasks(res.data || {});
-            announce(message || t('batchTask.ready'));
+            var summaryUrl = status ? SUMMARY_URL + '?status=' + encodeURIComponent(status) : SUMMARY_URL;
+            getApi(summaryUrl, function(summaryRes) {
+                var summary = summaryRes && summaryRes.code === 200 ? summaryRes.data : null;
+                renderTasks(res.data || {}, summary);
+                announce(message || t('batchTask.ready'));
+            });
         });
     }
 
@@ -552,6 +599,7 @@ layui.use(['layer', 'form'], function() {
     });
     filter.addEventListener('change', function() { loadTasks(); });
     refreshButton.addEventListener('click', function() { loadTasks(); });
+    initBatchCharts();
     loadTasks();
 });
 </script>

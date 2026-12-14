@@ -141,6 +141,7 @@ urlpatterns = [
     # 高级能力
     path('abac/debug/', enterprise_views.abac_debug, name='rbac_abac_debug'),
     path('current-user/routes/', enterprise_views.current_user_routes, name='rbac_current_user_routes'),
+    path('batch-tasks/summary/', enterprise_views.batch_task_summary, name='rbac_batch_task_summary'),
     path('batch-tasks/', enterprise_views.batch_task_list, name='rbac_batch_task_list'),
     path('batch-tasks/update/', enterprise_views.batch_task_update, name='rbac_batch_task_update'),
 

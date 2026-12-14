@@ -17,6 +17,17 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.121] - 2026-12-14
+
+作者：影子（Yingzi）
+
+### 🎨 批量任务与仪表盘图表优化
+- 🟠 新增 `/batch-tasks/summary/` 全量汇总接口，批量任务概览与图表不再只统计分页首页 10 条
+- 🟠 公共脚本新增 `getChartPalette()`，从当前主题变量解析图表色板；批量任务与仪表盘统一使用，修复 canvas 不解析 `var(--x)` 与同一状态两套色
+- 🟠 图表补加载态、无数据提示与 `ResizeObserver`，主题切换后同步重绘
+- 🟠 清理批量任务遗留 CSS，图表高度与间距改用设计 token
+- 🟡 新增汇总接口、色板与图表契约测试；同步版本号与静态缓存参数，版本升至 3.1.121
+
 ## [3.1.120] - 2026-12-14
 
 作者：影子（Yingzi）

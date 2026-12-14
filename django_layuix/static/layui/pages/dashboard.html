@@ -6,8 +6,8 @@
     <title>Dashboard</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.120">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.120">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.121">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.121">
     <script>
         function syncParentTheme() {
             var themeMode = 'dark';
@@ -22,6 +22,7 @@
         window.addEventListener('message', function(e) {
             if (e.data && e.data.type === 'themeChange') {
                 document.documentElement.setAttribute('data-theme-mode', e.data.themeMode);
+                window.dispatchEvent(new Event('themeChange'));
             }
         });
     </script>
@@ -99,18 +100,18 @@
         .info-panel .info-row:last-child { border-bottom: none; }
         .info-panel .info-row .info-label { width: 100px; color: var(--text-secondary); font-size: 13px; flex-shrink: 0; }
         .info-panel .info-row .info-value { flex: 1; color: var(--text-primary); font-size: 13px; font-weight: 500; }
-        .chart-panels { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-bottom: 20px; }
+        .chart-panels { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--space-4); margin-bottom: var(--space-5); }
         .chart-panel {
             background: var(--card-bg); border: 1px solid var(--card-border);
             border-radius: var(--radius-md); overflow: hidden; box-shadow: var(--card-shadow);
         }
         .chart-panel .panel-header {
             padding: 14px 18px; border-bottom: 1px solid var(--card-border);
-            display: flex; align-items: center; gap: 8px;
+            display: flex; align-items: center; gap: var(--space-2);
             font-size: 14px; font-weight: 600; color: var(--text-primary);
         }
         .chart-panel .panel-header i { color: var(--primary-color); font-size: 16px; }
-        .chart-container { width: 100%; height: 280px; }
+        .chart-container { width: 100%; height: var(--chart-height); }
         @media screen and (max-width: 768px) {
             .stat-cards { grid-template-columns: repeat(2, 1fr); }
             .quick-links { grid-template-columns: repeat(2, 1fr); }
@@ -236,8 +237,8 @@
     </div>
 
     <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=3.1.120"></script>
-    <script src="/static/layui/js/i18n.js?v=3.1.120"></script>
+    <script src="/static/layui/js/common.js?v=3.1.121"></script>
+    <script src="/static/layui/js/i18n.js?v=3.1.121"></script>
     <script>
         // 主题继承：从父窗口读取当前主题并应用
         (function() {
@@ -281,6 +282,7 @@
             var memChartInstance = null;
             var diskChartInstance = null;
             var netChartInstance = null;
+            var chartPalette = null;
             var prevNetData = null;
             var netHistory = { sent: [], recv: [], time: [] };
             var cpuHistory = { percent: [], time: [] };
@@ -551,6 +553,11 @@
                     console.warn('ECharts not loaded');
                     return;
                 }
+                chartPalette = window.LayuiUI && LayuiUI.getChartPalette ? LayuiUI.getChartPalette() : {
+                    primary: '#1E9FFF', success: '#5FB878', warning: '#FFB800',
+                    danger: '#FF5722', muted: '#64748B', border: '#E2E8F0', surface: '#FFFFFF',
+                    withAlpha: function(color, alpha) { return color; }
+                };
                 
                 // CPU 使用率图表
                 cpuChartInstance = echarts.init(document.getElementById('cpuChart'));
@@ -564,12 +571,12 @@
                         type: 'line',
                         data: [],
                         smooth: true,
-                        lineStyle: { color: '#1E9FFF', width: 2 },
-                        itemStyle: { color: '#1E9FFF' },
+                        lineStyle: { color: chartPalette.primary, width: 2 },
+                        itemStyle: { color: chartPalette.primary },
                         areaStyle: {
                             color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                                { offset: 0, color: 'rgba(30, 159, 255, 0.3)' },
-                                { offset: 1, color: 'rgba(30, 159, 255, 0.05)' }
+                                { offset: 0, color: chartPalette.withAlpha(chartPalette.primary, 0.3) },
+                                { offset: 1, color: chartPalette.withAlpha(chartPalette.primary, 0.05) }
                             ])
                         }
                     }]
@@ -587,12 +594,12 @@
                         type: 'line',
                         data: [],
                         smooth: true,
-                        lineStyle: { color: '#5FB878', width: 2 },
-                        itemStyle: { color: '#5FB878' },
+                        lineStyle: { color: chartPalette.success, width: 2 },
+                        itemStyle: { color: chartPalette.success },
                         areaStyle: {
                             color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                                { offset: 0, color: 'rgba(95, 184, 120, 0.3)' },
-                                { offset: 1, color: 'rgba(95, 184, 120, 0.05)' }
+                                { offset: 0, color: chartPalette.withAlpha(chartPalette.success, 0.3) },
+                                { offset: 1, color: chartPalette.withAlpha(chartPalette.success, 0.05) }
                             ])
                         }
                     }]
@@ -626,7 +633,7 @@
                     legend: {
                         orient: 'horizontal',
                         bottom: '5%',
-                        textStyle: { fontSize: 10, color: 'var(--text-secondary)' }
+                        textStyle: { fontSize: 10, color: chartPalette.muted }
                     },
                     series: [{
                         name: '磁盘使用',
@@ -636,7 +643,7 @@
                         avoidLabelOverlap: false,
                         itemStyle: {
                             borderRadius: 8,
-                            borderColor: 'var(--card-bg)',
+                            borderColor: chartPalette.surface,
                             borderWidth: 2
                         },
                         label: {
@@ -651,10 +658,7 @@
                                 fontWeight: 'bold'
                             }
                         },
-                        data: [
-                            { value: 0, name: '已用', itemStyle: { color: '#FFB800' } },
-                            { value: 100, name: '空闲', itemStyle: { color: '#E8E8E8' } }
-                        ]
+                        data: []
                     }]
                 });
                 
@@ -671,29 +675,96 @@
                             type: 'bar',
                             data: [],
                             barWidth: '30%',
-                            itemStyle: { color: '#FF5722' }
+                            itemStyle: { color: chartPalette.danger }
                         },
                         {
                             name: '接收',
                             type: 'bar',
                             data: [],
                             barWidth: '30%',
-                            itemStyle: { color: '#1E9FFF' }
+                            itemStyle: { color: chartPalette.primary }
                         }
                     ]
                 });
                 
+                [cpuChartInstance, memChartInstance, diskChartInstance, netChartInstance].forEach(function(instance) {
+                    if (instance) {
+                        instance.showLoading('default', {
+                            text: t('common.loading'), color: chartPalette.primary,
+                            textColor: chartPalette.muted,
+                            maskColor: chartPalette.withAlpha(chartPalette.surface, 0.7)
+                        });
+                    }
+                });
+
+                function refreshChartTheme() {
+                    chartPalette = window.LayuiUI && LayuiUI.getChartPalette
+                        ? LayuiUI.getChartPalette() : chartPalette;
+                    if (cpuChartInstance) {
+                        cpuChartInstance.setOption({ series: [{
+                            lineStyle: { color: chartPalette.primary, width: 2 },
+                            itemStyle: { color: chartPalette.primary },
+                            areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                                { offset: 0, color: chartPalette.withAlpha(chartPalette.primary, 0.3) },
+                                { offset: 1, color: chartPalette.withAlpha(chartPalette.primary, 0.05) }
+                            ]) }
+                        }] });
+                    }
+                    if (memChartInstance) {
+                        memChartInstance.setOption({ series: [{
+                            lineStyle: { color: chartPalette.success, width: 2 },
+                            itemStyle: { color: chartPalette.success },
+                            areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                                { offset: 0, color: chartPalette.withAlpha(chartPalette.success, 0.3) },
+                                { offset: 1, color: chartPalette.withAlpha(chartPalette.success, 0.05) }
+                            ]) }
+                        }] });
+                    }
+                    if (diskChartInstance) {
+                        var diskData = (diskChartInstance.getOption().series[0] || {}).data || [];
+                        diskChartInstance.setOption({
+                            legend: { textStyle: { fontSize: 10, color: chartPalette.muted } },
+                            series: [{
+                                itemStyle: { borderColor: chartPalette.surface },
+                                data: diskData.map(function(item) {
+                                    return Object.assign({}, item, {
+                                        itemStyle: { color: item.name === '已用' ? chartPalette.warning : chartPalette.border }
+                                    });
+                                })
+                            }]
+                        });
+                    }
+                    if (netChartInstance) {
+                        netChartInstance.setOption({ series: [
+                            { itemStyle: { color: chartPalette.danger } },
+                            { itemStyle: { color: chartPalette.primary } }
+                        ] });
+                    }
+                }
+                window.addEventListener('themeChange', refreshChartTheme);
+
                 // 窗口大小改变时重绘图表
-                window.addEventListener('resize', function() {
+                function resizeCharts() {
                     cpuChartInstance && cpuChartInstance.resize();
                     memChartInstance && memChartInstance.resize();
                     diskChartInstance && diskChartInstance.resize();
                     netChartInstance && netChartInstance.resize();
-                });
+                }
+                window.addEventListener('resize', resizeCharts);
+                if (typeof ResizeObserver !== 'undefined') {
+                    var observer = new ResizeObserver(resizeCharts);
+                    ['cpuChart', 'memChart', 'diskChart', 'netChart'].forEach(function(id) {
+                        var element = document.getElementById(id);
+                        if (element) observer.observe(element);
+                    });
+                }
             }
             
             // 更新系统信息
             function updateSystemInfo(data) {
+                [cpuChartInstance, memChartInstance, diskChartInstance, netChartInstance].forEach(function(instance) {
+                    instance && instance.hideLoading();
+                });
                 // 更新系统环境信息
                 if (data.python_version) $('#pythonVersion').text(data.python_version);
                 if (data.django_version) $('#djangoVersion').text(data.django_version);
@@ -755,12 +826,21 @@
                         var free = total - used;
                         
                         diskChartInstance.setOption({
+                            graphic: [],
                             series: [{
                                 data: [
-                                    { value: used, name: '已用', itemStyle: { color: '#FFB800' } },
-                                    { value: free, name: '空闲', itemStyle: { color: '#E8E8E8' } }
+                                    { value: used, name: '已用', itemStyle: { color: chartPalette.warning } },
+                                    { value: free, name: '空闲', itemStyle: { color: chartPalette.border } }
                                 ]
                             }]
+                        });
+                    } else if (diskChartInstance) {
+                        diskChartInstance.setOption({
+                            graphic: [{
+                                type: 'text', left: 'center', top: 'middle',
+                                style: { text: t('common.noData'), fill: chartPalette.muted, fontSize: 12 }
+                            }],
+                            series: [{ data: [] }]
                         });
                     }
                 }
@@ -774,8 +854,8 @@
                     var totalSent = formatBytes(currentSent);
                     var totalRecv = formatBytes(currentRecv);
                     $('#netInfo').html(
-                        '<span style="color:#FF5722;">↑ ' + totalSent + '</span> ' +
-                        '<span style="color:#1E9FFF;">↓ ' + totalRecv + '</span>'
+                        '<span style="color:' + chartPalette.danger + ';">↑ ' + totalSent + '</span> ' +
+                        '<span style="color:' + chartPalette.primary + ';">↓ ' + totalRecv + '</span>'
                     );
                     
                     if (prevNetData !== null) {

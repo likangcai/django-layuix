@@ -3764,6 +3764,33 @@ class RuntimeGovernanceTests(TestCase):
         )
         self.assertEqual(BatchTask.objects.get(tenant_id=tenant_b.pk).name, 'B任务')
 
+    def test_batch_task_summary_uses_all_rows_not_first_page(self):
+        from .models import BatchTask
+
+        BatchTask.objects.create(
+            task_key='summary-success', name='成功任务', status='success',
+            total=10, completed=10, percent=100,
+        )
+        BatchTask.objects.create(
+            task_key='summary-running', name='进行中任务', status='running',
+            total=10, completed=5, percent=50,
+        )
+        BatchTask.objects.create(
+            task_key='summary-failed', name='失败任务', status='failed',
+            total=10, completed=2, percent=20,
+        )
+        response = self.client.get('/admin/api/rbac/batch-tasks/summary/')
+        self.assertEqual(response.status_code, 200, response.content)
+        data = response.json()['data']
+        self.assertEqual(data['total'], 3)
+        self.assertEqual(data['counts']['success'], 1)
+        self.assertEqual(data['counts']['running'], 1)
+        self.assertEqual(data['counts']['failed'], 1)
+        self.assertEqual(data['success_rate'], 33)
+        self.assertEqual(data['avg_progress'], 56)
+        self.assertEqual(len(data['ranking']), 3)
+        self.assertEqual(data['ranking'][0]['name'], '成功任务')
+
     def _grant_message_view(self, user):
         """给普通用户授予 message:view，复用 RBAC 的菜单-角色授权链路。"""
         menu = Menu.objects.create(
@@ -8908,12 +8935,15 @@ class FrontendVisibilityTests(SimpleTestCase):
             'batchProgressChart', 'batchCreateButton', 'id="batchFormTpl"',
             'function openTaskDialog', 'setOption', 'function statusColor',
             'data-edit-task', 'id="batchTableRows"',
-            'batch-task-grid', 'batch-task-card', 'function renderTaskCard'
+            'batch-task-grid', 'batch-task-card', 'function renderTaskCard',
+            'SUMMARY_URL', 'LayuiUI.getChartPalette', "window.addEventListener('themeChange'",
+            'ResizeObserver', 'showLoading', 'var(--chart-height)'
         ):
             self.assertIn(marker, page)
         for marker in (
             '<table class="batch-table">', 'function renderTaskRow',
-            'renderGroupCharts', 'batchGroupChart', 'class="batch-group-list"'
+            'renderGroupCharts', 'batchGroupChart', 'class="batch-group-list"',
+            '.batch-donut', '.batch-spinner'
         ):
             self.assertNotIn(marker, page)
         self.assertNotIn('id="batchForm" class="batch-form"', page)
@@ -8925,6 +8955,17 @@ class FrontendVisibilityTests(SimpleTestCase):
             'batchTask.newTaskButton', 'batchTask.taskUnit'
         ):
             self.assertIn("'%s'" % key, i18n)
+
+    def test_chart_palette_uses_resolved_theme_variables(self):
+        common_js = self._read(self.js_dir / 'common.js')
+        dashboard = self._read(self.pages_dir / 'dashboard.html')
+        self.assertIn('function getChartPalette', common_js)
+        self.assertIn('getPropertyValue(name)', common_js)
+        self.assertIn('withAlpha: function(color, alpha)', common_js)
+        self.assertIn('getChartPalette: getChartPalette', common_js)
+        self.assertNotIn("color: 'var(--text-secondary)'", dashboard)
+        self.assertNotIn("borderColor: 'var(--card-bg)'", dashboard)
+        self.assertIn('ResizeObserver', dashboard)
 
     def test_role_inherited_checkbox_alignment(self):
         """继承角色复选框与文案使用 flex 对齐并收紧间距。"""

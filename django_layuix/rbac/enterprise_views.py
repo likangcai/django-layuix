@@ -9,6 +9,7 @@ import hashlib
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from django.db import transaction
+from django.db.models import Count, Q, Sum
 from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
 from django.utils import timezone
 from django.utils.translation import gettext
@@ -1261,13 +1262,8 @@ def _batch_task_tenant_id(request):
     return tenant_id
 
 
-@csrf_exempt
-@api_login_required
-@api_permission_required('batch:view')
-def batch_task_list(request):
-    """GET /batch-tasks/ - 批量任务进度列表。"""
-    if request.method != 'GET':
-        return error_response('Method not allowed', 405)
+def _batch_task_queryset(request):
+    """批量任务在租户与状态过滤后的全集，供列表与汇总共用。"""
     queryset = BatchTask.objects.all()
     tenant_id = _batch_task_tenant_id(request)
     if multi_tenant_enabled() and not tenant_id:
@@ -1278,6 +1274,45 @@ def batch_task_list(request):
     status = request.GET.get('status')
     if status:
         queryset = queryset.filter(status=status)
+    return queryset
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('batch:view')
+def batch_task_summary(request):
+    """GET /batch-tasks/summary/ - 批量任务全量汇总（不受分页影响）。"""
+    if request.method != 'GET':
+        return error_response('Method not allowed', 405)
+    queryset = _batch_task_queryset(request)
+    status_rows = queryset.values('status').annotate(count=Count('id'))
+    counts = {key: 0 for key, _label in BatchTask.STATUS_CHOICES}
+    for row in status_rows:
+        counts[row['status']] = counts.get(row['status'], 0) + row['count']
+    total = sum(counts.values())
+    success_count = counts.get('success', 0)
+    aggregate = queryset.aggregate(percent_sum=Sum('percent'))
+    avg_progress = int((aggregate.get('percent_sum') or 0) / total) if total else 0
+    ranking = list(queryset.order_by('-percent', '-update_time').values(
+        'name', 'status', 'percent'
+    )[:6])
+    return success_response({
+        'total': total,
+        'counts': counts,
+        'success_rate': int(success_count * 100 / total) if total else 0,
+        'avg_progress': avg_progress,
+        'ranking': ranking,
+    })
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('batch:view')
+def batch_task_list(request):
+    """GET /batch-tasks/ - 批量任务进度列表。"""
+    if request.method != 'GET':
+        return error_response('Method not allowed', 405)
+    queryset = _batch_task_queryset(request)
     return success_response(paginate_queryset(queryset, request, lambda row: {
         'task_key': row.task_key, 'name': row.name, 'status': row.status,
         'total': row.total, 'completed': row.completed, 'percent': row.percent,

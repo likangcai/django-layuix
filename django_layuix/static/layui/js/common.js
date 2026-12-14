@@ -2050,12 +2050,39 @@ function openStandardIconPicker(options) {
     return index;
 }
 
+/** 从当前主题变量读取图表色板，避免 ECharts canvas 无法解析 var(--x)。 */
+function getChartPalette() {
+    var style = window.getComputedStyle(document.documentElement);
+    function read(name, fallback) {
+        var value = style.getPropertyValue(name);
+        return value ? String(value).trim() : fallback;
+    }
+    return {
+        primary: read('--primary-color', '#1E9FFF'),
+        success: read('--success-color', '#5FB878'),
+        warning: read('--warning-color', '#FFB800'),
+        danger: read('--danger-color', '#FF5722'),
+        text: read('--text-primary', '#333333'),
+        muted: read('--text-secondary', '#64748B'),
+        border: read('--border-color', '#E2E8F0'),
+        surface: read('--card-bg', '#FFFFFF'),
+        withAlpha: function(color, alpha) {
+            var match = /^#([0-9a-fA-F]{6})$/.exec(String(color || ''));
+            if (!match) return color;
+            var value = parseInt(match[1], 16);
+            return 'rgba(' + ((value >> 16) & 255) + ',' + ((value >> 8) & 255)
+                + ',' + (value & 255) + ',' + alpha + ')';
+        }
+    };
+}
+
 window.LayuiUI = {
     standardPage: getStandardTablePage,
     listHeight: getStandardListHeight,
     containerTableHeight: getContainerTableHeight,
     hasPerm: hasPagePermission,
     syncSwitchHints: syncSwitchHints,
+    getChartPalette: getChartPalette,
     syncTableToolbarSpacing: syncTableToolbarSpacing,
     stretchAllStandardTables: stretchAllStandardTables,
     table: renderStandardTable,
