@@ -1484,7 +1484,8 @@ def ai_analyze_log(request):
 
     # 限制日志内容长度，可按模型上下文窗口调整
     max_chars = get_int_setting('LAYUIX_AI_LOG_MAX_CHARS', 50000, minimum=1000)
-    if len(log_content) > max_chars:
+    input_truncated = len(log_content) > max_chars
+    if input_truncated:
         log_content = log_content[-max_chars:]
 
     # 获取 AI 配置（动态 JSON 文件优先于 settings.py）
@@ -1524,11 +1525,18 @@ def ai_analyze_log(request):
                 {"role": "user", "content": user_prompt},
             ],
             temperature=_float_setting('LAYUIX_AI_ANALYSIS_TEMPERATURE', 0.3, maximum=1.0),
-            max_tokens=get_int_setting('LAYUIX_AI_ANALYSIS_MAX_TOKENS', 4000, minimum=1),
+            max_tokens=get_int_setting('LAYUIX_AI_ANALYSIS_MAX_TOKENS', 8000, minimum=1),
         )
-        analysis = response.choices[0].message.content
+        choice = response.choices[0]
+        analysis = choice.message.content
+        output_truncated = getattr(choice, 'finish_reason', None) == 'length'
 
-        return success_response({'analysis': analysis})
+        return success_response({
+            'analysis': analysis,
+            'input_truncated': input_truncated,
+            'input_chars': max_chars,
+            'output_truncated': output_truncated,
+        })
 
     except ImportError:
         return error_response(_('未安装 openai 库，请运行: pip install openai'), 400)

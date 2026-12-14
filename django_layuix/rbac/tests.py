@@ -4695,6 +4695,16 @@ class RuntimeGovernanceTests(TestCase):
             '.log-analysis-toolbar .search-actions { flex: 0 0 auto;',
             page,
         )
+        for token in (
+            'function inlineMarkdown(value)',
+            '<div class="ai-md-table-wrap"><table class="ai-md-table">',
+            'white-space: pre; word-break: normal;',
+            'ai-truncated-hint',
+            'payload.input_truncated',
+            'payload.output_truncated',
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, page)
         css = (root / 'django_layuix/static/layui/css/admin.css').read_text(
             encoding='utf-8-sig'
         )
@@ -11720,6 +11730,46 @@ class OpsFullReviewFixTests(TestCase):
         self.assertEqual(payload['code'], 422)
         self.assertTrue(payload['data']['need_config'])
         self.assertIs(resolve('/admin/api/ai/analyze-log/').func, ai_analyze_log)
+
+    def test_ai_analyze_log_reports_truncation_flags(self):
+        import json as json_module
+        from types import SimpleNamespace
+
+        from django.test import override_settings
+        from django_layuix.ai.views import ai_analyze_log
+
+        admin = get_user_model().objects.create_superuser(
+            'ops-ai-truncate-admin', 'ops-ai-truncate@example.com', 'pass12345'
+        )
+        request = RequestFactory().post(
+            '/admin/api/ai/analyze-log/',
+            json_module.dumps({'content': 'X' * 1200}),
+            content_type='application/json',
+        )
+        request.user = admin
+        config = {'api_key': 'test-key', 'base_url': '', 'model': 'test-model'}
+        choice = SimpleNamespace(
+            message=SimpleNamespace(content='分析结果'),
+            finish_reason='length',
+        )
+        client = SimpleNamespace(
+            chat=SimpleNamespace(
+                completions=SimpleNamespace(
+                    create=mock.Mock(return_value=SimpleNamespace(choices=[choice]))
+                )
+            )
+        )
+        with override_settings(LAYUIX_AI_LOG_MAX_CHARS=1000, LAYUIX_AI_ANALYSIS_MAX_TOKENS=8000):
+            with mock.patch(
+                'django_layuix.ai.views._get_default_ai_config', return_value=config
+            ), mock.patch('openai.OpenAI', return_value=client):
+                response = ai_analyze_log(request)
+        payload = json_module.loads(response.content.decode('utf-8'))
+        self.assertEqual(payload['code'], 200)
+        self.assertEqual(payload['data']['analysis'], '分析结果')
+        self.assertTrue(payload['data']['input_truncated'])
+        self.assertEqual(payload['data']['input_chars'], 1000)
+        self.assertTrue(payload['data']['output_truncated'])
 
     def test_scheduled_command_list_returns_full_long_command(self):
         from django_layuix.ops.models import ScheduledCommand

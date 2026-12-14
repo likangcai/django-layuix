@@ -6,8 +6,8 @@
     <title>{{ t('server.logAnalysis') }}</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.156">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.156">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.157">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.157">
     <script>
         (function() {
             var mode = localStorage.getItem('theme') || 'light';
@@ -67,8 +67,16 @@
             line-height: 1.8;
         }
         .ai-content h2, .ai-content h3 { color: var(--primary-color); margin: 12px 0 8px; }
-        .ai-content pre { overflow-x: auto; padding: 10px 12px; background: var(--bg-tertiary); border-radius: 6px; }
+        .ai-content p { margin: 8px 0; }
+        .ai-content ul, .ai-content ol { margin: 8px 0; padding-left: 22px; }
+        .ai-content pre { overflow-x: auto; overscroll-behavior-x: contain; padding: 10px 12px; background: var(--bg-tertiary); border-radius: 6px; white-space: pre; word-break: normal; }
+        .ai-content pre code { font-family: 'Consolas', monospace; white-space: pre; }
         .ai-content code { font-family: 'Consolas', monospace; }
+        .ai-md-table-wrap { overflow-x: auto; margin: 10px 0; overscroll-behavior-x: contain; }
+        .ai-md-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        .ai-md-table th, .ai-md-table td { padding: 6px 8px; border: 1px solid var(--border-color); text-align: left; vertical-align: top; }
+        .ai-md-table th { background: var(--bg-tertiary); color: var(--text-secondary); }
+        .ai-truncated-hint { margin-bottom: 10px; padding: 8px 10px; border: 1px solid var(--warning-color); border-radius: 6px; background: var(--warning-bg, rgba(245,158,11,.12)); color: var(--text-primary); font-size: 12px; }
         .log-empty { padding: 40px 0; text-align: center; color: var(--text-muted); }
         .log-search-bar { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
         .log-search-bar .layui-input { flex: 1 1 auto; min-width: 0; height: 30px; }
@@ -148,8 +156,8 @@
 </div>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.156"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.156"></script>
+<script src="/static/layui/js/common.js?v=3.1.157"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.157"></script>
 <script>
 inheritTheme();
 I18N.getLang();
@@ -342,19 +350,97 @@ layui.use(['form', 'layer'], function() {
         });
     }
 
+    function inlineMarkdown(value) {
+        return escapeHtml(value)
+            .replace(/`([^`]+)`/g, '<code>$1</code>')
+            .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    }
+
     function renderMarkdown(text) {
-        var html = escapeHtml(text);
-        html = html.replace(/```(\w*)\n([\s\S]*?)```/g, '<pre><code>$2</code></pre>');
-        html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
-        html = html.replace(/^### (.+)$/gm, '<h3>$1</h3>');
-        html = html.replace(/^## (.+)$/gm, '<h2>$1</h2>');
-        html = html.replace(/^# (.+)$/gm, '<h2>$1</h2>');
-        html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-        html = html.replace(/^- (.+)$/gm, '<li>$1</li>');
-        html = html.replace(/(<li>.*<\/li>\n?)+/g, '<ul>$&</ul>');
-        html = html.replace(/^\d+\. (.+)$/gm, '<li>$1</li>');
-        html = html.replace(/\n\n/g, '</p><p>');
-        return '<p>' + html + '</p>';
+        var lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
+        var html = [];
+        var paragraph = [];
+        var i = 0;
+
+        function flushParagraph() {
+            if (!paragraph.length) return;
+            html.push('<p>' + paragraph.map(inlineMarkdown).join('<br>') + '</p>');
+            paragraph = [];
+        }
+        function splitTableRow(row) {
+            return row.replace(/^\s*\|/, '').replace(/\|\s*$/, '')
+                .split('|').map(function(cell) { return cell.trim(); });
+        }
+
+        while (i < lines.length) {
+            var line = lines[i];
+            if (!line.trim()) {
+                flushParagraph();
+                i += 1;
+                continue;
+            }
+            if (line.indexOf('```') === 0) {
+                flushParagraph();
+                var code = [];
+                i += 1;
+                while (i < lines.length && lines[i].indexOf('```') !== 0) {
+                    code.push(lines[i]);
+                    i += 1;
+                }
+                html.push('<pre><code>' + escapeHtml(code.join('\n')) + '</code></pre>');
+                i += 1;
+                continue;
+            }
+            var heading = /^(#{1,3})\s+(.+)$/.exec(line);
+            if (heading) {
+                flushParagraph();
+                var level = Math.min(heading[1].length + 1, 3);
+                html.push('<h' + level + '>' + inlineMarkdown(heading[2]) + '</h' + level + '>');
+                i += 1;
+                continue;
+            }
+            if (line.indexOf('|') !== -1 && i + 1 < lines.length
+                && /^\s*\|?[\s:\-|]+\|?\s*$/.test(lines[i + 1])) {
+                flushParagraph();
+                var header = splitTableRow(line);
+                i += 2;
+                var rows = [];
+                while (i < lines.length && lines[i].trim() && lines[i].indexOf('|') !== -1) {
+                    rows.push(splitTableRow(lines[i]));
+                    i += 1;
+                }
+                html.push('<div class="ai-md-table-wrap"><table class="ai-md-table"><thead><tr>'
+                    + header.map(function(cell) { return '<th>' + inlineMarkdown(cell) + '</th>'; }).join('')
+                    + '</tr></thead><tbody>'
+                    + rows.map(function(row) {
+                        return '<tr>' + row.map(function(cell) {
+                            return '<td>' + inlineMarkdown(cell) + '</td>';
+                        }).join('') + '</tr>';
+                    }).join('')
+                    + '</tbody></table></div>');
+                continue;
+            }
+            var unordered = /^\s*[-*]\s+(.+)$/.exec(line);
+            var ordered = /^\s*\d+\.\s+(.+)$/.exec(line);
+            if (unordered || ordered) {
+                flushParagraph();
+                var tag = unordered ? 'ul' : 'ol';
+                var pattern = unordered ? /^\s*[-*]\s+(.+)$/ : /^\s*\d+\.\s+(.+)$/;
+                var items = [];
+                while (i < lines.length) {
+                    var match = pattern.exec(lines[i]);
+                    if (!match) break;
+                    items.push('<li>' + inlineMarkdown(match[1]) + '</li>');
+                    i += 1;
+                }
+                html.push('<' + tag + '>' + items.join('') + '</' + tag + '>');
+                continue;
+            }
+            paragraph.push(line);
+            i += 1;
+        }
+        flushParagraph();
+        return html.join('');
     }
 
     function analyzeWithAI() {
@@ -394,8 +480,17 @@ layui.use(['form', 'layer'], function() {
                 return;
             }
             if (res.code === 200) {
-                var analysis = (res.data || {}).analysis || '';
-                $('#aiContent').html(analysis ? renderMarkdown(analysis) : '<div class="log-empty">' + t('server.ai.noResult') + '</div>');
+                var payload = res.data || {};
+                var analysis = payload.analysis || '';
+                var notices = [];
+                if (payload.input_truncated) {
+                    notices.push('<div class="ai-truncated-hint">' + escapeHtml(t('server.ai.inputTruncated', [payload.input_chars])) + '</div>');
+                }
+                if (payload.output_truncated) {
+                    notices.push('<div class="ai-truncated-hint">' + escapeHtml(t('server.ai.outputTruncated')) + '</div>');
+                }
+                var body = analysis ? renderMarkdown(analysis) : '<div class="log-empty">' + t('server.ai.noResult') + '</div>';
+                $('#aiContent').html(notices.join('') + body);
                 $('#aiStatus').text(analysis ? t('server.ai.analysisDone') : t('server.ai.noReturn'));
             } else {
                 $('#aiContent').html('<div class="log-empty" style="color:var(--danger-color);">' + escapeHtml(res.msg || t('server.ai.fail')) + '</div>');

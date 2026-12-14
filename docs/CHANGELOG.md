@@ -17,6 +17,16 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.157] - 2026-12-14
+
+作者：影子（Yingzi）
+
+### 🎨 AI 日志分析展示
+- 🟠 Markdown 渲染支持表格、标题、列表、行内代码与围栏代码块，代码块保持不换行并可横向滚动
+- 🟠 后端返回输入/输出截断标志，前端明确提示“仅分析最后 N 个字符”或“AI 输出达到上限”
+- 🟠 日志分析默认最大输出 token 从 4000 提升到 8000，减少结果被截断概率
+- 🟡 新增渲染与截断契约测试；同步版本号与静态缓存参数，版本升至 3.1.157
+
 ## [3.1.156] - 2026-12-14
 
 作者：影子（Yingzi）
