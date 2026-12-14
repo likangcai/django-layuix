@@ -13108,6 +13108,42 @@ metadata:
         })
         self.assertEqual(empty.json()['data']['total'], 0)
 
+    def test_skill_edit_preserves_imported_source(self):
+        skill = self.skill_model.objects.create(
+            name='导入技能', code='imported-skill', description='导入原始描述',
+            prompt='# 正文', source='zip', creator='importer',
+            package_files={'imported-skill/SKILL.md': {'content': '# 正文', 'encoding': 'text'}},
+        )
+        saved = self.client.post(
+            '/admin/api/ai/skills/save/',
+            json.dumps({
+                'id': skill.pk, 'name': skill.name, 'code': skill.code,
+                'description': '编辑后的描述', 'prompt': skill.prompt,
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(saved.status_code, 200, saved.content)
+        skill.refresh_from_db()
+        self.assertEqual(skill.source, 'zip')
+        self.assertEqual(skill.description, '编辑后的描述')
+        self.assertEqual(skill.creator, 'importer')
+        self.assertIn('imported-skill/SKILL.md', skill.package_files)
+
+        legacy = self.skill_model.objects.create(
+            name='历史技能', code='legacy-skill', description='历史描述', source=''
+        )
+        legacy_saved = self.client.post(
+            '/admin/api/ai/skills/save/',
+            json.dumps({
+                'id': legacy.pk, 'name': legacy.name, 'code': legacy.code,
+                'description': '历史描述已更新',
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(legacy_saved.status_code, 200, legacy_saved.content)
+        legacy.refresh_from_db()
+        self.assertEqual(legacy.source, 'manual')
+
     def test_skill_url_import_sets_market_fields(self):
         package = io.BytesIO(self._zip_bytes({
             'market-demo/SKILL.md': self.SKILL_MD,
@@ -13709,6 +13745,24 @@ class AiCapabilitiesStyleTests(SimpleTestCase):
             '.cap-filters { display: flex; flex-wrap: wrap; align-items: flex-end;',
             source,
         )
+
+    def test_detail_and_edit_forms_expose_consistent_information(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                  / 'ai-capabilities.html').read_text(encoding='utf-8')
+        for token in (
+            'data-skill-files-list',
+            'data-skill-files-manage',
+            "createDetailTextField('配置 JSON', formatJsonForDetail(row.config))",
+            "createDetailTextField('排序', row.sort == null ? 0 : row.sort)",
+            'data-mcp-headers-status',
+            'data-mcp-env-status',
+            'const toolCount = mcpToolCount(row);',
+            "const detailCategory = compactText(row.category) || '未分类';",
+            "const detailType = compactText(row.type) || '未分类';",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, source)
 
 
 class SearchToolbarLayoutTests(SimpleTestCase):

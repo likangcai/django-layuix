@@ -1214,8 +1214,9 @@ def ai_resource_save(request, resource):
                 return error_response(_('metadata_json 必须是对象'), 400)
             if 'tags' in data:
                 data['tags'] = _as_display_list(data['tags'], label=_('tags'))
-            # 手工编辑始终标记来源为 manual；SKILL.md 正文仍保存在 prompt。
-            data['source'] = 'manual'
+            # 仅新建标记为 manual；编辑已导入技能不得抹掉真实来源。
+            if not pk:
+                data['source'] = 'manual'
         elif model is MCPServer:
             if 'tools' in data:
                 data['tools'] = _as_tools_list(data['tools'])
@@ -1225,6 +1226,8 @@ def ai_resource_save(request, resource):
         obj = model.objects.filter(pk=pk).first()
         if not obj:
             return error_response(_('资源不存在'), 404)
+        if model is SkillDefinition and not (getattr(obj, 'source', '') or ''):
+            obj.source = 'manual'
         for k, v in data.items():
             setattr(obj, k, v)
         obj.save()
