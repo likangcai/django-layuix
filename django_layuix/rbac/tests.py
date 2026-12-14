@@ -14211,3 +14211,6 @@ class TokenUsageAndFilterTests(TestCase):
         self.assertIn('flex: 0 0 110px; width: 110px; min-width: 110px;', source)
         self.assertIn('min-width: 160px;', source)
         self.assertNotIn('min-width: 220px;', source)
+        self.assertIn('.token-toolbar .search-fields { flex: 1 1 auto; min-width: 0; }', source)
+        self.assertIn('.token-toolbar-actions { display: flex; flex: 0 0 auto;', source)
+        self.assertIn('min-width: 64px; white-space: nowrap;', source)
