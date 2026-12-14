@@ -425,8 +425,8 @@ class RbacSessionMiddleware:
         return self.get_response(request)
 
 
-class OpsCryptoConfigMiddleware:
-    """运维凭据加密配置异常转为可读 API 错误，避免返回空白 500。"""
+class ApiExceptionResponseMiddleware:
+    """API 未处理异常统一返回 JSON，避免空白 500 页面。"""
 
     def __init__(self, get_response):
         self.get_response = get_response
@@ -435,13 +435,20 @@ class OpsCryptoConfigMiddleware:
         return self.get_response(request)
 
     def process_exception(self, request, exception):
-        if not isinstance(exception, ImproperlyConfigured):
+        path = str(request.path)
+        if not path.startswith('/admin/api/'):
             return None
-        message = str(exception)
-        if str(request.path).startswith('/admin/api/ops/') and (
-            'FERNET' in message or 'Fernet' in message
-        ):
-            return JsonResponse(
-                {'code': 500, 'msg': '请联系管理员更新配置！'}, status=500
-            )
-        return None
+        if isinstance(exception, ImproperlyConfigured):
+            message = str(exception)
+            if path.startswith('/admin/api/ops/') and (
+                'FERNET' in message or 'Fernet' in message
+            ):
+                return JsonResponse(
+                    {'code': 500, 'msg': '请联系管理员更新配置！'}, status=500
+                )
+        logger.error('API 未处理异常：%s', path, exc_info=exception)
+        return JsonResponse({'code': 500, 'msg': '请联系管理员！'}, status=500)
+
+
+# 旧名称保留，避免已有引用失效。
+OpsCryptoConfigMiddleware = ApiExceptionResponseMiddleware

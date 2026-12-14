@@ -2539,6 +2539,23 @@ class RbacFinalAuditTests(TestCase):
         self.assertEqual(response.status_code, 500)
         self.assertEqual(response.json()['msg'], '请联系管理员更新配置！')
 
+    def test_api_exception_middleware_returns_generic_message(self):
+        from django.test import RequestFactory
+
+        from django_layuix.rbac.middleware import ApiExceptionResponseMiddleware
+
+        middleware = ApiExceptionResponseMiddleware(lambda request: None)
+        request = RequestFactory().get('/admin/api/rbac/some-endpoint/')
+        response = middleware.process_exception(request, ValueError('boom'))
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(
+            json.loads(response.content.decode('utf-8')),
+            {'code': 500, 'msg': '请联系管理员！'},
+        )
+        self.assertIsNone(
+            middleware.process_exception(RequestFactory().get('/static/test/'), ValueError('boom'))
+        )
+
     def test_server_list_filters_keyword_auth_type_and_status(self):
         from django.test import Client
 
