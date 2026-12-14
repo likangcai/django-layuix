@@ -3137,6 +3137,7 @@ var I18N = {
         "执行": "Execute",
         "批次": "Batch",
         "详情": "Details",
+        "查看连接详情": "View connection details",
         "私钥": "Private Key",
         "分类": "Category",
         "排序": "Sort Order",
