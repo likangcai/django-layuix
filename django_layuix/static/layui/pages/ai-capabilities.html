@@ -7,9 +7,9 @@
     <title>AI 能力 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.105">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.105">
-    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.105">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.106">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.106">
+    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.106">
     <script>
         (function () {
             var mode = 'light';
@@ -77,6 +77,10 @@
         .cap-card__excerpt { display: -webkit-box; margin: 0; overflow: hidden; font-size: 0.8125rem; line-height: 1.6; color: var(--text-secondary); -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
         .cap-card__meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
         .cap-card__footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 10px; border-top: 1px solid var(--card-border); }
+        .cap-card__footer--actions { justify-content: flex-end; padding-top: 0; border-top: 0; }
+        .cap-card__audit { display: flex; flex-wrap: wrap; gap: 4px 12px; padding-top: 10px; border-top: 1px solid var(--card-border); font-size: 0.75rem; line-height: 1.5; color: var(--text-muted); }
+        .cap-card__audit strong { font-weight: 600; color: var(--text-secondary); }
+        .cap-card__audit time { overflow-wrap: anywhere; }
         .cap-card__endpoint { padding: 10px 12px; background: var(--bg-secondary); border: 1px solid var(--card-border); border-radius: 8px; }
         .cap-card__endpoint-label { display: block; margin-bottom: 4px; font-size: 0.72rem; color: var(--text-muted); }
         .cap-card__endpoint code { display: block; font-size: 0.8125rem; color: var(--text-primary); overflow-wrap: anywhere; }
@@ -505,8 +509,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.105"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.105"></script>
+<script src="/static/layui/js/common.js?v=3.1.106"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.106"></script>
 <script>
 I18N.getLang();
 document.documentElement.setAttribute('data-title-key', 'aiCapabilities.title');
@@ -743,6 +747,12 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[char]));
     const compactText = (value) => String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
+    const formatCapabilityTime = (value) => {
+        const text = compactText(value);
+        if (!text) return '';
+        const match = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/.exec(text);
+        return match ? `${match[1]}-${match[2]}-${match[3]} ${match[4]}:${match[5]}` : text;
+    };
     const excerpt = (value, max = SUMMARY_LIMIT) => {
         const text = compactText(value);
         if (!text) return '—';
@@ -952,6 +962,8 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
             const category = inferSkillCategory(row);
             const description = row.description || '（无技能描述）';
             const fileCount = skillFileCount(row);
+            const creator = compactText(row.creator) || '未记录创建人';
+            const createTime = formatCapabilityTime(row.create_time) || '未记录创建时间';
             return `<article class="cap-card cap-card--interactive" role="listitem" tabindex="0" data-skill-detail="${index}" aria-label="查看 ${escapeCapabilityHtml(row.name)} 详情">
                 <header class="cap-card__head">
                     <div class="cap-card__title">
@@ -969,8 +981,11 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
                         ${skillTags(row)}
                     </div>
                 </div>
-                <footer class="cap-card__footer">
-                    <span class="cap-tag cap-tag--muted" title="创建人与创建时间">${escapeCapabilityHtml(compactText(row.creator) || '未记录创建人')} · ${escapeCapabilityHtml(row.create_time || '')}</span>
+                <div class="cap-card__audit">
+                    <span>创建人 <strong data-i18n-ignore title="${escapeCapabilityHtml(creator)}">${escapeCapabilityHtml(creator)}</strong></span>
+                    <span>创建时间 <time data-i18n-ignore datetime="${escapeCapabilityHtml(compactText(row.create_time))}" title="${escapeCapabilityHtml(compactText(row.create_time))}">${escapeCapabilityHtml(createTime)}</time></span>
+                </div>
+                <footer class="cap-card__footer cap-card__footer--actions">
                     <div class="cap-card__actions">
                         <button type="button" class="layui-btn layui-btn-xs layui-btn-normal" data-detail="${index}" data-permission="ai_config:view" title="查看 SKILL.md 正文与包内文件">详情</button>
                         <button type="button" class="layui-btn layui-btn-xs" data-edit="${index}" data-permission="ai_config:edit" title="编辑技能">编辑</button>
@@ -1353,6 +1368,9 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
             title: `技能详情 - ${escapeCapabilityHtml(row.name || '')}`,
             area: ['520px', '100%'],
             offset: 'r',
+            anim: 'slideLeft',
+            maxHeight: '100vh',
+            shade: 0.1,
             shadeClose: true,
             content: root.outerHTML,
             success: (layero) => {
@@ -1442,7 +1460,7 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
             <section class="cap-detail__section"><span class="cap-detail__label">连接端点（${transport === 'http' ? '服务地址' : '启动命令'}）</span><pre class="cap-detail__pre" data-i18n-ignore>${escapeCapabilityHtml((transport === 'http' ? row.url : row.command) || '未配置')}</pre></section>
             <section class="cap-detail__section"><span class="cap-detail__label">连接配置</span><pre class="cap-detail__pre" data-i18n-ignore>${escapeCapabilityHtml(`标识: ${row.code || ''}\n分类: ${mcpCategory(row)}\n类型: ${mcpType(row)}\n封面: ${mcpCover(row) || '未设置'}\n传输: ${transportTypeLabel(transport)}\n超时: ${row.timeout == null ? 30 : row.timeout} 秒\n请求头: ${row.headers_set ? '已配置' : '未配置'}\n环境变量: ${row.env_set ? '已配置' : '未配置'}`)}</pre></section>
         </section>`;
-        LayuiUI.dialog({ type: 1, title: `MCP 详情 - ${escapeCapabilityHtml(row.name || '')}`, area: ['520px', '100%'], offset: 'r', shadeClose: true, content });
+        LayuiUI.dialog({ type: 1, title: `MCP 详情 - ${escapeCapabilityHtml(row.name || '')}`, area: ['520px', '100%'], offset: 'r', anim: 'slideLeft', maxHeight: '100vh', shade: 0.1, shadeClose: true, content });
     };
     const openCapabilityForm = (resource, row) => {
         const meta = CAPABILITY_META[resource];

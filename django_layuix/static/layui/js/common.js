@@ -1261,13 +1261,17 @@ function openStandardDialog(options) {
                             });
                         }
                     }
-                    var actualHeight = layerEl && typeof layerEl.getBoundingClientRect === 'function'
-                        ? layerEl.getBoundingClientRect().height
-                        : 0;
-                    var top = actualHeight > window.innerHeight - 20
-                        ? 10
-                        : Math.max(10, (window.innerHeight - actualHeight) / 2);
-                    if (layerEl && layerEl.style) layerEl.style.top = top + 'px';
+                    // 左右抽屉由 layer 贴边定位，强制垂直居中会把抽屉推离边缘。
+                    var isEdgeDrawer = config.offset === 'r' || config.offset === 'l';
+                    if (!isEdgeDrawer) {
+                        var actualHeight = layerEl && typeof layerEl.getBoundingClientRect === 'function'
+                            ? layerEl.getBoundingClientRect().height
+                            : 0;
+                        var top = actualHeight > window.innerHeight - 20
+                            ? 10
+                            : Math.max(10, (window.innerHeight - actualHeight) / 2);
+                        if (layerEl && layerEl.style) layerEl.style.top = top + 'px';
+                    }
                 }
                 fitLayer();
                 layero.data('layuixFitLayer', fitLayer);
