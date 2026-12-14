@@ -3123,6 +3123,7 @@ var I18N = {
         "删除": "Delete",
         "启用": "Enable",
         "停用": "Disable",
+        "停用后不参与能力调用": "Disabled entries are not used for capability calls",
         "未知": "Unknown",
         "操作": "Actions",
         "时间": "Time",
