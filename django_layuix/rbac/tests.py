@@ -4685,6 +4685,14 @@ class RuntimeGovernanceTests(TestCase):
         self.assertNotIn('.log-analysis-grid > .pc-panel { display: flex; flex-direction: column; min-height: 0; height: 100%; }', page)
         self.assertIn('<header class="pc-page-head">', page)
         self.assertIn('class="pc-head-copy"', page)
+        self.assertIn(
+            '.log-analysis-toolbar form { display: flex; flex-wrap: nowrap;',
+            page,
+        )
+        self.assertIn(
+            '.log-analysis-toolbar .search-actions { flex: 0 0 auto;',
+            page,
+        )
         css = (root / 'django_layuix/static/layui/css/admin.css').read_text(
             encoding='utf-8-sig'
         )

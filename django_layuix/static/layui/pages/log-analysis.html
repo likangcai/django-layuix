@@ -6,8 +6,8 @@
     <title>{{ t('server.logAnalysis') }}</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.151">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.151">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.152">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.152">
     <script>
         (function() {
             var mode = localStorage.getItem('theme') || 'light';
@@ -26,6 +26,10 @@
             box-sizing: border-box;
         }
         .log-analysis-toolbar { flex: 0 0 auto; margin-bottom: 16px; }
+        .log-analysis-toolbar form { display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; }
+        .log-analysis-toolbar .search-fields { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; }
+        .log-analysis-toolbar .search-actions { flex: 0 0 auto; min-width: 0; margin-left: 0; flex-wrap: nowrap; }
+        .log-analysis-toolbar .layui-btn { flex: 0 0 auto; white-space: nowrap; }
         .log-analysis-grid {
             flex: 0 0 auto;
             height: calc(100vh - 220px);
@@ -150,8 +154,8 @@
 </div>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.151"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.151"></script>
+<script src="/static/layui/js/common.js?v=3.1.152"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.152"></script>
 <script>
 inheritTheme();
 I18N.getLang();
