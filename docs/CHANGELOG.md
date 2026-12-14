@@ -17,6 +17,19 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.114] - 2026-12-14
+
+作者：影子（Yingzi）
+
+### 🔁 Skill 标准包表单
+- 🟠 Skill 新建/编辑表单统一提供「技能包资源」编辑区，可修改 scripts/references/assets 等捆绑文件；不再要求跳转到详情管理
+- 🟠 保存时按表单字段与正文自动生成标准 `SKILL.md`（frontmatter + Markdown 正文），补齐手工技能此前不符合 Agent Skills 标准包的问题；编辑时保留未提交的既有文件
+- 🟠 新增 `/skills/<id>/bundle/` 读取接口用于编辑回显；捆绑文件保存复用路径安全、单文件 2MB/总量 20MB 限制，删除文件仍需 `ai_config:delete`
+- 🟠 表单支持文件与目录上传，二进制资源以 base64 写入捆绑文件清单，并提供资源条目移除入口
+- 🟠 用 layui `code` 模块实时渲染带行号的 `SKILL.md` 预览，表单字段即可视化 YAML 编辑器
+- 🟠 `allowed-tools` 占位文案改为官方的空格分隔写法
+- 🟡 新增标准模板生成、非法路径拒绝、删除权限回归测试；同步版本号与静态缓存参数，版本升至 3.1.114
+
 ## [3.1.113] - 2026-12-14
 
 作者：影子（Yingzi）

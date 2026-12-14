@@ -21,6 +21,7 @@ urlpatterns = [
     path('analyze-log/', views.ai_analyze_log, name='ai_analyze_log'),
     path('skills/import/', views.ai_skill_import, name='ai_skill_import'),
     path('skills/import-directory/', views.ai_skill_import_directory, name='ai_skill_import_directory'),
+    path('skills/<int:pk>/bundle/', views.ai_skill_bundle, name='ai_skill_bundle'),
     path('skills/<int:pk>/file/', views.ai_skill_file, name='ai_skill_file'),
     path('skills/<int:pk>/file/manage/', views.ai_skill_file_manage, name='ai_skill_file_manage'),
     path('mcp-servers/import/', views.ai_mcp_import, name='ai_mcp_import'),

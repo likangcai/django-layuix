@@ -7,9 +7,9 @@
     <title>AI 能力 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.113">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.113">
-    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.113">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.114">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.114">
+    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.114">
     <script>
         (function () {
             var mode = 'light';
@@ -116,11 +116,11 @@
         .cap-form__section-title { margin: 0 0 10px; font-size: 0.8125rem; font-weight: 600; color: var(--text-primary); }
         .cap-form__note { margin: 4px 0 0; color: var(--text-muted); font-size: 0.75rem; line-height: 1.5; }
         .cap-form__static { margin: 0; padding: 9px 0; color: var(--text-secondary); font-size: 0.8125rem; }
-        .cap-form-files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-        .cap-form-files__empty { color: var(--text-muted); font-size: 0.8125rem; }
-        .cap-form-files-actions { margin-top: 10px; }
         .cap-form-status { margin: 4px 0 0; color: var(--text-muted); font-size: 0.75rem; line-height: 1.5; }
-        .cap-form .layui-btn[hidden] { display: none; }
+        .cap-form-files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+        .cap-form-file-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 2px 6px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--bg-secondary); color: var(--text-secondary); font-size: 0.75rem; }
+        .cap-form-file-chip__name { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .cap-form-files__empty { color: var(--text-muted); font-size: 0.8125rem; }
         .cap-form .layui-form-label { width: 110px; padding: 9px 12px 9px 0; }
         .cap-form .layui-input-block { margin-left: 130px; }
         .cap-form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
@@ -316,7 +316,7 @@
 
 <script type="text/html" id="skillFormTpl">
     <form class="layui-form cap-form" lay-filter="skillForm">
-        <div class="cap-form__hint">官方字段来自 SKILL.md：name、description、license、compatibility、metadata、allowed-tools 对应同名声明，prompt 为 SKILL.md 正文；分类、版本、标签已拆为独立字段，config/metadata 仅作兼容回退。标识 code 仍作为平台唯一键。</div>
+        <div class="cap-form__hint">官方字段来自 SKILL.md：name、description、license、compatibility、metadata、allowed-tools 对应同名声明，prompt 为 SKILL.md 正文；保存时按这些字段自动生成标准 SKILL.md，捆绑资源写在下方「技能包资源」。分类、版本、标签已拆为独立字段，config/metadata 仅作兼容回退。标识 code 仍作为平台唯一键。</div>
         <input type="hidden" name="id">
         <div class="cap-form__section">
             <h4 class="cap-form__section-title">官方 SKILL.md 字段</h4>
@@ -342,7 +342,7 @@
             </div>
             <div class="layui-form-item">
                 <label class="layui-form-label">允许工具</label>
-                <div class="layui-input-block"><input name="allowed-tools" class="layui-input" placeholder="例如：Read, Grep, Bash" title="对应 SKILL.md frontmatter.allowed-tools"></div>
+                <div class="layui-input-block"><input name="allowed-tools" class="layui-input" placeholder="例如：Read Grep Bash" title="对应 SKILL.md frontmatter.allowed-tools，空格分隔"></div>
             </div>
             <div class="layui-form-item">
                 <label class="layui-form-label">Metadata JSON</label>
@@ -383,10 +383,26 @@
             </div>
         </div>
         <div class="cap-form__section">
-            <h4 class="cap-form__section-title">技能包文件</h4>
-            <p class="cap-form__note" data-skill-files-summary>新建技能保存后可在详情中管理包文件。</p>
-            <div class="cap-form-files" data-skill-files-list><span class="cap-form-files__empty">暂无包文件</span></div>
-            <div class="cap-form-files-actions"><button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-skill-files-manage hidden>在详情中管理文件</button></div>
+            <h4 class="cap-form__section-title">SKILL.md 预览</h4>
+            <p class="cap-form__note">由上方字段与正文实时生成；保存时按此内容写入标准技能包。</p>
+            <div data-skill-md-preview-host></div>
+        </div>
+        <div class="cap-form__section">
+            <h4 class="cap-form__section-title">技能包资源</h4>
+            <div class="layui-form-item">
+                <label class="layui-form-label">捆绑文件</label>
+                <div class="layui-input-block">
+                    <textarea name="bundle_files" rows="6" class="layui-textarea" placeholder='{"scripts/example.py":{"content":"print(1)","encoding":"text"}}' title="JSON 对象；SKILL.md 由表单字段自动生成，请勿在此填写">{}</textarea>
+                    <p class="cap-form__note">可放置 scripts/、references/、assets/ 等资源；SKILL.md 由上方字段自动生成并同步。单文件不超过 2MB，总量不超过 20MB。</p>
+                    <div class="cap-form-files" data-skill-upload-list><span class="cap-form-files__empty">暂无捆绑资源</span></div>
+                    <div style="margin-top:10px;">
+                        <button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-skill-upload-file>上传文件</button>
+                        <button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-skill-upload-dir>上传目录</button>
+                        <input type="file" multiple hidden data-skill-upload-input>
+                        <input type="file" webkitdirectory directory multiple hidden data-skill-upload-dir-input>
+                    </div>
+                </div>
+            </div>
         </div>
     </form>
 </script>
@@ -531,8 +547,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.113"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.113"></script>
+<script src="/static/layui/js/common.js?v=3.1.114"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.114"></script>
 <script>
 I18N.getLang();
 document.documentElement.setAttribute('data-title-key', 'aiCapabilities.title');
@@ -543,7 +559,7 @@ I18N.applySourceTranslations(document.body);
 I18N.watchSourceTranslations();
 </script>
 <script>
-layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
+layui.use(['form', 'table', 'layer', 'jquery', 'element', 'code'], function () {
     var form = layui.form, table = layui.table, layer = layui.layer, $ = layui.jquery, element = layui.element;
     var configLoaded = false;
     var searchParams = {keyword: ''};
@@ -774,6 +790,47 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
         if (!text) return '';
         const match = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/.exec(text);
         return match ? `${match[1]}-${match[2]}-${match[3]} ${match[4]}:${match[5]}` : text;
+    };
+    const yamlScalar = (value) => {
+        const text = compactText(value);
+        return /^[A-Za-z0-9_./-]+$/.test(text) ? text : JSON.stringify(text);
+    };
+    const buildSkillMdPreviewText = ($layero) => {
+        const field = (name) => String($layero.find(`[name="${name}"]`).val() || '').trim();
+        const lines = [
+            '---',
+            `name: ${yamlScalar(field('code') || field('name'))}`,
+            `description: ${yamlScalar(field('description'))}`
+        ];
+        if (field('license')) lines.push(`license: ${yamlScalar(field('license'))}`);
+        if (field('compatibility')) lines.push(`compatibility: ${yamlScalar(field('compatibility'))}`);
+        let metadata = {};
+        try {
+            const parsed = JSON.parse(field('metadata') || '{}');
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) metadata = parsed;
+        } catch (error) { metadata = {}; }
+        const metadataKeys = Object.keys(metadata);
+        if (metadataKeys.length) {
+            lines.push('metadata:');
+            metadataKeys.forEach((key) => lines.push(`  ${key}: ${yamlScalar(metadata[key])}`));
+        }
+        if (field('allowed-tools')) lines.push(`allowed-tools: ${yamlScalar(field('allowed-tools'))}`);
+        lines.push('---', '');
+        const body = String($layero.find('[name="prompt"]').val() || '').trim();
+        return `${lines.join('\n')}\n${body}${body ? '\n' : ''}`;
+    };
+    const renderSkillMdPreview = ($layero) => {
+        const host = $layero.find('[data-skill-md-preview-host]');
+        if (!host.length) return;
+        host.empty();
+        const $pre = $('<pre class="layui-code"></pre>');
+        const text = buildSkillMdPreviewText($layero);
+        host.append($pre);
+        if (typeof layui.code === 'function') {
+            layui.code({ elem: $pre[0], code: text, title: 'SKILL.md', ln: true, height: '260px' });
+        } else {
+            $pre.text(text);
+        }
     };
     const excerpt = (value, max = SUMMARY_LIMIT) => {
         const text = compactText(value);
@@ -1490,8 +1547,7 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
         const meta = CAPABILITY_META[resource];
         if (!meta) return;
         let saving = false;
-        let formLayer = null;
-        formLayer = LayuiUI.dialog({
+        LayuiUI.dialog({
             title: `${row ? '编辑' : '新建'}${meta.label}`,
             area: meta.area,
             maxHeight: '80vh',
@@ -1523,20 +1579,66 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
                     Object.keys(fields).forEach((key) => {
                         $layero.find(`[name="${key}"]`).val(fields[key]);
                     });
-                    const filePaths = skillFiles(skill);
-                    $layero.find('[data-skill-files-list]').html(filePaths.length
-                        ? filePaths.map((path) => `<span class="cap-tag cap-tag--muted" title="${escapeCapabilityHtml(path)}">${escapeCapabilityHtml(path)}</span>`).join('')
-                        : '<span class="cap-form-files__empty">暂无包文件</span>');
-                    $layero.find('[data-skill-files-summary]').text(filePaths.length
-                        ? `共 ${filePaths.length} 个文件；此处只读，完整管理请打开详情。`
-                        : '新建技能保存后可在详情中管理包文件。');
-                    const manageFiles = $layero.find('[data-skill-files-manage]');
-                    manageFiles.prop('hidden', !row || !row.id);
-                    manageFiles.off('click.capSkillFiles').on('click.capSkillFiles', () => {
-                        if (!row || !row.id) return;
-                        layer.close(formLayer);
-                        openSkillDetail(row);
+                    const bundleField = $layero.find('[name="bundle_files"]');
+                    const bundleList = $layero.find('[data-skill-upload-list]');
+                    const currentBundle = () => {
+                        const parsed = parseRequiredJson(bundleField.val(), '捆绑文件');
+                        return parsed === INVALID_JSON ? {} : parsed;
+                    };
+                    const updateBundleUI = (files) => {
+                        bundleField.val(JSON.stringify(files, null, 2));
+                        const paths = Object.keys(files);
+                        bundleList.html(paths.length
+                            ? paths.map((path) => `<span class="cap-form-file-chip"><span class="cap-form-file-chip__name" title="${escapeCapabilityHtml(path)}">${escapeCapabilityHtml(path)}</span><button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-remove-bundle="${escapeCapabilityHtml(path)}">移除</button></span>`).join('')
+                            : '<span class="cap-form-files__empty">暂无捆绑资源</span>');
+                    };
+                    updateBundleUI({});
+                    if (row && row.id) {
+                        getApiResult(`/admin/api/ai/skills/${encodeURIComponent(row.id)}/bundle/`).then((res) => {
+                            const files = (res && res.data && res.data.files) || {};
+                            updateBundleUI(files);
+                        });
+                    }
+                    bundleList.off('click.capBundleRemove').on('click.capBundleRemove', '[data-remove-bundle]', function () {
+                        const files = currentBundle();
+                        delete files[$(this).attr('data-remove-bundle')];
+                        updateBundleUI(files);
                     });
+                    const uploadBundleFiles = (fileList) => {
+                        let total = Object.values(currentBundle()).reduce((sum, item) => sum + (Number(item && item.size) || 0), 0);
+                        Array.prototype.forEach.call(fileList, (file) => {
+                            const path = file.webkitRelativePath || file.name;
+                            if (file.size > 2 * 1024 * 1024) {
+                                layer.msg(`${path} 超过 2MB`, { icon: 2 });
+                                return;
+                            }
+                            total += file.size;
+                            if (total > 20 * 1024 * 1024) {
+                                layer.msg('捆绑资源总量超过 20MB', { icon: 2 });
+                                return;
+                            }
+                            const reader = new FileReader();
+                            reader.onload = () => {
+                                const files = currentBundle();
+                                files[path] = {
+                                    content: String(reader.result || '').split(',')[1] || '',
+                                    encoding: 'base64', size: file.size
+                                };
+                                updateBundleUI(files);
+                            };
+                            reader.readAsDataURL(file);
+                        });
+                    };
+                    $layero.find('[data-skill-upload-file]').off('click.capBundle').on('click.capBundle', () => $layero.find('[data-skill-upload-input]').trigger('click'));
+                    $layero.find('[data-skill-upload-dir]').off('click.capBundle').on('click.capBundle', () => $layero.find('[data-skill-upload-dir-input]').trigger('click'));
+                    $layero.find('[data-skill-upload-input], [data-skill-upload-dir-input]').off('change.capBundle').on('change.capBundle', function () {
+                        uploadBundleFiles(this.files);
+                        this.value = '';
+                    });
+                    renderSkillMdPreview($layero);
+                    $layero.find('[name="name"], [name="code"], [name="description"], [name="license"], [name="compatibility"], [name="allowed-tools"], [name="metadata"], [name="prompt"]')
+                        .off('input.capSkillPreview change.capSkillPreview')
+                        .on('input.capSkillPreview change.capSkillPreview', () => renderSkillMdPreview($layero));
                 }
                 if (resource === 'mcp-servers') {
                     const mcp = row || {};
@@ -1601,6 +1703,10 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element'], function () {
                     data.prompt = String(data.prompt || '');
                     data.sort = Number(data.sort || 0);
                     if (!Number.isFinite(data.sort)) data.sort = 0;
+                    const bundle = parseRequiredJson(data.bundle_files, '捆绑文件');
+                    if (bundle === INVALID_JSON) return;
+                    data.package_files = bundle;
+                    delete data.bundle_files;
                 }
                 if (resource === 'mcp-servers') {
                     data.transport = normalizeTransport(data.transport);

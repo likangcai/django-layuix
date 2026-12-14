@@ -735,6 +735,70 @@ def _validate_skill_frontmatter(data):
     }
 
 
+def _validate_bundle_files(value):
+    """校验表单提交的可选捆绑资源；SKILL.md 由表单字段统一生成。"""
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError(_('捆绑文件必须是 JSON 对象'))
+    if len(value) > _ZIP_FILE_COUNT_LIMIT:
+        raise ValueError(_('技能包最多包含 %(count)s 个文件') % {'count': _ZIP_FILE_COUNT_LIMIT})
+    files = {}
+    total = 0
+    for path, entry in value.items():
+        if path == 'SKILL.md':
+            raise ValueError(_('SKILL.md 由表单字段自动生成，请勿在捆绑文件中填写'))
+        if not _is_safe_skill_path(path):
+            raise ValueError(_('捆绑文件路径无效：%(path)s') % {'path': path})
+        if not isinstance(entry, dict):
+            raise ValueError(_('捆绑文件 %(path)s 必须是对象') % {'path': path})
+        encoding = str(entry.get('encoding', 'text') or 'text').lower()
+        try:
+            if encoding == 'base64':
+                raw = base64.b64decode(str(entry.get('content', '')), validate=True)
+            elif encoding == 'text':
+                raw = str(entry.get('content', '')).encode('utf-8')
+            else:
+                raise ValueError('unsupported encoding')
+        except (ValueError, TypeError) as exc:
+            raise ValueError(_('捆绑文件 %(path)s 内容无效') % {'path': path}) from exc
+        if len(raw) > _ZIP_FILE_LIMIT:
+            raise ValueError(_('单个捆绑文件不能超过 2MB'))
+        total += len(raw)
+        if total > _ZIP_TOTAL_LIMIT:
+            raise ValueError(_('技能包总大小不能超过 20MB'))
+        files[path] = _encode_skill_file(raw)
+    return files
+
+
+def _build_skill_md_from_form(data):
+    """用表单字段生成标准 Agent Skills 的 SKILL.md（frontmatter + 正文）。"""
+    import yaml
+
+    frontmatter = {
+        'name': str(data.get('code') or data.get('name') or '').strip(),
+        'description': str(data.get('description') or '').strip(),
+    }
+    license_value = str(data.get('license') or '').strip()
+    compatibility = str(data.get('compatibility') or '').strip()
+    allowed_tools = str(data.get('allowed_tools') or '').strip()
+    metadata = data.get('metadata_json')
+    if license_value:
+        frontmatter['license'] = license_value
+    if compatibility:
+        frontmatter['compatibility'] = compatibility
+    if isinstance(metadata, dict) and metadata:
+        frontmatter['metadata'] = {str(key): str(value) for key, value in metadata.items()}
+    if allowed_tools:
+        frontmatter['allowed-tools'] = allowed_tools
+    _validate_skill_frontmatter(frontmatter)
+    body = str(data.get('prompt') or '').strip()
+    frontmatter_text = yaml.safe_dump(
+        frontmatter, allow_unicode=True, sort_keys=False, default_flow_style=False
+    ).rstrip('\n')
+    return '---\n%s\n---\n\n%s%s' % (frontmatter_text, body, '\n' if body else '')
+
+
 def _parse_skill_markdown(text):
     import yaml
 
@@ -1046,6 +1110,19 @@ def ai_skill_import_directory(request):
 
 @csrf_exempt
 @api_login_required
+@api_permission_required('ai_config:view')
+def ai_skill_bundle(request, pk):
+    """GET /api/ai/skills/<id>/bundle/ - 返回不含 SKILL.md 的可编辑捆绑文件。"""
+    skill = SkillDefinition.objects.filter(pk=pk).first()
+    if skill is None:
+        return error_response(_('技能不存在'), 404)
+    files = skill.package_files if isinstance(skill.package_files, dict) else {}
+    bundle = {path: entry for path, entry in files.items() if path != 'SKILL.md'}
+    return success_response({'files': bundle})
+
+
+@csrf_exempt
+@api_login_required
 def ai_skill_file_manage(request, pk):
     """POST/DELETE /api/ai/skills/<id>/file/manage/ - 新增或删除包内文件。"""
     skill = SkillDefinition.objects.filter(pk=pk).first()
@@ -1201,7 +1278,8 @@ def ai_resource_save(request, resource):
     fields = {'name', 'code', 'description', 'is_active'}
     if model is SkillDefinition:
         fields |= {'prompt', 'config', 'sort', 'category', 'version', 'tags',
-                   'license', 'compatibility', 'metadata_json', 'allowed_tools'}
+                   'license', 'compatibility', 'metadata_json', 'allowed_tools',
+                   'package_files'}
     elif model is MCPServer:
         fields |= {'transport', 'category', 'type', 'cover', 'tools',
                    'command', 'url', 'headers', 'env', 'timeout'}
@@ -1214,6 +1292,10 @@ def ai_resource_save(request, resource):
                 return error_response(_('metadata_json 必须是对象'), 400)
             if 'tags' in data:
                 data['tags'] = _as_display_list(data['tags'], label=_('tags'))
+            # 表单字段是标准 SKILL.md 的唯一来源，保存时同步生成。
+            skill_md_text = _build_skill_md_from_form(data)
+            bundle_submitted = 'package_files' in data
+            submitted_bundle = _validate_bundle_files(data.pop('package_files')) if bundle_submitted else {}
             # 仅新建标记为 manual；编辑已导入技能不得抹掉真实来源。
             if not pk:
                 data['source'] = 'manual'
@@ -1226,14 +1308,36 @@ def ai_resource_save(request, resource):
         obj = model.objects.filter(pk=pk).first()
         if not obj:
             return error_response(_('资源不存在'), 404)
-        if model is SkillDefinition and not (getattr(obj, 'source', '') or ''):
-            obj.source = 'manual'
+        if model is SkillDefinition:
+            if not (getattr(obj, 'source', '') or ''):
+                obj.source = 'manual'
+            existing_files = getattr(obj, 'package_files', {})
+            existing_files = existing_files if isinstance(existing_files, dict) else {}
+            if bundle_submitted:
+                removed_paths = set(existing_files) - set(submitted_bundle) - {'SKILL.md'}
+                if removed_paths and not has_permission(request.user, 'ai_config:delete', request):
+                    return error_response(_('无权限'), 403)
+                skill_files = dict(submitted_bundle)
+            else:
+                skill_files = dict(existing_files)
+            skill_md_raw = skill_md_text.encode('utf-8')
+            skill_files['SKILL.md'] = {
+                'content': skill_md_text, 'encoding': 'text', 'size': len(skill_md_raw)
+            }
+            data['package_files'] = skill_files
         for k, v in data.items():
             setattr(obj, k, v)
         obj.save()
     else:
-        if model is SkillDefinition and not data.get('creator'):
-            data['creator'] = str(getattr(request.user, 'username', '') or '')[:100]
+        if model is SkillDefinition:
+            skill_files = dict(submitted_bundle)
+            skill_md_raw = skill_md_text.encode('utf-8')
+            skill_files['SKILL.md'] = {
+                'content': skill_md_text, 'encoding': 'text', 'size': len(skill_md_raw)
+            }
+            data['package_files'] = skill_files
+            if not data.get('creator'):
+                data['creator'] = str(getattr(request.user, 'username', '') or '')[:100]
         obj = model.objects.create(**data)
     return success_response({'id': obj.pk}, msg=_('保存成功'))
 

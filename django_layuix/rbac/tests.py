@@ -13163,6 +13163,84 @@ metadata:
         legacy.refresh_from_db()
         self.assertEqual(legacy.source, 'manual')
 
+    def test_skill_save_generates_standard_skill_md_and_validates_bundle(self):
+        from django_layuix.ai.views import _parse_skill_markdown
+
+        payload = {
+            'name': '标准技能', 'code': 'standard-skill',
+            'description': '验证标准模板生成', 'prompt': '# 正文\n按步骤执行。',
+            'license': 'MIT', 'compatibility': 'Django 5.2',
+            'metadata_json': {'owner': 'ops'},
+            'allowed_tools': 'Read Grep Bash',
+            'package_files': {
+                'scripts/demo.py': {'content': 'print(1)', 'encoding': 'text'},
+            },
+        }
+        saved = self.client.post(
+            '/admin/api/ai/skills/save/',
+            json.dumps(payload), content_type='application/json',
+        )
+        self.assertEqual(saved.status_code, 200, saved.content)
+        skill = self.skill_model.objects.get(pk=saved.json()['data']['id'])
+        self.assertIn('SKILL.md', skill.package_files)
+        self.assertIn('scripts/demo.py', skill.package_files)
+        parsed = _parse_skill_markdown(skill.package_files['SKILL.md']['content'])
+        self.assertEqual(parsed['name'], 'standard-skill')
+        self.assertEqual(parsed['description'], '验证标准模板生成')
+        self.assertEqual(parsed['license'], 'MIT')
+        self.assertEqual(parsed['metadata'], {'owner': 'ops'})
+        self.assertEqual(parsed['allowed_tools'], 'Read Grep Bash')
+        self.assertIn('按步骤执行。', parsed['body'])
+
+        bundle_response = self.client.get(
+            '/admin/api/ai/skills/%s/bundle/' % skill.pk
+        )
+        self.assertEqual(bundle_response.status_code, 200, bundle_response.content)
+        bundle_files = bundle_response.json()['data']['files']
+        self.assertIn('scripts/demo.py', bundle_files)
+        self.assertNotIn('SKILL.md', bundle_files)
+
+        invalid = self.client.post(
+            '/admin/api/ai/skills/save/',
+            json.dumps({
+                'name': '非法路径', 'code': 'bad-path-skill',
+                'description': '路径穿越应被拒绝', 'prompt': '# 正文',
+                'package_files': {'../evil.txt': {'content': 'x', 'encoding': 'text'}},
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(invalid.status_code, 400, invalid.content)
+        self.assertFalse(self.skill_model.objects.filter(code='bad-path-skill').exists())
+
+    def test_skill_bundle_removal_requires_delete_permission(self):
+        skill = self.skill_model.objects.create(
+            name='权限技能', code='permission-skill', description='权限验证',
+            prompt='# 正文',
+            package_files={'scripts/keep.py': {'content': 'print(1)', 'encoding': 'text', 'size': 8}},
+        )
+        edit_role = Role.objects.create(name='AI仅编辑角色', code='ai-edit-only')
+        for code in ('ai_config:view', 'ai_config:add', 'ai_config:edit'):
+            menu = Menu.objects.create(name=code + '-edit-only', permission=code, menu_type=2)
+            edit_role.menus.add(menu)
+        editor = get_user_model().objects.create_user(
+            username='skill-editor', password='pass12345'
+        )
+        editor.roles.add(edit_role)
+        force_login_with_token(self.client, editor)
+
+        response = self.client.post(
+            '/admin/api/ai/skills/save/',
+            json.dumps({
+                'id': skill.pk, 'name': skill.name, 'code': skill.code,
+                'description': skill.description, 'prompt': skill.prompt,
+                'package_files': {},
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 403, response.content)
+        skill.refresh_from_db()
+        self.assertIn('scripts/keep.py', skill.package_files)
+
     def test_skill_url_import_sets_market_fields(self):
         package = io.BytesIO(self._zip_bytes({
             'market-demo/SKILL.md': self.SKILL_MD,
@@ -13770,8 +13848,12 @@ class AiCapabilitiesStyleTests(SimpleTestCase):
         source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
                   / 'ai-capabilities.html').read_text(encoding='utf-8')
         for token in (
-            'data-skill-files-list',
-            'data-skill-files-manage',
+            'name="bundle_files"',
+            '/bundle/`',
+            'data-skill-upload-file',
+            'data-skill-upload-dir',
+            'data-skill-md-preview-host',
+            "'element', 'code'",
             "createDetailTextField('配置 JSON', formatJsonForDetail(row.config))",
             "createDetailTextField('排序', row.sort == null ? 0 : row.sort)",
             'data-mcp-headers-status',
