@@ -151,7 +151,7 @@ MCP 在既有 `transport`、`command`、`url`、`headers`、`env`、`timeout` �
 
 - `ai_skill_definition`、`ai_mcp_server`：`code` 唯一、启用状态索引、JSON 配置字段；3.1.64 起 `ai_skill_definition` 通过 `django_layuix_ai.0006_skill_package_fields` 新增官方 frontmatter 字段、`package_files` 与 `source`；3.1.65 起 `django_layuix_ai.0007_skill_mcp_market_fields` 新增 Skill 的 `category` / `version` / `tags` / `creator` 与 MCP 的 `category` / `type` / `cover` / `tools`，并从旧 `config` 回填字段
 - `ops_monitor_platform`：`code` 唯一、`(is_active,category)` 组合索引、记录最近检查结果
-- 拆 App 本身未新增数据表：AI 物理表沿用原名，ops 迁移中的 DeleteModel 与 ai 迁移的 CreateModel 均为 state-only，不执行 DDL；3.1.62 起 `ai.0005_delete_prompt_template` 同样以 state-only 方式移除 `PromptTemplate` 模型状态，物理表 `ai_prompt_template` 保留但不执行 DDL；3.1.64 的 `0006_skill_package_fields` 与 3.1.65 的 `0007_skill_mcp_market_fields` 均为递增迁移
+- 拆 App 本身未新增数据表：AI 物理表沿用原名，ops 迁移中的 DeleteModel 与 ai 迁移的 CreateModel 均为 state-only，不执行 DDL；3.1.62 起 `ai.0005_delete_prompt_template` 同样以 state-only 方式移除 `PromptTemplate` 模型状态，物理表 `ai_prompt_template` 保留但不执行 DDL；3.1.64 的 `0006_skill_package_fields`、3.1.65 的 `0007_skill_mcp_market_fields` 与 3.1.159 的 `0008_aimodelconfig_max_tokens` 均为递增迁移
 
 ## 7. 运维凭据加密（2.4.99+）
 

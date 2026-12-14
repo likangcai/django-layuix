@@ -2532,6 +2532,11 @@ class RbacFinalAuditTests(TestCase):
             with self.subTest(name=name):
                 self.assertIn('LAYUIX_AI_LOG_ANALYSIS_PROMPT', text)
                 self.assertIn('模型配置中的 max_tokens 优先', text)
+        ops_doc = (root / 'docs' / 'OPS_AI_INTEGRATION.md').read_text(encoding='utf-8')
+        self.assertIn('0008_aimodelconfig_max_tokens', ops_doc)
+        scripts_doc = (root / 'scripts' / 'README.md').read_text(encoding='utf-8')
+        self.assertIn('0008', scripts_doc)
+        self.assertIn('python manage.py migrate', scripts_doc)
 
     def test_ops_crypto_config_error_returns_readable_message(self):
         import os
@@ -4721,6 +4726,9 @@ class RuntimeGovernanceTests(TestCase):
             'id="analysisSkillSelect"',
             'function loadAnalysisSkills()',
             "skill_id: $('#analysisSkillSelect').val() || undefined",
+            'aria-live="polite"',
+            "attr('aria-busy', 'true')",
+            '@media (max-width: 1100px)',
         ):
             with self.subTest(token=token):
                 self.assertIn(token, page)
@@ -11834,6 +11842,61 @@ class OpsFullReviewFixTests(TestCase):
         system_prompt = client.chat.completions.create.call_args.kwargs['messages'][0]['content']
         self.assertIn('重点检查暴力破解与异常登录来源', system_prompt)
 
+    def test_ai_analyze_log_rejects_invalid_skill_id(self):
+        import json as json_module
+
+        from django_layuix.ai.views import ai_analyze_log
+
+        admin = get_user_model().objects.create_superuser(
+            'ops-ai-badskill-admin', 'ops-ai-badskill@example.com', 'pass12345'
+        )
+        request = RequestFactory().post(
+            '/admin/api/ai/analyze-log/',
+            json_module.dumps({'content': 'ERROR failed', 'skill_id': 'not-a-number'}),
+            content_type='application/json',
+        )
+        request.user = admin
+        response = ai_analyze_log(request)
+        self.assertEqual(response.status_code, 400)
+        payload = json_module.loads(response.content.decode('utf-8'))
+        self.assertEqual(payload['msg'], '分析技能ID无效')
+
+    def test_ai_analyze_log_clamps_invalid_model_max_tokens(self):
+        import json as json_module
+        from types import SimpleNamespace
+
+        from django_layuix.ai.views import ai_analyze_log
+
+        admin = get_user_model().objects.create_superuser(
+            'ops-ai-maxtokens-admin', 'ops-ai-maxtokens@example.com', 'pass12345'
+        )
+        request = RequestFactory().post(
+            '/admin/api/ai/analyze-log/',
+            json_module.dumps({'content': 'ERROR failed'}),
+            content_type='application/json',
+        )
+        request.user = admin
+        config = {
+            'api_key': 'test-key', 'base_url': '', 'model': 'test-model',
+            'max_tokens': 999999,
+        }
+        choice = SimpleNamespace(
+            message=SimpleNamespace(content='分析结果'), finish_reason='stop',
+        )
+        client = SimpleNamespace(
+            chat=SimpleNamespace(
+                completions=SimpleNamespace(
+                    create=mock.Mock(return_value=SimpleNamespace(choices=[choice]))
+                )
+            )
+        )
+        with mock.patch(
+            'django_layuix.ai.views._get_default_ai_config', return_value=config
+        ), mock.patch('openai.OpenAI', return_value=client):
+            response = ai_analyze_log(request)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(client.chat.completions.create.call_args.kwargs['max_tokens'], 8000)
+
     def test_scheduled_command_list_returns_full_long_command(self):
         from django_layuix.ops.models import ScheduledCommand
 
@@ -13131,6 +13194,30 @@ class FinalHardeningRegressionTests(TestCase):
         self.assertEqual(other.api_key, 'sk-other-original')
         self.assertEqual(other.model, 'other-model')
         self.assertEqual(other.base_url, 'https://other.example.com/v1')
+
+    def test_ai_config_update_preserves_max_tokens_when_omitted(self):
+        from django_layuix.ai.models import AIModelConfig
+
+        target = AIModelConfig.objects.create(
+            name='target-config', provider='custom', model='old-model',
+            api_key='sk-target-original', base_url='https://old.example.com/v1',
+            max_tokens=4096,
+        )
+        admin = self._create_admin('ai-keep-tokens-admin')
+        force_login_with_token(self.client, admin)
+        public_info = (None, None, None, '', ('93.184.216.34', 443))
+        with mock.patch(
+            'django_layuix.ai.views.socket.getaddrinfo',
+            return_value=[public_info],
+        ):
+            response = self.client.post('/admin/api/ai/config/save/', {
+                'id': target.pk, 'name': 'target-updated', 'provider': 'custom',
+                'model': 'new-model', 'api_key': 'sk-target-new',
+                'base_url': 'https://new.example.com/v1',
+            }, content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        target.refresh_from_db()
+        self.assertEqual(target.max_tokens, 4096)
 
     def test_ai_config_list_never_exposes_plaintext_api_key(self):
         from django_layuix.ai.models import AIModelConfig

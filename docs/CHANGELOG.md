@@ -17,6 +17,18 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.161] - 2026-12-14
+
+作者：影子（Yingzi）
+
+### 🔍 三技能联合审查修复
+- 🟠 `skill_id` 非数字时返回 400，不再因 ORM 主键类型转换异常变成 500
+- 🟠 旧客户端更新模型配置但未提交 `max_tokens` 时保留原值，避免静默重置为 8000
+- 🟠 运行时再次钳制模型配置中的输出上限，异常值回退全局配置或代码默认 8000
+- 🟠 AI 分析结果区增加 `aria-live` / `aria-busy`，窄屏下工具栏允许换行，避免溢出
+- 🟠 补充 `0008` 迁移说明与 `migrate` 命令到运维文档和脚本说明
+- 🟡 新增非法 Skill ID、旧客户端兼容、输出上限钳制与无障碍契约测试；版本升至 3.1.161
+
 ## [3.1.160] - 2026-12-14
 
 作者：影子（Yingzi）

@@ -12,10 +12,11 @@
 
 ```bash
 python scripts/verify_package.py
-python scripts/verify_package.py --tag v3.1.160
+python scripts/verify_package.py --tag v3.1.161
 ```
 
 - `verify_package.py` 优先使用 `uv build`，未安装 `uv` 时回退到 `python -m build`；构建产物写入 `dist/`。
+- 3.1.159 起 AI 模型配置新增 `max_tokens` 字段（迁移 `django_layuix_ai.0008`）；升级后需在目标环境执行 `python manage.py migrate`。打包预检只校验版本与关键文件，不执行数据库迁移。
 - 已安装用户可使用管理命令加载种子：
 
 ```bash

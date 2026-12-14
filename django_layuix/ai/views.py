@@ -188,6 +188,21 @@ def _save_or_error(configs):
     return None
 
 
+AI_MAX_OUTPUT_TOKENS = 128000
+
+
+def _resolve_analysis_max_tokens(config):
+    """日志分析输出上限：模型配置优先，异常值回退全局配置并再次钳制。"""
+    try:
+        configured = int(config.get('max_tokens') or 0)
+    except (TypeError, ValueError):
+        configured = 0
+    if 1 <= configured <= AI_MAX_OUTPUT_TOKENS:
+        return configured
+    fallback = get_int_setting('LAYUIX_AI_ANALYSIS_MAX_TOKENS', 8000, minimum=1)
+    return min(max(1, fallback), AI_MAX_OUTPUT_TOKENS)
+
+
 def _get_default_ai_config():
     """Get the default (active) AI config for use in AI analysis.
     优先使用数据库中的默认配置，回退到 settings.py
@@ -328,15 +343,19 @@ def ai_config_save(request):
     model = str(body.get('model') or '').strip()
     is_default = bool(body.get('is_default', False))
     raw_max_tokens = body.get('max_tokens')
-    try:
-        max_tokens = 8000 if raw_max_tokens in (None, '') else int(raw_max_tokens)
-    except (TypeError, ValueError):
-        return error_response(_('最大输出Token无效'), 400)
+    max_tokens = None
+    if raw_max_tokens not in (None, ''):
+        try:
+            max_tokens = int(raw_max_tokens)
+        except (TypeError, ValueError):
+            return error_response(_('最大输出Token无效'), 400)
+        if not 1 <= max_tokens <= AI_MAX_OUTPUT_TOKENS:
+            return error_response(
+                _('最大输出Token需在 1 到 %(max)s 之间') % {'max': AI_MAX_OUTPUT_TOKENS}, 400
+            )
 
     if not model:
         return error_response(_('模型名称不能为空'), 400)
-    if not 1 <= max_tokens <= 128000:
-        return error_response(_('最大输出Token需在 1 到 128000 之间'), 400)
     try:
         base_url = _validate_ai_base_url(body.get('base_url'))
     except ValueError as exc:
@@ -348,13 +367,15 @@ def ai_config_save(request):
         'provider': provider,
         'base_url': base_url,
         'model': model,
-        'max_tokens': max_tokens,
     }
     if config_id:
         if not config_id.isdigit():
             return error_response(_('配置不存在'), 404)
-        if AIModelConfig.objects.filter(pk=config_id).first() is None:
+        existing = AIModelConfig.objects.filter(pk=config_id).first()
+        if existing is None:
             return error_response(_('配置不存在'), 404)
+        # 旧客户端不提交 max_tokens 时保留原值，避免更新模型名等操作意外重置上限。
+        entry['max_tokens'] = max_tokens if max_tokens is not None else existing.max_tokens
         if not api_key:
             return error_response(_('API Key 不能为空'), 400)
         # api_key 为掩码时不写入该字段，数据库原密钥保持不变
@@ -367,6 +388,7 @@ def ai_config_save(request):
         if not api_key or '****' in api_key:
             return error_response(_('API Key 不能为空'), 400)
         entry['api_key'] = api_key
+        entry['max_tokens'] = max_tokens if max_tokens is not None else 8000
         # 第一条配置自动成为默认配置
         if is_default or not AIModelConfig.objects.exists():
             entry['is_default'] = True
@@ -1502,6 +1524,11 @@ def ai_analyze_log(request):
     server_name = body.get('server_name', '')
     log_path = body.get('log_path', '')
     skill_id = body.get('skill_id')
+    if skill_id not in (None, ''):
+        try:
+            skill_id = int(skill_id)
+        except (TypeError, ValueError):
+            return error_response(_('分析技能ID无效'), 400)
 
     if not log_content:
         return error_response(_('日志内容不能为空'), 400)
@@ -1553,11 +1580,7 @@ def ai_analyze_log(request):
                 {"role": "user", "content": user_prompt},
             ],
             temperature=_float_setting('LAYUIX_AI_ANALYSIS_TEMPERATURE', 0.3, maximum=1.0),
-            max_tokens=int(
-                config.get('max_tokens') or get_int_setting(
-                    'LAYUIX_AI_ANALYSIS_MAX_TOKENS', 8000, minimum=1
-                )
-            ),
+            max_tokens=_resolve_analysis_max_tokens(config),
         )
         choice = response.choices[0]
         analysis = choice.message.content
