@@ -14250,6 +14250,11 @@ class TokenUsageAndFilterTests(TestCase):
         root = Path(__file__).resolve().parents[2]
         source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
                   / 'token.html').read_text(encoding='utf-8')
+        i18n = (root / 'django_layuix' / 'static' / 'layui' / 'js' / 'i18n.js').read_text(
+            encoding='utf-8'
+        )
+        self.assertIn("'token.searchPlaceholder': '搜索关键字'", i18n)
+        self.assertIn("'token.searchPlaceholder': 'Search keyword'", i18n)
         self.assertIn('flex: 0 0 110px; width: 110px; min-width: 110px;', source)
         self.assertIn('min-width: 160px;', source)
         self.assertNotIn('min-width: 220px;', source)
