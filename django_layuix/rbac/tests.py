@@ -8652,6 +8652,7 @@ class OAuth2AdminTests(TestCase):
             encoding='utf-8'
         )
         for token in (
+            'class="oauth2-form layui-form"',
             '.oauth2-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr))',
             'oauth2-field--full',
             'justify-content: flex-end',
@@ -8748,6 +8749,7 @@ class FrontendVisibilityTests(SimpleTestCase):
         """租户页与 OAuth2 使用同一套设计 token、Layui 开关和全量列表契约。"""
         page = self._read(self.pages_dir / 'tenant-settings.html')
         for token in (
+            'class="tenant-form layui-form"',
             '<title data-i18n="tenantSettings.title">',
             'grid-template-columns: repeat(2, minmax(0, 1fr))',
             'tenant-field--full',

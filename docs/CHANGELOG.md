@@ -17,6 +17,15 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.137] - 2026-12-14
+
+作者：影子（Yingzi）
+
+### 🐛 Layui 开关渲染
+- 🟠 OAuth2 与租户表单补 `layui-form` 容器类，`form.render('checkbox')` 才能把 `lay-skin="switch"` 渲染成全局开关
+- 🟠 修复状态字段显示为原生勾选框而非“启用/停用”开关的问题
+- 🟡 扩展两个页面表单容器契约测试；同步版本号与静态缓存参数，版本升至 3.1.137
+
 ## [3.1.136] - 2026-12-14
 
 作者：影子（Yingzi）
