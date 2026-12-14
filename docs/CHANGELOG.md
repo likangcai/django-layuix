@@ -17,6 +17,16 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.122] - 2026-12-14
+
+作者：影子（Yingzi）
+
+### 🎨 OAuth2 管理页统一
+- 🟠 表单改为两列栅格、长资源字段跨列，按钮组右对齐；公共客户端与启用状态改用统一开关样式
+- 🟠 间距、圆角、阴影统一使用设计 token，断点改为全局 900/768px；清理死 CSS 与重复的 sr-only 实现
+- 🟠 修复设备码表格「操作」列错误显示「未知」；客户端/令牌/设备列表按最大页大小加载并显示总数
+- 🟡 新增 OAuth2 布局与全量列表契约测试；同步版本号与静态缓存参数，版本升至 3.1.122
+
 ## [3.1.121] - 2026-12-14
 
 作者：影子（Yingzi）

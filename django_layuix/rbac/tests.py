@@ -8610,6 +8610,29 @@ class OAuth2AdminTests(TestCase):
         self.assertIn('name="is_public"', page)
         self.assertNotIn('window.alert', page)
 
+    def test_oauth2_layout_uses_global_tokens_and_full_list(self):
+        root = Path(__file__).resolve().parents[2]
+        page = (root / 'django_layuix/static/layui/pages/oauth2-settings.html').read_text(
+            encoding='utf-8'
+        )
+        for token in (
+            '.oauth2-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr))',
+            'oauth2-field--full',
+            'justify-content: flex-end',
+            'var(--space-6)',
+            'var(--card-shadow)',
+            '.oauth2-switch input[type="checkbox"]:checked',
+            'LIST_QUERY',
+            'id="oauth2ClientsCount"',
+            'id="oauth2TokensCount"',
+            'id="oauth2DevicesCount"',
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, page)
+        self.assertNotIn('class="oauth2-sr-only"', page)
+        self.assertNotIn('class="oauth2-header"', page)
+        self.assertNotIn('oauth2-badge is-unknown', page)
+
 
 class FrontendVisibilityTests(SimpleTestCase):
     """验证后端已实现的多租户与批量任务功能在前端具备可见入口。"""
