@@ -8755,6 +8755,7 @@ class OAuth2AdminTests(TestCase):
             'id="oauth2DevicesCount"',
             'class="oauth2-field oauth2-field--switch"',
             '.oauth2-field--switch { display: flex; align-items: center;',
+            '.oauth2-field--switch label { flex: 0 0 auto; }',
         ):
             with self.subTest(token=token):
                 self.assertIn(token, page)
