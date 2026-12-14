@@ -106,7 +106,7 @@ var I18N = {
             'login.disabled': '用户已被禁用',
 
             // 顶部导航
-            'header.home': '首页',
+            'header.home': '仪表盘',
             'header.toggleSidebar': '收起/展开',
             'header.toggleTheme': '浅色/深色/高对比度',
             'header.viewSite': '访问前台',
@@ -1545,7 +1545,7 @@ var I18N = {
             'login.disabled': 'User account is disabled',
 
             // 顶部导航
-            'header.home': 'Home',
+            'header.home': 'Dashboard',
             'header.toggleSidebar': 'Toggle Sidebar',
             'header.toggleTheme': 'Light/Dark/High Contrast',
             'header.viewSite': 'View Site',

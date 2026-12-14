@@ -392,12 +392,12 @@
             }
             var groupId = 'menu-group-' + menu.id;
             var html = '<div class="menu-group has-children" data-menu-id="' + menu.id + '">';
-            html += '<div class="menu-group-title" role="button" tabindex="0" aria-expanded="true" aria-controls="' + groupId + '">';
+            html += '<div class="menu-group-title collapsed" role="button" tabindex="0" aria-expanded="false" aria-controls="' + groupId + '">';
             html += '<i class="layui-icon ' + escapeAttr(icon) + ' menu-dir-icon"></i>';
             html += '<span class="menu-group-name">' + escapeHtml(name) + '</span>';
             html += '<span class="menu-arrow" aria-hidden="true"></span>';
             html += '</div>';
-            html += '<div class="sub-menu open" id="' + groupId + '">';
+            html += '<div class="sub-menu" id="' + groupId + '">';
             children.forEach(function(child) {
                 // 检查子菜单的可见性
                 if (child.visible === false) return;

@@ -12776,6 +12776,25 @@ class FinalHardeningRegressionTests(TestCase):
         self.assertIn('from .security import', ops_views_source)
         self.assertLess(len(ops_views_source.splitlines()), 120)
 
+    def test_sidebar_groups_start_collapsed_and_home_tab_matches_menu(self):
+        package = Path(__file__).resolve().parents[1]
+        index = (package / 'templates' / 'admin' / 'index.html').read_text(
+            encoding='utf-8'
+        )
+        sidebar = (package / 'templatetags' / 'sidebar_menu.py').read_text(
+            encoding='utf-8'
+        )
+        i18n = (package / 'static' / 'layui' / 'js' / 'i18n.js').read_text(
+            encoding='utf-8'
+        )
+        self.assertIn('class="menu-group-title collapsed"', index)
+        self.assertIn('aria-expanded="false"', index)
+        self.assertIn('<div class="sub-menu" id=', index)
+        self.assertIn('div class="menu-group-title collapsed"', sidebar)
+        self.assertIn('div class="sub-menu"', sidebar)
+        self.assertIn("'header.home': '仪表盘'", i18n)
+        self.assertIn("'header.home': 'Dashboard'", i18n)
+
 
 class OpsWorkbenchToolbarTests(TestCase):
     """统一运维工作台工具栏回归。"""

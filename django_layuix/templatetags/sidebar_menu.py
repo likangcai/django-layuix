@@ -91,12 +91,12 @@ def _render_dir(item, name, children, lang, current_path=""):
     child_html = _render_tree(children, lang, current_path) if children else ""
     return (
         _LT + 'div class="menu-group has-children" data-menu-id="%s"' + _GT +
-        _LT + 'div class="menu-group-title"' + _GT +
+        _LT + 'div class="menu-group-title collapsed"' + _GT +
         _LT + 'i class="layui-icon %s menu-dir-icon"' + _GT + _LT + '/i' + _GT +
         _LT + 'i class="menu-arrow"' + _GT + _LT + '/i' + _GT +
         _LT + 'span' + _GT + '%s' + _LT + '/span' + _GT +
         _LT + '/div' + _GT +
-        _LT + 'div class="sub-menu open"' + _GT + '%s' + _LT + '/div' + _GT +
+        _LT + 'div class="sub-menu"' + _GT + '%s' + _LT + '/div' + _GT +
         _LT + '/div' + _GT
     ) % (str(item["id"]), _ea(icon), _e(name), child_html)
 
