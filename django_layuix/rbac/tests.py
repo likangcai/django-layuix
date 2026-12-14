@@ -8804,6 +8804,10 @@ class FrontendVisibilityTests(SimpleTestCase):
             '.tenant-field--switch { display: flex; align-items: center;',
             '<dt data-i18n="tenantSettings.statusLabel">',
             'isTrue(payload.tenant.status)',
+            'id="tenantFeatureEnabledValue"',
+            "t('tenantSettings.featureEnabled')",
+            "t('tenantSettings.featureHint')",
+            'isTrue(payload.enabled)',
         ):
             with self.subTest(token=token):
                 self.assertIn(token, page)
