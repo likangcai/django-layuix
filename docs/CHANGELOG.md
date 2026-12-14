@@ -17,6 +17,16 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.131] - 2026-12-14
+
+作者：影子（Yingzi）
+
+### 🎨 租户管理页全局统一
+- 🟠 状态字段改用全局 Layui 开关，补 `lay-text`、`data-hint` 与回填/重置后的 `form.render` 重绘
+- 🟠 表单改两列栅格、按钮右对齐、长字段跨列；间距、圆角、阴影统一设计 token；清理死 CSS 与重复 `sr-only`
+- 🟠 列表按最大页大小加载并显示总数，表格最小高度使用 `var(--table-min-height)`，空态垂直居中；断点对齐 900/768
+- 🟡 新增租户页全局样式契约测试；同步版本号与静态缓存参数，版本升至 3.1.131
+
 ## [3.1.130] - 2026-12-14
 
 作者：影子（Yingzi）

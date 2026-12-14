@@ -4,67 +4,62 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title></title>
+    <title data-i18n="tenantSettings.title"></title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.130">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.130">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.131">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.131">
     <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=3.1.130"></script>
-    <script src="/static/layui/js/i18n.js?v=3.1.130"></script>
+    <script src="/static/layui/js/common.js?v=3.1.131"></script>
+    <script src="/static/layui/js/i18n.js?v=3.1.131"></script>
     <style>
         body { margin: 0; background: var(--bg-primary); color: var(--text-primary); font-size: 0.875rem; line-height: 1.6; }
-        .tenant-page { display: grid; gap: 24px; padding: 24px; }
-        .tenant-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; margin-bottom: 24px; }
-        .tenant-heading p { margin: 0; font-size: 0.875rem; color: var(--text-secondary); }
-        .tenant-live { margin: 0; font-size: 0.8125rem; color: var(--text-secondary); }
+        .tenant-page { display: grid; gap: var(--space-6); padding: var(--space-6); }
         .tenant-page :focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
-        .tenant-card { min-width: 0; padding: 24px; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 8px; box-shadow: var(--shadow-sm); }
+        .tenant-card { min-width: 0; padding: var(--space-6); background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--radius-md); box-shadow: var(--card-shadow); }
         .tenant-card h2 { margin: 0; font-size: 1.25rem; line-height: 1.3; font-weight: 600; color: var(--text-primary); }
-        .tenant-card h3 { margin: 0; font-size: 1.125rem; line-height: 1.35; font-weight: 600; color: var(--text-primary); }
-        .tenant-card-hint { margin: 8px 0 24px; font-size: 0.8125rem; color: var(--text-secondary); }
-        .tenant-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
-        .tenant-metric { min-width: 0; padding: 16px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; }
-        .tenant-metric dt { margin: 0 0 8px; font-size: 0.75rem; font-weight: 600; color: var(--text-secondary); }
+        .tenant-card-hint { margin: var(--space-2) 0 var(--space-6); font-size: 0.8125rem; color: var(--text-secondary); }
+        .tenant-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-6); }
+        .tenant-metric { min-width: 0; padding: var(--space-4); background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-md); }
+        .tenant-metric dt { margin: 0 0 var(--space-2); font-size: 0.75rem; font-weight: 600; color: var(--text-secondary); }
         .tenant-metric dd { margin: 0; font-size: 1rem; font-weight: 600; color: var(--text-primary); word-break: break-word; }
-        .tenant-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.75fr); gap: 24px; align-items: start; }
-        .tenant-inline-error { margin: 0; padding: 12px 16px; border: 1px solid var(--danger-color); border-radius: 8px; background: var(--bg-secondary); color: var(--danger-color); font-size: 0.875rem; }
+        .tenant-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.75fr); gap: var(--space-6); align-items: start; }
+        .tenant-inline-error { margin: 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--danger-color); border-radius: var(--radius-md); background: var(--bg-secondary); color: var(--danger-color); font-size: 0.875rem; }
         .tenant-inline-error[hidden] { display: none; }
-        .tenant-form-error { margin: 0; padding: 8px 10px; border: 1px solid var(--danger-color); border-radius: 6px; color: var(--danger-color); font-size: 0.8125rem; }
+        .tenant-form-error { grid-column: 1 / -1; margin: 0; padding: 8px 10px; border: 1px solid var(--danger-color); border-radius: 6px; color: var(--danger-color); font-size: 0.8125rem; }
         .tenant-form-error[hidden] { display: none; }
-        .tenant-form { display: grid; gap: 16px; align-content: start; padding: 16px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; }
-        .tenant-field { display: grid; gap: 8px; min-width: 0; }
+        .tenant-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); align-content: start; padding: var(--space-4); background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-md); }
+        .tenant-field { display: grid; gap: var(--space-2); min-width: 0; }
+        .tenant-field--full { grid-column: 1 / -1; }
         .tenant-field label { font-size: 0.8125rem; font-weight: 600; color: var(--text-primary); }
-        .tenant-field input, .tenant-field textarea, .tenant-field select { width: 100%; box-sizing: border-box; padding: 8px 10px; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-primary); font: inherit; }
+        .tenant-field input, .tenant-field textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-primary); font: inherit; }
         .tenant-field textarea { min-height: 88px; resize: vertical; }
-        .tenant-form-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+        .tenant-switch { display: inline-flex; align-items: center; min-height: var(--control-height-lg); }
+        .tenant-form-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: var(--space-2); flex-wrap: wrap; }
         .tenant-form-actions button[disabled], .tenant-table button[disabled], .tenant-switch-panel button[disabled] { opacity: 0.6; cursor: not-allowed; }
-        .tenant-switch-panel { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: end; margin-bottom: 24px; padding: 16px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; }
-        .tenant-table-scroll { overflow-x: auto; border: 1px solid var(--border-color); border-radius: 8px; }
+        .tenant-switch-panel { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-3); align-items: end; margin-bottom: var(--space-6); padding: var(--space-4); background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-md); }
+        .tenant-table-scroll { min-height: var(--table-min-height); overflow-x: auto; border: 1px solid var(--border-color); border-radius: var(--radius-md); }
         .tenant-table { width: 100%; min-width: 760px; border-collapse: collapse; }
-        .tenant-table th, .tenant-table td { padding: 12px 14px; border-bottom: 1px solid var(--border-color); text-align: left; vertical-align: top; }
+        .tenant-table th, .tenant-table td { padding: var(--space-3) 14px; border-bottom: 1px solid var(--border-color); text-align: left; vertical-align: top; }
         .tenant-table thead th { background: var(--bg-secondary); color: var(--text-secondary); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
         .tenant-table tbody tr:last-child td { border-bottom: 0; }
-        .tenant-empty-cell { text-align: center; color: var(--text-secondary); }
+        .tenant-empty-cell { height: calc(var(--table-min-height) - 44px); text-align: center; vertical-align: middle; color: var(--text-secondary); }
         .tenant-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.8125rem; }
-        .tenant-inline-copy { display: flex; align-items: center; gap: 8px; min-width: 0; }
+        .tenant-inline-copy { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
         .tenant-inline-copy code { word-break: break-all; }
         .tenant-badge { display: inline-flex; align-items: center; padding: 2px 8px; border: 1px solid var(--border-color); border-radius: 999px; background: var(--bg-secondary); color: var(--text-secondary); font-size: 0.75rem; line-height: 1.5; white-space: nowrap; }
         .tenant-badge.is-enabled { border-color: var(--success-color); color: var(--success-color); }
         .tenant-badge.is-disabled { color: var(--text-muted); }
-        .tenant-spinner { display: inline-block; width: 0.75rem; height: 0.75rem; margin-right: 8px; border: 2px solid currentColor; border-radius: 50%; animation: tenant-spin 0.8s linear infinite; vertical-align: -1px; }
+        .tenant-spinner { display: inline-block; width: 0.75rem; height: 0.75rem; margin-right: var(--space-2); border: 2px solid currentColor; border-radius: 50%; animation: tenant-spin 0.8s linear infinite; vertical-align: -1px; }
         .tenant-spinner[hidden] { display: none; }
         @keyframes tenant-spin { to { transform: rotate(360deg); } }
-        .tenant-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-        @media (max-width: 1200px) {
-            .tenant-layout { grid-template-columns: 1fr; }
+        @media (max-width: 900px) {
+            .tenant-layout, .tenant-form, .tenant-summary { grid-template-columns: 1fr; }
         }
-        @media (max-width: 720px) {
-            .tenant-page { padding: 16px; }
-            .tenant-card { padding: 16px; }
-            .tenant-summary { grid-template-columns: 1fr; }
+        @media (max-width: 768px) {
+            .tenant-page { padding: var(--space-4); }
+            .tenant-card { padding: var(--space-4); }
             .tenant-switch-panel { grid-template-columns: 1fr; }
-            .tenant-header { align-items: flex-start; }
         }
         @media (prefers-reduced-motion: reduce) {
             .tenant-spinner { animation: none; }
@@ -99,7 +94,7 @@
     <div class="tenant-layout">
         <section class="tenant-card" aria-labelledby="tenantListHeading">
             <h2 id="tenantListHeading">{{ t('tenantSettings.listTitle') }}</h2>
-            <p class="tenant-card-hint">{{ t('tenantSettings.listHint') }}</p>
+            <p class="tenant-card-hint"><span data-i18n="tenantSettings.listHint">{{ t('tenantSettings.listHint') }}</span> <span id="tenantListCount"></span></p>
             <div class="tenant-switch-panel">
                 <div class="tenant-field">
                     <label for="tenantSwitchSelect">{{ t('tenantSettings.switchSelectLabel') }}</label>
@@ -115,7 +110,7 @@
             </div>
             <div class="tenant-table-scroll" role="region" tabindex="0" aria-label="{{ t('tenantSettings.tenantTableRegion') }}">
                 <table class="tenant-table">
-                    <caption class="tenant-sr-only">{{ t('tenantSettings.tenantTableCaption') }}</caption>
+                    <caption class="sr-only">{{ t('tenantSettings.tenantTableCaption') }}</caption>
                     <thead>
                     <tr>
                         <th scope="col">{{ t('tenantSettings.colCode') }}</th>
@@ -145,16 +140,15 @@
                     <label for="tenantName">{{ t('tenantSettings.nameLabel') }}</label>
                     <input type="text" id="tenantName" maxlength="150" autocomplete="off" placeholder="{{ t('tenantSettings.namePlaceholder') }}" aria-describedby="tenantFormError">
                 </div>
-                <div class="tenant-field">
+                <div class="tenant-field tenant-field--full">
                     <label for="tenantDescription">{{ t('tenantSettings.descriptionLabel') }}</label>
                     <textarea id="tenantDescription" placeholder="{{ t('tenantSettings.descriptionPlaceholder') }}" aria-describedby="tenantFormError"></textarea>
                 </div>
                 <div class="tenant-field">
                     <label for="tenantStatus">{{ t('tenantSettings.statusLabel') }}</label>
-                    <select id="tenantStatus">
-                        <option value="true">{{ t('tenantSettings.enabled') }}</option>
-                        <option value="false">{{ t('tenantSettings.disabled') }}</option>
-                    </select>
+                    <div class="tenant-switch">
+                        <input type="checkbox" id="tenantStatus" name="status" checked lay-skin="switch" lay-text="{{ t('tenantSettings.enabled') }}|{{ t('tenantSettings.disabled') }}" data-hint="{{ t('tenantSettings.statusLabel') }}">
+                    </div>
                 </div>
                 <p class="tenant-form-error" id="tenantFormError" role="alert" hidden></p>
                 <div class="tenant-form-actions">
@@ -175,11 +169,12 @@ I18N.getLang();
 renderI18n();
 document.title = t('tenantSettings.title');
 
-layui.use(['layer'], function() {
+layui.use(['layer', 'form'], function() {
     'use strict';
 
     var layer = layui.layer;
     var TENANTS_URL = '/admin/api/rbac/tenants/';
+    var LIST_QUERY = '?page=1&page_size=100';
     var CURRENT_URL = '/admin/api/rbac/tenants/current/';
     var SWITCH_URL = '/admin/api/rbac/tenants/switch/';
     var MANAGE_URL = '/admin/api/rbac/tenants/manage/';
@@ -201,7 +196,7 @@ layui.use(['layer'], function() {
     var codeInput = document.getElementById('tenantCode');
     var nameInput = document.getElementById('tenantName');
     var descriptionInput = document.getElementById('tenantDescription');
-    var statusSelect = document.getElementById('tenantStatus');
+    var statusInput = document.getElementById('tenantStatus');
     var submitButton = document.getElementById('tenantSubmit');
     var submitSpinner = document.getElementById('tenantSubmitSpinner');
     var submitLabel = document.getElementById('tenantSubmitLabel');
@@ -318,11 +313,19 @@ layui.use(['layer'], function() {
         if (typeof applyDataPermissions === 'function') applyDataPermissions(tableRows);
     }
 
+    function setListCount(data) {
+        var element = document.getElementById('tenantListCount');
+        if (!element) return;
+        var total = data && data.total !== undefined
+            ? data.total : (((data && data.list) || []).length);
+        element.textContent = '（' + total + '）';
+    }
+
     function loadAll(message) {
         clearError();
         main.setAttribute('aria-busy', 'true');
         announce(message || t('tenantSettings.loading'));
-        getApi(TENANTS_URL, function(res) {
+        getApi(TENANTS_URL + LIST_QUERY, function(res) {
             if (!res || res.code !== 200) {
                 main.setAttribute('aria-busy', 'false');
                 showError((res && res.msg) || t('tenantSettings.loadFailed'));
@@ -330,7 +333,7 @@ layui.use(['layer'], function() {
                 return;
             }
             var tenantData = res.data || {};
-            renderTenants(tenantData);
+            setListCount(tenantData);
             getApi(CURRENT_URL, function(currentRes) {
                 main.setAttribute('aria-busy', 'false');
                 if (!currentRes || currentRes.code !== 200) {
@@ -343,6 +346,11 @@ layui.use(['layer'], function() {
                 announce(message || t('tenantSettings.ready'));
             });
         });
+    }
+
+    function syncSwitches() {
+        layui.form.render('checkbox');
+        if (window.LayuiUI && LayuiUI.syncSwitchHints) LayuiUI.syncSwitchHints(document);
     }
 
     function setSubmitting(active) {
@@ -372,6 +380,7 @@ layui.use(['layer'], function() {
         formTitle.textContent = t('tenantSettings.formTitle');
         submitLabel.textContent = t('tenantSettings.createButton');
         clearFormError();
+        syncSwitches();
     }
 
     function fillForm(row) {
@@ -379,10 +388,11 @@ layui.use(['layer'], function() {
         codeInput.value = row.code || '';
         nameInput.value = row.name || '';
         descriptionInput.value = row.description || '';
-        statusSelect.value = isTrue(row.status) ? 'true' : 'false';
+        statusInput.checked = isTrue(row.status);
         formTitle.textContent = t('tenantSettings.editFormTitle');
         submitLabel.textContent = t('tenantSettings.saveButton');
         clearFormError();
+        syncSwitches();
     }
 
     function writeToClipboard(value) {
@@ -494,7 +504,7 @@ layui.use(['layer'], function() {
             code: code,
             name: name,
             description: descriptionInput.value.trim(),
-            status: statusSelect.value === 'true'
+            status: statusInput.checked
         };
         if (idInput.value) payload.id = idInput.value;
         var isEdit = !!idInput.value;
@@ -524,6 +534,7 @@ layui.use(['layer'], function() {
         announce(t('tenantSettings.ready'));
     });
 
+    syncSwitches();
     loadAll();
 });
 </script>

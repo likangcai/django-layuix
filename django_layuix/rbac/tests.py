@@ -8730,6 +8730,31 @@ class FrontendVisibilityTests(SimpleTestCase):
             self.assertIn('inheritTheme', page)
             self.assertNotIn('window.alert', page)
 
+    def test_tenant_page_matches_global_style_and_switch_contract(self):
+        """租户页与 OAuth2 使用同一套设计 token、Layui 开关和全量列表契约。"""
+        page = self._read(self.pages_dir / 'tenant-settings.html')
+        for token in (
+            '<title data-i18n="tenantSettings.title">',
+            'grid-template-columns: repeat(2, minmax(0, 1fr))',
+            'tenant-field--full',
+            'justify-content: flex-end',
+            'var(--space-6)',
+            'var(--card-shadow)',
+            'var(--table-min-height)',
+            'lay-skin="switch"',
+            "lay-text=\"{{ t('tenantSettings.enabled') }}|{{ t('tenantSettings.disabled') }}\"",
+            'function syncSwitches()',
+            "layui.form.render('checkbox')",
+            'LayuiUI.syncSwitchHints',
+            'LIST_QUERY',
+            'id="tenantListCount"',
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, page)
+        self.assertNotIn('class="tenant-sr-only"', page)
+        self.assertNotIn('.tenant-header', page)
+        self.assertNotIn('statusSelect', page)
+
     def test_pages_registered_in_page_permissions(self):
         """两个页面已注册到后端页面权限目录。"""
         from .permission_registry import PAGE_PERMISSIONS
