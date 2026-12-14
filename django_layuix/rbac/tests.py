@@ -8643,7 +8643,13 @@ class OAuth2AdminTests(TestCase):
             'justify-content: flex-end',
             'var(--space-6)',
             'var(--card-shadow)',
-            '.oauth2-switch input[type="checkbox"]:checked',
+            'lay-skin="switch"',
+            "lay-text=\"{{ t('common.yes') }}|{{ t('common.no') }}\"",
+            "lay-text=\"{{ t('oauth2Settings.enabled') }}|{{ t('oauth2Settings.disabled') }}\"",
+            'function syncSwitches()',
+            "layui.form.render('checkbox')",
+            'LayuiUI.syncSwitchHints',
+            'var(--table-min-height)',
             'LIST_QUERY',
             'id="oauth2ClientsCount"',
             'id="oauth2TokensCount"',
@@ -8651,6 +8657,8 @@ class OAuth2AdminTests(TestCase):
         ):
             with self.subTest(token=token):
                 self.assertIn(token, page)
+        self.assertEqual(page.count('lay-skin="switch"'), 2)
+        self.assertNotIn('.oauth2-switch input[type="checkbox"]::before', page)
         self.assertNotIn('class="oauth2-sr-only"', page)
         self.assertNotIn('class="oauth2-header"', page)
         self.assertNotIn('oauth2-badge is-unknown', page)

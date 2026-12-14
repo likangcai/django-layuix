@@ -33,6 +33,7 @@
     --space-5: 20px;
     --space-6: 24px;
     --chart-height: clamp(220px, 32vh, 320px);
+    --table-min-height: 220px;
     --control-height-sm: 30px;
     --control-height-md: 36px;
     --control-height-lg: 38px;

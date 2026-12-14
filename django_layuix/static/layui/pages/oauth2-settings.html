@@ -7,11 +7,11 @@
     <title data-i18n="oauth2Settings.title"></title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.129">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.129">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.130">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.130">
     <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=3.1.129"></script>
-    <script src="/static/layui/js/i18n.js?v=3.1.129"></script>
+    <script src="/static/layui/js/common.js?v=3.1.130"></script>
+    <script src="/static/layui/js/i18n.js?v=3.1.130"></script>
     <style>
         body { margin: 0; background: var(--bg-primary); color: var(--text-primary); font-size: 0.875rem; line-height: 1.6; }
         .oauth2-page { padding: var(--space-6); }
@@ -30,18 +30,14 @@
         .oauth2-field input:not([type="checkbox"]), .oauth2-field textarea, .oauth2-field select { width: 100%; box-sizing: border-box; padding: 8px 10px; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-primary); font: inherit; }
         .oauth2-field textarea { min-height: 96px; resize: vertical; }
         .oauth2-field-hint { margin: 0; font-size: 0.75rem; color: var(--text-secondary); }
-        .oauth2-switch { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 38px; }
-        .oauth2-switch input[type="checkbox"] { appearance: none; position: relative; width: 40px; height: 22px; margin: 0; border-radius: 999px; background: var(--border-color); cursor: pointer; transition: background var(--transition-fast); }
-        .oauth2-switch input[type="checkbox"]::before { content: ''; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--card-bg); box-shadow: var(--shadow-sm); transition: transform var(--transition-fast); }
-        .oauth2-switch input[type="checkbox"]:checked { background: var(--primary-color); }
-        .oauth2-switch input[type="checkbox"]:checked::before { transform: translateX(18px); }
+        .oauth2-switch { display: inline-flex; align-items: center; min-height: var(--control-height-lg); }
         .oauth2-form-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: var(--space-2); flex-wrap: wrap; }
         .oauth2-form-actions button[disabled], .oauth2-table button[disabled] { opacity: 0.6; cursor: not-allowed; }
         .oauth2-inline-error { margin-bottom: var(--space-6); padding: var(--space-3) var(--space-4); border: 1px solid var(--danger-color); border-radius: var(--radius-md); background: var(--bg-secondary); color: var(--danger-color); font-size: 0.875rem; }
         .oauth2-inline-error[hidden] { display: none; }
         .oauth2-form-error { grid-column: 1 / -1; margin: 0; padding: 8px 10px; border: 1px solid var(--danger-color); border-radius: 6px; color: var(--danger-color); font-size: 0.8125rem; }
         .oauth2-form-error[hidden] { display: none; }
-        .oauth2-table-scroll { overflow-x: auto; border: 1px solid var(--border-color); border-radius: var(--radius-md); }
+        .oauth2-table-scroll { min-height: var(--table-min-height); overflow-x: auto; border: 1px solid var(--border-color); border-radius: var(--radius-md); }
         .oauth2-table { width: 100%; border-collapse: collapse; }
         .oauth2-clients-card .oauth2-table { min-width: 1040px; }
         .oauth2-tokens-card .oauth2-table { min-width: 960px; }
@@ -49,7 +45,7 @@
         .oauth2-table th, .oauth2-table td { padding: var(--space-3) 14px; border-bottom: 1px solid var(--border-color); text-align: left; vertical-align: top; }
         .oauth2-table thead th { background: var(--bg-secondary); color: var(--text-secondary); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
         .oauth2-table tbody tr:last-child td { border-bottom: 0; }
-        .oauth2-empty-cell { text-align: center; color: var(--text-secondary); }
+        .oauth2-empty-cell { height: calc(var(--table-min-height) - 44px); text-align: center; vertical-align: middle; color: var(--text-secondary); }
         .oauth2-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.8125rem; }
         .oauth2-inline-copy { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
         .oauth2-inline-copy code { word-break: break-all; }
@@ -70,7 +66,6 @@
         }
         @media (prefers-reduced-motion: reduce) {
             .oauth2-spinner { animation: none; border-right-color: currentColor; }
-            .oauth2-switch input[type="checkbox"], .oauth2-switch input[type="checkbox"]::before { transition: none; }
         }
     </style>
 </head>
@@ -119,7 +114,7 @@
                     </div>
                     <div class="oauth2-field">
                         <label for="oauth2ClientPublic">{{ t('oauth2Settings.publicClientLabel') }}</label>
-                        <div class="oauth2-switch"><input type="checkbox" id="oauth2ClientPublic" name="is_public"></div>
+                        <div class="oauth2-switch"><input type="checkbox" id="oauth2ClientPublic" name="is_public" lay-skin="switch" lay-text="{{ t('common.yes') }}|{{ t('common.no') }}" data-hint="{{ t('oauth2Settings.publicClientLabel') }}"></div>
                     </div>
                     <div class="oauth2-field">
                         <label for="oauth2ClientSecret">{{ t('oauth2Settings.secretLabel') }}</label>
@@ -142,8 +137,7 @@
                     <div class="oauth2-field">
                         <label for="oauth2ClientStatus">{{ t('oauth2Settings.statusLabel') }}</label>
                         <div class="oauth2-switch">
-                            <input type="checkbox" id="oauth2ClientStatus" name="status" checked aria-describedby="oauth2StatusHint">
-                            <span class="oauth2-field-hint" id="oauth2StatusHint">{{ t('oauth2Settings.enabled') }} / {{ t('oauth2Settings.disabled') }}</span>
+                            <input type="checkbox" id="oauth2ClientStatus" name="status" checked lay-skin="switch" lay-text="{{ t('oauth2Settings.enabled') }}|{{ t('oauth2Settings.disabled') }}" data-hint="{{ t('oauth2Settings.statusLabel') }}">
                         </div>
                     </div>
                     <p class="oauth2-form-error" id="oauth2FormError" role="alert" hidden></p>
@@ -216,7 +210,7 @@ I18N.getLang();
 renderI18n();
 document.title = t('oauth2Settings.title');
 
-layui.use(['layer'], function() {
+layui.use(['layer', 'form'], function() {
     'use strict';
 
     var layer = layui.layer;
@@ -483,6 +477,11 @@ layui.use(['layer'], function() {
         });
     }
 
+    function syncSwitches() {
+        layui.form.render('checkbox');
+        if (window.LayuiUI && LayuiUI.syncSwitchHints) LayuiUI.syncSwitchHints(document);
+    }
+
     function setSubmitting(active) {
         submitBtn.disabled = active;
         resetBtn.disabled = active;
@@ -501,6 +500,7 @@ layui.use(['layer'], function() {
         secretHint.textContent = t('oauth2Settings.secretCreateHint');
         clientIdInput.readOnly = false;
         clearFormError();
+        syncSwitches();
     }
 
     function fillForm(row) {
@@ -518,6 +518,7 @@ layui.use(['layer'], function() {
         secretHint.textContent = t('oauth2Settings.secretUpdateHint');
         clientIdInput.readOnly = true;
         clearFormError();
+        syncSwitches();
     }
 
     function writeToClipboard(value) {
@@ -677,6 +678,7 @@ layui.use(['layer'], function() {
         announce(t('oauth2Settings.ready'));
     });
 
+    syncSwitches();
     loadClients();
     loadTokens();
     loadDevices();
