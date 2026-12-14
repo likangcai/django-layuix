@@ -7,9 +7,9 @@
     <title>AI 能力 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.117">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.117">
-    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.117">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.118">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.118">
+    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.118">
     <script>
         (function () {
             var mode = 'light';
@@ -117,10 +117,21 @@
         .cap-form__note { margin: 4px 0 0; color: var(--text-muted); font-size: 0.75rem; line-height: 1.5; }
         .cap-form__static { margin: 0; padding: 9px 0; color: var(--text-secondary); font-size: 0.8125rem; }
         .cap-form-status { margin: 4px 0 0; color: var(--text-muted); font-size: 0.75rem; line-height: 1.5; }
-        .cap-form-files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-        .cap-form-file-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 2px 6px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--bg-secondary); color: var(--text-secondary); font-size: 0.75rem; }
-        .cap-form-file-chip__name { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .cap-form-files__empty { color: var(--text-muted); font-size: 0.8125rem; }
+        .cap-form textarea[name="bundle_files"][hidden] { display: none; }
+        .cap-bundle-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding: 6px; max-height: 220px; overflow: auto; border: 1px solid var(--card-border); border-radius: 8px; background: var(--bg-secondary); }
+        .cap-bundle-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; background: var(--card-bg); }
+        .cap-bundle-row__icon { flex: 0 0 auto; color: var(--primary-color); }
+        .cap-bundle-row__path { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8125rem; color: var(--text-primary); }
+        .cap-bundle-row__meta { flex: 0 0 auto; font-size: 0.72rem; color: var(--text-muted); }
+        .cap-bundle-row__actions { display: flex; flex: 0 0 auto; gap: 6px; }
+        .cap-bundle-editor { padding: 8px; border-top: 1px dashed var(--card-border); }
+        .cap-bundle-editor[hidden] { display: none; }
+        .cap-bundle-editor textarea { min-height: 120px; font-family: monospace; font-size: 0.8125rem; }
+        .cap-bundle-editor__actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+        .cap-bundle-empty { padding: 12px; text-align: center; color: var(--text-muted); font-size: 0.8125rem; }
+        .cap-bundle-json { margin-top: 8px; }
+        .cap-bundle-json summary { cursor: pointer; color: var(--text-muted); font-size: 0.75rem; }
+        .cap-bundle-json pre { max-height: 160px; margin: 6px 0 0; overflow: auto; padding: 8px; border-radius: 6px; background: var(--bg-secondary); color: var(--text-secondary); font-size: 0.72rem; }
         .cap-form .layui-form-label { width: 110px; padding: 9px 12px 9px 0; }
         .cap-form .layui-input-block { margin-left: 130px; }
         .cap-form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
@@ -392,15 +403,19 @@
             <div class="layui-form-item">
                 <label class="layui-form-label">捆绑文件</label>
                 <div class="layui-input-block">
-                    <textarea name="bundle_files" rows="6" class="layui-textarea" placeholder='{"scripts/example.py":{"content":"print(1)","encoding":"text"}}' title="JSON 对象；SKILL.md 由表单字段自动生成，请勿在此填写">{}</textarea>
+                    <textarea name="bundle_files" hidden>{}</textarea>
                     <p class="cap-form__note">可放置 scripts/、references/、assets/ 等资源；SKILL.md 由上方字段自动生成并同步。单文件不超过 2MB，总量不超过 20MB。</p>
-                    <div class="cap-form-files" data-skill-upload-list><span class="cap-form-files__empty">暂无捆绑资源</span></div>
+                    <div data-skill-upload-list></div>
                     <div style="margin-top:10px;">
                         <button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-skill-upload-file>上传文件</button>
                         <button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-skill-upload-dir>上传目录</button>
                         <input type="file" multiple hidden data-skill-upload-input>
                         <input type="file" webkitdirectory directory multiple hidden data-skill-upload-dir-input>
                     </div>
+                    <details class="cap-bundle-json">
+                        <summary>查看原始 JSON（高级）</summary>
+                        <pre data-bundle-json>{}</pre>
+                    </details>
                 </div>
             </div>
         </div>
@@ -547,8 +562,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.117"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.117"></script>
+<script src="/static/layui/js/common.js?v=3.1.118"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.118"></script>
 <script>
 I18N.getLang();
 document.documentElement.setAttribute('data-title-key', 'aiCapabilities.title');
@@ -790,6 +805,12 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element', 'code'], function () {
         if (!text) return '';
         const match = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/.exec(text);
         return match ? `${match[1]}-${match[2]}-${match[3]} ${match[4]}:${match[5]}` : text;
+    };
+    const formatBundleSize = (bytes) => {
+        const size = Number(bytes) || 0;
+        if (size < 1024) return `${size} B`;
+        if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+        return `${(size / 1024 / 1024).toFixed(1)} MB`;
     };
     const yamlScalar = (value) => {
         const text = compactText(value);
@@ -1581,16 +1602,40 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element', 'code'], function () {
                     });
                     const bundleField = $layero.find('[name="bundle_files"]');
                     const bundleList = $layero.find('[data-skill-upload-list]');
+                    const bundleJson = $layero.find('[data-bundle-json]');
                     const currentBundle = () => {
                         const parsed = parseRequiredJson(bundleField.val(), '捆绑文件');
                         return parsed === INVALID_JSON ? {} : parsed;
                     };
                     const updateBundleUI = (files) => {
-                        bundleField.val(JSON.stringify(files, null, 2));
+                        const json = JSON.stringify(files, null, 2);
+                        bundleField.val(json);
+                        bundleJson.text(json);
                         const paths = Object.keys(files);
-                        bundleList.html(paths.length
-                            ? paths.map((path) => `<span class="cap-form-file-chip"><span class="cap-form-file-chip__name" title="${escapeCapabilityHtml(path)}">${escapeCapabilityHtml(path)}</span><button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-remove-bundle="${escapeCapabilityHtml(path)}">移除</button></span>`).join('')
-                            : '<span class="cap-form-files__empty">暂无捆绑资源</span>');
+                        if (!paths.length) {
+                            bundleList.html('<div class="cap-bundle-empty">暂无捆绑资源，可通过上方按钮上传。</div>');
+                            return;
+                        }
+                        bundleList.html(`<div class="cap-bundle-list">${paths.map((path, index) => {
+                            const entry = files[path] || {};
+                            const isText = String(entry.encoding || 'text') === 'text';
+                            return `<div class="cap-bundle-row" data-bundle-row="${index}">
+                                <i class="layui-icon ${isText ? 'layui-icon-file' : 'layui-icon-zip'} cap-bundle-row__icon" aria-hidden="true"></i>
+                                <span class="cap-bundle-row__path" title="${escapeCapabilityHtml(path)}">${escapeCapabilityHtml(path)}</span>
+                                <span class="cap-bundle-row__meta">${isText ? '文本' : '二进制'} · ${formatBundleSize(entry.size)}</span>
+                                <span class="cap-bundle-row__actions">
+                                    ${isText ? `<button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-bundle-edit="${index}">查看/编辑</button>` : ''}
+                                    <button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-bundle-remove="${index}">移除</button>
+                                </span>
+                            </div>
+                            <div class="cap-bundle-editor" data-bundle-editor="${index}" hidden>
+                                <textarea class="layui-textarea" data-bundle-content="${index}">${escapeCapabilityHtml(String(entry.content || ''))}</textarea>
+                                <div class="cap-bundle-editor__actions">
+                                    <button type="button" class="layui-btn layui-btn-xs layui-btn-primary" data-bundle-cancel="${index}">取消</button>
+                                    <button type="button" class="layui-btn layui-btn-xs" data-bundle-save="${index}">保存内容</button>
+                                </div>
+                            </div>`;
+                        }).join('')}</div>`);
                     };
                     updateBundleUI({});
                     if (row && row.id) {
@@ -1599,11 +1644,33 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element', 'code'], function () {
                             updateBundleUI(files);
                         });
                     }
-                    bundleList.off('click.capBundleRemove').on('click.capBundleRemove', '[data-remove-bundle]', function () {
-                        const files = currentBundle();
-                        delete files[$(this).attr('data-remove-bundle')];
-                        updateBundleUI(files);
-                    });
+                    bundleList.off('click.capBundleAction')
+                        .on('click.capBundleAction', '[data-bundle-edit]', function () {
+                            const index = Number($(this).attr('data-bundle-edit'));
+                            bundleList.find('[data-bundle-editor]').prop('hidden', true);
+                            bundleList.find(`[data-bundle-editor="${index}"]`).prop('hidden', false);
+                        })
+                        .on('click.capBundleAction', '[data-bundle-cancel]', function () {
+                            bundleList.find('[data-bundle-editor]').prop('hidden', true);
+                        })
+                        .on('click.capBundleAction', '[data-bundle-save]', function () {
+                            const index = Number($(this).attr('data-bundle-save'));
+                            const files = currentBundle();
+                            const path = Object.keys(files)[index];
+                            if (!path) return;
+                            const content = String(bundleList.find(`[data-bundle-content="${index}"]`).val() || '');
+                            files[path] = { content, encoding: 'text', size: new Blob([content]).size };
+                            updateBundleUI(files);
+                            layer.msg('资源内容已更新', { icon: 1 });
+                        })
+                        .on('click.capBundleAction', '[data-bundle-remove]', function () {
+                            const index = Number($(this).attr('data-bundle-remove'));
+                            const files = currentBundle();
+                            const path = Object.keys(files)[index];
+                            if (!path) return;
+                            delete files[path];
+                            updateBundleUI(files);
+                        });
                     const uploadBundleFiles = (fileList) => {
                         let total = Object.values(currentBundle()).reduce((sum, item) => sum + (Number(item && item.size) || 0), 0);
                         Array.prototype.forEach.call(fileList, (file) => {
@@ -1617,16 +1684,18 @@ layui.use(['form', 'table', 'layer', 'jquery', 'element', 'code'], function () {
                                 layer.msg('捆绑资源总量超过 20MB', { icon: 2 });
                                 return;
                             }
+                            const isTextFile = /^(text\/|application\/(json|xml|javascript|x-yaml|yaml))|\.(md|txt|json|ya?ml|js|ts|py|sh|css|html|csv|sql|ini|cfg|toml)$/i.test(`${file.type || ''} ${path}`);
                             const reader = new FileReader();
                             reader.onload = () => {
                                 const files = currentBundle();
-                                files[path] = {
-                                    content: String(reader.result || '').split(',')[1] || '',
-                                    encoding: 'base64', size: file.size
-                                };
+                                const value = String(reader.result || '');
+                                files[path] = isTextFile
+                                    ? { content: value, encoding: 'text', size: new Blob([value]).size }
+                                    : { content: value.split(',')[1] || '', encoding: 'base64', size: file.size };
                                 updateBundleUI(files);
                             };
-                            reader.readAsDataURL(file);
+                            if (isTextFile) reader.readAsText(file);
+                            else reader.readAsDataURL(file);
                         });
                     };
                     $layero.find('[data-skill-upload-file]').off('click.capBundle').on('click.capBundle', () => $layero.find('[data-skill-upload-input]').trigger('click'));

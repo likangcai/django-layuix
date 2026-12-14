@@ -17,6 +17,16 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.118] - 2026-12-14
+
+作者：影子（Yingzi）
+
+### 🎨 技能包资源展示重做
+- 🟠 编辑技能弹窗不再直接展示完整 `bundle_files` JSON，改为结构化文件列表：路径、类型、大小一目了然
+- 🟠 文本文件可展开查看/编辑并同步回清单；二进制文件显示大小并通过上传替换；原始 JSON 收进折叠区供高级排查
+- 🟠 上传时自动识别常见文本格式按文本存储，避免无意义 base64 造成列表不可读
+- 🟡 扩展前端契约与专项文档；同步版本号与静态缓存参数，版本升至 3.1.118
+
 ## [3.1.117] - 2026-12-14
 
 作者：影子（Yingzi）

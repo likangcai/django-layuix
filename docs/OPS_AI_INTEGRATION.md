@@ -80,7 +80,7 @@ Skill 支持官方 Agent Skills 目录约定：ZIP 顶层必须只有一个目�
 
 导入按 `code` 或 `name` 匹配已有技能并覆盖更新，`source` 标记为 `zip`、`url` 或 `directory`；后台手工新建标记为 `manual`，编辑保留既有 `source`，不会清除未提交的包文件。查看、新增、编辑、删除仍使用原 `ai_config` 权限码，导入允许 `add` 或 `edit` 权限。分页列表额外支持 `category`、`source`、`type` 查询参数，关键字覆盖名称、标识、描述、分类与标签。
 
-从 3.1.114 起，后台手工新建/编辑表单也产出完整标准包：frontmatter 字段与 `prompt` 正文实时生成 `SKILL.md` 预览并写入 `package_files`；同一表单可编辑 `scripts/`、`references/`、`assets/` 等捆绑资源，支持文件与目录上传，二进制按 base64 存储。编辑回显使用 `GET /admin/api/ai/skills/<id>/bundle/`（不返回 `SKILL.md`）；路径安全、单文件 2MB、总量 20MB 与文件数上限与导入一致，通过表单删除已有资源仍需 `ai_config:delete`。预览使用 layui `code` 模块渲染带行号的 `SKILL.md`。
+从 3.1.114 起，后台手工新建/编辑表单也产出完整标准包：frontmatter 字段与 `prompt` 正文实时生成 `SKILL.md` 预览并写入 `package_files`；同一表单以结构化列表管理 `scripts/`、`references/`、`assets/` 等捆绑资源，显示类型与大小；文本文件可展开查看/编辑，二进制文件通过上传替换，原始 JSON 折叠展示。支持文件与目录上传，常见文本格式按文本存储，其余按 base64 存储。编辑回显使用 `GET /admin/api/ai/skills/<id>/bundle/`（不返回 `SKILL.md`）；路径安全、单文件 2MB、总量 20MB 与文件数上限与导入一致，通过表单删除已有资源仍需 `ai_config:delete`。预览使用 layui `code` 模块渲染带行号的 `SKILL.md`。
 
 ### 3.2 MCP 服务市场字段（3.1.100+）
 
