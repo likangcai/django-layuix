@@ -4686,6 +4686,7 @@ class RuntimeGovernanceTests(TestCase):
         self.assertNotIn('.log-analysis-grid > .pc-panel { display: flex; flex-direction: column; min-height: 0; height: 100%; }', page)
         self.assertIn('<header class="pc-page-head">', page)
         self.assertIn('class="pc-head-copy"', page)
+        self.assertNotIn('layui-icon', page)
         self.assertIn(
             '.log-analysis-toolbar form { display: flex; flex-wrap: nowrap;',
             page,

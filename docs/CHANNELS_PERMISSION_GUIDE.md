@@ -2,7 +2,7 @@
 
 作者：影子（Yingzi）　版本：v1.0　日期：2026-12-01
 
-适用版本：django-layuix 3.1.154+
+适用版本：django-layuix 3.1.155+
 
 ## 结论（TL;DR）
 

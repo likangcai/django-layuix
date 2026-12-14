@@ -2,7 +2,7 @@
 
 作者：影子（Yingzi）　版本：v1.1　日期：2026-12-14
 
-适用版本：django-layuix 3.1.154+
+适用版本：django-layuix 3.1.155+
 
 ## 结论（TL;DR）
 1. 首页快捷链接通过 `LAYUI_CONFIG['home_quick_links']` 配置，支持内部路径与外部 URL。
@@ -107,7 +107,7 @@ layui-icon-chart         - 图表
 ```python
 LAYUI_CONFIG = {
     'system_name': '我的管理系统',
-    'system_version': django_layuix.__version__,  # 随包版本自动同步（当前 3.1.154）
+    'system_version': django_layuix.__version__,  # 随包版本自动同步（当前 3.1.155）
     'logo_icon': 'layui-icon-code-circle',
     
     # 首页自定义快速链接
