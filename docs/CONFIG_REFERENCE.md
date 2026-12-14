@@ -2,7 +2,7 @@
 
 作者：影子（Yingzi）　版本：v1.6　日期：2026-12-11
 
-适用版本：django-layuix 3.1.159+
+适用版本：django-layuix 3.1.160+
 
 ## 1. 配置来源与优先级
 
@@ -118,6 +118,8 @@
 | `LAYUIX_JWT_CLOCK_SKEW_SECONDS` | `60` | JWT `iat` 时钟偏差容忍 | `django_layuix\rbac\token_auth.py` |
 | `LAYUIX_STREAM_TICKET_TTL_SECONDS` | `60` | SSE 短期票据有效期 | `django_layuix\rbac\token_auth.py` |
 | `OAUTH2_AUTH_CODE_EXPIRE_SECONDS` | `600` | OAuth2 授权码有效期 | `django_layuix\rbac\enterprise.py` |
+
+日志分析提示词的最终组成为：`LAYUIX_AI_LOG_ANALYSIS_PROMPT`（非空时覆盖内置提示词，留空则用内置提示词）+ 页面所选已启用 Skill 的 `prompt`（未选择则不追加）。输出 Token 上限优先级为：模型配置 `max_tokens` > `LAYUIX_AI_ANALYSIS_MAX_TOKENS` > 代码默认值 8000；保留全局配置是为了兼容尚未写入模型配置或仅用 settings 提供模型参数的部署，与模型字段不是冲突关系。
 
 SSH 知名端口 `22`、Fernet 密文前缀、RSA `e=65537`/`2048` 位、HTTP 状态码等属于协议/安全常量，不提供 settings 覆盖，避免破坏互操作或降低安全性。前端表格 `limits` 仍为固定列表，不应超过 `LAYUIX_MAX_PAGE_SIZE`。
 

@@ -55,7 +55,7 @@ pip install django-layuix[ai]     # 安装 openai 与 PyYAML 依赖
 
 页面通过 hash 定位 Tab：`#config`、`#skills`、`#mcp-servers`。权限码保持 `ai_config:view/add/edit/delete/test/set_default`，本期不新增权限码。
 
-> AI 日志分析在服务端使用内置 `system_prompt` 约定分析角色与输出格式，这是日志分析的实现细节，不是可配置的提示词功能。
+> AI 日志分析提示词（3.1.158+）：默认使用服务端内置 `system_prompt`，要求区分日志事实与推测、保留关键证据并按 P0/P1/P2 给出修复建议。可在 `settings.py` 设置 `LAYUIX_AI_LOG_ANALYSIS_PROMPT` 整体覆盖默认提示词；留空则使用内置提示词。日志分析页还可选择已启用的 Skill，把该 Skill 的 `prompt`（为空时取 `description`）追加到本次系统提示词；不选择 Skill 时不注入。
 
 > 概念区分：`/ai-code-review`、`/pm-master`、`/Frontend Design Optimizer` 是开发工具侧提供的辅助 Skill，用于代码审查、产品分析和前端设计优化；它们不是本后台页面中的 Skill 记录或 MCP 客户端。后台“AI 能力”页管理的是业务数据，不会自动把开发侧 Skill 注册为页面记录。
 

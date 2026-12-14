@@ -235,8 +235,10 @@ LAYUIX_MESSAGE_MAX_REDIRECTS = 5
 LAYUIX_MESSAGE_HTTP_TIMEOUT_SECONDS = 10
 LAYUIX_AI_LOG_MAX_CHARS = 50000
 LAYUIX_AI_ANALYSIS_TEMPERATURE = 0.3
-# 日志分析系统提示词；留空使用内置提示词
+# 日志分析系统提示词：留空使用内置提示词；非空时整体覆盖内置提示词。
+# 页面选择已启用 Skill 时，会把该 Skill 的 prompt 追加到本次系统提示词。
 LAYUIX_AI_LOG_ANALYSIS_PROMPT = ''
+# 日志分析全局默认输出 Token；模型配置中的 max_tokens 优先，仅在无模型配置或字段时回退。
 LAYUIX_AI_ANALYSIS_MAX_TOKENS = 8000
 LAYUIX_OIDC_FALLBACK_BASE_URL = 'http://localhost:8000'
 LAYUIX_JWT_CLOCK_SKEW_SECONDS = 60

@@ -2517,6 +2517,22 @@ class RbacFinalAuditTests(TestCase):
         env_example = (root / 'example' / '.env.example').read_text(encoding='utf-8')
         self.assertIn('LAYUIX_ENABLE_MULTI_TENANT=0', env_example)
 
+    def test_ai_analysis_prompt_docs_are_current(self):
+        root = Path(__file__).resolve().parents[2]
+        for name in (
+            'README.md', 'docs/OPS_AI_INTEGRATION.md', 'docs/CONFIG_REFERENCE.md',
+        ):
+            text = (root / name).read_text(encoding='utf-8')
+            with self.subTest(name=name):
+                self.assertNotIn('不是可配置的提示词功能', text)
+                self.assertIn('LAYUIX_AI_LOG_ANALYSIS_PROMPT', text)
+        templates = root / 'django_layuix' / 'settings_templates'
+        for name in ('settings_rbac.py', 'settings_ops.py', 'settings_ai.py', 'settings_all.py'):
+            text = (templates / name).read_text(encoding='utf-8')
+            with self.subTest(name=name):
+                self.assertIn('LAYUIX_AI_LOG_ANALYSIS_PROMPT', text)
+                self.assertIn('模型配置中的 max_tokens 优先', text)
+
     def test_ops_crypto_config_error_returns_readable_message(self):
         import os
         from unittest import mock

@@ -17,6 +17,16 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.160] - 2026-12-14
+
+作者：影子（Yingzi）
+
+### 📚 AI 日志分析配置文档
+- 🟠 修正 `README.md` 与 `OPS_AI_INTEGRATION.md` 中“提示词不可配置”的过时说明，补充提示词覆盖与 Skill 注入规则
+- 🟠 `CONFIG_REFERENCE.md` 明确提示词组成与输出 Token 优先级：模型 `max_tokens` > 全局配置 > 代码默认
+- 🟠 四套 settings 模板补充两个配置项的作用与优先级注释；保留全局 token 配置作为无模型配置时的兜底
+- 🟡 新增文档与模板契约测试；同步版本号与静态缓存参数，版本升至 3.1.160
+
 ## [3.1.159] - 2026-12-14
 
 作者：影子（Yingzi）

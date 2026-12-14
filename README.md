@@ -278,7 +278,7 @@ arq myproject.arq_worker.WorkerSettings
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.159',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.160',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -395,7 +395,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.159） |
+| `system_version` | 版本号 | 包版本（当前 3.1.160） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -944,7 +944,7 @@ LAYUI_AI_BASE_URL = ''                # API 地址（OpenAI 可留空）
 - 根因分析
 - 修复建议和命令
 
-> 日志分析在服务端使用内置的 `system_prompt` 约定分析角色与输出格式，这是日志分析的实现细节，不是可配置的提示词功能。
+> 日志分析默认使用内置提示词；可在 `settings.py` 通过 `LAYUIX_AI_LOG_ANALYSIS_PROMPT` 覆盖，也可在页面“分析技能”中选择已启用 Skill，注入其提示词。输出 Token 上限优先取模型配置中的 `max_tokens`，未配置模型时回退 `LAYUIX_AI_ANALYSIS_MAX_TOKENS`。
 
 ---
 
