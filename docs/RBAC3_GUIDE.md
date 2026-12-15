@@ -1,6 +1,6 @@
 ﻿# RBAC3 权限体系使用指南
 
-版本：v1.1　适用版本：django-layuix 3.1.166+
+版本：v1.1　适用版本：django-layuix 3.1.167+
 
 ## 结论（TL;DR）
 1. RBAC3 内核统一由 `rbac/engine.py` 计算继承、约束与有效权限。

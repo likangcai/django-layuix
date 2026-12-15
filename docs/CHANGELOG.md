@@ -17,6 +17,17 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.167] - 2026-12-16
+
+作者：影子（Yingzi）
+
+### 🧪 CI 全矩阵修复
+- 🔴 core 环境测试不再强制导入 `channels` / `openai`：可选功能测试按依赖可用性跳过，Python 3.9/3.14 core 场景通过
+- 🔴 `test_server_log_error_uses_generic_message` 自带临时 OPS Fernet 密钥，不再依赖本地 `.env`，修复全环境共同失败点
+- 🔴 修复 Django 4.2 下 `csrf_exempt` 把 async view 包成同步函数的问题：改用直接设置 `csrf_exempt` 属性保留 `system_info_stream` 协程语义
+- 🔴 修复 `scheduled_command_delete` 中 `_` 被删除结果覆盖导致的 `UnboundLocalError`，范围外删除稳定返回 404
+- 🟡 Python 3.9 core 环境实测 630 项通过（跳过 20 项）；版本升至 3.1.167
+
 ## [3.1.166] - 2026-12-16
 
 作者：影子（Yingzi）

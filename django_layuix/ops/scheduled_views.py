@@ -148,7 +148,7 @@ def scheduled_command_delete(request, pk):
     ).first()
     if not task:
         return error_response(_('任务不存在'), 404)
-    deleted_count, _ = ScheduledCommand.objects.filter(pk=pk).delete()
+    deleted_count, _deleted_objects = ScheduledCommand.objects.filter(pk=pk).delete()
     if not deleted_count:
         return error_response(_('任务不存在'), 404)
     return success_response(msg=_('删除成功'))

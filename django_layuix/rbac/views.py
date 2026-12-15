@@ -581,7 +581,6 @@ def _authenticate_stream_request(request):
     return user, 200, ''
 
 
-@csrf_exempt
 async def system_info_stream(request):
     """
     SSE 异步流式推送系统信息。
@@ -626,6 +625,11 @@ async def system_info_stream(request):
     response['Cache-Control'] = 'no-cache'
     response['X-Accel-Buffering'] = 'no'
     return response
+
+
+# Django 4.2 的 csrf_exempt 会把 async view 包成同步函数；直接设置属性，
+# 既保留 coroutine 语义，也维持 CSRF 豁免。
+system_info_stream.csrf_exempt = True
 
 
 def _get_django_version():

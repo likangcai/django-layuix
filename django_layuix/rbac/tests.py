@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 # -----------------------------
 # @Author    : 影子（Yingzi）
 # @Date      : 2026-11-26 22:19
@@ -48,6 +48,18 @@ from .plugins import (
     discover_entry_point_plugins, list_plugins, register_plugin,
     register_plugin_class, set_plugin_active, unregister_plugin,
 )
+
+def _module_available(module_name):
+    try:
+        return importlib.util.find_spec(module_name) is not None
+    except (ImportError, ValueError):
+        return False
+
+
+HAS_CHANNELS = _module_available('channels')
+HAS_PARAMIKO = _module_available('paramiko')
+HAS_OPENAI = _module_available('openai')
+
 
 # 浏览器写入请求会携带 Origin/Referer。测试客户端默认模拟该行为；
 # 校验该防护逻辑的测试可显式覆盖或移除此请求头。
@@ -1664,6 +1676,7 @@ class RbacFinalAuditTests(TestCase):
         from django_layuix.rbac import views
 
         self.assertTrue(inspect.iscoroutinefunction(views.system_info_stream))
+        self.assertTrue(getattr(views.system_info_stream, 'csrf_exempt', False))
         source = inspect.getsource(views.system_info_stream)
         self.assertIn('await asyncio.to_thread', source)
         self.assertIn('await asyncio.sleep(3)', source)
@@ -7114,20 +7127,25 @@ class RuntimeGovernanceTests(TestCase):
         from django.contrib.auth import get_user_model
         from django_layuix.ops.models import Server
 
+        from cryptography.fernet import Fernet
+
         admin = get_user_model().objects.create_superuser(
             'log-error-admin', 'log-error@example.com', 'pass12345'
         )
         force_login_with_token(self.client, admin)
-        server = Server.objects.create(
-            name='日志异常服务器', host='127.0.0.1', port=22, username='root',
-            auth_type='password', password='secret',
-        )
-        with mock.patch.object(Server, 'get_ssh_client', side_effect=TimeoutError('timed out')):
-            response = self.client.post(
-                '/admin/api/ops/servers/%d/log/' % server.pk,
-                {'log_path': '/var/log/syslog', 'lines': 200},
-                content_type='application/json',
+        with override_settings(LAYUIX_OPS_FERNET_KEY=Fernet.generate_key().decode()):
+            server = Server.objects.create(
+                name='日志异常服务器', host='127.0.0.1', port=22, username='root',
+                auth_type='password', password='secret',
             )
+            with mock.patch.object(
+                Server, 'get_ssh_client', side_effect=TimeoutError('timed out')
+            ):
+                response = self.client.post(
+                    '/admin/api/ops/servers/%d/log/' % server.pk,
+                    {'log_path': '/var/log/syslog', 'lines': 200},
+                    content_type='application/json',
+                )
         self.assertEqual(response.status_code, 500)
         self.assertEqual(response.json()['msg'], '请联系管理员！')
         self.assertNotIn('timed out', response.content.decode())
@@ -11806,6 +11824,7 @@ class OpsFullReviewFixTests(TestCase):
         self.assertTrue(payload['data']['need_config'])
         self.assertIs(resolve('/admin/api/ai/analyze-log/').func, ai_analyze_log)
 
+    @skipUnless(HAS_OPENAI, 'AI 日志分析测试需要 openai（ai extra）')
     def test_ai_analyze_log_reports_truncation_flags(self):
         import json as json_module
         from types import SimpleNamespace
@@ -11850,6 +11869,7 @@ class OpsFullReviewFixTests(TestCase):
         self.assertTrue(payload['data']['output_truncated'])
         self.assertEqual(client.chat.completions.create.call_args.kwargs['max_tokens'], 8192)
 
+    @skipUnless(HAS_OPENAI, 'AI 日志分析测试需要 openai（ai extra）')
     def test_ai_analyze_log_injects_active_skill_prompt(self):
         import json as json_module
         from types import SimpleNamespace
@@ -11909,6 +11929,7 @@ class OpsFullReviewFixTests(TestCase):
         payload = json_module.loads(response.content.decode('utf-8'))
         self.assertEqual(payload['msg'], '分析技能ID无效')
 
+    @skipUnless(HAS_OPENAI, 'AI 日志分析测试需要 openai（ai extra）')
     def test_ai_analyze_log_clamps_invalid_model_max_tokens(self):
         import json as json_module
         from types import SimpleNamespace
@@ -12143,6 +12164,7 @@ class OpsFullReviewFixTests(TestCase):
         )
 
 
+@skipUnless(HAS_CHANNELS and HAS_PARAMIKO, '终端测试需要 channels 与 paramiko（ops extra）')
 class OpsTerminalTests(TestCase):
     """后台内终端：短期票据、权限/范围、WebSocket 路由与静态页回归。"""
 
@@ -12993,17 +13015,17 @@ class FinalHardeningRegressionTests(TestCase):
         self.assertIn(own_task.pk, ids)
         self.assertNotIn(foreign_task.pk, ids)
 
-        # 范围外任务不能通过 delete 接口触达：视图按当前用户范围取不到任务，
-        # 数据库行必须原样保留（当前实现的未命中分支存在局部变量遮蔽缺陷，
-        # 响应码可能是 500；这里以“不可删除”作为安全不变量）。
+        # 范围外任务不能通过 delete 接口触达，未命中必须返回 404 而非 500，
+        # 数据库行也必须原样保留。
         tolerant_client = Client(raise_request_exception=False)
         force_login_with_token(tolerant_client, user)
         response = tolerant_client.delete(
             '/admin/api/ops/scheduled-commands/%s/delete/' % foreign_task.pk
         )
-        self.assertGreaterEqual(response.status_code, 400)
+        self.assertEqual(response.status_code, 404)
         self.assertTrue(ScheduledCommand.objects.filter(pk=foreign_task.pk).exists())
 
+    @skipUnless(HAS_CHANNELS, '终端 Consumer 测试需要 channels（ops extra）')
     def test_terminal_transcript_masks_password_after_prompt(self):
         import asyncio
         import base64
