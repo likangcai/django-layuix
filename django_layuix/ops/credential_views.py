@@ -27,6 +27,7 @@ def credential_list(request):
         return {
             'id': c.pk, 'name': c.name, 'code': c.code, 'cred_type': c.cred_type,
             'scope_node': c.scope_node,
+            'server_count': c.servers.count(),
             'is_active': c.is_active, 'description': c.description, 'version': c.version,
             'password_set': bool(c.password), 'private_key_set': bool(c.private_key),
             'create_time': fmt_time(c.create_time),
@@ -110,7 +111,7 @@ def credential_delete(request, pk):
     """DELETE /api/ops/credentials/<id>/delete/ - 删除凭据。"""
     if request.method != 'DELETE':
         return error_response('Method not allowed', 405)
-    deleted, _ = _visible_credentials(
+    deleted, _deleted_objects = _visible_credentials(
         Credential.objects.filter(pk=pk), request.user
     ).delete()
     if not deleted:

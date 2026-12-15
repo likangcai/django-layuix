@@ -4377,7 +4377,7 @@ def mutex_delete(request, pk):
     if request.method != 'DELETE':
         return error_response('Method not allowed', 405)
     from .models import RoleMutex
-    deleted, _ = RoleMutex.objects.filter(pk=pk).delete()
+    deleted, _deleted_objects = RoleMutex.objects.filter(pk=pk).delete()
     if not deleted:
         return error_response(_('互斥组不存在'), 404)
     return success_response(msg=_('删除成功'))
@@ -4415,7 +4415,7 @@ def prerequisite_delete(request, pk):
     if request.method != 'DELETE':
         return error_response('Method not allowed', 405)
     from .models import RolePrerequisite
-    deleted, _ = RolePrerequisite.objects.filter(pk=pk).delete()
+    deleted, _deleted_objects = RolePrerequisite.objects.filter(pk=pk).delete()
     if not deleted:
         return error_response(_('前置角色不存在'), 404)
     return success_response(msg=_('删除成功'))

@@ -11511,7 +11511,7 @@ class OpsReviewRegressionTests(TestCase):
         # 完整终端已迁到独立页面，工作台只保留入口，不再直接暴露 terminal 按钮。
         terminal = (pages / 'server-terminal.html').read_text(encoding='utf-8')
         self.assertIn('server:terminal_shell', terminal)
-        self.assertIn("t('common.confirmDelete')", server)
+        self.assertIn('LayuiUI.confirmDelete(', server)
         # 运维自动化旧入口只做跳转，不加载业务组件。
         ops = (pages / 'ops-automation.html').read_text(encoding='utf-8')
         self.assertIn('/static/layui/pages/server.html#batch', ops)
@@ -15029,3 +15029,57 @@ class CredentialConvergenceUiTests(SimpleTestCase):
         ):
             with self.subTest(source=source):
                 self.assertIn('"%s":' % source, i18n)
+
+
+class DeleteSafetyTests(TestCase):
+    """删除接口的失败路径与二次确认覆盖。"""
+
+    def setUp(self):
+        self.admin = get_user_model().objects.create_superuser(
+            username='delete-safety-admin', email='delete-safety@example.com',
+            password='pass12345'
+        )
+        force_login_with_token(self.client, self.admin)
+
+    def test_missing_delete_targets_return_404_not_500(self):
+        for url in (
+            '/admin/api/ops/credentials/999999/delete/',
+            '/admin/api/ops/monitor/999999/delete/',
+            '/admin/api/rbac/constraints/mutex/999999/',
+            '/admin/api/rbac/constraints/prerequisite/999999/',
+        ):
+            with self.subTest(url=url):
+                response = self.client.delete(url)
+                self.assertEqual(response.status_code, 404)
+
+    def test_delete_helpers_do_not_shadow_translation_function(self):
+        root = Path(__file__).resolve().parents[2]
+        for path in (root / 'django_layuix').rglob('*.py'):
+            if 'migrations' in path.parts or path.name == 'tests.py':
+                continue
+            with self.subTest(path=str(path.relative_to(root))):
+                self.assertNotIn('deleted, _ = ', path.read_text(encoding='utf-8-sig'))
+
+
+class DeleteSafetyUiTests(SimpleTestCase):
+    """所有 UI 删除请求必须经过统一二次确认。"""
+
+    def test_unified_confirm_delete_is_exported_and_used(self):
+        root = Path(__file__).resolve().parents[2]
+        common = (root / 'django_layuix' / 'static' / 'layui' / 'js'
+                  / 'common.js').read_text(encoding='utf-8-sig')
+        self.assertIn('confirmDelete: confirmDelete', common)
+
+        constraints = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                       / 'constraints.html').read_text(encoding='utf-8-sig')
+        self.assertIn("LayuiUI.confirmDelete(t('common.deleteConfirmObject', [name])", constraints)
+        self.assertIn(
+            "LayuiUI.confirmDelete(t('common.deleteConfirmObject', [name]), function() {\n"
+            "            deleteApi('/admin/api/rbac/constraints/prerequisite/'",
+            constraints,
+        )
+
+        server = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                  / 'server.html').read_text(encoding='utf-8-sig')
+        self.assertIn("t('ops.credential.deleteImpact',[d.server_count])", server)
+        self.assertIn("LayuiUI.confirmDelete(t('common.deleteConfirmObject',[d.name])", server)

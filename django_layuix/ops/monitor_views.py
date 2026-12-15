@@ -95,7 +95,7 @@ def monitor_platform_delete(request, pk):
     """DELETE /api/ops/monitor/<id>/delete/ - 删除监控平台配置。"""
     if request.method != 'DELETE':
         return error_response('Method not allowed', 405)
-    deleted, _ = MonitorPlatform.objects.filter(pk=pk).delete()
+    deleted, _deleted_objects = MonitorPlatform.objects.filter(pk=pk).delete()
     if not deleted:
         return error_response(_('平台不存在'), 404)
     return success_response(msg=_('删除成功'))

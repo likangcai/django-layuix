@@ -2137,6 +2137,7 @@ window.LayuiUI = {
     listHeight: getStandardListHeight,
     containerTableHeight: getContainerTableHeight,
     hasPerm: hasPagePermission,
+    confirmDelete: confirmDelete,
     syncSwitchHints: syncSwitchHints,
     passwordToggles: enablePasswordToggles,
     getChartPalette: getChartPalette,

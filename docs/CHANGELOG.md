@@ -17,6 +17,16 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.177] - 2026-12-16
+
+作者：影子（Yingzi）
+
+### 🗑️ 删除安全与二次确认
+- 🔴 修复凭据、监控平台、互斥组、前置角色删除时 `deleted, _ = ...delete()` 覆盖翻译函数导致未命中分支返回 500 的问题，不存在目标现在稳定返回 404
+- 🔴 补齐前置角色删除缺失的二次确认；统一导出 `LayuiUI.confirmDelete` 并用于凭据、服务器、定时任务、监控平台、互斥组与前置角色删除
+- 🟠 凭据删除确认展示绑定的服务器数量与自动解绑影响，凭据列表新增 `server_count`
+- 🟡 新增删除失败路径与二次确认契约测试；版本升至 3.1.177
+
 ## [3.1.176] - 2026-12-16
 
 作者：影子（Yingzi）

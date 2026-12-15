@@ -400,7 +400,7 @@ def unregister_plugin(key, call_disable=True):
     data = _PLUGINS.get(key)
     was_active = bool(data and data.get('is_active')) or _was_active(key)
     try:
-        deleted, _ = _db().filter(key=key).delete()
+        deleted, _deleted_objects = _db().filter(key=key).delete()
     except Exception:
         logger.exception('Failed to delete plugin record for %s', key)
         return False
