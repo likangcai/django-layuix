@@ -17,6 +17,15 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.175] - 2026-12-16
+
+作者：影子（Yingzi）
+
+### 🚦 批量执行权限提示
+- 🟠 批量执行按钮增加 `server:terminal` 前端门禁，无执行权限时直接提示，不再发出注定 403 的请求
+- 🟠 点击执行时二次校验 `server:terminal`，避免页面按钮因缓存或权限刷新滞后造成误点击
+- 🟡 补充批量执行入口权限契约测试；版本升至 3.1.175
+
 ## [3.1.174] - 2026-12-16
 
 作者：影子（Yingzi）

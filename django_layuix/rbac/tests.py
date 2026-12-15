@@ -14138,6 +14138,8 @@ class OpsBatchResultTableTests(SimpleTestCase):
             'class="layui-form-item ops-batch-command"',
             'class="layui-form-item ops-batch-action"',
             'id="runBatchBtn"',
+            'data-permission="server:terminal"',
+            "!window.LayuiUI.hasPerm('server:terminal')",
             'id="batchSummary"',
             'id="batchResultTable"',
             'lay-filter="batchResultTable"',
