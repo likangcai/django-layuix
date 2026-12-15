@@ -2,7 +2,7 @@
 
 作者：影子（Yingzi）　版本：v1.1　日期：2026-12-14
 
-适用版本：django-layuix 3.1.173+
+适用版本：django-layuix 3.1.174+
 
 ## 结论（TL;DR）
 1. `LayuiAjaxAdmin` 为 Django Admin 增加 AJAX 批量操作与异步交互能力。

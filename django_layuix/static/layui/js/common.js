@@ -29,6 +29,14 @@ function clearToken() {
     } catch(e) {}
 }
 
+// 获取用户信息的 fetch 配置：独立页面可能没有 session，只有 Bearer token。
+function userinfoFetchOptions() {
+    var options = {credentials: 'same-origin', headers: {}};
+    var token = getToken();
+    if (token) options.headers.Authorization = 'Bearer ' + token;
+    return options;
+}
+
 // 获取存储的 refresh token
 function getRefreshToken() {
     try {
@@ -1785,6 +1793,7 @@ var PAGE_PERMISSION_MAP = {
     '/static/layui/pages/ops-automation.html': 'server:view',
     '/static/layui/pages/server.html': 'server:view',
     '/static/layui/pages/log-analysis.html': 'server:view_log',
+    '/static/layui/pages/server-terminal.html': 'server:terminal_shell',
     '/static/layui/pages/abac.html': 'abac:view',
     '/static/layui/pages/abac-debug.html': 'abac:debug',
     '/static/layui/pages/scope.html': 'scope:view',
@@ -1830,7 +1839,7 @@ function ensureCurrentUser(callback) {
         return;
     }
     if (!currentUserFetch) {
-        currentUserFetch = fetch('/admin/api/rbac/userinfo/', {credentials: 'same-origin'})
+        currentUserFetch = fetch('/admin/api/rbac/userinfo/', userinfoFetchOptions())
             .then(function(response) { return response.ok ? response.json() : {code: 401}; })
             .then(function(res) {
                 var data = res && res.code === 200 ? res.data : null;
@@ -1928,7 +1937,7 @@ function enforcePagePermission() {
     var user = root.currentUser || window.currentUser;
     if (user && user.permissions) return check(user);
     if (typeof fetch !== 'function') { deny(); return false; }
-    fetch('/admin/api/rbac/userinfo/', {credentials: 'same-origin'})
+    fetch('/admin/api/rbac/userinfo/', userinfoFetchOptions())
         .then(function(response) { return response.ok ? response.json() : {code: 401}; })
         .then(function(res) { check(res && res.code === 200 ? res.data : null); })
         .catch(function() { deny(); });

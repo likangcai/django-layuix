@@ -7148,6 +7148,21 @@ class RuntimeGovernanceTests(TestCase):
             with self.assertRaises(ImproperlyConfigured):
                 encrypt('some-value')
 
+    def test_terminal_page_permission_guard_uses_token_aware_userinfo(self):
+        root = Path(__file__).resolve().parents[2]
+        common = (root / 'django_layuix' / 'static' / 'layui' / 'js'
+                  / 'common.js').read_text(encoding='utf-8-sig')
+        self.assertIn(
+            "'/static/layui/pages/server-terminal.html': 'server:terminal_shell'",
+            common,
+        )
+        self.assertIn("if (token) options.headers.Authorization = 'Bearer ' + token;", common)
+        self.assertIn("fetch('/admin/api/rbac/userinfo/', userinfoFetchOptions())", common)
+        self.assertNotIn(
+            "fetch('/admin/api/rbac/userinfo/', {credentials: 'same-origin'})",
+            common,
+        )
+
     def test_scheduled_task_server_picker_is_searchable(self):
         root = Path(__file__).resolve().parents[2]
         source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'

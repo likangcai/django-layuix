@@ -17,6 +17,15 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.174] - 2026-12-16
+
+作者：影子（Yingzi）
+
+### 🔐 终端页权限拦截修复
+- 🔴 修复终端页未在页面权限映射中登记导致整页被 `enforcePagePermission()` 替换为“无权限执行此操作”的问题，补充 `server:terminal_shell` 映射
+- 🔴 页面级用户信息请求改为携带 Bearer Token，独立标签页仅凭 Token 登录时不因缺少 session 被误判无权限
+- 🟡 已用浏览器实测终端页正常打开并连接 SSH；补充权限映射与 Token 请求契约测试
+
 ## [3.1.173] - 2026-12-16
 
 作者：影子（Yingzi）
