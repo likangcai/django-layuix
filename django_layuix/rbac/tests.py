@@ -7148,6 +7148,16 @@ class RuntimeGovernanceTests(TestCase):
             with self.assertRaises(ImproperlyConfigured):
                 encrypt('some-value')
 
+    def test_audit_detail_dialog_is_wide_and_wraps_long_text(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                  / 'server.html').read_text(encoding='utf-8-sig')
+        self.assertIn('.ops-audit-detail__output', source)
+        self.assertIn('overflow-wrap: anywhere;', source)
+        self.assertIn('Math.min(860, Math.max(640, window.innerWidth - 160))', source)
+        self.assertIn("area: [detailWidth + 'px', detailHeight + 'px']", source)
+        self.assertNotIn("area:'640px'", source)
+
     def test_server_log_error_uses_generic_message(self):
         from unittest import mock
 

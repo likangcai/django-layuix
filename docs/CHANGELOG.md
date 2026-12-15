@@ -17,6 +17,15 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.172] - 2026-12-16
+
+作者：影子（Yingzi）
+
+### 📋 操作审计详情可读性
+- 🟠 审计详情弹窗改为随视口自适应宽度（640–860px）与高度（460–720px），命令与输出摘要不再挤在窄弹窗中
+- 🟠 命令与输出摘要统一为等宽字体、长文本自动换行，输出区保留独立滚动
+- 🟡 补充审计详情可读性契约测试；版本升至 3.1.172
+
 ## [3.1.171] - 2026-12-16
 
 作者：影子（Yingzi）
