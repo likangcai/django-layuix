@@ -17,6 +17,29 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.164] - 2026-12-15
+
+作者：影子（Yingzi）
+
+### 🛠️ ARQ 示例与 MySQL 验收收尾
+- 🟠 新增 `example/myproject/arq_worker.py`，补齐 `DJANGO_SETTINGS_MODULE` 与 `django.setup()`，修复按 README 执行 `arq myproject.arq_worker.WorkerSettings` 报 `ModuleNotFoundError` 的问题
+- 🟠 README/OPS 文档改为使用虚拟环境中的 `python -m arq myproject.arq_worker.WorkerSettings`，并同步 worker 配置示例
+- 🟡 MySQL 8.0.16 全量回归 622 项全部通过；版本升至 3.1.164
+
+## [3.1.163] - 2026-12-15
+
+作者：影子（Yingzi）
+
+### 🗄️ MySQL 验证支持
+- 🟠 新增 `[mysql]` extra（`mysqlclient>=2.2`），MySQL 驱动改为按需安装，不进入默认/`all` 依赖
+- 🟠 `example/.env.example`、`README.md`、`CONFIG_REFERENCE.md` 明确 `LAYUIX_DB_ENGINE=django.db.backends.mysql` 与驱动安装方式
+- 🟡 在 MySQL 8.0.16、`utf8mb4/utf8mb4_unicode_ci`、严格 `sql_mode` 下完成连接、系统检查与全量迁移验证
+- 🔴 修复 `import_auth_users` 用双引号引用表/列名导致的 MySQL 1064 语法错误，改用 `connection.ops.quote_name`
+- 🔴 将创建临时源表的导入用户测试改为 `TransactionTestCase`，避免 MySQL DDL 隐式提交污染后续 90 个测试
+- 🟠 补齐新增中文提示的英文译文并编译 `.mo`，修正过时的 CI 安装命令与 Skill 来源断言
+- 🟠 修复 `verify_package.py` 防复发正则漏掉 extras 方括号的问题，补回归测试确保旧冲突命令会被拦截
+- 🟡 新增打包契约测试断言 `[mysql]` extra；版本升至 3.1.163
+
 ## [3.1.162] - 2026-12-14
 
 作者：影子（Yingzi）

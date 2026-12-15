@@ -8,7 +8,7 @@
 
 用法：
     python scripts/verify_package.py
-    python scripts/verify_package.py --tag v3.1.162
+    python scripts/verify_package.py --tag v3.1.164
     python scripts/verify_package.py --no-build
 
 脚本不会推送 Git，也不会上传 PyPI；仅用于 Tag 前本地验收。
@@ -115,7 +115,7 @@ def check_install_commands():
     if not workflows:
         fail("缺少 .github/workflows/*.yml，无法校验安装命令")
     editable_dot = re.compile(r'pip install\s+-e\s+\.(?:\s|$)')
-    local_extra = re.compile(r'"\.[A-Za-z0-9,_-]+"')
+    local_extra = re.compile(r'"\.[^"]+"')
     for workflow in workflows:
         text = workflow.read_text(encoding='utf-8')
         for lineno, line in enumerate(text.splitlines(), 1):

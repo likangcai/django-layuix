@@ -179,7 +179,7 @@ urlpatterns = [
 
 #### Step 3: 初始化数据库
 
-运行迁移命令创建数据表，然后初始化默认数据。示例默认 SQLite；MySQL 通过 LAYUIX_DB_* 环境变量配置，参见 example/.env.example。
+运行迁移命令创建数据表，然后初始化默认数据。示例默认 SQLite；MySQL 需设置 `LAYUIX_DB_ENGINE=django.db.backends.mysql`、安装 `mysqlclient`（可使用 `[mysql]` extra），并通过 `LAYUIX_DB_*` 环境变量配置连接，参见 example/.env.example。
 
 `example/myproject/settings.py` 会自动轻量加载 `example/.env`（不引入新依赖，也不覆盖已存在的进程环境变量）；将 `example/.env.example` 复制为 `example/.env` 填写本地连接信息即可。非 SQLite 引擎必须提供 `LAYUIX_DB_NAME`，否则启动时抛出 `ImproperlyConfigured`；SQLite 库名固定为 `db.sqlite3`。
 
@@ -237,7 +237,7 @@ python manage.py runserver
 daphne -b 0.0.0.0 -p 8000 myproject.asgi:application
 
 # 定时任务：仅启用 ARQ 时需要，与 Daphne 并行常驻
-arq myproject.arq_worker.WorkerSettings
+python -m arq myproject.arq_worker.WorkerSettings
 ```
 
 > `runserver` 可用于常规页面验证，但不提供终端 WebSocket；启用 `django_layuix.ops` 并使用后台终端时必须用 Daphne 启动。示例工程默认 `DEBUG=0`，但 `example/myproject/urls.py` 会在本地直接托管源码静态文件，因此 `runserver` 下 CSS/JS 可正常加载。
@@ -248,10 +248,10 @@ arq myproject.arq_worker.WorkerSettings
 |------|------|------|
 | 常规页面、服务器管理、批量执行、日志查看 | `python manage.py runserver`（开发验证）或 Daphne | 不涉及 WebSocket |
 | 后台交互终端（SSH） | `daphne -b 0.0.0.0 -p 8000 myproject.asgi:application` | Daphne 在同一端口提供 HTTP + WS，终端 SSH 由 Channels Consumer + Paramiko 承载；`runserver` 不提供终端 WebSocket |
-| 定时任务（ARQ） | 另起 `arq myproject.arq_worker.WorkerSettings` | worker **只负责定时任务**，与 Daphne 并行常驻；项目内没有 `myproject/arq_worker.py` 时需先按 [文档](docs/OPS_AI_INTEGRATION.md) 第 9.4 节创建，否则定时任务不会执行 |
+| 定时任务（ARQ） | 另起 `python -m arq myproject.arq_worker.WorkerSettings` | worker **只负责定时任务**，与 Daphne 并行常驻；项目内没有 `myproject/arq_worker.py` 时需先按 [文档](docs/OPS_AI_INTEGRATION.md) 第 9.4 节创建，否则定时任务不会执行 |
 | 旧 webssh 独立服务 | **不需要** | 3.1.53 起已移除 `/webssh/` 代理路由、依赖与配置，不要再启动独立 WS 进程 |
 
-> 同时启用终端与定时任务时：Daphne 与 arq worker 各起一个进程、互不替代。若项目里没有 `myproject/arq_worker.py`，按 [运维监控与 AI 集成指南](docs/OPS_AI_INTEGRATION.md) 第 9.4 节创建该文件后，定时任务才会生效。
+> 同时启用终端与定时任务时：Daphne 与 arq worker 各起一个进程、互不替代。示例工程已提供 `example/myproject/arq_worker.py`；实际项目若没有该文件，按 [运维监控与 AI 集成指南](docs/OPS_AI_INTEGRATION.md) 第 9.4 节创建后再启动 worker，定时任务才会生效。
 
 **正式部署安全清单**：
 
@@ -278,7 +278,7 @@ arq myproject.arq_worker.WorkerSettings
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.162',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.164',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -395,7 +395,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.162） |
+| `system_version` | 版本号 | 包版本（当前 3.1.164） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -997,12 +997,21 @@ ARQ worker 启动（仅定时任务需要，不提供 HTTP 或终端 WebSocket�
 
 ```python
 # myproject/arq_worker.py
+import os
+
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'myproject.settings')
+
+import django
+
+django.setup()
+
 from django_layuix.integrations.arq import build_worker_settings
+
 WorkerSettings = build_worker_settings()
 ```
 
 ```bash
-arq myproject.arq_worker.WorkerSettings
+python -m arq myproject.arq_worker.WorkerSettings
 ```
 
 > **若项目里还没有 `myproject/arq_worker.py`，必须按上面内容创建，定时任务才会生效**；只运行 Daphne 不会执行任何定时命令。worker 只负责 ARQ 定时任务，不替代 Daphne 提供的 HTTP / WS / 后台终端 SSH，也不需要旧 webssh 服务。
@@ -1566,6 +1575,7 @@ django-layuix 内置浅色、深色、高对比度三套主题切换功能：
 | 基础 | `pip install django-layuix` | 权限管理 + 组织人事 + 数据管理 + Dashboard |
 | 运维 | `pip install django-layuix[ops]` | 服务器管理、后台终端（`paramiko`/`arq`/`channels`/`daphne`；需 Daphne 启动） |
 | AI | `pip install django-layuix[ai]` | AI 日志分析或 AI 相关功能 |
+| MySQL | `pip install "django-layuix[mysql]"` | MySQL 驱动 `mysqlclient`；与 `[all]` 可组合使用 |
 | 全部 | `pip install django-layuix[all]` | 基础 + 运维管理 + AI 相关功能 |
 | 开发 | `pip install "django-layuix[all,dev,test]"` | 全部功能 + build + twine + 测试依赖（避免 dev extra 自引用本地包） |
 

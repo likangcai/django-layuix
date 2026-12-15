@@ -135,8 +135,9 @@ class Command(BaseCommand):
             optional = ['password', email_col, 'first_name', 'last_name', 'is_active', 'is_staff', 'is_superuser']
             selected += [c for c in optional if c in columns and c not in selected]
             selected += [c for c in role_map if c in columns and c not in selected]
+            quote = connection.ops.quote_name
             sql = 'SELECT %s FROM %s' % (
-                ', '.join('"%s"' % c for c in selected), '"%s"' % table
+                ', '.join(quote(column) for column in selected), quote(table)
             )
             cursor.execute(sql)
             rows = cursor.fetchall()

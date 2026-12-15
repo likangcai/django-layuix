@@ -214,18 +214,27 @@ ThreadPoolExecutor 默认并发上限 10（`LAYUIX_OPS_BATCH_MAX_WORKERS`，硬�
 
 ```python
 # myproject/arq_worker.py
+import os
+
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'myproject.settings')
+
+import django
+
+django.setup()
+
 from django_layuix.integrations.arq import build_worker_settings
+
 WorkerSettings = build_worker_settings()
 ```
 
 ```bash
 export LAYUIX_ARQ_REDIS_URL='redis://127.0.0.1:6379/0'
-arq myproject.arq_worker.WorkerSettings
+python -m arq myproject.arq_worker.WorkerSettings
 ```
 
 `ops.ScheduledCommand` 通过后台配置 cron（5 段）、命令、目标服务器；3.1.52 起 `build_worker_settings()` 只注册一个 arq cron job，**每分钟动态轮询**数据库中的启用任务并按五段表达式判断命中。后台新建/修改任务无需重启 worker；`build_cron_jobs(rows)` 保留 `rows` 参数只为兼容旧调用方，不再生成启动时快照。3.1.54 起 `poll_scheduled_commands()` 对单个任务执行做异常隔离：捕获异常后记录含任务 ID 的错误日志并继续本轮后续任务，任一任务失败不再中断整轮调度。
 【Cron 支持】遵循**标准 cron 语义**：分钟/小时/星期字段支持 `*`、数字、`*/n`（如 `*/5` 每 5 分钟）、区间 `1-5`、列表 `1,3,5` 及组合 `1-5/2`。星期字段 `0`/`7` 均为周日、`1`~`6` 为周一至周六，内部自动转换为 Python `datetime.weekday()` 编号（0=周一…6=周日）。日/月字段在轮询命中时参与过滤。
-**未启动 worker 时任务不会执行**：这是 ARQ 的架构——Web 界面保存的是**配置**，到点执行命令的是独立后台进程（worker）。**若项目里没有 `myproject/arq_worker.py`，需按上方示例创建该文件**（两行：`from django_layuix.integrations.arq import build_worker_settings` 与 `WorkerSettings = build_worker_settings()`），再常驻运行 `arq myproject.arq_worker.WorkerSettings`，定时任务才会真正触发。worker 只负责定时任务，不提供 HTTP / WebSocket / 后台终端 SSH，也不需要旧 webssh 服务。
+**未启动 worker 时任务不会执行**：这是 ARQ 的架构——Web 界面保存的是**配置**，到点执行命令的是独立后台进程（worker）。示例工程已提供 `example/myproject/arq_worker.py`（含 `DJANGO_SETTINGS_MODULE` 与 `django.setup()`）；实际项目若没有该文件，需按上方示例创建，再常驻运行 `python -m arq myproject.arq_worker.WorkerSettings`，定时任务才会真正触发。worker 只负责定时任务，不提供 HTTP / WebSocket / 后台终端 SSH，也不需要旧 webssh 服务。
 
 ## 10. 3.1.50 安全收紧与数据范围节点
 
@@ -278,7 +287,7 @@ Daphne 同端口处理页面请求与终端 WebSocket；生产环境放在反向
 |------|------------------|------|
 | 常规页面、服务器管理、批量执行、日志查看 | `python manage.py runserver`（开发）或 Daphne | 不涉及 WebSocket |
 | 后台交互终端（SSH） | `daphne -b 0.0.0.0 -p 8000 myproject.asgi:application` | Daphne 单进程同时提供 HTTP + WS，终端 SSH 由 Channels Consumer + Paramiko 建立；不需要另起独立 WS 进程 |
-| ARQ 定时任务 | 另起 `arq myproject.arq_worker.WorkerSettings` | worker **只负责定时任务**，需与 Daphne 并行常驻；项目没有 `myproject/arq_worker.py` 时按第 9.4 节创建，否则定时任务不会执行 |
+| ARQ 定时任务 | 另起 `python -m arq myproject.arq_worker.WorkerSettings` | worker **只负责定时任务**，需与 Daphne 并行常驻；项目没有 `myproject/arq_worker.py` 时按第 9.4 节创建，否则定时任务不会执行 |
 | 旧 webssh 独立服务 | **不需要** | `/webssh/` 代理路由与 `webssh` 依赖已在 3.1.53 移除，不再启动 |
 
 同时启用终端与定时任务时，Daphne 与 arq worker 各起一个进程、互不替代。

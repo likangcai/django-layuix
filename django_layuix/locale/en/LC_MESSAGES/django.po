@@ -1067,7 +1067,9 @@ msgid "SKILL.md metadata 必须是字符串到字符串的映射"
 msgstr "SKILL.md metadata must be a mapping of strings to strings"
 
 msgid "SKILL.md name 必须为 1-64 位小写字母、数字或连字符，且不能首尾或连续使用连字符"
-msgstr "SKILL.md name must be 1-64 lowercase letters, digits or hyphens, without leading, trailing or consecutive hyphens"
+msgstr ""
+"SKILL.md name must be 1-64 lowercase letters, digits or hyphens, without "
+"leading, trailing or consecutive hyphens"
 
 msgid "SKILL.md 必须为 UTF-8 文本"
 msgstr "SKILL.md must be UTF-8 text"
@@ -1106,7 +1108,9 @@ msgid "ZIP 解压后总大小不能超过 20MB"
 msgstr "Extracted ZIP content cannot exceed 20MB"
 
 msgid "ZIP 顶层只能包含目录，文件必须位于唯一根目录下"
-msgstr "ZIP top level can only contain directories; files must be under a single root directory"
+msgstr ""
+"ZIP top level can only contain directories; files must be under a single "
+"root directory"
 
 msgid "ZIP 顶层必须只有一个目录"
 msgstr "ZIP top level must contain exactly one directory"
@@ -1200,3 +1204,37 @@ msgstr "%(label)s must be a boolean"
 
 msgid "timeout 必须为正整数秒"
 msgstr "timeout must be a positive integer number of seconds"
+
+msgid "SKILL.md 由表单字段自动生成，请勿在捆绑文件中填写"
+msgstr ""
+"SKILL.md is generated from form fields; do not fill it in bundled files"
+
+msgid "分析技能ID无效"
+msgstr "Invalid analysis skill ID"
+
+msgid "分析技能不存在或已停用"
+msgstr "Analysis skill not found or disabled"
+
+msgid "单个捆绑文件不能超过 2MB"
+msgstr "A single bundled file cannot exceed 2MB"
+
+msgid "技能包最多包含 %(count)s 个文件"
+msgstr "A skill package can contain at most %(count)s files"
+
+msgid "捆绑文件 %(path)s 内容无效"
+msgstr "Invalid content in bundled file %(path)s"
+
+msgid "捆绑文件 %(path)s 必须是对象"
+msgstr "Bundled file %(path)s must be an object"
+
+msgid "捆绑文件必须是 JSON 对象"
+msgstr "Bundled files must be a JSON object"
+
+msgid "捆绑文件路径无效：%(path)s"
+msgstr "Invalid bundled file path: %(path)s"
+
+msgid "最大输出Token无效"
+msgstr "Invalid max output tokens"
+
+msgid "最大输出Token需在 1 到 %(max)s 之间"
+msgstr "Max output tokens must be between 1 and %(max)s"
