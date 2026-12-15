@@ -2,7 +2,7 @@
 
 作者：影子（Yingzi）　版本：v1.0　日期：2026-12-01
 
-适用版本：django-layuix 3.1.169+（业务侧 Celery / django-Q 示例不绑定核心包）
+适用版本：django-layuix 3.1.170+（业务侧 Celery / django-Q 示例不绑定核心包）
 
 ## 结论（TL;DR）
 

@@ -4685,6 +4685,9 @@ class RuntimeGovernanceTests(TestCase):
         self.assertNotIn('@media (max-width: 900px)', page)
         self.assertIn('res.code === 200 || res.code === 0', page)
         self.assertIn('data.content || data.output', page)
+        self.assertIn('width: auto !important;', page)
+        self.assertIn('white-space: nowrap;', page)
+        self.assertIn('.log-analysis-toolbar .layui-form-label.w-50', page)
 
     def test_permission_catalog_uses_readable_menu_names(self):
         from .models import Menu
