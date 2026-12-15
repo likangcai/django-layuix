@@ -17,6 +17,17 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.169] - 2026-12-16
+
+作者：影子（Yingzi）
+
+### 🌐 国际化遗漏修复
+- 🟠 补齐 103 条英文模式源码兜底映射，覆盖权限目录、分页、组织人事、系统配置、主题预览、字典、数据范围、AI 技能/MCP 市场与使用指南等截图遗漏项
+- 🟠 分页与表格空数据改用 i18n 文案：英文模式显示 `Total {total}`、`No data` 等，不再依赖 layui 内置中文文本
+- 🟠 权限目录表格的 `kind_label` / `source_label` 走 `I18N.trSource`，菜单导入文件选择改为自定义按钮与 `No file chosen` 文案
+- 🟠 补齐主索引页 Profile / 修改密码弹窗的用户名、昵称、手机号、角色、按钮与角色值英文映射
+- 🟡 新增国际化契约测试；版本升至 3.1.169
+
 ## [3.1.168] - 2026-12-16
 
 作者：影子（Yingzi）

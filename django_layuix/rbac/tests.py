@@ -11071,6 +11071,45 @@ class I18nCompletenessTests(TestCase):
                 with self.subTest(msgid=msgid):
                     self.assertNotEqual(gettext(msgid), msgid)
 
+    def test_screenshot_i18n_gaps_have_english_mappings(self):
+        root = Path(__file__).resolve().parents[2]
+        i18n = (root / 'django_layuix' / 'static' / 'layui' / 'js'
+                / 'i18n.js').read_text(encoding='utf-8')
+        sources = (
+            '未选择文件', '按钮', '内置', '页面', '部门', '顶级',
+            '输入姓名或用户名搜索', '搜索配置键、值或描述', '主按钮', '次按钮',
+            '表单输入框', '数据范围节点', '搜索操作人/服务器/命令/批次',
+            '全部结果', '全部状态', '全部类型', '通用状态', '技能库',
+            '导入 ZIP', '导入 URL', '导入目录', 'MCP 服务市场', '使用指南',
+            '技能总数', '当前可参与能力调用', '没有符合条件的技能',
+            '没有符合条件的 MCP 客户端', '显示名称', '数据值', '默认项',
+            '样式类', '字典名称', '字典编码', '说明字典用途', '省份',
+            '城市', '县区', '街道', '村/社区', '暂无数据',
+            '用户名', '昵称', '手机号', '角色', '保存修改',
+            '原密码', '新密码', '确认密码', '确认修改',
+            '超级管理员', '管理员', '提交中..',
+        )
+        for source in sources:
+            with self.subTest(source=source):
+                self.assertIn('"%s":' % source, i18n)
+        self.assertIn("'common.chooseFile': '选择文件'", i18n)
+        self.assertIn("'common.chooseFile': 'Choose file'", i18n)
+
+        common = (root / 'django_layuix' / 'static' / 'layui' / 'js'
+                  / 'common.js').read_text(encoding='utf-8')
+        self.assertIn("total: 'Total {total}'", common)
+        self.assertIn("{ none: I18N.t ? I18N.t('common.noData') : 'No data' }", common)
+
+        permission = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                      / 'permission.html').read_text(encoding='utf-8')
+        self.assertIn('I18N.trSource(d.kind_label)', permission)
+        self.assertIn('I18N.trSource(d.source_label)', permission)
+
+        menu = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                / 'menu.html').read_text(encoding='utf-8')
+        self.assertIn("t('common.chooseFile')", menu)
+        self.assertIn("t('common.noFileChosen')", menu)
+
 
 class ModeConsistencyTests(TestCase):
     """分场景模式一致性：模板可编译、路由与菜单不泄漏未安装 App 能力。"""

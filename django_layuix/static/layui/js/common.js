@@ -903,7 +903,17 @@ var STANDARD_TABLE_PAGE = {
 
 function getStandardTablePage(overrides) {
     if (overrides === false) return false;
-    return Object.assign({}, STANDARD_TABLE_PAGE, overrides === true ? {} : (overrides || {}));
+    var page = Object.assign({}, STANDARD_TABLE_PAGE, overrides === true ? {} : (overrides || {}));
+    if (!page.text && window.I18N && I18N.currentLang === 'en') {
+        page.text = {
+            total: 'Total {total}',
+            pagesize: 'items/page',
+            page: 'page',
+            goto: 'Go to',
+            confirm: 'OK'
+        };
+    }
+    return page;
 }
 
 /**
@@ -1030,6 +1040,9 @@ function renderStandardTable(options) {
     settings.escape = settings.escape !== false;
     settings.height = settings.height || STANDARD_LIST_HEIGHT;
     settings.even = settings.even !== false;
+    if (!settings.text && window.I18N && I18N.currentLang === 'en') {
+        settings.text = { none: I18N.t ? I18N.t('common.noData') : 'No data' };
+    }
     settings.page = getStandardTablePage(page === undefined ? true : page);
     var originalDone = settings.done;
     settings.done = function() {
