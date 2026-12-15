@@ -1238,3 +1238,12 @@ msgstr "Invalid max output tokens"
 
 msgid "最大输出Token需在 1 到 %(max)s 之间"
 msgstr "Max output tokens must be between 1 and %(max)s"
+
+msgid "凭据范围节点不在允许范围内"
+msgstr "Credential scope node is outside allowed scopes"
+
+msgid "密码认证"
+msgstr "Password auth"
+
+msgid "密钥认证"
+msgstr "Key auth"

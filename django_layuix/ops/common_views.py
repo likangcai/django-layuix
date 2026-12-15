@@ -30,13 +30,28 @@ def get_request_body(request):
         return {}
 
 
-def _ensure_server_scope_allowed(request, scope_node):
-    """限定带数据范围的用户不能创建/迁移到自身可见范围外的服务器。"""
+def _visible_credentials(queryset, user):
+    """凭据列表与绑定选项按当前用户可见的数据范围过滤。"""
+    nodes = get_user_scope_nodes(user)
+    if nodes is None:
+        return queryset
+    if not nodes:
+        return queryset.none()
+    return queryset.filter(scope_node__in=list(nodes))
+
+
+def _ensure_scope_allowed(request, scope_node):
+    """限定带数据范围的用户不能创建/迁移到自身可见范围外的数据。"""
     nodes = get_user_scope_nodes(getattr(request, 'user', None))
     if nodes is None:
         return True
     value = str(scope_node or '').strip()
     return bool(value) and value in nodes
+
+
+def _ensure_server_scope_allowed(request, scope_node):
+    """限定带数据范围的用户不能创建/迁移到自身可见范围外的服务器。"""
+    return _ensure_scope_allowed(request, scope_node)
 
 
 def _visible_ssh_operation_logs(queryset, user):
@@ -60,8 +75,8 @@ def _visible_scheduled_commands(queryset, user):
     return queryset.filter(servers__scope_node__in=list(nodes)).distinct()
 
 
-def _parse_active_credential(value):
-    """解析复用凭据：空值解绑；返回 (是否有效, 凭据对象)。"""
+def _parse_active_credential(value, user=None):
+    """解析复用凭据：空值解绑；仅接受当前用户可见范围内的启用凭据。"""
     from .models import Credential
 
     raw = str(value or '').strip()
@@ -71,7 +86,10 @@ def _parse_active_credential(value):
         credential_id = int(raw)
     except (TypeError, ValueError):
         return False, None
-    credential = Credential.objects.filter(pk=credential_id, is_active=True).first()
+    queryset = _visible_credentials(
+        Credential.objects.filter(pk=credential_id, is_active=True), user
+    )
+    credential = queryset.first()
     return credential is not None, credential
 
 

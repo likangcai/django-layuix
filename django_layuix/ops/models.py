@@ -15,6 +15,8 @@ class Credential(models.Model):
     敏感字段使用与 Server 相同的 Fernet 字段级加密；密钥来自
     LAYUIX_OPS_FERNET_KEY 环境变量。
     """
+    # 可选数据范围层：受限角色只能查看/使用自身范围内的凭据。
+    SCOPE_FIELD = 'scope_node'
     TYPE_CHOICES = (('password', '密码'), ('key', '私钥'))
     name = models.CharField('凭据名称', max_length=100)
     code = models.CharField('标识', max_length=100, unique=True)
@@ -22,6 +24,7 @@ class Credential(models.Model):
     password = models.CharField('密码', max_length=500, blank=True, default='')
     private_key = models.TextField('私钥', blank=True, default='')
     description = models.TextField('描述', blank=True, default='')
+    scope_node = models.CharField(max_length=100, blank=True, default='', verbose_name='数据范围节点')
     is_active = models.BooleanField('启用', default=True)
     version = models.PositiveIntegerField('乐观锁版本', default=0)
     create_time = models.DateTimeField('创建时间', auto_now_add=True)
@@ -34,6 +37,7 @@ class Credential(models.Model):
         ordering = ['code']
         indexes = [
             models.Index(fields=['is_active', 'cred_type'], name='idx_ops_cred_active_type'),
+            models.Index(fields=['is_active', 'scope_node'], name='idx_ops_cred_active_scope'),
         ]
 
     def __str__(self):

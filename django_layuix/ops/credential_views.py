@@ -12,8 +12,8 @@ from django_layuix.rbac.permissions import (
 from django_layuix.rbac.views import error_response, success_response
 
 from .common_views import (
-    _code_exists, _parse_bool, _parse_choice, _parse_pk, _parse_version,
-    fmt_time, get_request_body,
+    _code_exists, _ensure_scope_allowed, _parse_bool, _parse_choice,
+    _parse_pk, _parse_version, _visible_credentials, fmt_time, get_request_body,
 )
 from .models import Credential
 
@@ -26,11 +26,12 @@ def credential_list(request):
     def serialize(c):
         return {
             'id': c.pk, 'name': c.name, 'code': c.code, 'cred_type': c.cred_type,
+            'scope_node': c.scope_node,
             'is_active': c.is_active, 'description': c.description, 'version': c.version,
             'password_set': bool(c.password), 'private_key_set': bool(c.private_key),
             'create_time': fmt_time(c.create_time),
         }
-    queryset = Credential.objects.all()
+    queryset = _visible_credentials(Credential.objects.all(), request.user)
     keyword = request.GET.get('keyword', '').strip()
     if keyword:
         queryset = queryset.filter(
@@ -59,8 +60,13 @@ def credential_save(request):
     required = 'server:edit' if pk else 'server:add'
     if not has_permission(request.user, required, request):
         return error_response(_('无权限'), 403)
+    if 'scope_node' in body and not _ensure_scope_allowed(request, body['scope_node']):
+        return error_response(_('凭据范围节点不在允许范围内'), 403)
+    if not pk and 'scope_node' not in body and not _ensure_scope_allowed(request, ''):
+        return error_response(_('凭据范围节点不在允许范围内'), 403)
     data = {k: body[k] for k in ('name', 'code', 'cred_type', 'password',
-                                 'private_key', 'description', 'is_active') if k in body}
+                                 'private_key', 'description', 'scope_node',
+                                 'is_active') if k in body}
     if not data.get('name') or not data.get('code'):
         return error_response(_('名称与标识不能为空'), 400)
     if 'cred_type' in data:
@@ -72,7 +78,9 @@ def credential_save(request):
     try:
         with transaction.atomic():
             if pk:
-                obj = Credential.objects.select_for_update().filter(pk=pk).first()
+                obj = _visible_credentials(
+                    Credential.objects.select_for_update(), request.user
+                ).filter(pk=pk).first()
                 if not obj:
                     return error_response(_('凭据不存在'), 404)
                 expected_version = _parse_version(body.get('version'), obj.version)
@@ -102,7 +110,9 @@ def credential_delete(request, pk):
     """DELETE /api/ops/credentials/<id>/delete/ - 删除凭据。"""
     if request.method != 'DELETE':
         return error_response('Method not allowed', 405)
-    deleted, _ = Credential.objects.filter(pk=pk).delete()
+    deleted, _ = _visible_credentials(
+        Credential.objects.filter(pk=pk), request.user
+    ).delete()
     if not deleted:
         return error_response(_('凭据不存在'), 404)
     return success_response(msg=_('删除成功'))

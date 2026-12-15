@@ -104,7 +104,7 @@ def server_create(request):
     scope_node = str(body.get('scope_node') or '').strip()
     if not _ensure_server_scope_allowed(request, scope_node):
         return error_response(_('服务器范围节点不在允许范围内'), 403)
-    valid_credential, credential = _parse_active_credential(body.get('credential_id'))
+    valid_credential, credential = _parse_active_credential(body.get('credential_id'), request.user)
     if not valid_credential:
         return error_response(_('凭据不存在或已停用'), 400)
 
@@ -148,7 +148,7 @@ def server_update(request, pk):
                 return error_response(_('数据已被其他用户修改，请刷新后重试'), 409)
             credential = server.credential
             if 'credential_id' in body:
-                valid_credential, credential = _parse_active_credential(body.get('credential_id'))
+                valid_credential, credential = _parse_active_credential(body.get('credential_id'), request.user)
                 if not valid_credential:
                     return error_response(_('凭据不存在或已停用'), 400)
             if 'port' in body:
@@ -204,6 +204,7 @@ def server_detail(request, pk):
         'host': server.host,
         'port': server.port,
         'username': server.username,
+        'credential_id': server.credential_id,
         'auth_type': server.auth_type,
         # 凭据永不回显；只告知是否已设置，避免私钥/密码经 API 泄漏
         'password_set': bool(server.password),

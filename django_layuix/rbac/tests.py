@@ -14212,7 +14212,7 @@ class OpsBatchResultTableTests(SimpleTestCase):
             "event: 'test', label: t('server.testConnect')",
             '{{- LayuiUI.rowActions(actions) }}',
             "obj.event === 'test'",
-            'data.index === 1 && typeof refreshServerList',
+            'data.index === 2 && typeof refreshServerList',
         ):
             with self.subTest(token=token):
                 self.assertIn(token, source)
@@ -14919,3 +14919,113 @@ class AsgiServerContractTests(SimpleTestCase):
         self.assertIn('前置 `daphne`', readme)
         self.assertIn('gunicorn myproject.wsgi:application', readme)
         self.assertIn('uwsgi --http :8000 --module myproject.wsgi:application', readme)
+
+
+class CredentialConvergenceTests(TestCase):
+    """SSH 凭据收敛后的数据范围与绑定规则。"""
+
+    def setUp(self):
+        from django_layuix.ops.models import Credential
+
+        self.east = Credential.objects.create(
+            name='东区凭据', code='cred-east', scope_node='east-region'
+        )
+        self.west = Credential.objects.create(
+            name='西区凭据', code='cred-west', scope_node='west-region'
+        )
+        self.global_cred = Credential.objects.create(
+            name='全局凭据', code='cred-global', scope_node=''
+        )
+        self.user = get_user_model().objects.create_user(
+            username='cred-scope-user', password='pass12345'
+        )
+        role = Role.objects.create(
+            name='东区凭据角色', code='cred-scope-east', scope_node='east-region'
+        )
+        for permission in (
+            'server:view', 'server:add', 'server:edit', 'server:delete',
+        ):
+            role.menus.add(Menu.objects.create(
+                name=permission, menu_type=3, permission=permission,
+            ))
+        self.user.roles.add(role)
+        force_login_with_token(self.client, self.user)
+
+    def test_inline_credentials_migration_binds_reusable_credential(self):
+        import importlib
+
+        from django.apps import apps
+        from django_layuix.ops.models import Credential, Server
+
+        server = Server.objects.create(
+            name='待迁移服务器', host='10.0.0.9', username='root',
+            password='inline-secret', scope_node='east-region',
+        )
+        migration = importlib.import_module(
+            'django_layuix.ops.migrations.0009_credential_scope_and_inline_migration'
+        )
+        migration.migrate_scope_and_inline_credentials(apps, None)
+
+        server.refresh_from_db()
+        self.assertIsNotNone(server.credential_id)
+        credential = Credential.objects.get(pk=server.credential_id)
+        self.assertEqual(credential.scope_node, 'east-region')
+        self.assertEqual(credential.get_password(), 'inline-secret')
+
+    def test_credential_list_is_scope_filtered(self):
+        response = self.client.get('/admin/api/ops/credentials/')
+        self.assertEqual(response.status_code, 200)
+        ids = {row['id'] for row in response.json()['data']['list']}
+        self.assertEqual(ids, {self.east.pk})
+
+    def test_server_create_rejects_out_of_scope_credential(self):
+        response = self.client.post('/admin/api/ops/servers/create/', {
+            'name': '东区服务器', 'host': '10.0.0.8', 'username': 'root',
+            'scope_node': 'east-region', 'credential_id': self.west.pk,
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 400)
+
+    def test_credential_save_rejects_out_of_scope_node(self):
+        response = self.client.post('/admin/api/ops/credentials/save/', {
+            'name': '越权凭据', 'code': 'cred-bad', 'scope_node': 'west-region',
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 403)
+
+
+class CredentialConvergenceUiTests(SimpleTestCase):
+    """凭据收敛、Tab 顺序与审计刷新的前端契约。"""
+
+    def test_ops_workbench_order_and_credential_ui(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                  / 'server.html').read_text(encoding='utf-8-sig')
+        order = (
+            'data-tab="credentials"', 'data-tab="servers"', 'data-tab="batch"',
+            'data-tab="scheduled"', 'data-tab="audit"',
+        )
+        positions = [source.index(token) for token in order]
+        self.assertEqual(positions, sorted(positions))
+        panel_order = (
+            'data-tab-panel="credentials"', 'data-tab-panel="servers"',
+            'data-tab-panel="batch"', 'data-tab-panel="scheduled"',
+            'data-tab-panel="audit"',
+        )
+        panel_positions = [source.index(token) for token in panel_order]
+        self.assertEqual(panel_positions, sorted(panel_positions))
+        self.assertIn('name="cred_type" value="password"', source)
+        self.assertIn('name="cred_type" value="key"', source)
+        self.assertNotIn('<select name="cred_type">', source)
+        self.assertIn('name="credential_id"', source)
+        self.assertIn('class="ops-inline-credentials"', source)
+        self.assertIn("data.index === 4", source)
+        self.assertIn("table.reload('auditTable'", source)
+
+    def test_new_frontend_strings_have_english_mapping(self):
+        root = Path(__file__).resolve().parents[2]
+        i18n = (root / 'django_layuix' / 'static' / 'layui' / 'js'
+                / 'i18n.js').read_text(encoding='utf-8')
+        for source in (
+            '复用凭据', '不绑定，使用兼容凭据', '密码认证', '密钥认证',
+        ):
+            with self.subTest(source=source):
+                self.assertIn('"%s":' % source, i18n)

@@ -17,6 +17,19 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.176] - 2026-12-16
+
+作者：影子（Yingzi）
+
+### 🔐 SSH 凭据当前版本收敛
+- 🔴 新增 `django_layuix_ops.0009_credential_scope_and_inline_migration`：Credential 增加数据范围节点，已有凭据按绑定服务器继承范围，服务器内嵌凭据自动生成可复用凭据并回绑，原字段保留兼容回滚
+- 🔴 凭据列表、绑定、保存、删除及服务器凭据绑定均按当前用户数据范围过滤，受限用户无法使用或查看其他范围凭据
+- 🟠 服务器表单改为“复用凭据优先”，内嵌密码/私钥收进兼容高级区；服务器详情返回 `credential_id`
+- 🟠 SSH 凭据类型从下拉框改为与服务器认证方式一致的单选交互，并新增凭据数据范围节点字段
+- 🟠 运维 Tab 顺序调整为 SSH 凭据、服务器管理、批量执行、定时任务、操作审计；默认仍进入服务器管理
+- 🟠 操作审计 Tab 切回时重新请求接口，不再停留在旧数据
+- 🟡 补充凭据范围、绑定校验、迁移模型与前端契约测试；MySQL 与 PostgreSQL 全量回归 639 项全部通过
+
 ## [3.1.175] - 2026-12-16
 
 作者：影子（Yingzi）
