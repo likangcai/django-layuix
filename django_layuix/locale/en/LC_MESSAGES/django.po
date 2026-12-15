@@ -1012,6 +1012,9 @@ msgstr "Server scope node is outside allowed scopes"
 msgid "凭据不存在或已停用"
 msgstr "Credential not found or inactive"
 
+msgid "凭据不存在、已停用或与认证方式/范围不匹配"
+msgstr "Credential not found, inactive, or mismatched with auth type/scope"
+
 msgid "Base URL 必须使用 http 或 https"
 msgstr "Base URL must use http or https"
 

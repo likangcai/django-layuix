@@ -104,9 +104,13 @@ def server_create(request):
     scope_node = str(body.get('scope_node') or '').strip()
     if not _ensure_server_scope_allowed(request, scope_node):
         return error_response(_('服务器范围节点不在允许范围内'), 403)
-    valid_credential, credential = _parse_active_credential(body.get('credential_id'), request.user)
+    auth_type = _parse_choice(body.get('auth_type'), ('password', 'key'), 'password')
+    valid_credential, credential = _parse_active_credential(
+        body.get('credential_id'), request.user,
+        expected_cred_type=auth_type, expected_scope=scope_node,
+    )
     if not valid_credential:
-        return error_response(_('凭据不存在或已停用'), 400)
+        return error_response(_('凭据不存在、已停用或与认证方式/范围不匹配'), 400)
 
     server = Server.objects.create(
         name=name,
@@ -114,7 +118,7 @@ def server_create(request):
         port=port,
         username=username,
         credential=credential,
-        auth_type=_parse_choice(body.get('auth_type'), ('password', 'key'), 'password'),
+        auth_type=auth_type,
         password=body.get('password', ''),
         private_key=body.get('private_key', ''),
         description=body.get('description', ''),
@@ -147,10 +151,23 @@ def server_update(request, pk):
             if expected_version != server.version:
                 return error_response(_('数据已被其他用户修改，请刷新后重试'), 409)
             credential = server.credential
+            next_scope = server.scope_node
+            if 'scope_node' in body:
+                next_scope = str(body['scope_node'] or '').strip()
+                if not _ensure_server_scope_allowed(request, next_scope):
+                    return error_response(_('服务器范围节点不在允许范围内'), 403)
+            next_auth_type = server.auth_type
+            if 'auth_type' in body:
+                next_auth_type = _parse_choice(
+                    body['auth_type'], ('password', 'key'), server.auth_type
+                )
             if 'credential_id' in body:
-                valid_credential, credential = _parse_active_credential(body.get('credential_id'), request.user)
+                valid_credential, credential = _parse_active_credential(
+                    body.get('credential_id'), request.user,
+                    expected_cred_type=next_auth_type, expected_scope=next_scope,
+                )
                 if not valid_credential:
-                    return error_response(_('凭据不存在或已停用'), 400)
+                    return error_response(_('凭据不存在、已停用或与认证方式/范围不匹配'), 400)
             if 'port' in body:
                 port = _parse_port(body['port'])
                 if port is None:
@@ -160,14 +177,9 @@ def server_update(request, pk):
                 if field in body:
                     setattr(server, field, body[field])
             if 'scope_node' in body:
-                next_scope = str(body['scope_node'] or '').strip()
-                if not _ensure_server_scope_allowed(request, next_scope):
-                    return error_response(_('服务器范围节点不在允许范围内'), 403)
                 server.scope_node = next_scope
             if 'auth_type' in body:
-                server.auth_type = _parse_choice(
-                    body['auth_type'], ('password', 'key'), server.auth_type
-                )
+                server.auth_type = next_auth_type
             if 'is_active' in body:
                 server.is_active = _parse_bool(body['is_active'], server.is_active)
             for field in ['password', 'private_key']:

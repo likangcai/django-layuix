@@ -1,6 +1,6 @@
 # 运维监控与 AI 能力集成指南
 
-作者：影子（Yingzi）　版本：v2.4　日期：2026-12-11
+作者：影子（Yingzi）　版本：v3.1.184　日期：2026-12-16
 
 ## 1. 结论（TL;DR）
 
@@ -192,8 +192,8 @@ LAYUIX_OPS_FERNET_OLD_KEYS = [
 
 ### 9.1 SSH 凭据管理
 
-`ops.Credential` 集中存放密码/私钥（Fernet 加密，同 Server 凭据），`Server.credential_id` 可引用已启用的复用凭据；`get_ssh_client()` 优先使用复用凭据，未配置时回退 Server 内嵌字段。3.1.52 起服务器表单（Django admin）与 `/admin/api/ops/servers/` 创建/更新接口都可直接配置或解绑 `credential_id`，空值表示解绑，停用或不存在的 ID 返回 400。
-【API】`/admin/api/ops/credentials/`（列表）、`/save/`（新建/更新）、`/<id>/delete/`（删除）。掩码 `******` 表示不修改原值。
+`ops.Credential` 集中存放密码/私钥（Fernet 加密，同 Server 凭据），`Server.credential_id` 可引用已启用且类型、数据范围均匹配的复用凭据；`get_ssh_client()` 优先使用匹配凭据，未配置或不匹配时回退 Server 内嵌字段。3.1.52 起服务器表单与 `/admin/api/ops/servers/` 创建/更新接口可直接配置或解绑 `credential_id`，空值表示解绑。3.1.176 起 `Credential.scope_node` 接入 RBAC 数据范围：凭据列表、绑定、保存和删除按用户可见范围过滤，`ops.0009` 迁移会让已有凭据继承绑定服务器范围，并把服务器内嵌密码/私钥非破坏性迁移为可复用凭据后回绑，原字段保留用于回滚。服务器表单以“复用凭据优先”，内嵌字段收进兼容高级区；多台服务器共用密钥时优先绑定凭据。
+【API】`/admin/api/ops/credentials/`（列表）、`/save/`（新建/更新）、`/<id>/delete/`（删除）。列表返回 `password_set` / `private_key_set` / `server_count` / `scope_node`，不回显秘密正文；掩码 `******` 表示不修改原值。
 
 ### 9.2 SSH 操作审计
 
@@ -257,13 +257,15 @@ python -m arq myproject.arq_worker.WorkerSettings
 - 危险命令黑名单与子命令级约束始终独立生效，白名单只在其之上叠加，不能用 `LAYUIX_OPS_ALLOWED_COMMANDS` 绕过；
 - 确有运维需要时，用 `LAYUIX_OPS_ALLOWED_COMMANDS = ('mytool',)` 显式追加（逗号字符串也可以）；存量环境虽可设 `LAYUIX_OPS_COMMAND_WHITELIST=False` 退回仅黑名单模式，但不推荐。
 
-### 10.4 Server.scope_node 数据范围节点
+### 10.4 Server / Credential / 审计日志的 scope_node 数据范围节点
 
 3.1.50 起 `ops.Server` 声明 `SCOPE_FIELD = 'scope_node'`，通过 `scope_node` 字段接入 RBAC 数据范围层：
 
 - `scope_node` 取值为后台「数据范围节点」（`sys_scope_node.code`）或 `LAYUIX_SCOPE_TREE` 中定义的节点编码；节点层级由 `LAYUIX_SCOPE_HIERARCHY` / `LAYUIX_SCOPE_TREE` 与节点表共同决定，详见 `RBAC3_GUIDE.md` 与 `CONFIG_REFERENCE.md` 第 3.1 节；
 - 服务器列表、详情、测试连接、日志查看与单机执行等查询统一经 `apply_scope_filter(queryset, request.user)` 过滤，字段解析优先级为 `LAYUIX_SCOPE_FIELDS` 注册表、再回退模型 `SCOPE_FIELD`：超级管理员、以及未配置任何生效角色 `scope_node` 的用户看到全量；配置了的普通用户只能看到自己角色节点及其按 `scope_depth` 展开的后代节点；角色节点全部失效时返回空结果，不会退回全量；
 - 存量服务器的 `scope_node` 为空，过滤不生效，行为与旧版本一致；需要按地域/团队隔离 SSH 目标机时，再为服务器和角色填写相同编码的节点。
+- 3.1.176 起 `ops.Credential` 同样声明 `SCOPE_FIELD = 'scope_node'`；凭据必须与服务器的认证类型和范围匹配后才能绑定，避免跨范围隐式复用。
+- 3.1.184 起 `ops.SshOperationLog` 新增 `scope_node` 快照，`ops.0010` 迁移回填存量日志；服务器删除后，受限用户仍可按原范围查看保留的审计记录。
 
 ## 11. 后台内终端（3.1.52+）
 

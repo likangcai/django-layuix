@@ -133,6 +133,7 @@ def execute_on_server(server, command, user=None, batch_id='', timeout=None):
         user=user if getattr(user, 'is_authenticated', False) else None,
         server=server,
         server_snapshot='%s:%s' % (server.host, server.port),
+        scope_node=server.scope_node or '',
         command=_trim(_redact_secrets(command)),
         exit_code=exit_code,
         output_excerpt=_trim(_redact_secrets(output or error)),

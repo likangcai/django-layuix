@@ -106,7 +106,6 @@
     font-size: 12px;
     line-height: 20px;
 }
-.data-code { color: var(--text-muted); font-size: 12px; }
 .data-tag {
     display: inline-block;
     padding: 0 6px;
@@ -115,9 +114,7 @@
     line-height: 20px;
 }
 .data-tag-info { color: #1d4ed8; background: #eff6ff; border: 1px solid #bfdbfe; }
-.data-tag-success { color: #166534; background: #ecfdf5; border: 1px solid #bbf7d0; }
 .data-tag-muted { color: #475569; background: #f1f5f9; border: 1px solid #cbd5e1; }
-.data-empty { padding: 24px; text-align: center; color: var(--text-muted); font-size: 13px; }
 .data-form-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -9,13 +9,21 @@
 
 ---
 
-## [Unreleased]
+## [3.1.184] - 2026-12-16
 
-### 3.1.50 高危/中危/低危闭环
-- 🔴 **高危** — 远程日志查看增加目录白名单 `LAYUIX_OPS_LOG_ALLOWED_DIRS`，拦截白名单外路径与 `../` 穿越；SSH 命令输出按 `LAYUIX_OPS_SSH_OUTPUT_LIMIT` 限制 stdout/stderr 每路字节（1024–10485760，默认 1048576），避免超大输出拖垮内存、响应体与审计链路
-- 🔴 **高危** — 命令白名单收紧，内置集合不再默认包含 `curl`/`wget`/`mysql` 等可发起网络访问或数据导出的命令，`docker`/`kubectl`/`systemctl` 仅放行只读子命令；需要额外命令时用 `LAYUIX_OPS_ALLOWED_COMMANDS` 显式追加，危险命令黑名单始终独立生效
-- 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
-- 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
+作者：影子（Yingzi）
+
+### 🧭 全面审查修复
+- 🔴 修复定时任务更新未做数据范围校验的越权写问题，更新分支与列表/删除统一走 `_visible_scheduled_commands`
+- 🔴 服务器绑定凭据现在强制校验认证类型与数据范围，运行时发现错配时回退服务器内嵌凭据
+- 🟠 SSH 审计日志新增 `scope_node` 快照与范围索引，`ops.0010` 回填存量日志；服务器删除后受限用户仍可按原范围查看历史审计
+- 🟠 `ops_server` 补齐范围/状态/认证方式索引
+- 🟠 标签式多选抽为 `LayuiUI.tagMultiSelect` 公共组件，用户角色与定时任务目标服务器共用一套实现
+- 🟠 删除确认统一为 `LayuiUI.confirmDelete`，数据管理组件与各页内联调用改为转调同一入口
+- 🟠 筛选下拉自动宽度限定在筛选容器并支持豁免；日志页下拉纳入统一控件；岗位历史弹窗改用统一弹窗与取消按钮
+- 🟠 打包预检补齐近期迁移文件与 README / uv.lock / CHANGELOG 版本校验
+- 🟡 同步 `OPS_AI_INTEGRATION.md` 与 README 的凭据收敛说明，清理陈旧 `[Unreleased]` 与死 CSS
+- 🟡 新增 7 项安全/一致性契约测试；版本升至 3.1.184
 
 ## [3.1.183] - 2026-12-16
 
@@ -1294,6 +1302,16 @@
 - 🟡 `ops` / `all` extras 删除 `webssh>=1.6.0`，保留 `paramiko` / `arq` / `channels` / `daphne`；README 旧 WebSSH 独立服务章节改为 legacy 兼容说明，依赖表不再包含独立 WS 服务栈
 - 🟡 修复前端请求超时、Tab hash 缓存参数、日志页 `server_id` 切换、插件配置解包、终端 WSS 提示与 xterm 资源错误提示；静态资源缓存参数统一升到 3.1.52
 - 🟡 `init_menu` 与 `example/menus.json` 注册 `server:terminal_shell` 按钮权限；旧库升级后管理员需重新分配该权限。同步 `CHANGELOG.md`、`CONFIG_REFERENCE.md`、`OPS_AI_INTEGRATION.md`、`DOCS_INDEX.md`、四套 settings 模板与示例文档
+
+## [3.1.50] - 2026-12-11
+
+作者：影子（Yingzi）
+
+### 🛡️ 运维安全与数据范围闭环
+- 🔴 **高危** — 远程日志查看增加目录白名单 `LAYUIX_OPS_LOG_ALLOWED_DIRS`，拦截白名单外路径与 `../` 穿越；SSH 命令输出按 `LAYUIX_OPS_SSH_OUTPUT_LIMIT` 限制 stdout/stderr 每路字节（1024–10485760，默认 1048576），避免超大输出拖垮内存、响应体与审计链路
+- 🔴 **高危** — 命令白名单收紧，内置集合不再默认包含 `curl`/`wget`/`mysql` 等可发起网络访问或数据导出的命令，`docker`/`kubectl`/`systemctl` 仅放行只读子命令；需要额外命令时用 `LAYUIX_OPS_ALLOWED_COMMANDS` 显式追加，危险命令黑名单始终独立生效
+- 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
+- 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
 ## [3.1.51] - 2026-12-11
 

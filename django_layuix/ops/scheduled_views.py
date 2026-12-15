@@ -115,7 +115,12 @@ def scheduled_command_save(request):
         return error_response(_('服务器 ID 无效'), 400)
     with transaction.atomic():
         if pk:
-            obj = ScheduledCommand.objects.select_for_update().filter(pk=pk).first()
+            visible_ids = _visible_scheduled_commands(
+                ScheduledCommand.objects.filter(pk=pk), request.user
+            ).values_list('pk', flat=True)
+            obj = ScheduledCommand.objects.select_for_update().filter(
+                pk__in=visible_ids
+            ).first()
             if not obj:
                 return error_response(_('任务不存在'), 404)
             expected_version = _parse_version(body.get('version'), obj.version)

@@ -97,6 +97,10 @@ class Server(models.Model):
         verbose_name = '服务器管理'
         verbose_name_plural = verbose_name
         ordering = ['id']
+        indexes = [
+            models.Index(fields=['scope_node', 'is_active'], name='idx_ops_server_scope_active'),
+            models.Index(fields=['is_active', 'auth_type'], name='idx_ops_server_active_auth'),
+        ]
 
     def __str__(self):
         return f'{self.name} ({self.host})'
@@ -135,9 +139,13 @@ class Server(models.Model):
         super().save(*args, **kwargs)
 
     def resolve_credentials(self):
-        """优先使用复用的 Credential；否则用 Server 内嵌凭据。返回 (password, private_key)。"""
+        """优先使用类型与范围均匹配的复用凭据，否则回退 Server 内嵌凭据。"""
         if self.credential_id and self.credential.is_active:
-            return self.credential.get_password(), self.credential.get_private_key()
+            credential = self.credential
+            type_matches = not self.auth_type or credential.cred_type == self.auth_type
+            scope_matches = (credential.scope_node or '') == (self.scope_node or '')
+            if type_matches and scope_matches:
+                return credential.get_password(), credential.get_private_key()
         return self.get_password(), self.get_private_key()
 
     def get_ssh_client(self):
@@ -297,6 +305,8 @@ class SshOperationLog(models.Model):
                                related_name='ssh_logs', verbose_name='目标服务器')
     server_snapshot = models.CharField('服务器快照', max_length=300, blank=True, default='',
                                        help_text='服务器删除后仍保留主机信息')
+    scope_node = models.CharField('数据范围节点快照', max_length=100, blank=True, default='',
+                                  help_text='服务器删除后仍按原范围过滤审计记录')
     command = models.TextField('执行命令')
     exit_code = models.IntegerField('退出码', default=0)
     output_excerpt = models.TextField('输出摘要', blank=True, default='',
@@ -313,6 +323,7 @@ class SshOperationLog(models.Model):
         verbose_name_plural = verbose_name
         ordering = ['-create_time']
         indexes = [
+            models.Index(fields=['scope_node', 'create_time'], name='idx_ops_ssh_scope_time'),
             models.Index(fields=['user', 'create_time'], name='idx_ops_sshlog_user_time'),
             models.Index(fields=['batch_id'], name='idx_ops_sshlog_batch'),
         ]

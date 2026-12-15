@@ -446,6 +446,7 @@ class SshTerminalConsumer(AsyncWebsocketConsumer):
                 user=user,
                 server=server,
                 server_snapshot='%s:%s' % (server.host, server.port),
+                scope_node=server.scope_node or '',
                 command=command,
                 exit_code=0 if self._success else 1,
                 output_excerpt=excerpt,

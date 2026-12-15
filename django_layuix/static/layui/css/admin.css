@@ -3558,6 +3558,46 @@ textarea:not(.control-exempt):not([data-control-exempt]) {
     outline: none;
     resize: vertical;
 }
+/* 标签式多选：用户角色、定时任务目标服务器等统一复用 */
+.ops-multi-select { position: relative; width: 100%; }
+.ops-multi-select__control {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
+    min-height: var(--control-height); padding: 4px 30px 4px 8px;
+    border: 1px solid var(--control-border, var(--border-color));
+    border-radius: var(--control-radius, var(--radius-md));
+    background: var(--control-bg, var(--bg-primary));
+    color: var(--text-primary); cursor: pointer;
+}
+.ops-multi-select.is-open .ops-multi-select__control {
+    border-color: var(--primary-color); box-shadow: var(--control-focus-ring);
+}
+.ops-multi-select__tags { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.ops-multi-select__tag {
+    display: inline-flex; align-items: center; gap: 4px;
+    max-width: 100%; padding: 2px 8px; border-radius: var(--radius-sm, 3px);
+    background: var(--primary-color); color: #fff; font-size: 12px; line-height: 18px;
+}
+.ops-multi-select__tag-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ops-multi-select__tag-remove { cursor: pointer; font-size: 13px; line-height: 1; }
+.ops-multi-select__placeholder { color: var(--text-muted); font-size: var(--control-font-size); }
+.ops-multi-select__menu {
+    display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: var(--z-dropdown, 60);
+    max-height: 220px; margin: 4px 0 0; padding: 4px; overflow: auto;
+    border: 1px solid var(--card-border); border-radius: var(--control-radius, var(--radius-md));
+    background: var(--card-bg); box-shadow: var(--shadow-md);
+}
+.ops-multi-select.is-open .ops-multi-select__menu { display: block; }
+.ops-multi-select__option {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 7px 8px; border-radius: 6px; cursor: pointer;
+    color: var(--text-primary); font-size: 13px;
+}
+.ops-multi-select__option:hover { background: var(--bg-secondary); }
+.ops-multi-select__option.is-selected { background: var(--primary-light); color: var(--primary-color); }
+.ops-multi-select__option-meta { color: var(--text-muted); font-size: 12px; }
+.ops-multi-select__empty { padding: 10px; text-align: center; color: var(--text-muted); font-size: 12px; }
+.ops-multi-select__warning { color: var(--danger-color, #ff5722); font-size: 12px; padding: 4px 2px; }
+
 /* 筛选区普通选择框：统一原生 select 外观，保留浏览器箭头，宽度以完整显示文案为准 */
 select[lay-ignore]:not(.control-exempt):not([data-control-exempt]) {
     box-sizing: border-box;

@@ -545,7 +545,7 @@ function confirmDelete(msg, callback) {
     var _layui = _getLayui();
     if (_layui && _layui.layer) {
         var message = msg || (typeof t === 'function' ? t('common.confirmDelete') : '确定要删除吗？');
-        var title = (typeof t === 'function' ? t('common.confirm') : '提示');
+        var title = (typeof t === 'function' ? t('common.deleteConfirmTitle') : '删除确认');
         var btn1 = (typeof t === 'function' ? t('common.confirm') : '确定');
         var btn2 = (typeof t === 'function' ? t('common.cancel') : '取消');
         _layui.layer.confirm(message, {
@@ -2132,12 +2132,148 @@ function enablePasswordToggles(root) {
     });
 }
 
+// 标签式多选下拉：角色选择、目标服务器选择等统一复用同一套实现。
+function renderTagMultiSelect(containerId, options, initialSelectedIds, config) {
+    var $container = typeof containerId === 'string' ? $('#' + containerId) : $(containerId);
+    if (!$container || !$container.length) return null;
+    var settings = config || {};
+    var values = new Map();
+    (options || []).forEach(function(option) {
+        values.set(String(option.id), option);
+    });
+    var selected = [];
+    (initialSelectedIds || []).forEach(function(id) {
+        var key = String(id);
+        if (values.has(key) && selected.indexOf(key) === -1) selected.push(key);
+    });
+
+    var hiddenName = settings.hiddenName || '';
+    var placeholder = settings.placeholder || (typeof t === 'function' ? t('common.pleaseSelect') : '请选择');
+    var html = '<div class="ops-multi-select">' +
+        '<div class="ops-multi-select__control" role="combobox" aria-expanded="false" tabindex="0">' +
+            '<div class="ops-multi-select__tags"></div>' +
+            '<span class="ops-multi-select__placeholder">' + escapeHtml(placeholder) + '</span>' +
+            '<i class="layui-edge"></i>' +
+        '</div>' +
+        '<dl class="ops-multi-select__menu" role="listbox"></dl>';
+    if (hiddenName) {
+        html += '<input type="hidden" class="ops-multi-select__value" name="' + escapeHtml(hiddenName) + '">';
+    }
+    if (settings.warning) html += '<div class="ops-multi-select__warning sod-warning" data-blocked="0"></div>';
+    html += '</div>';
+    $container.html(html);
+
+    var $select = $container.find('.ops-multi-select');
+    var $control = $select.find('.ops-multi-select__control');
+    var $tags = $select.find('.ops-multi-select__tags');
+    var $placeholder = $select.find('.ops-multi-select__placeholder');
+    var $menu = $select.find('.ops-multi-select__menu');
+    var $hidden = $select.find('.ops-multi-select__value');
+    var namespace = '.tagMultiSelect_' + String(containerId).replace(/[^a-zA-Z0-9]/g, '_');
+
+    function getSelectedIds() {
+        return selected.map(function(key) {
+            return values.has(key) ? values.get(key).id : key;
+        });
+    }
+    function setOpen(isOpen) {
+        $select.toggleClass('is-open', isOpen);
+        $control.attr('aria-expanded', isOpen ? 'true' : 'false');
+        if (isOpen) {
+            $('.ops-multi-select').not($select).removeClass('is-open')
+                .find('.ops-multi-select__control').attr('aria-expanded', 'false');
+        }
+    }
+    function render() {
+        $tags.html(selected.map(function(key) {
+            var option = values.get(key) || {id: key, name: key};
+            return '<span class="ops-multi-select__tag">' +
+                '<span class="ops-multi-select__tag-label">' + escapeHtml(option.name) + '</span>' +
+                '<i class="layui-icon layui-icon-close ops-multi-select__tag-remove" data-id="' + escapeHtml(key) + '" aria-label="' + escapeHtml((typeof t === 'function' ? t('common.remove') : 'Remove') + ' ' + option.name) + '"></i></span>';
+        }).join(''));
+        $placeholder.css('display', selected.length ? 'none' : '');
+        $menu.html((options || []).length ? options.map(function(option) {
+            var key = String(option.id);
+            var active = selected.indexOf(key) > -1;
+            return '<dd class="ops-multi-select__option' + (active ? ' is-selected' : '') + '" data-id="' + escapeHtml(key) + '" role="option" aria-selected="' + (active ? 'true' : 'false') + '">' +
+                '<span>' + escapeHtml(option.name) + '</span>' +
+                (option.meta ? '<span class="ops-multi-select__option-meta">' + escapeHtml(option.meta) + '</span>' : '') + '</dd>';
+        }).join('') : '<div class="ops-multi-select__empty">' + escapeHtml((typeof I18N !== 'undefined' && I18N.trSource) ? I18N.trSource('暂无可选项') : '暂无可选项') + '</div>');
+        if ($hidden.length) $hidden.val(selected.join(','));
+    }
+    function notify() {
+        render();
+        if (typeof settings.onChange === 'function') settings.onChange(getSelectedIds(), $select);
+    }
+    function toggle(key) {
+        var index = selected.indexOf(key);
+        if (index > -1) selected.splice(index, 1);
+        else selected.push(key);
+        notify();
+    }
+
+    $control.off('click' + namespace).on('click' + namespace, function() {
+        setOpen(!$select.hasClass('is-open'));
+    });
+    $control.off('keydown' + namespace).on('keydown' + namespace, function(event) {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            setOpen(true);
+        } else if (event.key === 'Escape') {
+            setOpen(false);
+        }
+    });
+    $tags.off('click' + namespace, '[data-id]').on('click' + namespace, '[data-id]', function(event) {
+        event.stopPropagation();
+        toggle(String($(this).attr('data-id')));
+    });
+    $menu.off('click' + namespace, '[data-id]').on('click' + namespace, '[data-id]', function(event) {
+        event.stopPropagation();
+        toggle(String($(this).attr('data-id')));
+    });
+    $(document).off('click' + namespace + ' keydown' + namespace)
+        .on('click' + namespace, function(event) {
+            if (!$(event.target).closest('.ops-multi-select').length) setOpen(false);
+        })
+        .on('keydown' + namespace, function(event) {
+            if (event.key === 'Escape') setOpen(false);
+        });
+
+    render();
+    return {
+        getSelectedIds: getSelectedIds,
+        getSelectedValues: function() { return selected.slice(); },
+        setSelectedIds: function(ids) {
+            selected = [];
+            (ids || []).forEach(function(id) {
+                var key = String(id);
+                if (values.has(key) && selected.indexOf(key) === -1) selected.push(key);
+            });
+            notify();
+        },
+        setOptions: function(nextOptions) {
+            options = nextOptions || [];
+            values = new Map();
+            options.forEach(function(option) { values.set(String(option.id), option); });
+            selected = selected.filter(function(key) { return values.has(key); });
+            notify();
+        },
+        setWarning: function(message) {
+            $select.find('.ops-multi-select__warning').text(message || '');
+        },
+        destroy: function() {
+            $(document).off('click' + namespace + ' keydown' + namespace);
+        }
+    };
+}
+
 window.LayuiUI = {
     standardPage: getStandardTablePage,
     listHeight: getStandardListHeight,
     containerTableHeight: getContainerTableHeight,
     hasPerm: hasPagePermission,
     confirmDelete: confirmDelete,
+    tagMultiSelect: renderTagMultiSelect,
     syncSwitchHints: syncSwitchHints,
     passwordToggles: enablePasswordToggles,
     getChartPalette: getChartPalette,
@@ -2159,12 +2295,16 @@ window.LayuiUI = {
 // 筛选区原生 select 按最长选项文案自适应宽度，避免不同页面文案长度不一造成截断或过宽。
 function autoSizeNativeSelects(root) {
     var scope = root && root.nodeType === 1 ? root : document;
+    var selector = '.search-fields select[lay-ignore], .data-toolbar select[lay-ignore], .cap-filters select[lay-ignore]';
     var selects = [];
-    if (scope.matches && scope.matches('select[lay-ignore]')) selects.push(scope);
+    if (scope.matches && scope.matches(selector)) selects.push(scope);
     Array.prototype.push.apply(
         selects,
-        scope.querySelectorAll ? scope.querySelectorAll('select[lay-ignore]') : []
+        scope.querySelectorAll ? scope.querySelectorAll(selector) : []
     );
+    selects = selects.filter(function(select) {
+        return !select.classList.contains('control-exempt') && !select.hasAttribute('data-control-exempt');
+    });
     if (!selects.length) return;
 
     var canvas = document.createElement('canvas');

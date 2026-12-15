@@ -7172,10 +7172,10 @@ class RuntimeGovernanceTests(TestCase):
         source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
                   / 'server.html').read_text(encoding='utf-8-sig')
         self.assertIn('id="schedServerSelect"', source)
-        self.assertIn('class="ops-multi-select__tag"', source)
-        self.assertIn('class="ops-multi-select__option', source)
-        self.assertIn('data-server-id=', source)
-        self.assertIn('d.server_ids=Array.from(selectedServers.keys())', source)
+        self.assertIn('LayuiUI.tagMultiSelect(', source)
+        self.assertNotIn('class="ops-multi-select__tag"', source)
+        self.assertNotIn('data-server-id=', source)
+        self.assertIn('d.server_ids=serverSelect?serverSelect.getSelectedIds():[]', source)
         self.assertNotIn('id="schedServers" multiple lay-ignore', source)
         self.assertNotIn('id="schedServerPicker"', source)
         self.assertNotIn('id="schedServerSearch"', source)
@@ -15158,3 +15158,109 @@ class DeleteSafetyUiTests(SimpleTestCase):
                   / 'server.html').read_text(encoding='utf-8-sig')
         self.assertIn("t('ops.credential.deleteImpact',[d.server_count])", server)
         self.assertIn("LayuiUI.confirmDelete(t('common.deleteConfirmObject',[d.name])", server)
+
+
+class OpsReviewSafetyTests(TestCase):
+    """全面审查确认的后端安全与数据契约修复。"""
+
+    def setUp(self):
+        from django_layuix.ops.models import Server
+
+        self.west_server = Server.objects.create(
+            name='西区服务器', host='10.0.9.1', username='root',
+            scope_node='west-region',
+        )
+        self.user = get_user_model().objects.create_user(
+            username='ops-review-scoped', password='pass12345'
+        )
+        role = Role.objects.create(
+            name='东区审查角色', code='ops-review-east', scope_node='east-region'
+        )
+        for permission in ('server:add', 'server:edit'):
+            role.menus.add(Menu.objects.create(
+                name=permission, menu_type=3, permission=permission
+            ))
+        self.user.roles.add(role)
+        force_login_with_token(self.client, self.user)
+
+    def test_scheduled_save_rejects_out_of_scope_task(self):
+        from django_layuix.ops.models import ScheduledCommand
+
+        task = ScheduledCommand.objects.create(
+            name='西区任务', code='ops-review-task', cron_expression='* * * * *',
+            command='uptime', timeout=30, is_active=True,
+        )
+        task.servers.set([self.west_server])
+        response = self.client.post('/admin/api/ops/scheduled-commands/save/', {
+            'id': task.pk, 'version': task.version, 'name': '越权修改',
+            'code': task.code, 'cron_expression': '* * * * *',
+            'command': 'id', 'timeout': 30, 'server_ids': [],
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 404)
+        task.refresh_from_db()
+        self.assertEqual(task.name, '西区任务')
+
+    def test_server_create_rejects_credential_type_mismatch(self):
+        from django_layuix.ops.models import Credential
+
+        credential = Credential.objects.create(
+            name='东区密码凭据', code='ops-review-password', cred_type='password',
+            password='secret', scope_node='east-region',
+        )
+        response = self.client.post('/admin/api/ops/servers/create/', {
+            'name': '东区服务器', 'host': '10.0.9.2', 'username': 'root',
+            'auth_type': 'key', 'scope_node': 'east-region',
+            'credential_id': credential.pk,
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 400)
+
+    def test_audit_scope_snapshot_filters_without_server(self):
+        from django_layuix.ops.common_views import _visible_ssh_operation_logs
+        from django_layuix.ops.models import SshOperationLog
+
+        east_log = SshOperationLog.objects.create(
+            command='uptime', scope_node='east-region'
+        )
+        west_log = SshOperationLog.objects.create(
+            command='id', scope_node='west-region'
+        )
+        visible = _visible_ssh_operation_logs(
+            SshOperationLog.objects.all(), self.user
+        )
+        self.assertIn(east_log, visible)
+        self.assertNotIn(west_log, visible)
+
+
+class OpsConsistencyReviewTests(SimpleTestCase):
+    """全面审查确认的前端一致性修复。"""
+
+    def test_tag_multi_select_has_single_shared_implementation(self):
+        root = Path(__file__).resolve().parents[2]
+        base = root / 'django_layuix' / 'static' / 'layui'
+        common = (base / 'js' / 'common.js').read_text(encoding='utf-8-sig')
+        server = (base / 'pages' / 'server.html').read_text(encoding='utf-8-sig')
+        user = (base / 'pages' / 'user.html').read_text(encoding='utf-8-sig')
+        self.assertIn('function renderTagMultiSelect(', common)
+        self.assertIn('tagMultiSelect: renderTagMultiSelect', common)
+        self.assertIn('LayuiUI.tagMultiSelect(', server)
+        self.assertIn('LayuiUI.tagMultiSelect(', user)
+        self.assertNotIn('function initRoleMultiSelect(', user)
+
+    def test_delete_confirmation_and_filter_selects_are_unified(self):
+        root = Path(__file__).resolve().parents[2]
+        base = root / 'django_layuix' / 'static' / 'layui'
+        common = (base / 'js' / 'common.js').read_text(encoding='utf-8-sig')
+        data_admin = (base / 'js' / 'data-admin.js').read_text(encoding='utf-8-sig')
+        self.assertIn("t('common.deleteConfirmTitle')", common)
+        self.assertIn('window.LayuiUI.confirmDelete(message, callback)', data_admin)
+        self.assertIn(
+            ".search-fields select[lay-ignore], .data-toolbar select[lay-ignore]",
+            common,
+        )
+        self.assertIn('data-control-exempt', common)
+        log = (base / 'pages' / 'log.html').read_text(encoding='utf-8-sig')
+        self.assertIn('id="moduleSelect" class="data-status" lay-ignore', log)
+        self.assertIn('lay-filter="status" class="data-status" lay-ignore', log)
+        css = (base / 'css' / 'data-admin.css').read_text(encoding='utf-8-sig')
+        for dead in ('.data-code {', '.data-tag-success {', '.data-empty {'):
+            self.assertNotIn(dead, css)

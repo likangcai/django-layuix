@@ -311,7 +311,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.183',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.184',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -428,7 +428,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.183） |
+| `system_version` | 版本号 | 包版本（当前 3.1.184） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -998,7 +998,7 @@ LAYUI_AI_BASE_URL = ''                # API 地址（OpenAI 可留空）
 
 | 能力 | 页面/API | 说明 |
 |------|---------|------|
-| SSH 凭据 | `/admin/api/ops/credentials/`、服务器表单 | 密码/私钥 Fernet 加密；`Server.credential_id` 可复用已启用凭据，API 与 Django admin 均可配置；掩码 `******` 表示不修改 |
+| SSH 凭据 | `/admin/api/ops/credentials/`、服务器表单 | 密码/私钥 Fernet 加密；`Server.credential_id` 复用类型与范围匹配的凭据，按数据范围隔离；掩码 `******` 表示不修改 |
 | 批量执行 | `POST /admin/api/ops/batch-exec/` | 多主机并发（默认上限 10，可用 `LAYUIX_OPS_BATCH_MAX_WORKERS` 调整），body：`{"server_ids":[1,2],"command":"uptime","timeout":30}`；幂等不再按 10 秒时间桶去重 |
 | 操作审计 | `/admin/api/ops/ssh-logs/`、详情页 | 记录操作人/主机/命令/退出码/耗时/批次；完整终端额外记录脱敏输入 transcript；列表截 200 字符显示，详情返回完整摘要 |
 | 定时任务 | `/admin/api/ops/scheduled-commands/` | cron（5 段）+ 多主机；ARQ worker 每分钟动态轮询数据库，新建/修改任务无需重启 worker；3.1.54 起单个任务执行异常会记录日志并跳过，不影响同轮后续任务 |

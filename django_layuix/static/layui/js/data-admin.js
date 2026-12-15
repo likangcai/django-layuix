@@ -104,17 +104,10 @@
     }
 
     function confirmDelete(message, callback) {
-        var layer = window.layui && window.layui.layer;
-        if (!layer) return;
-        layer.confirm(message, {
-            title: typeof t === 'function' ? t('common.confirmDelete') : 'Delete',
-            skin: 'layui-layer-admin',
-            btn: [typeof t === 'function' ? t('common.confirm') : 'Confirm',
-                typeof t === 'function' ? t('common.cancel') : 'Cancel'],
-        }, function (index) {
-            layer.close(index);
-            callback();
-        });
+        // 唯一删除确认入口：统一标题、图标与按钮文案。
+        if (window.LayuiUI && typeof window.LayuiUI.confirmDelete === 'function') {
+            window.LayuiUI.confirmDelete(message, callback);
+        }
     }
 
     var RESOURCE_PERM_PREFIX = {

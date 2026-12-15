@@ -8,11 +8,11 @@
 
 - `sdist` 包含 `scripts/*.py` 与 `MANIFEST.in` 声明的文件；`docs/` 不在 sdist 中。
 - `wheel` 含包代码、静态资源、模板、locale、settings_templates 和种子数据，但不含 `scripts/`。
-- 打包前先运行本地预检，复现 CI 的版本一致性、构建与关键文件校验；脚本不会推送 Git 或上传 PyPI：
+- 打包前先运行本地预检，补充校验 CI 未覆盖的关键迁移、文档版本与构建产物；脚本不会推送 Git 或上传 PyPI：
 
 ```bash
 python scripts/verify_package.py
-python scripts/verify_package.py --tag v3.1.183
+python scripts/verify_package.py --tag v3.1.184
 ```
 
 - `verify_package.py` 优先使用 `uv build`，未安装 `uv` 时回退到 `python -m build`；构建产物写入 `dist/`。

@@ -8,7 +8,7 @@
 
 用法：
     python scripts/verify_package.py
-    python scripts/verify_package.py --tag v3.1.183
+    python scripts/verify_package.py --tag v3.1.184
     python scripts/verify_package.py --no-build
 
 脚本不会推送 Git，也不会上传 PyPI；仅用于 Tag 前本地验收。
@@ -39,6 +39,10 @@ WHEEL_REQUIRED = {
     "django_layuix/templates/admin/index.html",
     "django_layuix/ai/migrations/0006_skill_package_fields.py",
     "django_layuix/ai/migrations/0007_skill_mcp_market_fields.py",
+    "django_layuix/ai/migrations/0008_aimodelconfig_max_tokens.py",
+    "django_layuix/ops/migrations/0008_server_scope_node.py",
+    "django_layuix/ops/migrations/0009_credential_scope_and_inline_migration.py",
+    "django_layuix/ops/migrations/0010_server_audit_scope_indexes.py",
     "django_layuix/rbac/migrations/0021_remove_ops_automation_menu.py",
     "django_layuix/rbac/data/china_regions.json",
     "django_layuix/settings_templates/settings_all.py",
@@ -81,6 +85,15 @@ def read_version():
         fail("版本号必须为 X.Y.Z：%s" % version)
     if version != pkg_match.group(1):
         fail("版本不一致：pyproject=%s package=%s" % (version, pkg_match.group(1)))
+    lock = (ROOT / "uv.lock").read_text(encoding="utf-8")
+    if 'version = "%s"' % version not in lock:
+        fail("uv.lock 版本不是 %s" % version)
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    if version not in readme:
+        fail("README.md 未包含当前版本 %s" % version)
+    changelog = (ROOT / "docs" / "CHANGELOG.md").read_text(encoding="utf-8")
+    if "## [%s]" % version not in changelog:
+        fail("CHANGELOG.md 缺少版本条目 %s" % version)
     return version
 
 

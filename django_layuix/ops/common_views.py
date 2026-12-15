@@ -7,6 +7,7 @@ import hashlib
 import json
 import re
 
+from django.db.models import Q
 from django.utils.timezone import localtime
 
 from django_layuix.rbac.scopes import get_user_scope_nodes
@@ -55,14 +56,16 @@ def _ensure_server_scope_allowed(request, scope_node):
 
 
 def _visible_ssh_operation_logs(queryset, user):
-    """按目标服务器的数据范围过滤审计日志；无 server 的记录仅管理员可见。"""
+    """优先按日志范围快照过滤，兼容未快照的历史日志。"""
     nodes = get_user_scope_nodes(user)
     if nodes is None:
         return queryset
     if not nodes:
         return queryset.none()
-    # 无 server 的记录（如服务器删除后的历史日志）不暴露给受限范围用户。
-    return queryset.filter(server__scope_node__in=list(nodes))
+    return queryset.filter(
+        Q(scope_node__in=list(nodes))
+        | (Q(scope_node='') & Q(server__scope_node__in=list(nodes)))
+    )
 
 
 def _visible_scheduled_commands(queryset, user):
@@ -75,8 +78,8 @@ def _visible_scheduled_commands(queryset, user):
     return queryset.filter(servers__scope_node__in=list(nodes)).distinct()
 
 
-def _parse_active_credential(value, user=None):
-    """解析复用凭据：空值解绑；仅接受当前用户可见范围内的启用凭据。"""
+def _parse_active_credential(value, user=None, expected_cred_type=None, expected_scope=None):
+    """解析复用凭据：空值解绑；仅接受可见、启用且类型/范围匹配的凭据。"""
     from .models import Credential
 
     raw = str(value or '').strip()
@@ -90,7 +93,13 @@ def _parse_active_credential(value, user=None):
         Credential.objects.filter(pk=credential_id, is_active=True), user
     )
     credential = queryset.first()
-    return credential is not None, credential
+    if not credential:
+        return False, None
+    if expected_cred_type and credential.cred_type != expected_cred_type:
+        return False, None
+    if expected_scope is not None and (credential.scope_node or '') != (expected_scope or ''):
+        return False, None
+    return True, credential
 
 
 # ==================== 输入解析 helper ====================
