@@ -1,4 +1,4 @@
-﻿# 版本兼容性说明
+# 版本兼容性说明
 
 作者：影子（Yingzi）　版本：v1.36　更新日期：2026-12-11
 
@@ -29,7 +29,7 @@ CI 中 `core` 与 `all` 的依赖范围不同：
 
 - 示例默认 SQLite，便于零依赖启动；生产环境建议使用 MySQL 8.0.16+ 或 PostgreSQL 14+。
 - MySQL：设置 `LAYUIX_DB_ENGINE=django.db.backends.mysql`，安装 `[mysql]` extra（`mysqlclient>=2.2`）；已在 MySQL 8.0.16、`utf8mb4_unicode_ci`、严格 `sql_mode` 下完成全量迁移与回归。
-- PostgreSQL：设置 `LAYUIX_DB_ENGINE=django.db.backends.postgresql`，安装 `[postgresql]` extra（`psycopg[binary]>=3.1`）；CI 新增 PostgreSQL 16 全量回归 job，确保持续验证。
+- PostgreSQL：设置 `LAYUIX_DB_ENGINE=django.db.backends.postgresql`，安装 `[postgresql]` extra（`psycopg[binary]>=3.1`）；已在 PostgreSQL 18.1 完成连接、系统检查、全量迁移与 630 项回归，CI 另新增 PostgreSQL 16 全量回归 job。
 - 跨库大小写判定统一使用 `__iexact`；Dashboard 表数量统计按 `current_schema()` 自适应，不依赖 MySQL/PG 默认 schema 或排序规则。
 
 ## 2. 推荐组合矩阵
@@ -90,7 +90,7 @@ CI 中 `core` 与 `all` 的依赖范围不同：
 
 Python 3.9 核心包已进入 CI 验证；如使用 `ops`/`ai`，请先在目标环境验证可选依赖可用性。
 - 核心依赖已限制为 `Django>=4.2,<7`，避免未来主版本升级造成静默破坏。
-- `ai` extra 中的 `openai` 已标注 `python_version >= '3.10'`，减少旧版本 pip 解析到不兼容依赖的概率；`ops` / `all` 的后台终端改为 Channels/Daphne 实现，旧独立终端跳转兼容项已移除，3.1.53 起不再保留兼容入口。
+- `ai` extra 中的 `openai` 已标注 `python_version >= '3.10'`，减少旧版本 pip 解析到不兼容依赖的概率；`ops` / `all` 的后台终端改为 Channels/ASGI 实现，旧独立终端跳转兼容项已移除，3.1.53 起不再保留兼容入口。
 
 ## 6. 升级建议
 
@@ -104,7 +104,7 @@ Python 3.9 核心包已进入 CI 验证；如使用 `ops`/`ai`，请先在目标
   ```
 
 - 升级到包含终端兼容入口移除的版本后，运行 `python manage.py init_menu` 幂等注册 `server:terminal_shell`；已有角色不会自动获得新权限，管理员需在「角色管理」中重新分配。
-- 后台终端必须以 Daphne 启动：`daphne -b 0.0.0.0 -p 8000 myproject.asgi:application`；`runserver` 不提供终端 WebSocket。
+- 后台终端必须以支持 WebSocket 的 ASGI 服务器启动（Daphne / Uvicorn / Hypercorn / Granian / Gunicorn + UvicornWorker）；Django 原生 `runserver` 不提供终端 WebSocket，在 `INSTALLED_APPS` 前置 `daphne` 后，`runserver` 会被 Daphne 覆盖为 ASGI 模式，仅用于本地开发。
 - 终端页使用包内本地 xterm 资源（`/static/layui/lib/xterm/xterm.js`、`xterm.css`、`addon-fit.js`），无需公网 CDN；正式部署请执行 `collectstatic` 并由 Web 服务器托管 `STATIC_ROOT`。
 
 ## 7. 文档索引

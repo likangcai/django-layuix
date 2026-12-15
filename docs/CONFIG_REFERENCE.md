@@ -1,8 +1,8 @@
-﻿# 配置项参考
+# 配置项参考
 
 作者：影子（Yingzi）　版本：v1.6　日期：2026-12-11
 
-适用版本：django-layuix 3.1.165+
+适用版本：django-layuix 3.1.166+
 
 ## 1. 配置来源与优先级
 
@@ -101,7 +101,7 @@
 | `LAYUIX_OPS_IDEMPOTENCY_TTL` | `300` | 批量执行幂等结果缓存秒数（30–3600）；按 `request_id` / `X-Idempotency-Key` 复用结果，不再按 10 秒时间桶去重 | `django_layuix\ops\views.py` |
 | `LAYUIX_OPS_LOG_ALLOWED_DIRS` | `'/var/log,/var/logs,/data/logs,/opt/logs'` | 远程日志查看允许访问的目录白名单，逗号分隔字符串或序列；白名单外的路径与 `../` 穿越被拒绝，3.1.59 起默认移除 `/home` | `django_layuix\ops\server_views.py` |
 | `LAYUIX_OPS_SSH_OUTPUT_LIMIT` | `1048576` | SSH 命令输出总字节上限（钳制 1024–10485760），超出部分截断 | `django_layuix\ops\views.py` |
-| `LAYUIX_OPS_TERMINAL_WS_BASE_URL` | `''` | 自定义 WebSocket 基址（如 `wss://ops.example.com`）；留空时按当前请求的 host 与协议（`ws`/`wss`）拼接 `ws_url`，Daphne 与 HTTP 共用同一端口 | `django_layuix\ops\views.py` |
+| `LAYUIX_OPS_TERMINAL_WS_BASE_URL` | `''` | 自定义 WebSocket 基址（如 `wss://ops.example.com`）；留空时按当前请求的 host 与协议（`ws`/`wss`）拼接 `ws_url`，ASGI 服务器与 HTTP 共用同一端口 | `django_layuix\ops\views.py` |
 | `LAYUIX_OPS_TERMINAL_TICKET_TTL_SECONDS` | `60` | 一次性终端票据有效期（钳制 30–3600），3.1.54 起校验以缓存原子占位标记核销（仅一个并发握手成功），缺省回退 `LAYUIX_STREAM_TICKET_TTL_SECONDS` | `django_layuix\ops\views.py` |
 | `LAYUIX_OPS_TERMINAL_MAX_SECONDS` | `3600` | 单个终端连接最长存活秒数（钳制 60–86400） | `django_layuix\ops\consumers.py` |
 | `LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS` | `()` | 显式放行的跨域 Origin，逗号分隔字符串或序列；同源按主机名放行，缺少 `Origin` 头直接拒绝 | `django_layuix\ops\terminal_tickets.py` |
@@ -182,7 +182,7 @@ SSH 知名端口 `22`、Fernet 密文前缀、RSA `e=65537`/`2048` 位、HTTP �
 
 ### 3.8 统一运维工作台入口（3.1.61+）
 
-服务器管理与运维自动化已收敛为统一工作台，入口为 `/static/layui/pages/server.html`。旧地址 `/static/layui/pages/ops-automation.html` **仅为兼容跳转**，会把 `#batch` / `#audit` / `#scheduled` / `#credentials` 直接转到 `server.html` 对应 Tab，不再承载独立功能；内置「运维自动化」菜单已由 `django_layuix_rbac.0021_remove_ops_automation_menu` 清理。新部署与快捷链接请直接指向 `server.html`，不要再把旧地址配置为菜单或入口。启动进程矩阵见 `README.md` 与 `OPS_AI_INTEGRATION.md`：Daphne 提供 HTTP + WS + 后台终端 SSH，arq worker 只负责定时任务，旧 webssh 服务不需要。
+服务器管理与运维自动化已收敛为统一工作台，入口为 `/static/layui/pages/server.html`。旧地址 `/static/layui/pages/ops-automation.html` **仅为兼容跳转**，会把 `#batch` / `#audit` / `#scheduled` / `#credentials` 直接转到 `server.html` 对应 Tab，不再承载独立功能；内置「运维自动化」菜单已由 `django_layuix_rbac.0021_remove_ops_automation_menu` 清理。新部署与快捷链接请直接指向 `server.html`，不要再把旧地址配置为菜单或入口。启动进程矩阵见 `README.md` 与 `OPS_AI_INTEGRATION.md`：支持 WebSocket 的 ASGI 服务器提供 HTTP + WS + 后台终端 SSH（Daphne 为默认示例），arq worker 只负责定时任务，旧 webssh 服务不需要。
 
 ## 4. 环境变量（密钥类）
 

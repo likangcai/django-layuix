@@ -1,4 +1,4 @@
-﻿# 更新日志 (Changelog)
+# 更新日志 (Changelog)
 
 所有对 django-layuix 项目的更改都将记录在此文件中。
 
@@ -16,6 +16,18 @@
 - 🔴 **高危** — 命令白名单收紧，内置集合不再默认包含 `curl`/`wget`/`mysql` 等可发起网络访问或数据导出的命令，`docker`/`kubectl`/`systemctl` 仅放行只读子命令；需要额外命令时用 `LAYUIX_OPS_ALLOWED_COMMANDS` 显式追加，危险命令黑名单始终独立生效
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
+
+## [3.1.166] - 2026-12-16
+
+作者：影子（Yingzi）
+
+### 🚀 ASGI 部署说明修正
+- 🟠 明确后台终端不绑定 Daphne：入口是标准 `ProtocolTypeRouter`，任何支持 WebSocket 的 ASGI 服务器均可承载
+- 🟠 README/OPS/兼容性/安装分层/配置参考文档补充 Daphne、Uvicorn、Gunicorn + UvicornWorker、Hypercorn、Granian 启动方式与限制
+- 🟠 明确 Gunicorn 默认 WSGI worker 与 uWSGI WSGI 模式不支持终端 WebSocket；`runserver` 仅在 `INSTALLED_APPS` 前置 `daphne` 后切换为 ASGI 模式，可用于本地开发
+- 🟠 README 新增“服务器选型对比”：纯同步、WebSocket/异步、本地开发三类场景及 Gunicorn/uWSGI 无终端示例命令
+- 🟠 PostgreSQL 18.1 实测：连接、系统检查、全量迁移通过，RBAC 全量测试 630 项全部 OK
+- 🟡 新增 ASGI 入口与文档契约测试；版本升至 3.1.166
 
 ## [3.1.165] - 2026-12-16
 

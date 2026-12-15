@@ -1,4 +1,4 @@
-﻿# 运维监控与 AI 能力集成指南
+# 运维监控与 AI 能力集成指南
 
 作者：影子（Yingzi）　版本：v2.4　日期：2026-12-11
 
@@ -38,7 +38,7 @@ pip install django-layuix[ai]     # 安装 openai 与 PyYAML 依赖
 - 批量执行支持 `request_id` 或 `X-Idempotency-Key` 幂等键；3.1.52 起不再按 10 秒时间桶生成键，同一键在 `LAYUIX_OPS_IDEMPOTENCY_TTL` 内复用首次结果
 - Server、Credential、ScheduledCommand 新增 `version` 乐观锁字段；编辑提交会携带版本，版本过期返回 409，提示刷新后重试
 - `server:terminal` 仅用于连接测试与白名单命令执行；完整交互 Shell 需单独的 `server:terminal_shell`，票据 API 与 WebSocket 均校验该权限（3.1.52+）
-- 后台终端的票据一次性、默认 60 秒有效；3.1.54 起核销改为缓存原子占位标记，并发握手仅一个请求能成功消费，防止票据重放；旧终端跳转兼容项已移除，3.1.53 起不再保留兼容入口，完整终端由 Channels/Daphne 承载
+- 后台终端的票据一次性、默认 60 秒有效；3.1.54 起核销改为缓存原子占位标记，并发握手仅一个请求能成功消费，防止票据重放；旧终端跳转兼容项已移除，3.1.53 起不再保留兼容入口，完整终端由 Channels/ASGI 服务器承载
 - 【迁移】`ai.0001_initial` 为 state-only 迁移（`SeparateDatabaseAndState`），不执行 DDL
 
 ## 3. AI 能力配置
@@ -267,30 +267,43 @@ python -m arq myproject.arq_worker.WorkerSettings
 
 ## 11. 后台内终端（3.1.52+）
 
-服务器列表点击「终端」后，在后台打开新 Tab（`/static/layui/pages/server-terminal.html?id=<服务器ID>`），使用 xterm.js 提供交互式 Shell。该方案由 Django Channels Consumer + Paramiko 实现，ASGI 服务器使用 Daphne；Daphne 在同一端口同时提供 HTTP 与 WebSocket，不需要另起独立 WS 进程。
+服务器列表点击「终端」后，在后台打开新 Tab（`/static/layui/pages/server-terminal.html?id=<服务器ID>`），使用 xterm.js 提供交互式 Shell。该方案由 Django Channels Consumer + Paramiko 实现，入口是标准 ASGI `ProtocolTypeRouter`；代码不绑定 Daphne，任何支持 WebSocket 的 ASGI 服务器都可在同一端口同时提供 HTTP 与 WebSocket，不需要另起独立 WS 进程。
 
 权限模型：**`server:terminal` 仅覆盖连接测试、单机执行与批量执行的白名单命令；只有 `server:terminal_shell` 才授予完整交互 Shell**。票据 API 与 WebSocket Consumer 都强制校验 `server:terminal_shell`，前端列表的「终端」按钮也按该权限显示。
 
-### 11.1 启动 Daphne
+### 11.1 启动支持 WebSocket 的 ASGI 服务器
 
-示例工程需配置 `ASGI_APPLICATION = 'myproject.asgi.application'` 与 `CHANNEL_LAYERS`（如 `channels.layers.InMemoryChannelLayer`），然后通过 Daphne 启动：
+示例工程需配置 `ASGI_APPLICATION = 'myproject.asgi.application'` 与 `CHANNEL_LAYERS`（如 `channels.layers.InMemoryChannelLayer`）。Daphne 由 `[ops]` extra 提供，是默认示例；其它服务器需自行安装：
 
 ```bash
+# Daphne（ops extra 默认提供）
 daphne -b 0.0.0.0 -p 8000 myproject.asgi:application
+
+# Uvicorn
+uvicorn myproject.asgi:application --host 0.0.0.0 --port 8000
+
+# Gunicorn + UvicornWorker
+gunicorn myproject.asgi:application -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8000
+
+# Hypercorn
+hypercorn myproject.asgi:application --bind 0.0.0.0:8000
+
+# Granian
+granian --interface asgi myproject.asgi:application --host 0.0.0.0 --port 8000
 ```
 
-Daphne 同端口处理页面请求与终端 WebSocket；生产环境放在反向代理后时，需确保代理转发 `Upgrade` / `Connection` 头。仅用 `runserver` 启动时，终端 WebSocket 不可用。
+Gunicorn 默认 WSGI worker 与 uWSGI WSGI 模式**不支持**终端 WebSocket；uWSGI 的 WebSocket 插件不是本项目支持的部署路径。Django 原生 `runserver` 不提供 WebSocket；若在 `INSTALLED_APPS` 前置 `daphne`，Daphne 会覆盖 `runserver` 为 ASGI 模式，仅用于本地开发。生产环境放在反向代理后时，需确保代理转发 `Upgrade` / `Connection` 头。
 
 **启动矩阵**（按启用的能力选择进程）：
 
 | 能力 | 需要的进程 / 命令 | 备注 |
 |------|------------------|------|
-| 常规页面、服务器管理、批量执行、日志查看 | `python manage.py runserver`（开发）或 Daphne | 不涉及 WebSocket |
-| 后台交互终端（SSH） | `daphne -b 0.0.0.0 -p 8000 myproject.asgi:application` | Daphne 单进程同时提供 HTTP + WS，终端 SSH 由 Channels Consumer + Paramiko 建立；不需要另起独立 WS 进程 |
-| ARQ 定时任务 | 另起 `python -m arq myproject.arq_worker.WorkerSettings` | worker **只负责定时任务**，需与 Daphne 并行常驻；项目没有 `myproject/arq_worker.py` 时按第 9.4 节创建，否则定时任务不会执行 |
+| 常规页面、服务器管理、批量执行、日志查看 | `python manage.py runserver`（开发）或任意 ASGI/WSGI 服务器 | 不涉及 WebSocket |
+| 后台交互终端（SSH） | Daphne / Uvicorn / Hypercorn / Granian / Gunicorn + UvicornWorker 启动 `myproject.asgi:application` | 任选支持 WebSocket 的 ASGI 服务器，同端口提供 HTTP + WS；终端 SSH 由 Channels Consumer + Paramiko 建立，不需要另起独立 WS 进程 |
+| ARQ 定时任务 | 另起 `python -m arq myproject.arq_worker.WorkerSettings` | worker **只负责定时任务**，需与 Web 进程并行常驻；项目没有 `myproject/arq_worker.py` 时按第 9.4 节创建，否则定时任务不会执行 |
 | 旧 webssh 独立服务 | **不需要** | `/webssh/` 代理路由与 `webssh` 依赖已在 3.1.53 移除，不再启动 |
 
-同时启用终端与定时任务时，Daphne 与 arq worker 各起一个进程、互不替代。
+同时启用终端与定时任务时：ASGI Web 进程与 arq worker 各起一个进程、互不替代。
 
 ### 11.2 架构与数据流
 
@@ -327,7 +340,7 @@ LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS = (
 旧独立终端跳转入口及配套系统配置**已移除，3.1.53 起不再保留兼容入口**。升级请注意：
 
 1. 运行 `python manage.py init_menu` 幂等注册 `server:terminal_shell` 按钮权限；既有角色不会自动获得新权限，管理员需在「角色管理」中重新分配。
-2. 后台终端 WebSocket 必须以 Daphne 启动：`daphne -b 0.0.0.0 -p 8000 myproject.asgi:application`；`runserver` 不提供终端 WebSocket。
+2. 后台终端 WebSocket 必须以支持 WebSocket 的 ASGI 服务器启动（见 11.1 节）；Django 原生 `runserver` 不提供终端 WebSocket。
 3. 终端页使用包内本地 xterm 资源：`/static/layui/lib/xterm/xterm.js`、`xterm.css`、`addon-fit.js`；不依赖公网 CDN，正式部署请执行 `collectstatic` 并托管 `STATIC_ROOT`。
 
 ## 12. 3.1.59 安全配置与代码结构

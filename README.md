@@ -1,4 +1,4 @@
-﻿﻿# django-layuix
+# django-layuix
 
 基于 Layui 的 Django Admin 主题，它使用现代化的 Layui 界面替换 Django 默认的后台管理界面，并结合ai功能实现日志分析。
 
@@ -67,7 +67,7 @@ pip install django-layuix[ops]   # 运维管理相关（服务器管理、后台
 pip install django-layuix[ai]    # AI 日志分析或 AI 相关功能
 ```
 
-> 说明：extras 控制可选依赖，不拆分 wheel。代码与页面始终随包发布；运维与 AI 功能在依赖可用时启用。`ops` / `all` 提供 `paramiko` / `arq` / `channels` / `daphne`，后台终端由 Channels/Daphne 承载；OpenAI 可选依赖需要 Python ≥ 3.10，Python 3.9 可安装基础功能。
+> 说明：extras 控制可选依赖，不拆分 wheel。代码与页面始终随包发布；运维与 AI 功能在依赖可用时启用。`ops` / `all` 提供 `paramiko` / `arq` / `channels` / `daphne`，后台终端由 Channels/ASGI 服务器承载；OpenAI 可选依赖需要 Python ≥ 3.10，Python 3.9 可安装基础功能。
 
 #### 主题-only 模式（仅替换 Admin 皮肤）
 
@@ -233,25 +233,58 @@ python manage.py createsuperuser
 # 启动开发服务器（仅验证页面）
 python manage.py runserver
 
-# 后台终端：一个 Daphne 进程同时提供 HTTP + WebSocket + 终端 SSH
+# 后台终端：任选支持 WebSocket 的 ASGI 服务器，同端口提供 HTTP + WS
 daphne -b 0.0.0.0 -p 8000 myproject.asgi:application
+# 或：uvicorn myproject.asgi:application --host 0.0.0.0 --port 8000
 
-# 定时任务：仅启用 ARQ 时需要，与 Daphne 并行常驻
+# 定时任务：仅启用 ARQ 时需要，与 Web 进程并行常驻
 python -m arq myproject.arq_worker.WorkerSettings
 ```
 
-> `runserver` 可用于常规页面验证，但不提供终端 WebSocket；启用 `django_layuix.ops` 并使用后台终端时必须用 Daphne 启动。示例工程默认 `DEBUG=0`，但 `example/myproject/urls.py` 会在本地直接托管源码静态文件，因此 `runserver` 下 CSS/JS 可正常加载。
+> 后台终端依赖 `ASGI_APPLICATION` 指向的 `ProtocolTypeRouter`，代码不绑定具体 ASGI 服务器。Daphne 是 ops extra 提供的默认示例；Uvicorn、Hypercorn、Granian、Gunicorn + UvicornWorker 也可承载终端 WebSocket。Django 原生 `runserver` 不提供 WebSocket；本地开发若想在 `runserver` 下使用终端，需在 `INSTALLED_APPS` 中把 `daphne` 放在靠前位置（至少早于 `django.contrib.staticfiles`），Daphne 会覆盖 `runserver` 为 ASGI 模式。示例工程默认 `DEBUG=0`，但 `example/myproject/urls.py` 会在本地直接托管源码静态文件，因此 `runserver` 下 CSS/JS 可正常加载。
 
 **启动矩阵**（按实际启用的能力选择进程，旧 webssh 独立服务不再需要）：
 
 | 能力 | 需要的命令 | 说明 |
 |------|------|------|
-| 常规页面、服务器管理、批量执行、日志查看 | `python manage.py runserver`（开发验证）或 Daphne | 不涉及 WebSocket |
-| 后台交互终端（SSH） | `daphne -b 0.0.0.0 -p 8000 myproject.asgi:application` | Daphne 在同一端口提供 HTTP + WS，终端 SSH 由 Channels Consumer + Paramiko 承载；`runserver` 不提供终端 WebSocket |
-| 定时任务（ARQ） | 另起 `python -m arq myproject.arq_worker.WorkerSettings` | worker **只负责定时任务**，与 Daphne 并行常驻；项目内没有 `myproject/arq_worker.py` 时需先按 [文档](docs/OPS_AI_INTEGRATION.md) 第 9.4 节创建，否则定时任务不会执行 |
+| 常规页面、服务器管理、批量执行、日志查看 | `python manage.py runserver`（开发验证）或任意 ASGI/WSGI 服务器 | 不涉及 WebSocket |
+| 后台交互终端（SSH） | Daphne / Uvicorn / Hypercorn / Granian / Gunicorn + UvicornWorker 启动 `myproject.asgi:application` | 任选支持 WebSocket 的 ASGI 服务器；同端口提供 HTTP + WS，终端 SSH 由 Channels Consumer + Paramiko 承载。Gunicorn 默认 WSGI worker 与 uWSGI WSGI 模式不支持 |
+| 定时任务（ARQ） | 另起 `python -m arq myproject.arq_worker.WorkerSettings` | worker **只负责定时任务**，与 Web 进程并行常驻；项目内没有 `myproject/arq_worker.py` 时需先按 [文档](docs/OPS_AI_INTEGRATION.md) 第 9.4 节创建，否则定时任务不会执行 |
 | 旧 webssh 独立服务 | **不需要** | 3.1.53 起已移除 `/webssh/` 代理路由、依赖与配置，不要再启动独立 WS 进程 |
 
-> 同时启用终端与定时任务时：Daphne 与 arq worker 各起一个进程、互不替代。示例工程已提供 `example/myproject/arq_worker.py`；实际项目若没有该文件，按 [运维监控与 AI 集成指南](docs/OPS_AI_INTEGRATION.md) 第 9.4 节创建后再启动 worker，定时任务才会生效。
+> 同时启用终端与定时任务时：ASGI Web 进程与 arq worker 各起一个进程、互不替代。示例工程已提供 `example/myproject/arq_worker.py`；实际项目若没有该文件，按 [运维监控与 AI 集成指南](docs/OPS_AI_INTEGRATION.md) 第 9.4 节创建后再启动 worker，定时任务才会生效。
+
+**服务器选型对比**
+
+| 场景 | 推荐方式 | 后台终端 | 说明 |
+|------|---------|---------|------|
+| 纯同步项目 | Gunicorn（默认 WSGI worker）或 uWSGI + Nginx 反代 | 不支持 | WSGI 服务器不承载 WebSocket；普通页面、RBAC、服务器管理、批量执行和日志查看均可正常使用 |
+| 需要 WebSocket / 异步 | Daphne、Uvicorn、Hypercorn、Granian 或 Gunicorn + UvicornWorker + Nginx 反代 | 支持 | 必须启动 `myproject.asgi:application`；Nginx 需转发 `Upgrade` / `Connection` 头 |
+| 本地开发 | `python manage.py runserver`，并在 `INSTALLED_APPS` 前置 `daphne` | 支持 | Daphne 覆盖 Django 的 `runserver` 命令为 ASGI 模式，保留自动重载；不要用于生产 |
+
+纯同步部署示例（无后台终端）：
+
+```bash
+gunicorn myproject.wsgi:application -b 0.0.0.0:8000
+# 或
+uwsgi --http :8000 --module myproject.wsgi:application
+```
+
+本地开发启用 ASGI `runserver`：
+
+```python
+INSTALLED_APPS = [
+    'daphne',  # 放在靠前位置，至少早于 django.contrib.staticfiles
+    'django_layuix',
+    'django_layuix.rbac',
+    'django_layuix.ops',
+    # ...
+]
+```
+
+```bash
+python manage.py runserver
+```
 
 **正式部署安全清单**：
 
@@ -278,7 +311,7 @@ python -m arq myproject.arq_worker.WorkerSettings
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.165',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.166',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -395,7 +428,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.165） |
+| `system_version` | 版本号 | 包版本（当前 3.1.166） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -877,10 +910,21 @@ class MyappConfig(AppConfig):
 - `server:terminal`：连接测试、单机执行与批量执行等**白名单命令**能力；
 - `server:terminal_shell`：完整交互式 Shell；票据 API 与 WebSocket Consumer 均强制校验该权限。
 
-终端由 Django Channels Consumer + Paramiko 承载，ASGI 服务器使用 Daphne；Daphne 在同一端口同时提供 HTTP 与 WebSocket，不需要另起独立 WS 进程。示例工程配置 `ASGI_APPLICATION = 'myproject.asgi.application'` 与 `CHANNEL_LAYERS` 后启动：
+终端由 Django Channels Consumer + Paramiko 承载，通过 `ASGI_APPLICATION = 'myproject.asgi.application'` 暴露 WebSocket 路由。代码不绑定具体 ASGI 服务器，只要服务器支持 WebSocket 即可；Daphne 是 ops extra 提供的默认示例，同端口提供 HTTP 与 WebSocket，不需要另起独立 WS 进程：
 
 ```bash
+# Daphne（ops extra 默认提供）
 daphne -b 0.0.0.0 -p 8000 myproject.asgi:application
+
+# Uvicorn（需自行安装 uvicorn[standard]）
+uvicorn myproject.asgi:application --host 0.0.0.0 --port 8000
+
+# Gunicorn + UvicornWorker（需自行安装 gunicorn 与 uvicorn）
+gunicorn myproject.asgi:application -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8000
+
+# Hypercorn / Granian
+hypercorn myproject.asgi:application --bind 0.0.0.0:8000
+granian --interface asgi myproject.asgi:application --host 0.0.0.0 --port 8000
 ```
 
 浏览器终端页使用包内本地 xterm 资源，不依赖公网 CDN；部署时需确保 `/static/layui/lib/xterm/xterm.js`、`xterm.css` 与 `addon-fit.js` 随静态文件一并发布。`LAYUIX_OPS_TERMINAL_WS_BASE_URL = ''` 时默认使用当前请求的 host 与协议（HTTP 用 `ws://`，HTTPS 用 `wss://`）生成 `ws_url`；WebSocket 握手缺少 `Origin` 头会被拒绝，同源按主机名放行，跨域部署还需显式配置 `LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS`。详见 [运维监控与 AI 集成指南](docs/OPS_AI_INTEGRATION.md) 第 11 节。
@@ -890,7 +934,7 @@ daphne -b 0.0.0.0 -p 8000 myproject.asgi:application
 旧独立终端跳转入口及配套系统配置**已移除，3.1.53 起不再保留兼容入口**。升级请注意：
 
 1. 运行 `python manage.py init_menu` 幂等注册 `server:terminal_shell` 按钮权限；已有角色不会自动获得新权限，管理员需在「角色管理」中重新分配。
-2. 后台终端 WebSocket 需以 Daphne 启动：`daphne -b 0.0.0.0 -p 8000 myproject.asgi:application`；`runserver` 不提供终端 WebSocket。
+2. 后台终端 WebSocket 需以支持 WebSocket 的 ASGI 服务器启动（见上方命令）；Django 原生 `runserver` 不提供终端 WebSocket；本地开发需在 `INSTALLED_APPS` 前置 `daphne`，由 Daphne 覆盖为 ASGI `runserver`。
 3. 发布包内本地 xterm 资源：`/static/layui/lib/xterm/xterm.js`、`xterm.css`、`addon-fit.js`，无需公网 CDN；正式部署请执行 `collectstatic` 并由 Web 服务器托管 `STATIC_ROOT`。
 
 ### 7. 启用 AI 日志分析（可选）
@@ -950,7 +994,7 @@ LAYUI_AI_BASE_URL = ''                # API 地址（OpenAI 可留空）
 
 ## 运维自动化（可选 App `django_layuix.ops`）
 
-启用方式：`INSTALLED_APPS` 加入 `django_layuix.ops`，安装 `pip install django-layuix[ops]`（含 `paramiko` / `arq` / `channels` / `daphne`）；完整终端还需以 Daphne ASGI 启动。
+启用方式：`INSTALLED_APPS` 加入 `django_layuix.ops`，安装 `pip install django-layuix[ops]`（含 `paramiko` / `arq` / `channels` / `daphne`）；完整终端还需以支持 WebSocket 的 ASGI 服务器启动，Daphne 只是默认示例。
 
 | 能力 | 页面/API | 说明 |
 |------|---------|------|
@@ -1014,7 +1058,7 @@ WorkerSettings = build_worker_settings()
 python -m arq myproject.arq_worker.WorkerSettings
 ```
 
-> **若项目里还没有 `myproject/arq_worker.py`，必须按上面内容创建，定时任务才会生效**；只运行 Daphne 不会执行任何定时命令。worker 只负责 ARQ 定时任务，不替代 Daphne 提供的 HTTP / WS / 后台终端 SSH，也不需要旧 webssh 服务。
+> **若项目里还没有 `myproject/arq_worker.py`，必须按上面内容创建，定时任务才会生效**；只运行 ASGI Web 进程不会执行任何定时命令。worker 只负责 ARQ 定时任务，不替代 ASGI 服务器提供的 HTTP / WS / 后台终端 SSH，也不需要旧 webssh 服务。
 
 详见 [运维监控与 AI 集成指南](docs/OPS_AI_INTEGRATION.md) 第 9 节。
 
@@ -1573,7 +1617,7 @@ django-layuix 内置浅色、深色、高对比度三套主题切换功能：
 | 安装方式 | 命令 | 包含功能 |
 |---------|------|---------|
 | 基础 | `pip install django-layuix` | 权限管理 + 组织人事 + 数据管理 + Dashboard |
-| 运维 | `pip install django-layuix[ops]` | 服务器管理、后台终端（`paramiko`/`arq`/`channels`/`daphne`；需 Daphne 启动） |
+| 运维 | `pip install django-layuix[ops]` | 服务器管理、后台终端（`paramiko`/`arq`/`channels`/`daphne`；需支持 WebSocket 的 ASGI 服务器） |
 | AI | `pip install django-layuix[ai]` | AI 日志分析或 AI 相关功能 |
 | MySQL | `pip install "django-layuix[mysql]"` | MySQL 驱动 `mysqlclient`；与 `[all]` 可组合使用 |
 | PostgreSQL | `pip install "django-layuix[postgresql]"` | PostgreSQL 驱动 `psycopg[binary]`；与 `[all]` 可组合使用 |
@@ -1595,7 +1639,7 @@ python -m pip install -e ".[all,dev,test]"
 | L1 | **Layui 主题 / Admin 皮肤** | `django_layuix`（+ `LAYUI_CONFIG.theme_only=True`） | 无 | ✅ 最低要求 |
 | L2 | **RBAC 引擎**（用户/角色/菜单/权限/Token/多租户/OAuth2/消息推送等） | 再加 `django_layuix.rbac` + `AUTH_USER_MODEL` | 无 | 🔵 按需 |
 | L3 | 服务器管理 + 日志查看 + 批量执行 + ARQ 定时任务 | 再加 `django_layuix.ops` | `paramiko`/`arq`（`[ops]`） | 🔵 可选 |
-| L3 | 后台内完整 Shell 终端 | 同上 + `server:terminal_shell` 权限 | `channels`/`daphne`/`paramiko`（`[ops]`）+ Daphne ASGI 启动 | 🔵 可选 |
+| L3 | 后台内完整 Shell 终端 | 同上 + `server:terminal_shell` 权限 | `channels`/`daphne`/`paramiko`（`[ops]`）+ 支持 WebSocket 的 ASGI 服务器 | 🔵 可选 |
 | L3 | AI 日志分析 / Skill ZIP 导入 | 再加 `django_layuix.ai`（无需 ops） | `openai`、`PyYAML`（`[ai]`）+ 配置 AI Key | 🔵 可选 |
 
 > **说明**：

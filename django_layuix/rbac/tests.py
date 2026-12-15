@@ -14751,3 +14751,43 @@ class CrossDatabaseRuntimeTests(TestCase):
         Credential.objects.create(name='凭据', code='abc')
         self.assertTrue(_code_exists(Credential, 'ABC'))
         self.assertTrue(_code_exists(Credential, 'abc'))
+
+
+class AsgiServerContractTests(SimpleTestCase):
+    """后台终端不绑定具体 ASGI 服务器的文档与入口契约。"""
+
+    def test_asgi_entry_is_vendor_neutral(self):
+        root = Path(__file__).resolve().parents[2]
+        asgi = (root / 'example' / 'myproject' / 'asgi.py').read_text(encoding='utf-8')
+        self.assertIn('ProtocolTypeRouter', asgi)
+        self.assertIn("'websocket':", asgi)
+        settings = (root / 'example' / 'myproject' / 'settings.py').read_text(
+            encoding='utf-8'
+        )
+        self.assertIn("ASGI_APPLICATION = 'myproject.asgi.application'", settings)
+
+    def test_docs_allow_alternative_asgi_servers(self):
+        root = Path(__file__).resolve().parents[2]
+        for name in (
+            'README.md', 'docs/COMPATIBILITY.md', 'docs/INSTALLATION_TIERS.md',
+            'docs/OPS_AI_INTEGRATION.md',
+        ):
+            text = (root / name).read_text(encoding='utf-8')
+            with self.subTest(name=name):
+                self.assertNotIn('必须用 Daphne', text)
+                self.assertNotIn('必须以 Daphne', text)
+                self.assertNotIn('需以 Daphne', text)
+        ops = (root / 'docs' / 'OPS_AI_INTEGRATION.md').read_text(encoding='utf-8')
+        for token in ('uvicorn', 'hypercorn', 'granian', 'UvicornWorker', 'uWSGI'):
+            self.assertIn(token, ops.lower() if token.islower() else ops)
+
+    def test_readme_has_server_selection_matrix(self):
+        root = Path(__file__).resolve().parents[2]
+        readme = (root / 'README.md').read_text(encoding='utf-8')
+        self.assertIn('服务器选型对比', readme)
+        self.assertIn('纯同步项目', readme)
+        self.assertIn('需要 WebSocket / 异步', readme)
+        self.assertIn('本地开发', readme)
+        self.assertIn('前置 `daphne`', readme)
+        self.assertIn('gunicorn myproject.wsgi:application', readme)
+        self.assertIn('uwsgi --http :8000 --module myproject.wsgi:application', readme)
