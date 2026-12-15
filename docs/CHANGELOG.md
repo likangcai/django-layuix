@@ -17,6 +17,15 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.168] - 2026-12-16
+
+作者：影子（Yingzi）
+
+### 🧪 CI 覆盖补强
+- 🟠 Python 3.14 从 `core` 调整为 `all`：当前 `ops` / `ai` 可选依赖均已支持 3.14，CI 覆盖全功能
+- 🟠 消息推送模板测试 mock webhook 地址解析，避免 CI 无公网 DNS 时把钉钉示例地址误判为内网地址
+- 🟡 无 OPS 密钥、无 channels/openai 的 Python 3.9 core 环境实测 630 项通过（跳过 20 项）；版本升至 3.1.168
+
 ## [3.1.167] - 2026-12-16
 
 作者：影子（Yingzi）

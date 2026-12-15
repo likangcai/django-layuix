@@ -4483,8 +4483,15 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('image: "python:3.9"', workflow)
         self.assertIn('container: ${{ matrix.image }}', workflow)
         self.assertIn('django: "Django>=4.2,<5.0"', workflow)
-        self.assertIn('django: "Django>=6.0,<6.2"', workflow)
+        self.assertIn(
+            '- python: "3.14"\n'
+            '            image: "python:3.14"\n'
+            '            deps: "all"\n'
+            '            django: ""',
+            workflow,
+        )
         self.assertIn('python -m pip install -e ".[test]" "${{ matrix.django }}"', workflow)
+        self.assertIn('python -m pip install -e ".[all,test]"', workflow)
         pyproject = (root / 'pyproject.toml').read_text(encoding='utf-8')
         self.assertIn('requires = ["setuptools>=82.0", "wheel"]', pyproject)
         self.assertIn('requires-python = ">=3.9"', pyproject)
@@ -6069,17 +6076,22 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(updated.status_code, 200)
         self.assertEqual(updated.json()['data']['subject'], '紧急告警')
 
-        channel = self.client.post('/admin/api/rbac/message/channels/create/', {
-            'name': '测试群机器人', 'code': 'test_ding',
-            'channel_type': 'dingtalk',
-            'config': {'webhook': 'https://oapi.dingtalk.com/robot/send?access_token=demo'},
-            'enabled': True,
-        }, content_type='application/json')
+        with mock.patch('django_layuix.rbac.message_push._validate_webhook_url',
+                        side_effect=lambda url: url):
+            channel = self.client.post('/admin/api/rbac/message/channels/create/', {
+                'name': '测试群机器人', 'code': 'test_ding',
+                'channel_type': 'dingtalk',
+                'config': {'webhook': 'https://oapi.dingtalk.com/robot/send?access_token=demo'},
+                'enabled': True,
+            }, content_type='application/json')
         self.assertEqual(channel.status_code, 200, channel.content[:200])
         ch_id = channel.json()['data']['id']
 
-        # 测试接口默认真实发送：mock 掉 HTTP，验证适配器确实走到 _http_post
-        with mock.patch('django_layuix.rbac.message_push._http_post', return_value='{"ok":true}') as post_mock:
+        # 测试接口默认真实发送：mock 掉 URL 解析与 HTTP，验证适配器确实走到 _http_post
+        with mock.patch('django_layuix.rbac.message_push._validate_webhook_url',
+                        side_effect=lambda url: url), \
+             mock.patch('django_layuix.rbac.message_push._http_post',
+                        return_value='{"ok":true}') as post_mock:
             tested = self.client.post('/admin/api/rbac/message/channels/%s/test/' % ch_id,
                                       {}, content_type='application/json')
         self.assertEqual(tested.status_code, 200)
@@ -6087,10 +6099,14 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(post_mock.call_count, 1)
 
         # 模板发送：目标与模板信息写入日志
-        sent = self.client.post('/admin/api/rbac/message/send/', {
-            'channel_id': ch_id, 'template_id': tpl_id,
-            'targets': '运维群', 'recipients': 'user@example.com',
-        }, content_type='application/json')
+        with mock.patch('django_layuix.rbac.message_push._validate_webhook_url',
+                        side_effect=lambda url: url), \
+             mock.patch('django_layuix.rbac.message_push._http_post',
+                        return_value='{"ok":true}'):
+            sent = self.client.post('/admin/api/rbac/message/send/', {
+                'channel_id': ch_id, 'template_id': tpl_id,
+                'targets': '运维群', 'recipients': 'user@example.com',
+            }, content_type='application/json')
         self.assertEqual(sent.status_code, 200, sent.content[:200])
         log = MessageSendLog.objects.filter(channel_id=ch_id).order_by('-id').first()
         self.assertEqual(log.subject, '紧急告警')
