@@ -7167,18 +7167,19 @@ class RuntimeGovernanceTests(TestCase):
             common,
         )
 
-    def test_scheduled_task_uses_official_multi_select(self):
+    def test_scheduled_task_uses_tag_multi_select(self):
         root = Path(__file__).resolve().parents[2]
         source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
                   / 'server.html').read_text(encoding='utf-8-sig')
-        self.assertIn('<select name="srv" id="schedServers" multiple lay-ignore', source)
-        self.assertIn("$layero.find('select[name=\"srv\"]').html(html)", source)
-        self.assertIn("d.server_ids=d.server_ids.map(Number).filter(Boolean)", source)
-        self.assertIn('delete d.srv;', source)
+        self.assertIn('id="schedServerSelect"', source)
+        self.assertIn('class="ops-multi-select__tag"', source)
+        self.assertIn('class="ops-multi-select__option', source)
+        self.assertIn('data-server-id=', source)
+        self.assertIn('d.server_ids=Array.from(selectedServers.keys())', source)
+        self.assertNotIn('id="schedServers" multiple lay-ignore', source)
         self.assertNotIn('id="schedServerPicker"', source)
         self.assertNotIn('id="schedServerSearch"', source)
         self.assertNotIn('id="schedServerList"', source)
-        self.assertNotIn('schedSelectedServers', source)
         self.assertNotIn('data-remove-sched-server', source)
 
     def test_audit_detail_dialog_is_wide_and_wraps_long_text(self):
@@ -7188,9 +7189,11 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('.ops-audit-detail__output', source)
         self.assertIn('overflow-wrap: anywhere;', source)
         self.assertIn('Math.min(980, Math.max(760, window.innerWidth - 120))', source)
-        self.assertIn("area: [detailWidth + 'px', detailHeight + 'px']", source)
+        self.assertIn("area: [detailWidth + 'px', 'auto']", source)
+        self.assertIn("btn: [t('common.cancel')]", source)
         self.assertIn("maxHeight: '80vh'", source)
         self.assertIn('LayuiUI.dialog({', source)
+        self.assertNotIn('detailHeight', source)
         self.assertNotIn("area:'640px'", source)
 
     def test_server_log_error_uses_generic_message(self):
@@ -15073,8 +15076,13 @@ class CredentialConvergenceUiTests(SimpleTestCase):
                 self.assertIn('lay-ignore>', source)
         common = (root / 'django_layuix' / 'static' / 'layui' / 'css'
                   / 'admin.css').read_text(encoding='utf-8-sig')
+        common_js = (root / 'django_layuix' / 'static' / 'layui' / 'js'
+                     / 'common.js').read_text(encoding='utf-8-sig')
         self.assertIn('select[lay-ignore]:not(.control-exempt)', common)
-        self.assertIn('width: 136px;', common)
+        self.assertIn('flex: 0 0 auto;', common)
+        self.assertNotIn('width: 136px;', common)
+        self.assertIn('function autoSizeNativeSelects(root)', common_js)
+        self.assertIn('select.style.width = Math.ceil', common_js)
 
     def test_credential_list_columns_are_mapped_and_complete(self):
         root = Path(__file__).resolve().parents[2]
@@ -15093,6 +15101,9 @@ class CredentialConvergenceUiTests(SimpleTestCase):
             source,
         )
         self.assertIn('data-i18n="server.auth.password">密码认证', source)
+        self.assertIn('d.update_time || d.create_time', source)
+        self.assertIn('ops-credential-detail__grid', source)
+        self.assertIn("btn: [t('common.cancel')]", source)
 
 
 class DeleteSafetyTests(TestCase):

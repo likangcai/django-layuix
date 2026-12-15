@@ -3561,8 +3561,6 @@ textarea:not(.control-exempt):not([data-control-exempt]) {
 /* 筛选区普通选择框：统一原生 select 外观，保留浏览器箭头，宽度以完整显示文案为准 */
 select[lay-ignore]:not(.control-exempt):not([data-control-exempt]) {
     box-sizing: border-box;
-    min-width: 112px;
-    max-width: 160px;
     height: var(--control-height);
     padding: 0 var(--control-padding-x);
     border: 1px solid var(--control-border);
@@ -3576,8 +3574,7 @@ select[lay-ignore]:not(.control-exempt):not([data-control-exempt]) {
 }
 .search-fields select[lay-ignore]:not(.control-exempt):not([data-control-exempt]),
 .data-toolbar select[lay-ignore]:not(.control-exempt):not([data-control-exempt]) {
-    width: 136px;
-    flex: 0 0 136px;
+    flex: 0 0 auto;
 }
 
 .layui-form-select .layui-select-title input:not(.control-exempt):not([data-control-exempt]) {

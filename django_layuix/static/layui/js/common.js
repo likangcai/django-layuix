@@ -2156,9 +2156,44 @@ window.LayuiUI = {
     applyDataPermissions: applyDataPermissions
 };
 
+// 筛选区原生 select 按最长选项文案自适应宽度，避免不同页面文案长度不一造成截断或过宽。
+function autoSizeNativeSelects(root) {
+    var scope = root && root.nodeType === 1 ? root : document;
+    var selects = [];
+    if (scope.matches && scope.matches('select[lay-ignore]')) selects.push(scope);
+    Array.prototype.push.apply(
+        selects,
+        scope.querySelectorAll ? scope.querySelectorAll('select[lay-ignore]') : []
+    );
+    if (!selects.length) return;
+
+    var canvas = document.createElement('canvas');
+    var context = canvas.getContext && canvas.getContext('2d');
+    selects.forEach(function(select) {
+        if (!context) {
+            select.style.width = 'auto';
+            return;
+        }
+        var style = window.getComputedStyle(select);
+        context.font = [style.fontStyle, style.fontWeight, style.fontSize, style.fontFamily]
+            .filter(Boolean).join(' ');
+        var textWidth = 0;
+        Array.prototype.forEach.call(select.options, function(option) {
+            textWidth = Math.max(textWidth, context.measureText(option.text || '').width);
+        });
+        var padding = (parseFloat(style.paddingLeft) || 0)
+            + (parseFloat(style.paddingRight) || 0);
+        var border = (parseFloat(style.borderLeftWidth) || 0)
+            + (parseFloat(style.borderRightWidth) || 0);
+        var arrow = Math.max(20, (parseFloat(style.fontSize) || 14) * 1.6);
+        select.style.width = Math.ceil(textWidth + padding + border + arrow) + 'px';
+    });
+}
+
 function initPageGuards() {
     enforcePagePermission();
     applyDataPermissions(document);
+    autoSizeNativeSelects(document);
 }
 
 if (document.readyState === 'loading') {
@@ -2333,6 +2368,7 @@ function renderI18n() {
         }
     }
     walk(document.body);
+    autoSizeNativeSelects(document);
 }
 
 /**
