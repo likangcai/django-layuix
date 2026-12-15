@@ -7327,6 +7327,37 @@ class ImportAuthUsersTransactionTests(TransactionTestCase):
         self.assertTrue(user.roles.filter(pk=role.pk).exists())
         self.assertIn('新建 1', out.getvalue())
 
+    def test_import_auth_users_matches_existing_username_case_insensitively(self):
+        """PG 大小写敏感，但用户名重复判定必须与 MySQL 保持一致。"""
+        from django.contrib.auth import get_user_model
+        from django.core.management import call_command
+        from django.db import connection
+        from io import StringIO
+
+        self.addCleanup(self._drop_legacy_table)
+        User = get_user_model()
+        existing = User.objects.create_user(username='admin', password='pass12345')
+        with connection.cursor() as cursor:
+            cursor.execute('''
+                CREATE TABLE legacy_user (
+                    username varchar(150) NOT NULL PRIMARY KEY,
+                    password varchar(128) NOT NULL,
+                    email varchar(254) NOT NULL,
+                    is_staff integer NOT NULL DEFAULT 0
+                )
+            ''')
+            cursor.execute(
+                'INSERT INTO legacy_user (username, password, email, is_staff) VALUES (%s, %s, %s, %s)',
+                ['ADMIN', 'pbkdf2_sha256$dummy$hash', 'mixed@example.com', 0],
+            )
+
+        out = StringIO()
+        call_command('import_auth_users', '--source-table', 'legacy_user', stdout=out)
+        self.assertEqual(User.objects.filter(username__iexact='admin').count(), 1)
+        existing.refresh_from_db()
+        self.assertEqual(existing.email, 'mixed@example.com')
+        self.assertIn('更新 1', out.getvalue())
+
 
 class OAuth2CompleteServerTests(TestCase):
     """完整 OAuth2 服务端：授权码/PKCE、隐式、密码、刷新、自省、设备码与撤销。"""
@@ -14665,3 +14696,58 @@ class TokenUsageAndFilterTests(TestCase):
         self.assertIn('data-i18n="common.keyword"', source)
         self.assertIn('min-width: 64px; white-space: nowrap;', source)
         self.assertNotIn('token-toolbar-actions', source)
+
+
+class CrossDatabaseContractTests(SimpleTestCase):
+    """MySQL/PostgreSQL 跨库契约：迁移独立、大小写判定与 schema 自适应。"""
+
+    def test_ai_tier_migration_does_not_depend_on_ops(self):
+        root = Path(__file__).resolve().parents[2]
+        ai_source = (root / 'django_layuix' / 'ai' / 'migrations'
+                     / '0001_initial.py').read_text(encoding='utf-8')
+        ops_source = (root / 'django_layuix' / 'ops' / 'migrations'
+                      / '0001_initial.py').read_text(encoding='utf-8')
+        self.assertNotIn("'django_layuix_ops'", ai_source)
+        self.assertIn('migrations.CreateModel(', ai_source)
+        self.assertIn('migrations.SeparateDatabaseAndState(', ops_source)
+
+    def test_case_insensitive_checks_and_pg_schema(self):
+        root = Path(__file__).resolve().parents[2]
+        import_source = (root / 'django_layuix' / 'rbac' / 'management'
+                         / 'commands' / 'import_auth_users.py').read_text(encoding='utf-8')
+        self.assertIn('username__iexact=username', import_source)
+        ops_source = (root / 'django_layuix' / 'ops' / 'common_views.py').read_text(
+            encoding='utf-8'
+        )
+        self.assertIn('code__iexact=code', ops_source)
+        view_source = (root / 'django_layuix' / 'rbac' / 'views.py').read_text(
+            encoding='utf-8'
+        )
+        self.assertIn('table_schema=current_schema()', view_source)
+        self.assertNotIn("table_schema='public'", view_source)
+
+    def test_postgresql_extra_and_ci_job(self):
+        root = Path(__file__).resolve().parents[2]
+        pyproject = (root / 'pyproject.toml').read_text(encoding='utf-8')
+        self.assertIn('postgresql = ["psycopg[binary]>=3.1"]', pyproject)
+        workflow = (root / '.github' / 'workflows' / 'release.yml').read_text(
+            encoding='utf-8'
+        )
+        self.assertIn('test-postgres:', workflow)
+        self.assertIn('image: postgres:16', workflow)
+        self.assertIn('.[all,test,postgresql]', workflow)
+        self.assertIn('needs: [test, test-postgres]', workflow)
+        env_example = (root / 'example' / '.env.example').read_text(encoding='utf-8')
+        self.assertIn('django.db.backends.postgresql', env_example)
+
+
+class CrossDatabaseRuntimeTests(TestCase):
+    """跨库判定在真实 ORM 层的行为。"""
+
+    def test_code_exists_is_case_insensitive(self):
+        from django_layuix.ops.common_views import _code_exists
+        from django_layuix.ops.models import Credential
+
+        Credential.objects.create(name='凭据', code='abc')
+        self.assertTrue(_code_exists(Credential, 'ABC'))
+        self.assertTrue(_code_exists(Credential, 'abc'))

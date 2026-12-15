@@ -60,9 +60,51 @@ jobs:
       - name: Run RBAC regression tests
         run: python example/manage.py test django_layuix.rbac -v 1
 
+  test-postgres:
+    name: Test on PostgreSQL 16 (CPython 3.13)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: django_layuix
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      LAYUIX_DB_ENGINE: django.db.backends.postgresql
+      LAYUIX_DB_NAME: django_layuix
+      LAYUIX_DB_USER: postgres
+      LAYUIX_DB_PASSWORD: postgres
+      LAYUIX_DB_HOST: 127.0.0.1
+      LAYUIX_DB_PORT: 5432
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install package and dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[all,test,postgresql]"
+
+      - name: Django system check
+        run: python example/manage.py check
+
+      - name: Run RBAC regression tests
+        run: python example/manage.py test django_layuix.rbac -v 1
+
   build:
     name: Build sdist and wheel
-    needs: test
+    needs: [test, test-postgres]
     runs-on: ubuntu-latest
 
     steps:

@@ -2,7 +2,7 @@
 
 作者：影子（Yingzi）　版本：v1.6　日期：2026-12-11
 
-适用版本：django-layuix 3.1.164+
+适用版本：django-layuix 3.1.165+
 
 ## 1. 配置来源与优先级
 
@@ -199,7 +199,7 @@ SSH 知名端口 `22`、Fernet 密文前缀、RSA `e=65537`/`2048` 位、HTTP �
 
 `LAYUIX_OPS_FERNET_KEY` 为主密钥（加密），`LAYUIX_OPS_FERNET_OLD_KEYS` 为历史密钥（仅解密）。两者优先读 settings 同名配置，未配置时回退环境变量；settings 中 `OLD_KEYS` 可用列表/元组，环境变量用逗号分隔。密钥不落数据库，数据库只保存 `gAAAAA` 开头的密文；详见 `OPS_AI_INTEGRATION.md`。
 
-示例默认 SQLite；MySQL 需设置 `LAYUIX_DB_ENGINE=django.db.backends.mysql`，安装 `mysqlclient>=2.2`（`[mysql]` extra），并通过 `LAYUIX_DB_*` 环境变量配置连接，参见 `example/.env.example`。
+示例默认 SQLite；MySQL 需设置 `LAYUIX_DB_ENGINE=django.db.backends.mysql`，安装 `mysqlclient>=2.2`（`[mysql]` extra）；PostgreSQL 需设置 `LAYUIX_DB_ENGINE=django.db.backends.postgresql`，安装 `psycopg[binary]>=3.1`（`[postgresql]` extra）。连接参数统一通过 `LAYUIX_DB_*` 环境变量配置，参见 `example/.env.example`。
 
 `example/myproject/settings.py` 会自动轻量加载 `example/.env`（不引入新依赖，也不覆盖已存在的进程环境变量）；`LAYUIX_DB_NAME` 仅非 SQLite 引擎使用，非 SQLite 必须提供该变量，否则启动时抛出 `ImproperlyConfigured`；SQLite 库名固定为 `db.sqlite3`。
 

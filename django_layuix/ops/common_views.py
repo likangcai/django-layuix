@@ -126,7 +126,8 @@ def _parse_choice(value, choices, default):
 
 
 def _code_exists(model, code, exclude_pk=None):
-    queryset = model.objects.filter(code=code)
+    # 统一按大小写不敏感校验，避免 MySQL/PG 默认排序规则差异导致重复 code。
+    queryset = model.objects.filter(code__iexact=code)
     if exclude_pk:
         queryset = queryset.exclude(pk=exclude_pk)
     return queryset.exists()

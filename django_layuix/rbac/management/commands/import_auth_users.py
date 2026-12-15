@@ -69,7 +69,8 @@ class Command(BaseCommand):
         created = updated = skipped = 0
         for item in rows:
             username = item['username']
-            exists = User.objects.filter(username=username).first()
+            # 与用户创建接口保持一致的跨库大小写不敏感判定，避免 PG 下产生重复账号。
+            exists = User.objects.filter(username__iexact=username).first()
             if exists and options['skip_existing']:
                 skipped += 1
                 continue

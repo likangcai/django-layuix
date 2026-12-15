@@ -179,7 +179,7 @@ urlpatterns = [
 
 #### Step 3: 初始化数据库
 
-运行迁移命令创建数据表，然后初始化默认数据。示例默认 SQLite；MySQL 需设置 `LAYUIX_DB_ENGINE=django.db.backends.mysql`、安装 `mysqlclient`（可使用 `[mysql]` extra），并通过 `LAYUIX_DB_*` 环境变量配置连接，参见 example/.env.example。
+运行迁移命令创建数据表，然后初始化默认数据。示例默认 SQLite；MySQL 需设置 `LAYUIX_DB_ENGINE=django.db.backends.mysql` 并安装 `mysqlclient`（`[mysql]` extra），PostgreSQL 需设置 `LAYUIX_DB_ENGINE=django.db.backends.postgresql` 并安装 `psycopg[binary]`（`[postgresql]` extra），连接参数统一通过 `LAYUIX_DB_*` 环境变量配置，参见 example/.env.example。
 
 `example/myproject/settings.py` 会自动轻量加载 `example/.env`（不引入新依赖，也不覆盖已存在的进程环境变量）；将 `example/.env.example` 复制为 `example/.env` 填写本地连接信息即可。非 SQLite 引擎必须提供 `LAYUIX_DB_NAME`，否则启动时抛出 `ImproperlyConfigured`；SQLite 库名固定为 `db.sqlite3`。
 
@@ -278,7 +278,7 @@ python -m arq myproject.arq_worker.WorkerSettings
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.164',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.165',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -395,7 +395,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.164） |
+| `system_version` | 版本号 | 包版本（当前 3.1.165） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -1576,6 +1576,7 @@ django-layuix 内置浅色、深色、高对比度三套主题切换功能：
 | 运维 | `pip install django-layuix[ops]` | 服务器管理、后台终端（`paramiko`/`arq`/`channels`/`daphne`；需 Daphne 启动） |
 | AI | `pip install django-layuix[ai]` | AI 日志分析或 AI 相关功能 |
 | MySQL | `pip install "django-layuix[mysql]"` | MySQL 驱动 `mysqlclient`；与 `[all]` 可组合使用 |
+| PostgreSQL | `pip install "django-layuix[postgresql]"` | PostgreSQL 驱动 `psycopg[binary]`；与 `[all]` 可组合使用 |
 | 全部 | `pip install django-layuix[all]` | 基础 + 运维管理 + AI 相关功能 |
 | 开发 | `pip install "django-layuix[all,dev,test]"` | 全部功能 + build + twine + 测试依赖（避免 dev extra 自引用本地包） |
 

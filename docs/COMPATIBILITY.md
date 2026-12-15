@@ -25,6 +25,13 @@ CI 中 `core` 与 `all` 的依赖范围不同：
 
 旧版本 Python 使用 `core`，是为了避免新版可选依赖要求更高 Python 导致解析失败；这验证的是框架核心能力，不代表这些版本一定能使用最新版 `ops` / `ai` 插件。
 
+### 数据库兼容性
+
+- 示例默认 SQLite，便于零依赖启动；生产环境建议使用 MySQL 8.0.16+ 或 PostgreSQL 14+。
+- MySQL：设置 `LAYUIX_DB_ENGINE=django.db.backends.mysql`，安装 `[mysql]` extra（`mysqlclient>=2.2`）；已在 MySQL 8.0.16、`utf8mb4_unicode_ci`、严格 `sql_mode` 下完成全量迁移与回归。
+- PostgreSQL：设置 `LAYUIX_DB_ENGINE=django.db.backends.postgresql`，安装 `[postgresql]` extra（`psycopg[binary]>=3.1`）；CI 新增 PostgreSQL 16 全量回归 job，确保持续验证。
+- 跨库大小写判定统一使用 `__iexact`；Dashboard 表数量统计按 `current_schema()` 自适应，不依赖 MySQL/PG 默认 schema 或排序规则。
+
 ## 2. 推荐组合矩阵
 
 | Python | 推荐 Django | 说明 |

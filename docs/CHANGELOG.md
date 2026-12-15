@@ -17,6 +17,18 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.165] - 2026-12-16
+
+作者：影子（Yingzi）
+
+### 🗄️ MySQL/PostgreSQL 跨库保障
+- 🔴 修复 AI-only 安装模式的迁移图依赖：AI 初始迁移不再依赖未启用的 ops App，物理表改由 AI 迁移创建，ops 历史迁移仅保留状态
+- 🔴 统一用户名与 ops `code` 的大小写不敏感判定，避免 MySQL/PG 默认排序规则差异导致重复账号或重复编码
+- 🟠 Dashboard PostgreSQL 表数量统计改用 `current_schema()`，支持非 `public` schema
+- 🟠 新增 `[postgresql]` extra（`psycopg[binary]>=3.1`），CI 增加 PostgreSQL 16 全量回归 job
+- 🟠 `COMPATIBILITY.md` 补充 MySQL/PostgreSQL 驱动、版本与跨库处理说明
+- 🟡 新增跨库契约测试；MySQL 8.0.16 全量回归 627 项全部通过；版本升至 3.1.165
+
 ## [3.1.164] - 2026-12-15
 
 作者：影子（Yingzi）

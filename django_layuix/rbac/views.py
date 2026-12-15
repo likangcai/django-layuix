@@ -670,7 +670,7 @@ def _get_db_info():
                 cursor.execute("SELECT version()")
                 version = cursor.fetchone()[0]
                 db_info['version'] = version.split(',')[0] if version else ''
-                cursor.execute("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='public'")
+                cursor.execute("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=current_schema()")
                 db_info['table_count'] = cursor.fetchone()[0]
         except Exception:
             pass
