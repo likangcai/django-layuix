@@ -278,7 +278,7 @@ arq myproject.arq_worker.WorkerSettings
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.161',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.162',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -395,7 +395,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.161） |
+| `system_version` | 版本号 | 包版本（当前 3.1.162） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -1567,7 +1567,13 @@ django-layuix 内置浅色、深色、高对比度三套主题切换功能：
 | 运维 | `pip install django-layuix[ops]` | 服务器管理、后台终端（`paramiko`/`arq`/`channels`/`daphne`；需 Daphne 启动） |
 | AI | `pip install django-layuix[ai]` | AI 日志分析或 AI 相关功能 |
 | 全部 | `pip install django-layuix[all]` | 基础 + 运维管理 + AI 相关功能 |
-| 开发 | `pip install django-layuix[dev]` | 全部功能 + build + twine |
+| 开发 | `pip install "django-layuix[all,dev,test]"` | 全部功能 + build + twine + 测试依赖（避免 dev extra 自引用本地包） |
+
+源码开发时请合并为一次可编辑安装，避免同一本地包被普通模式和可编辑模式各安装一次：
+
+```bash
+python -m pip install -e ".[all,dev,test]"
+```
 
 ---
 

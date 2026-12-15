@@ -14263,6 +14263,7 @@ class PackagingPreflightTests(SimpleTestCase):
             '@Author    : 影子（Yingzi）',
             'def read_version()',
             'def check_docs(',
+            'def check_install_commands(',
             'def check_sdist(',
             'def check_wheel(',
             'License-Expression',
@@ -14288,6 +14289,17 @@ class PackagingPreflightTests(SimpleTestCase):
             re.search(r'test\s*=\s*\[[^\]]*PyYAML>=6\.0', pyproject),
             'test extra 必须包含 PyYAML，否则 core CI 运行 Skill 导入测试会失败',
         )
+        self.assertIsNone(
+            re.search(r'^\s*"django-layuix\[[^\]]+\]"', pyproject, flags=re.M),
+            'dev extra 不得自引用本地包，否则 pip 会与普通安装冲突',
+        )
+
+        workflow = (root / '.github' / 'workflows' / 'release.yml').read_text(
+            encoding='utf-8'
+        )
+        self.assertNotIn('pip install -e . "${{ matrix.django }}" ".[test]"', workflow)
+        self.assertIn('pip install -e ".[test]" "${{ matrix.django }}"', workflow)
+        self.assertIn('python -m pip install -e ".[all,dev,test]"', scripts_readme)
 
 
 class CodeReviewBackendTests(TestCase):

@@ -8,7 +8,7 @@
 
 用法：
     python scripts/verify_package.py
-    python scripts/verify_package.py --tag v3.1.161
+    python scripts/verify_package.py --tag v3.1.162
     python scripts/verify_package.py --no-build
 
 脚本不会推送 Git，也不会上传 PyPI；仅用于 Tag 前本地验收。
@@ -102,6 +102,31 @@ def check_docs(version):
     print("OK: 文档索引版本与 %d 个文档引用一致" % len(refs))
 
 
+def check_install_commands():
+    """校验本地包安装命令不会让 pip 同时解析普通版和可编辑版。"""
+    pyproject = PYPROJECT.read_text(encoding="utf-8")
+    self_ref = re.search(
+        r'^\s*"django-layuix\[[^\]]+\]"\s*,?\s*$', pyproject, flags=re.M
+    )
+    if self_ref:
+        fail("pyproject.toml 的 extras 自引用 django-layuix，安装本地包时会产生依赖冲突")
+
+    workflows = sorted((ROOT / '.github' / 'workflows').glob('*.yml'))
+    if not workflows:
+        fail("缺少 .github/workflows/*.yml，无法校验安装命令")
+    editable_dot = re.compile(r'pip install\s+-e\s+\.(?:\s|$)')
+    local_extra = re.compile(r'"\.[A-Za-z0-9,_-]+"')
+    for workflow in workflows:
+        text = workflow.read_text(encoding='utf-8')
+        for lineno, line in enumerate(text.splitlines(), 1):
+            if editable_dot.search(line) and local_extra.search(line):
+                fail(
+                    '%s:%d 同时安装本地包普通版与可编辑版：%s'
+                    % (workflow.relative_to(ROOT), lineno, line.strip())
+                )
+    print("OK: 工作流安装命令与 pyproject extras 无本地包重复解析")
+
+
 def run_build(out_dir):
     out_dir.mkdir(parents=True, exist_ok=True)
     if shutil.which("uv"):
@@ -160,6 +185,7 @@ def main():
     version = read_version()
     print("OK: pyproject 与包内版本一致：%s" % version)
     check_docs(version)
+    check_install_commands()
     if args.tag:
         tag = args.tag[1:] if args.tag.startswith("v") else args.tag
         if tag != version:

@@ -17,6 +17,16 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.162] - 2026-12-14
+
+作者：影子（Yingzi）
+
+### 📦 打包与 CI 修复
+- 🔴 修复 pip 26.3 下 `-e .` 与 `.[test]` 同时安装同一本地包导致的 `ResolutionImpossible`；core 场景合并为 `pip install -e ".[test]" "<Django 约束>"`
+- 🟠 移除 pyproject `dev` extra 对本地包名的自引用，改为按需组合 `[all,dev,test]`
+- 🟠 `verify_package.py` 增加 CI 重复本地安装与 extras 自引用检查，README/scripts 补充源码开发安装命令
+- 🟡 新增发布工作流与打包预检契约测试；版本升至 3.1.162
+
 ## [3.1.161] - 2026-12-14
 
 作者：影子（Yingzi）
