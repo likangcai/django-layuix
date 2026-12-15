@@ -17,6 +17,16 @@
 - 🟠 **中危** — `ops.Server` 通过 `scope_node` 接入数据范围层并新增 `ops.0008` 递增迁移，服务器可见范围与角色节点一致，存量空值保持旧行为；`LAYUIX_OPS_COMMAND_WHITELIST`、`LAYUIX_OPS_ALLOWED_COMMANDS`、`LAYUIX_OPS_IDEMPOTENCY_TTL` 及两项新增配置补齐到 README、示例工程与 ops/all/rbac/ai 四套模板
 - 🟡 同步 `CONFIG_REFERENCE.md` 适用版本与新增配置项、`OPS_AI_INTEGRATION.md` 日志白名单/输出截断/白名单收紧/数据范围节点说明
 
+## [3.1.173] - 2026-12-16
+
+作者：影子（Yingzi）
+
+### 🎯 定时任务目标服务器交互
+- 🟠 目标服务器从无提示的 checkbox chip 改为可搜索、可移除、可多选的服务器选择器，支持按名称/主机/用户名/描述过滤
+- 🟠 选中项以可移除 chip 展示，候选项展示服务器主机地址；编辑时按 `server_ids` 恢复选择
+- 🟠 弹窗关闭时清理全局事件与搜索定时器，避免多次打开产生重复监听
+- 🟡 补充目标服务器选择器与英文文案契约测试；版本升至 3.1.173
+
 ## [3.1.172] - 2026-12-16
 
 作者：影子（Yingzi）

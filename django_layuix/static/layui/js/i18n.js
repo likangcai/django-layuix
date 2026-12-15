@@ -3292,6 +3292,7 @@ var I18N = {
         "村/社区": "Village/Community",
         "暂无数据": "No data",
         "或": " or ",
+        "搜索名称/主机地址": "Search by name/host",
         "原密码": "Current password",
         "新密码": "New password",
         "确认密码": "Confirm password",

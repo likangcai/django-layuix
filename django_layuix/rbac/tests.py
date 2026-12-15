@@ -7148,6 +7148,19 @@ class RuntimeGovernanceTests(TestCase):
             with self.assertRaises(ImproperlyConfigured):
                 encrypt('some-value')
 
+    def test_scheduled_task_server_picker_is_searchable(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                  / 'server.html').read_text(encoding='utf-8-sig')
+        self.assertIn('id="schedServerPicker"', source)
+        self.assertIn('id="schedServerSearch"', source)
+        self.assertIn('id="schedServerList"', source)
+        self.assertIn('class="ops-server-option"', source)
+        self.assertIn('data-remove-sched-server', source)
+        self.assertIn('Array.from(schedSelectedServers.keys())', source)
+        self.assertNotIn('<div id="schedServers"></div>', source)
+        self.assertNotIn('#schedServers', source)
+
     def test_audit_detail_dialog_is_wide_and_wraps_long_text(self):
         root = Path(__file__).resolve().parents[2]
         source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
@@ -11108,7 +11121,7 @@ class I18nCompletenessTests(TestCase):
             '城市', '县区', '街道', '村/社区', '暂无数据',
             '用户名', '昵称', '手机号', '角色', '保存修改',
             '原密码', '新密码', '确认密码', '确认修改',
-            '超级管理员', '管理员', '提交中..',
+            '超级管理员', '管理员', '提交中..', '搜索名称/主机地址',
         )
         for source in sources:
             with self.subTest(source=source):
