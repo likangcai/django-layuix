@@ -1,0 +1,1411 @@
+Creating test database for alias 'default'...
+Got an error creating the test database: (1007, "Can't create database 'test_dg-layuix'; database exists")
+Destroying old test database for alias 'default'...
+..............................................Failed to read disabled plugin keys; plugin menus are hidden
+Traceback (most recent call last):
+  File "D:\chengxu\django_layuix\django_layuix\rbac\engine.py", line 186, in _disabled_plugin_keys
+    disabled = set(PluginRegistry.objects.filter(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1124, in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1128, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1183, in _execute_mock_call
+    raise effect
+RuntimeError: db unavailable
+Failed to read disabled plugin keys; plugin menus are hidden
+Traceback (most recent call last):
+  File "D:\chengxu\django_layuix\django_layuix\rbac\engine.py", line 186, in _disabled_plugin_keys
+    disabled = set(PluginRegistry.objects.filter(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1124, in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1128, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1183, in _execute_mock_call
+    raise effect
+  File "D:\chengxu\django_layuix\django_layuix\rbac\engine.py", line 186, in _disabled_plugin_keys
+    disabled = set(PluginRegistry.objects.filter(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1124, in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1128, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1183, in _execute_mock_call
+    raise effect
+RuntimeError: db unavailable
+.Message push failed: channel=webhook request_id=webhook-1797344268407
+Traceback (most recent call last):
+  File "D:\chengxu\django_layuix\django_layuix\rbac\message_push.py", line 660, in send_message
+    detail = adapter(config, subject or '', content or '', template_type, at=at)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1124, in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1128, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1183, in _execute_mock_call
+    raise effect
+RuntimeError: token=SECRET123 leaked
+.Failed to load scope field registry
+Traceback (most recent call last):
+  File "D:\chengxu\django_layuix\django_layuix\rbac\scopes.py", line 145, in get_scope_fields
+    row = SystemConfig.objects.filter(key='rbac_scope_fields').first()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1124, in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1128, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1183, in _execute_mock_call
+    raise effect
+  File "D:\chengxu\django_layuix\django_layuix\rbac\scopes.py", line 80, in get_user_scope_nodes
+    active_ids = get_active_role_ids(user)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\chengxu\django_layuix\django_layuix\rbac\engine.py", line 120, in get_active_role_ids
+    strategy = str(_get_config(
+                   ^^^^^^^^^^^^
+  File "D:\chengxu\django_layuix\django_layuix\rbac\engine.py", line 96, in _get_config
+    obj = SystemConfig.objects.filter(key=key).first()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1124, in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1128, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1183, in _execute_mock_call
+    raise effect
+RuntimeError: db unavailable
+................Found 644 test(s).
+System check identified no issues (0 silenced).
+  创建菜单: 仪表盘
+  创建菜单: 权限管理
+  创建菜单: 用户管理
+  创建菜单: 角色管理
+  创建菜单: 菜单管理
+  创建菜单: 约束管理
+  创建菜单: ABAC 策略
+  创建菜单: ABAC 调试
+  创建菜单: 数据范围
+  创建菜单: 访问令牌
+  创建菜单: 租户管理
+  创建菜单: OIDC 管理
+  创建菜单: OAuth2 管理
+  创建菜单: 组织人事
+  创建菜单: 部门管理
+  创建菜单: 岗位管理
+  创建菜单: 职级管理
+  创建菜单: 调岗审批
+  创建菜单: 系统管理
+  创建菜单: 系统配置
+  创建菜单: 个人中心
+  创建菜单: 主题编辑器
+  创建菜单: 消息推送
+  创建菜单: 插件依赖
+  创建菜单: 运维管理
+  创建菜单: 服务器管理
+  创建菜单: 监控平台
+  创建菜单: AI 能力
+  创建菜单: 操作日志
+  创建菜单: 数据管理
+  创建菜单: 字典管理
+  创建菜单: 批量任务
+  创建按钮权限: 新增菜单 (menu:add)
+  创建按钮权限: 编辑菜单 (menu:edit)
+  创建按钮权限: 删除菜单 (menu:delete)
+  创建按钮权限: 新建调岗申请 (position_change:add)
+  创建按钮权限: 审批调岗申请 (position_change:approve)
+  创建按钮权限: 新增角色 (role:add)
+  创建按钮权限: 编辑角色 (role:edit)
+  创建按钮权限: 删除角色 (role:delete)
+  创建按钮权限: 复制角色 (role:copy)
+  创建按钮权限: 新增用户 (user:add)
+  创建按钮权限: 编辑用户 (user:edit)
+  创建按钮权限: 删除用户 (user:delete)
+  创建按钮权限: 重置密码 (user:reset_password)
+  创建按钮权限: 启用/禁用 (user:toggle_status)
+  创建按钮权限: 新增职级 (job_level:add)
+  创建按钮权限: 编辑职级 (job_level:edit)
+  创建按钮权限: 删除职级 (job_level:delete)
+  创建按钮权限: 撤销令牌 (token:delete)
+  创建按钮权限: 新增配置 (config:add)
+  创建按钮权限: 编辑配置 (config:edit)
+  创建按钮权限: 删除配置 (config:delete)
+  创建按钮权限: 查看服务器 (server:view)
+  创建按钮权限: 新增服务器 (server:add)
+  创建按钮权限: 编辑服务器 (server:edit)
+  创建按钮权限: 删除服务器 (server:delete)
+  创建按钮权限: 查看日志 (server:view_log)
+  创建按钮权限: 终端连接 (server:terminal)
+  创建按钮权限: 完整终端 (server:terminal_shell)
+  创建按钮权限: 查看 AI 配置 (ai_config:view)
+  创建按钮权限: 新增 AI 配置 (ai_config:add)
+  创建按钮权限: 编辑 AI 配置 (ai_config:edit)
+  创建按钮权限: 删除 AI 配置 (ai_config:delete)
+  创建按钮权限: 测试连接 (ai_config:test)
+  创建按钮权限: 设为默认 (ai_config:set_default)
+  调整菜单: 组织人事 / 部门管理 / 岗位管理
+  创建菜单: 数据管理 / 组织人事 / 部门 / 岗位 / 地区 / 会员等级
+  创建菜单: 权限目录
+  注册权限目录 95 项
+  合并重复菜单: 访问令牌 (#120 -> #29)
+  合并重复菜单: 租户管理 (#118 -> #30)
+  合并重复菜单: OAuth2 管理 (#108 -> #32)
+  合并重复菜单: 批量任务 (#94 -> #51)
+  自愈菜单路径 服务器管理: /static/layui/pages/monitor.html -> /static/layui/pages/server.html
+  创建角色: 管理员
+  创建角色: 注册用户
+  创建角色: 普通用户
+
+  初始化系统配置:
+  配置已存在: system_name
+  配置已存在: system_version
+  配置已存在: system_description
+  配置已存在: logo_icon
+  配置已存在: logo_url
+  配置已存在: favicon_url
+  配置已存在: copyright
+  配置已存在: frontend_url
+  配置已存在: login_bg_type
+  配置已存在: login_bg_value
+  配置已存在: login_bg_image
+  配置已存在: home_stats_cards
+  配置已存在: home_quick_links
+  配置已存在: rbac_max_roles_per_user
+  配置已存在: rbac_prerequisite_strategy
+  配置已存在: rbac_dsd_strategy
+  配置已存在: mail_config
+  配置已存在: allow_registration
+  提示：18 个系统配置已存在，未作修改。如需重置为默认值，请使用 --force 参数。
+  初始化内置字典 3 项
+  初始化地区数据 44056 条
+
+初始化完成！
+rbac 菜单数据已存在，跳过菜单初始化。
+  注册权限目录 4 项
+  恢复 4 项菜单自定义排序
+  自愈菜单路径 服务器管理: /static/layui/pages/monitor.html -> /static/layui/pages/server.html
+  自愈菜单路径 AI 能力: /static/layui/pages/ai-config.html -> /static/layui/pages/ai-capabilities.html
+  角色已存在: 管理员
+  角色已存在: 注册用户
+  角色已存在: 普通用户
+
+  初始化系统配置:
+  配置已存在: system_name
+  配置已存在: system_version
+  配置已存在: system_description
+  配置已存在: logo_icon
+  配置已存在: logo_url
+  配置已存在: favicon_url
+  配置已存在: copyright
+  配置已存在: frontend_url
+  配置已存在: login_bg_type
+  配置已存在: login_bg_value
+  配置已存在: login_bg_image
+  配置已存在: home_stats_cards
+  配置已存在: home_quick_links
+  配置已存在: rbac_max_roles_per_user
+  配置已存在: rbac_prerequisite_strategy
+  配置已存在: rbac_dsd_strategy
+  配置已存在: mail_config
+  配置已存在: allow_registration
+  提示：18 个系统配置已存在，未作修改。如需重置为默认值，请使用 --force 参数。
+
+初始化完成！
+  创建菜单: 仪表盘
+  创建菜单: 权限管理
+  更新菜单: 用户管理 (所有字段)
+  创建菜单: 角色管理
+  创建菜单: 菜单管理
+  创建菜单: 约束管理
+  创建菜单: ABAC 策略
+  创建菜单: ABAC 调试
+  创建菜单: 数据范围
+  创建菜单: 访问令牌
+  创建菜单: 租户管理
+  创建菜单: OIDC 管理
+  创建菜单: OAuth2 管理
+  创建菜单: 组织人事
+  创建菜单: 部门管理
+  创建菜单: 岗位管理
+  创建菜单: 职级管理
+  创建菜单: 调岗审批
+  创建菜单: 系统管理
+  创建菜单: 系统配置
+  创建菜单: 个人中心
+  创建菜单: 主题编辑器
+  创建菜单: 消息推送
+  创建菜单: 插件依赖
+  创建菜单: 运维管理
+  创建菜单: 服务器管理
+  创建菜单: 监控平台
+  创建菜单: AI 能力
+  创建菜单: 操作日志
+  创建菜单: 数据管理
+  创建菜单: 字典管理
+  创建菜单: 批量任务
+  创建按钮权限: 新增菜单 (menu:add)
+  创建按钮权限: 编辑菜单 (menu:edit)
+  创建按钮权限: 删除菜单 (menu:delete)
+  创建按钮权限: 新建调岗申请 (position_change:add)
+  创建按钮权限: 审批调岗申请 (position_change:approve)
+  创建按钮权限: 新增角色 (role:add)
+  创建按钮权限: 编辑角色 (role:edit)
+  创建按钮权限: 删除角色 (role:delete)
+  创建按钮权限: 复制角色 (role:copy)
+  创建按钮权限: 新增用户 (user:add)
+  创建按钮权限: 编辑用户 (user:edit)
+  创建按钮权限: 删除用户 (user:delete)
+  创建按钮权限: 重置密码 (user:reset_password)
+  创建按钮权限: 启用/禁用 (user:toggle_status)
+  创建按钮权限: 新增职级 (job_level:add)
+  创建按钮权限: 编辑职级 (job_level:edit)
+  创建按钮权限: 删除职级 (job_level:delete)
+  创建按钮权限: 撤销令牌 (token:delete)
+  创建按钮权限: 新增配置 (config:add)
+  创建按钮权限: 编辑配置 (config:edit)
+  创建按钮权限: 删除配置 (config:delete)
+  创建按钮权限: 查看服务器 (server:view)
+  创建按钮权限: 新增服务器 (server:add)
+  创建按钮权限: 编辑服务器 (server:edit)
+  创建按钮权限: 删除服务器 (server:delete)
+  创建按钮权限: 查看日志 (server:view_log)
+  创建按钮权限: 终端连接 (server:terminal)
+  创建按钮权限: 完整终端 (server:terminal_shell)
+  创建按钮权限: 查看 AI 配置 (ai_config:view)
+  创建按钮权限: 新增 AI 配置 (ai_config:add)
+  创建按钮权限: 编辑 AI 配置 (ai_config:edit)
+  创建按钮权限: 删除 AI 配置 (ai_config:delete)
+...................Message push HTTP error: status=403 host=example.com
+................  创建按钮权限: 测试连接 (ai_config:test)
+  创建按钮权限: 设为默认 (ai_config:set_default)
+  调整菜单: 组织人事 / 部门管理 / 岗位管理
+  创建菜单: 数据管理 / 组织人事 / 部门 / 岗位 / 地区 / 会员等级
+  创建菜单: 权限目录
+  注册权限目录 95 项
+  合并重复菜单: 访问令牌 (#326 -> #235)
+  合并重复菜单: 租户管理 (#324 -> #236)
+  合并重复菜单: OAuth2 管理 (#314 -> #238)
+  合并重复菜单: 批量任务 (#300 -> #257)
+  自愈菜单路径 服务器管理: /static/layui/pages/monitor.html -> /static/layui/pages/server.html
+  创建角色: 管理员
+  创建角色: 注册用户
+  创建角色: 普通用户
+
+  初始化系统配置:
+  更新配置: system_name (重置为默认值)
+  更新配置: system_version (重置为默认值)
+  更新配置: system_description (重置为默认值)
+  更新配置: logo_icon (重置为默认值)
+  更新配置: logo_url (重置为默认值)
+  更新配置: favicon_url (重置为默认值)
+  更新配置: copyright (重置为默认值)
+  更新配置: frontend_url (重置为默认值)
+  更新配置: login_bg_type (重置为默认值)
+  更新配置: login_bg_value (重置为默认值)
+  更新配置: login_bg_image (重置为默认值)
+  更新配置: home_stats_cards (重置为默认值)
+  更新配置: home_quick_links (重置为默认值)
+  更新配置: rbac_max_roles_per_user (重置为默认值)
+  更新配置: rbac_prerequisite_strategy (重置为默认值)
+  更新配置: rbac_dsd_strategy (重置为默认值)
+  更新配置: mail_config (重置为默认值)
+  更新配置: allow_registration (重置为默认值)
+  已更新 18 个系统配置为默认值。
+  初始化内置字典 3 项
+  初始化地区数据 44056 条
+
+初始化完成！
+  创建菜单: 仪表盘
+  创建菜单: 权限管理
+  更新菜单: 用户管理 (name_en, name_zh_hans)
+  创建菜单: 角色管理
+  创建菜单: 菜单管理
+  创建菜单: 约束管理
+  创建菜单: ABAC 策略
+  创建菜单: ABAC 调试
+  创建菜单: 数据范围
+  创建菜单: 访问令牌
+  创建菜单: 租户管理
+  创建菜单: OIDC 管理
+  创建菜单: OAuth2 管理
+  创建菜单: 组织人事
+  创建菜单: 部门管理
+  创建菜单: 岗位管理
+  创建菜单: 职级管理
+  创建菜单: 调岗审批
+  创建菜单: 系统管理
+  创建菜单: 系统配置
+  创建菜单: 个人中心
+  创建菜单: 主题编辑器
+  创建菜单: 消息推送
+  创建菜单: 插件依赖
+  创建菜单: 运维管理
+  创建菜单: 服务器管理
+  创建菜单: 监控平台
+  创建菜单: AI 能力
+  创建菜单: 操作日志
+  创建菜单: 数据管理
+  创建菜单: 字典管理
+  创建菜单: 批量任务
+  创建按钮权限: 新增菜单 (menu:add)
+  创建按钮权限: 编辑菜单 (menu:edit)
+  创建按钮权限: 删除菜单 (menu:delete)
+  创建按钮权限: 新建调岗申请 (position_change:add)
+  创建按钮权限: 审批调岗申请 (position_change:approve)
+  创建按钮权限: 新增角色 (role:add)
+  创建按钮权限: 编辑角色 (role:edit)
+  创建按钮权限: 删除角色 (role:delete)
+  创建按钮权限: 复制角色 (role:copy)
+  创建按钮权限: 新增用户 (user:add)
+  创建按钮权限: 编辑用户 (user:edit)
+  创建按钮权限: 删除用户 (user:delete)
+  创建按钮权限: 重置密码 (user:reset_password)
+  创建按钮权限: 启用/禁用 (user:toggle_status)
+  创建按钮权限: 新增职级 (job_level:add)
+  创建按钮权限: 编辑职级 (job_level:edit)
+  创建按钮权限: 删除职级 (job_level:delete)
+  创建按钮权限: 撤销令牌 (token:delete)
+  创建按钮权限: 新增配置 (config:add)
+  创建按钮权限: 编辑配置 (config:edit)
+  创建按钮权限: 删除配置 (config:delete)
+  创建按钮权限: 查看服务器 (server:view)
+  创建按钮权限: 新增服务器 (server:add)
+  创建按钮权限: 编辑服务器 (server:edit)
+  创建按钮权限: 删除服务器 (server:delete)
+  创建按钮权限: 查看日志 (server:view_log)
+  创建按钮权限: 终端连接 (server:terminal)
+  创建按钮权限: 完整终端 (server:terminal_shell)
+  创建按钮权限: 查看 AI 配置 (ai_config:view)
+  创建按钮权限: 新增 AI 配置 (ai_config:add)
+  创建按钮权限: 编辑 AI 配置 (ai_config:edit)
+  创建按钮权限: 删除 AI 配置 (ai_config:delete)
+  创建按钮权限: 测试连接 (ai_config:test)
+  创建按钮权限: 设为默认 (ai_config:set_default)
+  调整菜单: 组织人事 / 部门管理 / 岗位管理
+  创建菜单: 数据管理 / 组织人事 / 部门 / 岗位 / 地区 / 会员等级
+  创建菜单: 权限目录
+  注册权限目录 95 项
+  恢复 1 项菜单自定义排序
+  自愈菜单路径 服务器管理: /static/layui/pages/monitor.html -> /static/layui/pages/server.html
+  创建角色: 管理员
+  创建角色: 注册用户
+  创建角色: 普通用户
+
+  初始化系统配置:
+  配置已存在: system_name
+  配置已存在: system_version
+  配置已存在: system_description
+  配置已存在: logo_icon
+  配置已存在: logo_url
+  配置已存在: favicon_url
+  配置已存在: copyright
+  配置已存在: frontend_url
+  配置已存在: login_bg_type
+  配置已存在: login_bg_value
+  配置已存在: login_bg_image
+  配置已存在: home_stats_cards
+  配置已存在: home_quick_links
+  配置已存在: rbac_max_roles_per_user
+  配置已存在: rbac_prerequisite_strategy
+  配置已存在: rbac_dsd_strategy
+  配置已存在: mail_config
+  配置已存在: allow_registration
+  提示：18 个系统配置已存在，未作修改。如需重置为默认值，请使用 --force 参数。
+  初始化内置字典 3 项
+  初始化地区数据 44056 条
+
+初始化完成！
+  创建菜单: 仪表盘
+  创建菜单: 权限管理
+  创建菜单: 用户管理
+  创建菜单: 角色管理
+  创建菜单: 菜单管理
+  创建菜单: 约束管理
+  创建菜单: ABAC 策略
+  创建菜单: ABAC 调试
+  创建菜单: 数据范围
+  创建菜单: 访问令牌
+  创建菜单: 租户管理
+  创建菜单: OIDC 管理
+  创建菜单: OAuth2 管理
+  创建菜单: 组织人事
+  创建菜单: 部门管理
+  创建菜单: 岗位管理
+  创建菜单: 职级管理
+  创建菜单: 调岗审批
+  创建菜单: 系统管理
+  创建菜单: 系统配置
+  创建菜单: 个人中心
+  创建菜单: 主题编辑器
+  创建菜单: 消息推送
+  创建菜单: 插件依赖
+  创建菜单: 运维管理
+  创建菜单: 操作日志
+  创建菜单: 数据管理
+  创建菜单: 字典管理
+  创建菜单: 批量任务
+  创建按钮权限: 新增菜单 (menu:add)
+  创建按钮权限: 编辑菜单 (menu:edit)
+  创建按钮权限: 删除菜单 (menu:delete)
+  创建按钮权限: 新建调岗申请 (position_change:add)
+  创建按钮权限: 审批调岗申请 (position_change:approve)
+  创建按钮权限: 新增角色 (role:add)
+  创建按钮权限: 编辑角色 (role:edit)
+  创建按钮权限: 删除角色 (role:delete)
+  创建按钮权限: 复制角色 (role:copy)
+  创建按钮权限: 新增用户 (user:add)
+  创建按钮权限: 编辑用户 (user:edit)
+  创建按钮权限: 删除用户 (user:delete)
+  创建按钮权限: 重置密码 (user:reset_password)
+  创建按钮权限: 启用/禁用 (user:toggle_status)
+  创建按钮权限: 新增职级 (job_level:add)
+  创建按钮权限: 编辑职级 (job_level:edit)
+  创建按钮权限: 删除职级 (job_level:delete)
+  创建按钮权限: 撤销令牌 (token:delete)
+  创建按钮权限: 新增配置 (config:add)
+  创建按钮权限: 编辑配置 (config:edit)
+  创建按钮权限: 删除配置 (config:delete)
+  调整菜单: 组织人事 / 部门管理 / 岗位管理
+  创建菜单: 数据管理 / 组织人事 / 部门 / 岗位 / 地区 / 会员等级
+  创建菜单: 权限目录
+  注册权限目录 95 项
+  合并重复菜单: 访问令牌 (#642 -> #567)
+  合并重复菜单: 租户管理 (#640 -> #568)
+................................................定时任务 4 命令未通过安全检查，跳过全部目标服务器：命令不在允许列表中：python
+..........................................................................加载插件代码失败：bad_plugin_xyz (no_such_module_for_hotswap)
+Traceback (most recent call last):
+  File "D:\chengxu\django_layuix\django_layuix\rbac\plugin_loader.py", line 139, in load_plugin_code
+    module, cls, class_source = _import_plugin_class(module_path)
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\chengxu\django_layuix\django_layuix\rbac\plugin_loader.py", line 95, in _import_plugin_class
+    module = importlib.import_module(module_path)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\importlib\__init__.py", line 126, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1204, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1176, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1140, in _find_and_load_unlocked
+ModuleNotFoundError: No module named 'no_such_module_for_hotswap'
+..安装插件后处理失败：hotswap_demo
+Traceback (most recent call last):
+  File "D:\chengxu\django_layuix\django_layuix\rbac\plugins.py", line 886, in install_plugin
+    raise ValueError(cycle_errors[0])
+ValueError: 插件依赖存在环：cycle_alpha -> hotswap_demo -> cycle_alpha
+...重载插件代码失败：hotswap_demo (hotswap_demo_plugin.apps)
+Traceback (most recent call last):
+  File "D:\chengxu\django_layuix\django_layuix\rbac\plugin_loader.py", line 170, in reload_plugin_code
+    module, cls, class_source = _import_plugin_class(module_path)
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\chengxu\django_layuix\django_layuix\rbac\plugin_loader.py", line 95, in _import_plugin_class
+    module = importlib.import_module(module_path)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\importlib\__init__.py", line 126, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1204, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1176, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1147, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 690, in _load_unlocked
+  File "<frozen importlib._bootstrap_external>", line 936, in exec_module
+  File "<frozen importlib._bootstrap_external>", line 1074, in get_code
+  File "<frozen importlib._bootstrap_external>", line 1004, in source_to_code
+  File "<frozen importlib._bootstrap>", line 241, in _call_with_frames_removed
+  File "C:\Users\ADMINI~1\AppData\Local\Temp\layuix_hotswap_sh2b40tn\hotswap_demo_plugin\apps.py", line 1
+    this is not valid python !!!
+                      ^^^^^^
+SyntaxError: invalid syntax
+................  合并重复菜单: OAuth2 管理 (#630 -> #570)
+  合并重复菜单: 批量任务 (#616 -> #586)
+  创建角色: 管理员
+  创建角色: 注册用户
+  创建角色: 普通用户
+
+  初始化系统配置:
+  配置已存在: system_name
+  配置已存在: system_version
+  配置已存在: system_description
+  配置已存在: logo_icon
+  配置已存在: logo_url
+  配置已存在: favicon_url
+  配置已存在: copyright
+  配置已存在: frontend_url
+  配置已存在: login_bg_type
+  配置已存在: login_bg_value
+  配置已存在: login_bg_image
+  配置已存在: home_stats_cards
+  配置已存在: home_quick_links
+  配置已存在: rbac_max_roles_per_user
+  配置已存在: rbac_prerequisite_strategy
+  配置已存在: rbac_dsd_strategy
+  配置已存在: mail_config
+  配置已存在: allow_registration
+  提示：18 个系统配置已存在，未作修改。如需重置为默认值，请使用 --force 参数。
+  初始化内置字典 3 项
+  初始化地区数据 44056 条
+
+初始化完成！
+  创建菜单: 仪表盘
+  创建菜单: 权限管理
+  创建菜单: 用户管理
+  创建菜单: 角色管理
+  创建菜单: 菜单管理
+  创建菜单: 约束管理
+  创建菜单: ABAC 策略
+  创建菜单: ABAC 调试
+  创建菜单: 数据范围
+  创建菜单: 访问令牌
+  创建菜单: 租户管理
+  创建菜单: OIDC 管理
+  创建菜单: OAuth2 管理
+  创建菜单: 组织人事
+  创建菜单: 部门管理
+  创建菜单: 岗位管理
+  创建菜单: 职级管理
+  创建菜单: 调岗审批
+  创建菜单: 系统管理
+  创建菜单: 系统配置
+  创建菜单: 个人中心
+  创建菜单: 主题编辑器
+  创建菜单: 消息推送
+  创建菜单: 插件依赖
+  创建菜单: 运维管理
+  创建菜单: 服务器管理
+  创建菜单: 监控平台
+  创建菜单: AI 能力
+  创建菜单: 操作日志
+  创建菜单: 数据管理
+  创建菜单: 字典管理
+  创建菜单: 批量任务
+  已移除旧菜单: AI 配置
+  创建按钮权限: 新增菜单 (menu:add)
+  创建按钮权限: 编辑菜单 (menu:edit)
+  创建按钮权限: 删除菜单 (menu:delete)
+  创建按钮权限: 新建调岗申请 (position_change:add)
+  创建按钮权限: 审批调岗申请 (position_change:approve)
+  创建按钮权限: 新增角色 (role:add)
+  创建按钮权限: 编辑角色 (role:edit)
+  创建按钮权限: 删除角色 (role:delete)
+  创建按钮权限: 复制角色 (role:copy)
+  创建按钮权限: 新增用户 (user:add)
+  创建按钮权限: 编辑用户 (user:edit)
+  创建按钮权限: 删除用户 (user:delete)
+  创建按钮权限: 重置密码 (user:reset_password)
+  创建按钮权限: 启用/禁用 (user:toggle_status)
+  创建按钮权限: 新增职级 (job_level:add)
+  创建按钮权限: 编辑职级 (job_level:edit)
+  创建按钮权限: 删除职级 (job_level:delete)
+  创建按钮权限: 撤销令牌 (token:delete)
+  创建按钮权限: 新增配置 (config:add)
+  创建按钮权限: 编辑配置 (config:edit)
+  创建按钮权限: 删除配置 (config:delete)
+  创建按钮权限: 查看服务器 (server:view)
+  创建按钮权限: 新增服务器 (server:add)
+  创建按钮权限: 编辑服务器 (server:edit)
+  创建按钮权限: 删除服务器 (server:delete)
+  创建按钮权限: 查看日志 (server:view_log)
+  创建按钮权限: 终端连接 (server:terminal)
+  创建按钮权限: 完整终端 (server:terminal_shell)
+  创建按钮权限: 查看 AI 配置 (ai_config:view)
+  创建按钮权限: 新增 AI 配置 (ai_config:add)
+  创建按钮权限: 编辑 AI 配置 (ai_config:edit)
+  创建按钮权限: 删除 AI 配置 (ai_config:delete)
+  创建按钮权限: 测试连接 (ai_config:test)
+  创建按钮权限: 设为默认 (ai_config:set_default)
+  调整菜单: 组织人事 / 部门管理 / 岗位管理
+  创建菜单: 数据管理 / 组织人事 / 部门 / 岗位 / 地区 / 会员等级
+  创建菜单: 权限目录
+  注册权限目录 95 项
+  合并重复菜单: 访问令牌 (#823 -> #732)
+  合并重复菜单: 租户管理 (#821 -> #733)
+  合并重复菜单: OAuth2 管理 (#811 -> #735)
+  合并重复菜单: 批量任务 (#797 -> #754)
+  自愈菜单路径 服务器管理: /static/layui/pages/monitor.html -> /static/layui/pages/server.html
+  创建角色: 管理员
+  创建角色: 注册用户
+  创建角色: 普通用户
+
+  初始化系统配置:
+  配置已存在: system_name
+  配置已存在: system_version
+  配置已存在: system_description
+  配置已存在: logo_icon
+  配置已存在: logo_url
+  配置已存在: favicon_url
+  配置已存在: copyright
+  配置已存在: frontend_url
+  配置已存在: login_bg_type
+  配置已存在: login_bg_value
+  配置已存在: login_bg_image
+  配置已存在: home_stats_cards
+  配置已存在: home_quick_links
+  配置已存在: rbac_max_roles_per_user
+  配置已存在: rbac_prerequisite_strategy
+  配置已存在: rbac_dsd_strategy
+  配置已存在: mail_config
+  配置已存在: allow_registration
+  提示：18 个系统配置已存在，未作修改。如需重置为默认值，请使用 --force 参数。
+  初始化内置字典 3 项
+  初始化地区数据 44056 条
+
+初始化完成！
+  创建菜单: 仪表盘
+  创建菜单: 权限管理
+  创建菜单: 用户管理
+  创建菜单: 角色管理
+  创建菜单: 菜单管理
+  创建菜单: 约束管理
+  创建菜单: ABAC 策略
+  创建菜单: ABAC 调试
+  创建菜单: 数据范围
+  创建菜单: 访问令牌
+  创建菜单: 租户管理
+  创建菜单: OIDC 管理
+  创建菜单: OAuth2 管理
+  创建菜单: 组织人事
+  创建菜单: 部门管理
+  创建菜单: 岗位管理
+  创建菜单: 职级管理
+  创建菜单: 调岗审批
+  创建菜单: 系统管理
+  创建菜单: 系统配置
+  创建菜单: 个人中心
+  创建菜单: 主题编辑器
+  创建菜单: 消息推送
+  创建菜单: 插件依赖
+  创建菜单: 运维管理
+  创建菜单: 服务器管理
+  创建菜单: 监控平台
+  创建菜单: AI 能力
+  创建菜单: 操作日志
+  创建菜单: 数据管理
+  创建菜单: 字典管理
+  创建菜单: 批量任务
+  创建按钮权限: 新增菜单 (menu:add)
+  创建按钮权限: 编辑菜单 (menu:edit)
+  创建按钮权限: 删除菜单 (menu:delete)
+  创建按钮权限: 新建调岗申请 (position_change:add)
+  创建按钮权限: 审批调岗申请 (position_change:approve)
+  创建按钮权限: 新增角色 (role:add)
+  创建按钮权限: 编辑角色 (role:edit)
+  创建按钮权限: 删除角色 (role:delete)
+  创建按钮权限: 复制角色 (role:copy)
+  创建按钮权限: 新增用户 (user:add)
+  创建按钮权限: 编辑用户 (user:edit)
+  创建按钮权限: 删除用户 (user:delete)
+  创建按钮权限: 重置密码 (user:reset_password)
+  创建按钮权限: 启用/禁用 (user:toggle_status)
+  创建按钮权限: 新增职级 (job_level:add)
+  创建按钮权限: 编辑职级 (job_level:edit)
+  创建按钮权限: 删除职级 (job_level:delete)
+  创建按钮权限: 撤销令牌 (token:delete)
+  创建按钮权限: 新增配置 (config:add)
+  创建按钮权限: 编辑配置 (config:edit)
+  创建按钮权限: 删除配置 (config:delete)
+  创建按钮权限: 查看服务器 (server:view)
+  创建按钮权限: 新增服务器 (server:add)
+  创建按钮权限: 编辑服务器 (server:edit)
+  创建按钮权限: 删除服务器 (server:delete)
+  创建按钮权限: 查看日志 (server:view_log)
+  创建按钮权限: 终端连接 (server:terminal)
+  创建按钮权限: 完整终端 (server:terminal_shell)
+  创建按钮权限: 查看 AI 配置 (ai_config:view)
+  创建按钮权限: 新增 AI 配置 (ai_config:add)
+  创建按钮权限: 编辑 AI 配置 (ai_config:edit)
+  创建按钮权限: 删除 AI 配置 (ai_config:delete)
+  创建按钮权限: 测试连接 (ai_config:test)
+  创建按钮权限: 设为默认 (ai_config:set_default)
+  调整菜单: 组织人事 / 部门管理 / 岗位管理
+  创建菜单: 数据管理 / 组织人事 / 部门 / 岗位 / 地区 / 会员等级
+..  创建菜单: 权限目录
+  注册权限目录 95 项
+  合并重复菜单: 访问令牌 (#1002 -> #911)
+  合并重复菜单: 租户管理 (#1000 -> #912)
+  合并重复菜单: OAuth2 管理 (#990 -> #914)
+  合并重复菜单: 批量任务 (#976 -> #933)
+  自愈菜单路径 服务器管理: /static/layui/pages/monitor.html -> /static/layui/pages/server.html
+  创建角色: 管理员
+  创建角色: 注册用户
+  创建角色: 普通用户
+
+  初始化系统配置:
+  配置已存在: system_name
+  配置已存在: system_version
+  配置已存在: system_description
+  配置已存在: logo_icon
+  配置已存在: logo_url
+  配置已存在: favicon_url
+  配置已存在: copyright
+  配置已存在: frontend_url
+  配置已存在: login_bg_type
+  配置已存在: login_bg_value
+  配置已存在: login_bg_image
+  配置已存在: home_stats_cards
+  配置已存在: home_quick_links
+  配置已存在: rbac_max_roles_per_user
+  配置已存在: rbac_prerequisite_strategy
+  配置已存在: rbac_dsd_strategy
+  配置已存在: mail_config
+  配置已存在: allow_registration
+  提示：18 个系统配置已存在，未作修改。如需重置为默认值，请使用 --force 参数。
+  初始化内置字典 3 项
+  初始化地区数据 44056 条
+
+初始化完成！
+示例用户密码已由 DEMO_PASSWORD 设置，未输出到日志
+初始化演示数据...
+  创建商品分类...
+  创建商品数据...
+  创建订单数据...
+
+[OK] 演示数据初始化完成！
+
+  分类: 6 条
+  商品: 18 条
+  订单: 20 条
+permission_demo 示例数据完成，新建 3 条
+权限示例数据初始化完成
+示例用户密码已由 DEMO_PASSWORD 设置，未输出到日志
+初始化演示数据...
+  创建商品分类...
+  创建商品数据...
+  创建订单数据...
+  订单已存在，跳过
+
+[OK] 演示数据初始化完成！
+
+  分类: 6 条
+  商品: 18 条
+  订单: 20 条
+permission_demo 示例数据完成，新建 0 条
+权限示例数据初始化完成
+  创建菜单: 仪表盘
+  创建菜单: 权限管理
+  创建菜单: 用户管理
+  创建菜单: 角色管理
+  创建菜单: 菜单管理
+  创建菜单: 约束管理
+  创建菜单: ABAC 策略
+  创建菜单: ABAC 调试
+  创建菜单: 数据范围
+  创建菜单: 访问令牌
+  创建菜单: 租户管理
+  创建菜单: OIDC 管理
+  创建菜单: OAuth2 管理
+  创建菜单: 组织人事
+  创建菜单: 部门管理
+  创建菜单: 岗位管理
+  创建菜单: 职级管理
+  创建菜单: 调岗审批
+  创建菜单: 系统管理
+  创建菜单: 系统配置
+  创建菜单: 个人中心
+  创建菜单: 主题编辑器
+  创建菜单: 消息推送
+  创建菜单: 插件依赖
+  创建菜单: 运维管理
+  创建菜单: 服务器管理
+  创建菜单: 监控平台
+  创建菜单: AI 能力
+  创建菜单: 操作日志
+  创建菜单: 数据管理
+  创建菜单: 字典管理
+  创建菜单: 批量任务
+  创建按钮权限: 新增菜单 (menu:add)
+  创建按钮权限: 编辑菜单 (menu:edit)
+  创建按钮权限: 删除菜单 (menu:delete)
+  创建按钮权限: 新建调岗申请 (position_change:add)
+  创建按钮权限: 审批调岗申请 (position_change:approve)
+  创建按钮权限: 新增角色 (role:add)
+  创建按钮权限: 编辑角色 (role:edit)
+  创建按钮权限: 删除角色 (role:delete)
+  创建按钮权限: 复制角色 (role:copy)
+  创建按钮权限: 新增用户 (user:add)
+  创建按钮权限: 编辑用户 (user:edit)
+  创建按钮权限: 删除用户 (user:delete)
+  创建按钮权限: 重置密码 (user:reset_password)
+  创建按钮权限: 启用/禁用 (user:toggle_status)
+  创建按钮权限: 新增职级 (job_level:add)
+  创建按钮权限: 编辑职级 (job_level:edit)
+  创建按钮权限: 删除职级 (job_level:delete)
+  创建按钮权限: 撤销令牌 (token:delete)
+  创建按钮权限: 新增配置 (config:add)
+  创建按钮权限: 编辑配置 (config:edit)
+  创建按钮权限: 删除配置 (config:delete)
+  创建按钮权限: 查看服务器 (server:view)
+  创建按钮权限: 新增服务器 (server:add)
+  创建按钮权限: 编辑服务器 (server:edit)
+  创建按钮权限: 删除服务器 (server:delete)
+  创建按钮权限: 查看日志 (server:view_log)
+  创建按钮权限: 终端连接 (server:terminal)
+  创建按钮权限: 完整终端 (server:terminal_shell)
+  创建按钮权限: 查看 AI 配置 (ai_config:view)
+  创建按钮权限: 新增 AI 配置 (ai_config:add)
+  创建按钮权限: 编辑 AI 配置 (ai_config:edit)
+  创建按钮权限: 删除 AI 配置 (ai_config:delete)
+  创建按钮权限: 测试连接 (ai_config:test)
+  创建按钮权限: 设为默认 (ai_config:set_default)
+  调整菜单: 组织人事 / 部门管理 / 岗位管理
+  创建菜单: 数据管理 / 组织人事 / 部门 / 岗位 / 地区 / 会员等级
+  创建菜单: 权限目录
+  注册权限目录 95 项
+  合并重复菜单: 访问令牌 (#1168 -> #1077)
+  合并重复菜单: 租户管理 (#1166 -> #1078)
+  合并重复菜单: OAuth2 管理 (#1156 -> #1080)
+  合并重复菜单: 批量任务 (#1142 -> #1099)
+  自愈菜单路径 服务器管理: /static/layui/pages/monitor.html -> /static/layui/pages/server.html
+  创建角色: 管理员
+  创建角色: 注册用户
+  创建角色: 普通用户
+
+  初始化系统配置:
+  配置已存在: system_name
+  配置已存在: system_version
+  配置已存在: system_description
+  配置已存在: logo_icon
+  配置已存在: logo_url
+  配置已存在: favicon_url
+  配置已存在: copyright
+  配置已存在: frontend_url
+  配置已存在: login_bg_type
+  配置已存在: login_bg_value
+  配置已存在: login_bg_image
+  配置已存在: home_stats_cards
+  配置已存在: home_quick_links
+  配置已存在: rbac_max_roles_per_user
+  配置已存在: rbac_prerequisite_strategy
+  配置已存在: rbac_dsd_strategy
+  配置已存在: mail_config
+  配置已存在: allow_registration
+  提示：18 个系统配置已存在，未作修改。如需重置为默认值，请使用 --force 参数。
+  初始化内置字典 3 项
+  初始化地区数据 44056 条
+
+初始化完成！
+示例用户密码已由 DEMO_PASSWORD 设置，未输出到日志
+初始化演示数据...
+  创建商品分类...
+  创建商品数据...
+  创建订单数据...
+
+[OK] 演示数据初始化完成！
+
+  分类: 6 条
+  商品: 18 条
+  订单: 20 条
+permission_demo 示例数据完成，新建 3 条
+权限示例数据初始化完成
+  创建菜单: 仪表盘
+  创建菜单: 权限管理
+  创建菜单: 用户管理
+  创建菜单: 角色管理
+  创建菜单: 菜单管理
+  创建菜单: 约束管理
+  创建菜单: ABAC 策略
+  创建菜单: ABAC 调试
+  创建菜单: 数据范围
+  创建菜单: 访问令牌
+  创建菜单: 租户管理
+  创建菜单: OIDC 管理
+  创建菜单: OAuth2 管理
+  创建菜单: 组织人事
+  创建菜单: 部门管理
+  创建菜单: 岗位管理
+  创建菜单: 职级管理
+  创建菜单: 调岗审批
+  创建菜单: 系统管理
+  创建菜单: 系统配置
+  创建菜单: 个人中心
+  创建菜单: 主题编辑器
+  创建菜单: 消息推送
+  创建菜单: 插件依赖
+  创建菜单: 运维管理
+  创建菜单: 服务器管理
+  创建菜单: 监控平台
+  创建菜单: AI 能力
+  创建菜单: 操作日志
+  创建菜单: 数据管理
+  创建菜单: 字典管理
+  创建菜单: 批量任务
+  创建按钮权限: 新增菜单 (menu:add)
+  创建按钮权限: 编辑菜单 (menu:edit)
+  创建按钮权限: 删除菜单 (menu:delete)
+  创建按钮权限: 新建调岗申请 (position_change:add)
+  创建按钮权限: 审批调岗申请 (position_change:approve)
+  创建按钮权限: 新增角色 (role:add)
+  创建按钮权限: 编辑角色 (role:edit)
+  创建按钮权限: 删除角色 (role:delete)
+  创建按钮权限: 复制角色 (role:copy)
+  创建按钮权限: 新增用户 (user:add)
+  创建按钮权限: 编辑用户 (user:edit)
+  创建按钮权限: 删除用户 (user:delete)
+....................................................API 未处理异常：/admin/api/rbac/some-endpoint/
+ValueError: boom
+........................  创建按钮权限: 重置密码 (user:reset_password)
+  创建按钮权限: 启用/禁用 (user:toggle_status)
+  创建按钮权限: 新增职级 (job_level:add)
+  创建按钮权限: 编辑职级 (job_level:edit)
+  创建按钮权限: 删除职级 (job_level:delete)
+  创建按钮权限: 撤销令牌 (token:delete)
+  创建按钮权限: 新增配置 (config:add)
+  创建按钮权限: 编辑配置 (config:edit)
+  创建按钮权限: 删除配置 (config:delete)
+  创建按钮权限: 查看服务器 (server:view)
+  创建按钮权限: 新增服务器 (server:add)
+  创建按钮权限: 编辑服务器 (server:edit)
+  创建按钮权限: 删除服务器 (server:delete)
+  创建按钮权限: 查看日志 (server:view_log)
+  创建按钮权限: 终端连接 (server:terminal)
+  创建按钮权限: 完整终端 (server:terminal_shell)
+  创建按钮权限: 查看 AI 配置 (ai_config:view)
+  创建按钮权限: 新增 AI 配置 (ai_config:add)
+  创建按钮权限: 编辑 AI 配置 (ai_config:edit)
+  创建按钮权限: 删除 AI 配置 (ai_config:delete)
+  创建按钮权限: 测试连接 (ai_config:test)
+  创建按钮权限: 设为默认 (ai_config:set_default)
+  调整菜单: 组织人事 / 部门管理 / 岗位管理
+  创建菜单: 数据管理 / 组织人事 / 部门 / 岗位 / 地区 / 会员等级
+  创建菜单: 权限目录
+  注册权限目录 95 项
+  合并重复菜单: 访问令牌 (#1334 -> #1243)
+  合并重复菜单: 租户管理 (#1332 -> #1244)
+  合并重复菜单: OAuth2 管理 (#1322 -> #1246)
+  合并重复菜单: 批量任务 (#1308 -> #1265)
+  自愈菜单路径 服务器管理: /static/layui/pages/monitor.html -> /static/layui/pages/server.html
+  创建角色: 管理员
+  创建角色: 注册用户
+  创建角色: 普通用户
+
+  初始化系统配置:
+  配置已存在: system_name
+  配置已存在: system_version
+  配置已存在: system_description
+  配置已存在: logo_icon
+  配置已存在: logo_url
+  配置已存在: favicon_url
+  配置已存在: copyright
+  配置已存在: frontend_url
+  配置已存在: login_bg_type
+  配置已存在: login_bg_value
+  配置已存在: login_bg_image
+  配置已存在: home_stats_cards
+  配置已存在: home_quick_links
+  配置已存在: rbac_max_roles_per_user
+  配置已存在: rbac_prerequisite_strategy
+  配置已存在: rbac_dsd_strategy
+  配置已存在: mail_config
+  配置已存在: allow_registration
+  提示：18 个系统配置已存在，未作修改。如需重置为默认值，请使用 --force 参数。
+  初始化内置字典 3 项
+  初始化地区数据 44056 条
+
+初始化完成！
+示例用户密码已由 DEMO_PASSWORD 设置，未输出到日志
+初始化演示数据...
+  创建商品分类...
+  创建商品数据...
+  创建订单数据...
+
+[OK] 演示数据初始化完成！
+
+  分类: 6 条
+  商品: 18 条
+  订单: 20 条
+permission_demo 示例数据完成，新建 3 条
+权限示例数据初始化完成
+  创建菜单: 仪表盘
+  创建菜单: 权限管理
+  创建菜单: 用户管理
+  创建菜单: 角色管理
+  创建菜单: 菜单管理
+  创建菜单: 约束管理
+  创建菜单: ABAC 策略
+  创建菜单: ABAC 调试
+  创建菜单: 数据范围
+  创建菜单: 访问令牌
+  创建菜单: 租户管理
+  创建菜单: OIDC 管理
+  创建菜单: OAuth2 管理
+  创建菜单: 组织人事
+  创建菜单: 部门管理
+  创建菜单: 岗位管理
+  创建菜单: 职级管理
+  创建菜单: 调岗审批
+  创建菜单: 系统管理
+  创建菜单: 系统配置
+  创建菜单: 个人中心
+  创建菜单: 主题编辑器
+  创建菜单: 消息推送
+  创建菜单: 插件依赖
+  创建菜单: 运维管理
+  创建菜单: 服务器管理
+  创建菜单: 监控平台
+  创建菜单: AI 能力
+  创建菜单: 操作日志
+  创建菜单: 数据管理
+  创建菜单: 字典管理
+  创建菜单: 批量任务
+  创建按钮权限: 新增菜单 (menu:add)
+  创建按钮权限: 编辑菜单 (menu:edit)
+  创建按钮权限: 删除菜单 (menu:delete)
+  创建按钮权限: 新建调岗申请 (position_change:add)
+  创建按钮权限: 审批调岗申请 (position_change:approve)
+  创建按钮权限: 新增角色 (role:add)
+  创建按钮权限: 编辑角色 (role:edit)
+  创建按钮权限: 删除角色 (role:delete)
+  创建按钮权限: 复制角色 (role:copy)
+  创建按钮权限: 新增用户 (user:add)
+  创建按钮权限: 编辑用户 (user:edit)
+  创建按钮权限: 删除用户 (user:delete)
+  创建按钮权限: 重置密码 (user:reset_password)
+  创建按钮权限: 启用/禁用 (user:toggle_status)
+  创建按钮权限: 新增职级 (job_level:add)
+  创建按钮权限: 编辑职级 (job_level:edit)
+  创建按钮权限: 删除职级 (job_level:delete)
+  创建按钮权限: 撤销令牌 (token:delete)
+  创建按钮权限: 新增配置 (config:add)
+  创建按钮权限: 编辑配置 (config:edit)
+  创建按钮权限: 删除配置 (config:delete)
+  创建按钮权限: 查看服务器 (server:view)
+  创建按钮权限: 新增服务器 (server:add)
+  创建按钮权限: 编辑服务器 (server:edit)
+  创建按钮权限: 删除服务器 (server:delete)
+  创建按钮权限: 查看日志 (server:view_log)
+  创建按钮权限: 终端连接 (server:terminal)
+  创建按钮权限: 完整终端 (server:terminal_shell)
+  创建按钮权限: 查看 AI 配置 (ai_config:view)
+  创建按钮权限: 新增 AI 配置 (ai_config:add)
+  创建按钮权限: 编辑 AI 配置 (ai_config:edit)
+  创建按钮权限: 删除 AI 配置 (ai_config:delete)
+  创建按钮权限: 测试连接 (ai_config:test)
+  创建按钮权限: 设为默认 (ai_config:set_default)
+  调整菜单: 组织人事 / 部门管理 / 岗位管理
+  创建菜单: 数据管理 / 组织人事 / 部门 / 岗位 / 地区 / 会员等级
+  创建菜单: 权限目录
+  注册权限目录 95 项
+  合并重复菜单: 访问令牌 (#1500 -> #1409)
+  合并重复菜单: 租户管理 (#1498 -> #1410)
+  合并重复菜单: OAuth2 管理 (#1488 -> #1412)
+  合并重复菜单: 批量任务 (#1474 -> #1431)
+  自愈菜单路径 服务器管理: /static/layui/pages/monitor.html -> /static/layui/pages/server.html
+  创建角色: 管理员
+  创建角色: 注册用户
+  创建角色: 普通用户
+
+  初始化系统配置:
+  配置已存在: system_name
+  配置已存在: system_version
+  配置已存在: system_description
+  配置已存在: logo_icon
+  配置已存在: logo_url
+  配置已存在: favicon_url
+  配置已存在: copyright
+  配置已存在: frontend_url
+  配置已存在: login_bg_type
+  配置已存在: login_bg_value
+  配置已存在: login_bg_image
+  配置已存在: home_stats_cards
+  配置已存在: home_quick_links
+  配置已存在: rbac_max_roles_per_user
+  配置已存在: rbac_prerequisite_strategy
+  配置已存在: rbac_dsd_strategy
+  配置已存在: mail_config
+  配置已存在: allow_registration
+  提示：18 个系统配置已存在，未作修改。如需重置为默认值，请使用 --force 参数。
+  初始化内置字典 3 项
+  初始化地区数据 44056 条
+
+初始化完成！
+  创建菜单: 仪表盘
+  创建菜单: 权限管理
+  创建菜单: 用户管理
+  创建菜单: 角色管理
+  创建菜单: 菜单管理
+  创建菜单: 约束管理
+  创建菜单: ABAC 策略
+  创建菜单: ABAC 调试
+  创建菜单: 数据范围
+  创建菜单: 访问令牌
+  创建菜单: 租户管理
+  创建菜单: OIDC 管理
+  创建菜单: OAuth2 管理
+  创建菜单: 组织人事
+  创建菜单: 部门管理
+  创建菜单: 岗位管理
+  创建菜单: 职级管理
+  创建菜单: 调岗审批
+  创建菜单: 系统管理
+  创建菜单: 系统配置
+  创建菜单: 个人中心
+  创建菜单: 主题编辑器
+  创建菜单: 消息推送
+  创建菜单: 插件依赖
+  创建菜单: 运维管理
+  创建菜单: 服务器管理
+  创建菜单: 监控平台
+  创建菜单: AI 能力
+  创建菜单: 操作日志
+  创建菜单: 数据管理
+  创建菜单: 字典管理
+.................Menu 审计插件归属 is owned by plugin other_plugin; skip registration from new_plugin
+..Failed to update active state for plugin audit_db_fail
+Traceback (most recent call last):
+  File "D:\chengxu\django_layuix\django_layuix\rbac\plugins.py", line 430, in set_plugin_active
+    record = _db().select_for_update().filter(key=key).first()
+             ^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1124, in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1128, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1183, in _execute_mock_call
+    raise effect
+RuntimeError: db down
+..........Failed to read plugin metadata for audit_failing
+Traceback (most recent call last):
+  File "D:\chengxu\django_layuix\django_layuix\rbac\plugins.py", line 313, in register_plugin
+    existing = _db().filter(key=key).first()
+               ^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1124, in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1128, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1183, in _execute_mock_call
+    raise effect
+RuntimeError: db down
+.................................Failed to clean plugin menus for audit_cleanup_fail
+Traceback (most recent call last):
+  File "D:\chengxu\django_layuix\django_layuix\rbac\plugins.py", line 412, in unregister_plugin
+    unregister_plugin_menus(key)
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1124, in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1128, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1183, in _execute_mock_call
+    raise effect
+RuntimeError: menu down
+..........................................  创建菜单: 批量任务
+  创建按钮权限: 新增菜单 (menu:add)
+  创建按钮权限: 编辑菜单 (menu:edit)
+  创建按钮权限: 删除菜单 (menu:delete)
+  创建按钮权限: 新建调岗申请 (position_change:add)
+  创建按钮权限: 审批调岗申请 (position_change:approve)
+  创建按钮权限: 新增角色 (role:add)
+  创建按钮权限: 编辑角色 (role:edit)
+  创建按钮权限: 删除角色 (role:delete)
+  创建按钮权限: 复制角色 (role:copy)
+  创建按钮权限: 新增用户 (user:add)
+  创建按钮权限: 编辑用户 (user:edit)
+  创建按钮权限: 删除用户 (user:delete)
+  创建按钮权限: 重置密码 (user:reset_password)
+  创建按钮权限: 启用/禁用 (user:toggle_status)
+  创建按钮权限: 新增职级 (job_level:add)
+  创建按钮权限: 编辑职级 (job_level:edit)
+  创建按钮权限: 删除职级 (job_level:delete)
+  创建按钮权限: 撤销令牌 (token:delete)
+  创建按钮权限: 新增配置 (config:add)
+  创建按钮权限: 编辑配置 (config:edit)
+  创建按钮权限: 删除配置 (config:delete)
+  创建按钮权限: 查看服务器 (server:view)
+  创建按钮权限: 新增服务器 (server:add)
+  创建按钮权限: 编辑服务器 (server:edit)
+  创建按钮权限: 删除服务器 (server:delete)
+  创建按钮权限: 查看日志 (server:view_log)
+  创建按钮权限: 终端连接 (server:terminal)
+  创建按钮权限: 完整终端 (server:terminal_shell)
+  创建按钮权限: 查看 AI 配置 (ai_config:view)
+  创建按钮权限: 新增 AI 配置 (ai_config:add)
+  创建按钮权限: 编辑 AI 配置 (ai_config:edit)
+  创建按钮权限: 删除 AI 配置 (ai_config:delete)
+  创建按钮权限: 测试连接 (ai_config:test)
+  创建按钮权限: 设为默认 (ai_config:set_default)
+  调整菜单: 组织人事 / 部门管理 / 岗位管理
+  创建菜单: 数据管理 / 组织人事 / 部门 / 岗位 / 地区 / 会员等级
+  创建菜单: 权限目录
+  注册权限目录 95 项
+  合并重复菜单: 访问令牌 (#1918 -> #1827)
+  合并重复菜单: 租户管理 (#1916 -> #1828)
+  合并重复菜单: OAuth2 管理 (#1906 -> #1830)
+  合并重复菜单: 批量任务 (#1892 -> #1849)
+  自愈菜单路径 服务器管理: /static/layui/pages/monitor.html -> /static/layui/pages/server.html
+  创建角色: 管理员
+  创建角色: 注册用户
+  创建角色: 普通用户
+
+  初始化系统配置:
+  配置已存在: system_name
+  配置已存在: system_version
+  配置已存在: system_description
+  配置已存在: logo_icon
+  配置已存在: logo_url
+  配置已存在: favicon_url
+  配置已存在: copyright
+  配置已存在: frontend_url
+  配置已存在: login_bg_type
+  配置已存在: login_bg_value
+  配置已存在: login_bg_image
+  配置已存在: home_stats_cards
+  配置已存在: home_quick_links
+  配置已存在: rbac_max_roles_per_user
+  配置已存在: rbac_prerequisite_strategy
+  配置已存在: rbac_dsd_strategy
+  配置已存在: mail_config
+  配置已存在: allow_registration
+  提示：18 个系统配置已存在，未作修改。如需重置为默认值，请使用 --force 参数。
+  初始化内置字典 3 项
+  初始化地区数据 44056 条
+
+初始化完成！
+示例用户密码已由 DEMO_PASSWORD 设置，未输出到日志
+初始化演示数据...
+  创建商品分类...
+  创建商品数据...
+  创建订单数据...
+
+[OK] 演示数据初始化完成！
+
+  分类: 6 条
+  商品: 18 条
+  订单: 20 条
+permission_demo 示例数据完成，新建 3 条
+权限示例数据初始化完成
+  创建菜单: 仪表盘
+  创建菜单: 权限管理
+  创建菜单: 用户管理
+  创建菜单: 角色管理
+  创建菜单: 菜单管理
+  创建菜单: 约束管理
+  创建菜单: ABAC 策略
+  创建菜单: ABAC 调试
+  创建菜单: 数据范围
+  创建菜单: 访问令牌
+  创建菜单: 租户管理
+  创建菜单: OIDC 管理
+  创建菜单: OAuth2 管理
+  创建菜单: 组织人事
+  创建菜单: 部门管理
+  创建菜单: 岗位管理
+  创建菜单: 职级管理
+  创建菜单: 调岗审批
+  创建菜单: 系统管理
+  创建菜单: 系统配置
+  创建菜单: 个人中心
+  创建菜单: 主题编辑器
+  创建菜单: 消息推送
+  创建菜单: 插件依赖
+  创建菜单: 运维管理
+  创建菜单: 服务器管理
+  创建菜单: 监控平台
+  创建菜单: AI 能力
+  创建菜单: 操作日志
+  创建菜单: 数据管理
+  创建菜单: 字典管理
+  创建菜单: 批量任务
+  创建按钮权限: 新增菜单 (menu:add)
+  创建按钮权限: 编辑菜单 (menu:edit)
+  创建按钮权限: 删除菜单 (menu:delete)
+  创建按钮权限: 新建调岗申请 (position_change:add)
+  创建按钮权限: 审批调岗申请 (position_change:approve)
+  创建按钮权限: 新增角色 (role:add)
+  创建按钮权限: 编辑角色 (role:edit)
+  创建按钮权限: 删除角色 (role:delete)
+  创建按钮权限: 复制角色 (role:copy)
+  创建按钮权限: 新增用户 (user:add)
+  创建按钮权限: 编辑用户 (user:edit)
+  创建按钮权限: 删除用户 (user:delete)
+  创建按钮权限: 重置密码 (user:reset_password)
+  创建按钮权限: 启用/禁用 (user:toggle_status)
+  创建按钮权限: 新增职级 (job_level:add)
+  创建按钮权限: 编辑职级 (job_level:edit)
+  创建按钮权限: 删除职级 (job_level:delete)
+  创建按钮权限: 撤销令牌 (token:delete)
+  创建按钮权限: 新增配置 (config:add)
+  创建按钮权限: 编辑配置 (config:edit)
+  创建按钮权限: 删除配置 (config:delete)
+  创建按钮权限: 查看服务器 (server:view)
+  创建按钮权限: 新增服务器 (server:add)
+  创建按钮权限: 编辑服务器 (server:edit)
+  创建按钮权限: 删除服务器 (server:delete)
+  创建按钮权限: 查看日志 (server:view_log)
+  创建按钮权限: 终端连接 (server:terminal)
+  创建按钮权限: 完整终端 (server:terminal_shell)
+  创建按钮权限: 查看 AI 配置 (ai_config:view)
+  创建按钮权限: 新增 AI 配置 (ai_config:add)
+  创建按钮权限: 编辑 AI 配置 (ai_config:edit)
+  创建按钮权限: 删除 AI 配置 (ai_config:delete)
+  创建按钮权限: 测试连接 (ai_config:test)
+  创建按钮权限: 设为默认 (ai_config:set_default)
+  调整菜单: 组织人事 / 部门管理 / 岗位管理
+  创建菜单: 数据管理 / 组织人事 / 部门 / 岗位 / 地区 / 会员等级
+  创建菜单: 权限目录
+  注册权限目录 95 项
+  合并重复菜单: 访问令牌 (#2386 -> #2295)
+  合并重复菜单: 租户管理 (#2384 -> #2296)
+  合并重复菜单: OAuth2 管理 (#2374 -> #2298)
+  合并重复菜单: 批量任务 (#2360 -> #2317)
+  自愈菜单路径 服务器管理: /static/layui/pages/monitor.html -> /static/layui/pages/server.html
+  创建角色: 管理员
+  创建角色: 注册用户
+  创建角色: 普通用户
+
+  初始化系统配置:
+  配置已存在: system_name
+  配置已存在: system_version
+  配置已存在: system_description
+  配置已存在: logo_icon
+  配置已存在: logo_url
+  配置已存在: favicon_url
+  配置已存在: copyright
+  配置已存在: frontend_url
+  配置已存在: login_bg_type
+  配置已存在: login_bg_value
+  配置已存在: login_bg_image
+  配置已存在: home_stats_cards
+  配置已存在: home_quick_links
+  配置已存在: rbac_max_roles_per_user
+  配置已存在: rbac_prerequisite_strategy
+  配置已存在: rbac_dsd_strategy
+  配置已存在: mail_config
+  配置已存在: allow_registration
+  提示：18 个系统配置已存在，未作修改。如需重置为默认值，请使用 --force 参数。
+  初始化内置字典 3 项
+  初始化地区数据 44056 条
+
+初始化完成！
+使用 --force 模式，将更新现有 rbac 菜单数据（保留角色权限关联）
+  菜单已存在: 仪表盘
+  菜单已存在: 权限管理
+  更新菜单: 用户管理 (所有字段)
+  更新菜单: 角色管理 (所有字段)
+  更新菜单: 菜单管理 (所有字段)
+......................................................跳过定时任务 8：非法 Cron 表达式 'bad * * * *'（非法 cron 字段：bad）
+.................................获取服务器日志异常，server=37, path=/var/log/syslog
+Traceback (most recent call last):
+  File "D:\chengxu\django_layuix\django_layuix\ops\server_views.py", line 414, in server_log
+    client = server.get_ssh_client()
+             ^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1124, in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1128, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\unittest\mock.py", line 1183, in _execute_mock_call
+    raise effect
+TimeoutError: timed out
+........................................

@@ -30,7 +30,7 @@ def credential_list(request):
             'server_count': c.servers.count(),
             'is_active': c.is_active, 'description': c.description, 'version': c.version,
             'password_set': bool(c.password), 'private_key_set': bool(c.private_key),
-            'create_time': fmt_time(c.create_time),
+            'create_time': fmt_time(c.create_time), 'update_time': fmt_time(c.update_time),
         }
     queryset = _visible_credentials(Credential.objects.all(), request.user)
     keyword = request.GET.get('keyword', '').strip()

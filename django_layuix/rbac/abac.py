@@ -4,7 +4,7 @@
 # @Date      : 2026-11-26 22:19
 # @FileName  : abac.py
 # -----------------------------
-"""1.4.2 无依赖 ABAC 表达式引擎。支持 and / or / not、== != > >= < <=、in / not in / contains、括号、点路径、字符串、数字和 true/false/null。表达式只能读取传入上下文中的键，不执行 eval()、属性调用、导入或任意 Python 代码；另提供表达式下推为 ORM 条件、策略模拟、内存命中日志与模板加载能力。"""
+"""无依赖 ABAC 表达式引擎。支持 and / or / not、== != > >= < <=、in / not in / contains、括号、点路径、字符串、数字和 true/false/null。表达式只能读取传入上下文中的键，不执行 eval()、属性调用、导入或任意 Python 代码；另提供表达式下推为 ORM 条件、策略模拟、内存命中日志与模板加载能力。"""
 import copy
 import json
 import os

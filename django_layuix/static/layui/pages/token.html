@@ -6,8 +6,8 @@
     <title data-i18n="token.title">访问令牌</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.177">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.177">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.181">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.181">
     <script>
         (function() {
             var themeMode = 'light';
@@ -44,7 +44,7 @@
                     <div class="layui-inline">
                         <label class="layui-form-label" data-i18n="token.status">状态</label>
                         <div class="layui-input-inline token-status">
-                            <select id="tokenStatusFilter" aria-label="{{ t('token.status') }}">
+                            <select id="tokenStatusFilter" aria-label="{{ t('token.status') }}" lay-ignore>
                                 <option value="">{{ t('token.allStatus') }}</option>
                                 <option value="1">{{ t('token.active') }}</option>
                                 <option value="2">{{ t('token.expired') }}</option>
@@ -91,8 +91,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.177"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.177"></script>
+<script src="/static/layui/js/common.js?v=3.1.181"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.181"></script>
 <script>
 I18N.getLang();
 renderI18n();

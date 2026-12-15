@@ -4688,7 +4688,11 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('width: auto !important;', page)
         self.assertIn('white-space: nowrap;', page)
         self.assertIn('.log-analysis-toolbar .layui-form-label.w-50', page)
-        self.assertIn(
+        self.assertIn(".replace(/([?&])_v=[^&]*&?/, '$1')", page)
+        self.assertIn('window.parent.closeTab(tabUrl)', page)
+        self.assertIn('window.opener', page)
+        self.assertIn("'/static/layui/pages/server.html#servers'", page)
+        self.assertNotIn(
             "window.parent.closeTab(window.location.pathname + window.location.search)",
             page,
         )
@@ -7163,18 +7167,19 @@ class RuntimeGovernanceTests(TestCase):
             common,
         )
 
-    def test_scheduled_task_server_picker_is_searchable(self):
+    def test_scheduled_task_uses_official_multi_select(self):
         root = Path(__file__).resolve().parents[2]
         source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
                   / 'server.html').read_text(encoding='utf-8-sig')
-        self.assertIn('id="schedServerPicker"', source)
-        self.assertIn('id="schedServerSearch"', source)
-        self.assertIn('id="schedServerList"', source)
-        self.assertIn('class="ops-server-option"', source)
-        self.assertIn('data-remove-sched-server', source)
-        self.assertIn('Array.from(schedSelectedServers.keys())', source)
-        self.assertNotIn('<div id="schedServers"></div>', source)
-        self.assertNotIn('#schedServers', source)
+        self.assertIn('<select name="srv" id="schedServers" multiple lay-ignore', source)
+        self.assertIn("$layero.find('select[name=\"srv\"]').html(html)", source)
+        self.assertIn("d.server_ids=d.server_ids.map(Number).filter(Boolean)", source)
+        self.assertIn('delete d.srv;', source)
+        self.assertNotIn('id="schedServerPicker"', source)
+        self.assertNotIn('id="schedServerSearch"', source)
+        self.assertNotIn('id="schedServerList"', source)
+        self.assertNotIn('schedSelectedServers', source)
+        self.assertNotIn('data-remove-sched-server', source)
 
     def test_audit_detail_dialog_is_wide_and_wraps_long_text(self):
         root = Path(__file__).resolve().parents[2]
@@ -7182,8 +7187,10 @@ class RuntimeGovernanceTests(TestCase):
                   / 'server.html').read_text(encoding='utf-8-sig')
         self.assertIn('.ops-audit-detail__output', source)
         self.assertIn('overflow-wrap: anywhere;', source)
-        self.assertIn('Math.min(860, Math.max(640, window.innerWidth - 160))', source)
+        self.assertIn('Math.min(980, Math.max(760, window.innerWidth - 120))', source)
         self.assertIn("area: [detailWidth + 'px', detailHeight + 'px']", source)
+        self.assertIn("maxHeight: '80vh'", source)
+        self.assertIn('LayuiUI.dialog({', source)
         self.assertNotIn("area:'640px'", source)
 
     def test_server_log_error_uses_generic_message(self):
@@ -14975,8 +14982,26 @@ class CredentialConvergenceTests(TestCase):
     def test_credential_list_is_scope_filtered(self):
         response = self.client.get('/admin/api/ops/credentials/')
         self.assertEqual(response.status_code, 200)
-        ids = {row['id'] for row in response.json()['data']['list']}
+        rows = response.json()['data']['list']
+        ids = {row['id'] for row in rows}
         self.assertEqual(ids, {self.east.pk})
+        self.assertIn('scope_node', rows[0])
+        self.assertIn('server_count', rows[0])
+        self.assertIn('update_time', rows[0])
+        self.assertTrue(rows[0]['update_time'])
+
+    def test_credential_save_refreshes_update_time(self):
+        before = self.east.update_time
+        response = self.client.post('/admin/api/ops/credentials/save/', {
+            'id': self.east.pk, 'version': self.east.version,
+            'name': '东区凭据（已更新）', 'code': self.east.code,
+            'cred_type': 'password', 'scope_node': 'east-region',
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        self.east.refresh_from_db()
+        self.assertGreater(self.east.update_time, before)
+        listed = self.client.get('/admin/api/ops/credentials/').json()['data']['list'][0]
+        self.assertTrue(listed['update_time'])
 
     def test_server_create_rejects_out_of_scope_credential(self):
         response = self.client.post('/admin/api/ops/servers/create/', {
@@ -15019,6 +15044,13 @@ class CredentialConvergenceUiTests(SimpleTestCase):
         self.assertIn('class="ops-inline-credentials"', source)
         self.assertIn("data.index === 4", source)
         self.assertIn("table.reload('auditTable'", source)
+        self.assertIn('class="layui-this" data-tab="credentials"', source)
+        self.assertIn('class="layui-tab-item layui-show" data-tab-panel="credentials"', source)
+        self.assertIn('var DEFAULT_OPS_TAB = 0;', source)
+        self.assertNotIn("{field: 'password_set', title: '密码'", source)
+        self.assertNotIn("{field: 'private_key_set', title: '私钥'", source)
+        self.assertIn("{event: 'view', label: t('common.view')", source)
+        self.assertIn("obj.event==='view')openCredDetail(d)", source)
 
     def test_new_frontend_strings_have_english_mapping(self):
         root = Path(__file__).resolve().parents[2]
@@ -15029,6 +15061,38 @@ class CredentialConvergenceUiTests(SimpleTestCase):
         ):
             with self.subTest(source=source):
                 self.assertIn('"%s":' % source, i18n)
+
+    def test_filter_selects_use_consistent_native_controls(self):
+        root = Path(__file__).resolve().parents[2]
+        pages = root / 'django_layuix' / 'static' / 'layui' / 'pages'
+        for name in ('server.html', 'dept.html', 'permission.html', 'region.html'):
+            source = (pages / name).read_text(encoding='utf-8-sig')
+            with self.subTest(page=name):
+                self.assertNotIn('class="layui-input data-status"', source)
+                self.assertIn('class="data-status"', source)
+                self.assertIn('lay-ignore>', source)
+        common = (root / 'django_layuix' / 'static' / 'layui' / 'css'
+                  / 'admin.css').read_text(encoding='utf-8-sig')
+        self.assertIn('select[lay-ignore]:not(.control-exempt)', common)
+        self.assertIn('width: 136px;', common)
+
+    def test_credential_list_columns_are_mapped_and_complete(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/static/layui/pages/server.html'
+                  ).read_text(encoding='utf-8-sig')
+        self.assertIn("field: 'server_count', title: '关联服务器'", source)
+        self.assertIn("field: 'scope_node', title: '数据范围节点'", source)
+        self.assertIn("field: 'create_time', title: t('common.createTime')", source)
+        self.assertIn("field: 'update_time', title: t('common.updateTime')", source)
+        self.assertIn(
+            "return '<span class=\"auth-tag password\">' + t('server.auth.password') + '</span>';",
+            source,
+        )
+        self.assertIn(
+            "'<span class=\"layui-badge layui-bg-green\">' + t('common.enable') + '</span>'",
+            source,
+        )
+        self.assertIn('data-i18n="server.auth.password">密码认证', source)
 
 
 class DeleteSafetyTests(TestCase):

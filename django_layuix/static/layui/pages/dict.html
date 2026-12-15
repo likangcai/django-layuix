@@ -6,8 +6,8 @@
     <title data-i18n="dict.title">数据字典</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.177">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.177">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.181">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.181">
     <script>
         function syncParentTheme() {
             var themeMode = 'light';
@@ -86,7 +86,7 @@
                 <form class="layui-form dict-toolbar" lay-filter="dictSearchForm">
                     <div class="search-fields">
                         <input type="text" id="dictKeyword" class="layui-input dict-keyword" autocomplete="off" placeholder="搜索字典名称或编码" data-i18n-placeholder="dict.searchPlaceholder">
-                        <select id="dictStatus" class="dict-status">
+                        <select id="dictStatus" class="dict-status" lay-ignore>
                             <option value="" data-i18n="data.allStatus">全部状态</option>
                             <option value="1" data-i18n="data.enabled">启用</option>
                             <option value="0" data-i18n="data.disabled">禁用</option>
@@ -114,7 +114,7 @@
                 <form class="layui-form dict-toolbar" lay-filter="dictItemSearchForm">
                     <div class="search-fields">
                         <input type="text" id="itemKeyword" class="layui-input dict-keyword" autocomplete="off" placeholder="搜索名称或数据值" data-i18n-placeholder="dict.itemSearchPlaceholder">
-                        <select id="itemStatus" class="dict-status">
+                        <select id="itemStatus" class="dict-status" lay-ignore>
                             <option value="" data-i18n="data.allStatus">全部状态</option>
                             <option value="1" data-i18n="data.enabled">启用</option>
                             <option value="0" data-i18n="data.disabled">禁用</option>
@@ -221,8 +221,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.177"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.177"></script>
+<script src="/static/layui/js/common.js?v=3.1.181"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.181"></script>
 <script>
 inheritTheme();
 renderI18n();

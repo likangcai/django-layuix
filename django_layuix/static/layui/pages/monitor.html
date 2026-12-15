@@ -7,9 +7,9 @@
     <title>监控平台集成 - 软件测试管理后台</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.177">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.177">
-    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.177">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.181">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.181">
+    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.181">
     <script>
         (function () {
             var mode = 'light';
@@ -103,7 +103,7 @@
             <div class="data-toolbar monitor-toolbar">
                 <div class="monitor-toolbar-filters">
                     <input type="text" id="keywordInput" class="layui-input data-keyword" data-i18n-placeholder="monitor.searchPlaceholder" placeholder="搜索名称/标识" aria-label="搜索平台" autocomplete="off">
-                    <select id="categoryFilter" class="data-status" aria-label="平台分类">
+                    <select id="categoryFilter" class="data-status" aria-label="平台分类" lay-ignore>
                         <option value="">全部分类</option>
                         <option value="metrics">指标监控</option>
                         <option value="tracing">链路追踪</option>
@@ -209,8 +209,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.177"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.177"></script>
+<script src="/static/layui/js/common.js?v=3.1.181"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.181"></script>
 <script>
 I18N.getLang();
 document.documentElement.setAttribute('data-title-key', 'monitor.title');
