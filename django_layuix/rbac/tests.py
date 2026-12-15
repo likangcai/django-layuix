@@ -4688,6 +4688,14 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('width: auto !important;', page)
         self.assertIn('white-space: nowrap;', page)
         self.assertIn('.log-analysis-toolbar .layui-form-label.w-50', page)
+        self.assertIn(
+            "window.parent.closeTab(window.location.pathname + window.location.search)",
+            page,
+        )
+        self.assertNotIn(
+            "window.parent.closeTab('/static/layui/pages/log-analysis.html')",
+            page,
+        )
 
     def test_permission_catalog_uses_readable_menu_names(self):
         from .models import Menu
