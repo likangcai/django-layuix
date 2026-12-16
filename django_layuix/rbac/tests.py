@@ -12154,6 +12154,8 @@ class OpsFullReviewFixTests(TestCase):
         self.assertEqual(len(result['output']), 1024)
         self.assertTrue(result['truncated'])
         self.assertTrue(result['output_truncated'])
+        self.assertTrue(result['create_time'])
+        self.assertTrue(result['execute_time'])
         client.close.assert_called_once_with()
 
     def test_server_scope_node_field_and_scope_filter(self):
@@ -15292,6 +15294,17 @@ class OpsConsistencyReviewTests(SimpleTestCase):
         self.assertIn('.search-fields select[data-auto-width]', common)
         self.assertIn("wrapper.classList.contains('layui-form-select')", common)
         self.assertIn('.search-fields .layui-form-select dl { max-height: 260px; }', css)
+
+    def test_batch_result_table_has_time_columns(self):
+        root = Path(__file__).resolve().parents[2]
+        server = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                  / 'server.html').read_text(encoding='utf-8-sig')
+        self.assertIn("field: 'create_time', title: I18N.trSource('创建时间')", server)
+        self.assertIn("field: 'execute_time', title: I18N.trSource('执行时间')", server)
+        command_views = (root / 'django_layuix' / 'ops'
+                         / 'command_views.py').read_text(encoding='utf-8-sig')
+        self.assertIn("'create_time': fmt_time(batch_created_at or execute_at)", command_views)
+        self.assertIn("'execute_time': fmt_time(execute_at)", command_views)
 
     def test_batch_form_has_spacing_from_result_table(self):
         root = Path(__file__).resolve().parents[2]

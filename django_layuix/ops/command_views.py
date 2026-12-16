@@ -9,6 +9,7 @@ import time
 
 from django.conf import settings
 from django.core.cache import cache
+from django.utils.timezone import now
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.csrf import csrf_exempt
 
@@ -19,7 +20,7 @@ from django_layuix.rbac.permissions import (
 from django_layuix.rbac.scopes import apply_scope_filter
 from django_layuix.rbac.views import error_response, success_response
 
-from .common_views import _batch_idempotency_key, get_request_body
+from .common_views import _batch_idempotency_key, fmt_time, get_request_body
 from .security import _redact_secrets, check_command_safety
 
 
@@ -35,7 +36,7 @@ def _views_attr(name, default):
 
 
 # ==================== 命令执行与审计 ====================
-def execute_on_server(server, command, user=None, batch_id='', timeout=None):
+def execute_on_server(server, command, user=None, batch_id='', timeout=None, batch_created_at=None):
     """在单台服务器执行命令并写审计日志。返回 (result_dict, error_response_or_None)。"""
     # 所有调用点（HTTP、批量、定时任务/worker）统一在这里做安全校验，
     # 防止历史危险命令绕过视图层检查被重新执行。
@@ -52,6 +53,7 @@ def execute_on_server(server, command, user=None, batch_id='', timeout=None):
     )
 
     started = time.monotonic()
+    execute_at = now()
     exit_code, output, error, failure = -1, '', '', None
     truncated = {'out': False, 'err': False}
     client = None
@@ -148,6 +150,8 @@ def execute_on_server(server, command, user=None, batch_id='', timeout=None):
         'server_id': server.pk, 'server_name': server.name,
         'output': output, 'error': error, 'exit_code': exit_code,
         'success': success, 'duration_ms': duration_ms,
+        'create_time': fmt_time(batch_created_at or execute_at),
+        'execute_time': fmt_time(execute_at),
         'truncated': was_truncated,
         'output_truncated': truncated['out'],
         'error_truncated': truncated['err'],
@@ -253,13 +257,15 @@ def batch_exec(request):
     # 锁获取之后的所有路径（含异常）都必须释放，否则幂等请求会永久 409。
     try:
         batch_id = 'batch-' + uuid.uuid4().hex[:16]
+        batch_created_at = now()
         results = []
         max_workers = get_int_setting('LAYUIX_OPS_BATCH_MAX_WORKERS', 10, maximum=50)
         with ThreadPoolExecutor(max_workers=min(max_workers, len(servers))) as pool:
             runner = _views_attr('execute_on_server', execute_on_server)
             futures = {
                 pool.submit(runner, srv, command,
-                            getattr(request, 'user', None), batch_id, timeout): srv
+                            getattr(request, 'user', None), batch_id, timeout,
+                            batch_created_at): srv
                 for srv in servers
             }
             for future in as_completed(futures):
@@ -269,12 +275,16 @@ def batch_exec(request):
                     results.append(result or {
                         'server_id': srv.pk, 'server_name': srv.name,
                         'success': False, 'exit_code': -1,
+                        'create_time': fmt_time(batch_created_at),
+                        'execute_time': fmt_time(now()),
                         'output': '', 'error': (err.content.decode() if err else '执行失败'),
                     })
                 except Exception as exc:
                     results.append({
                         'server_id': srv.pk, 'server_name': srv.name,
                         'success': False, 'exit_code': -1,
+                        'create_time': fmt_time(batch_created_at),
+                        'execute_time': fmt_time(now()),
                         'output': '', 'error': str(exc)[:200],
                     })
 
