@@ -15296,6 +15296,16 @@ class OpsConsistencyReviewTests(SimpleTestCase):
         self.assertIn("wrapper.classList.contains('layui-form-select')", common)
         self.assertIn('.search-fields .layui-form-select dl { max-height: 260px; }', css)
 
+    def test_page_permission_map_keeps_builtin_pages(self):
+        root = Path(__file__).resolve().parents[2]
+        common = (root / 'django_layuix' / 'static' / 'layui' / 'js'
+                  / 'common.js').read_text(encoding='utf-8-sig')
+        self.assertIn("'/static/layui/pages/server-terminal.html': 'server:terminal_shell'", common)
+        self.assertIn(
+            'Object.assign({}, PAGE_PERMISSION_MAP, root.currentUser.page_permissions)',
+            common,
+        )
+
     def test_ops_detail_dialogs_share_one_component(self):
         root = Path(__file__).resolve().parents[2]
         base = root / 'django_layuix' / 'static' / 'layui'

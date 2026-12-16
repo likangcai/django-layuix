@@ -1895,7 +1895,8 @@ function requiredPagePermission(path) {
     var map = PAGE_PERMISSION_MAP;
     var root = window.parent && window.parent !== window ? window.parent : window;
     if (root.currentUser && root.currentUser.page_permissions) {
-        map = root.currentUser.page_permissions;
+        // 用户自定义映射只覆盖同名页面，不能抹掉内置页面（如后台终端）的权限要求。
+        map = Object.assign({}, PAGE_PERMISSION_MAP, root.currentUser.page_permissions);
     }
     if (map[clean]) return map[clean];
     var file = clean.split('/').pop();
