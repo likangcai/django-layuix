@@ -200,8 +200,6 @@ class Server(models.Model):
                     look_for_keys=False
                 )
             else:
-                if not password:
-                    raise ValueError('密码认证缺少有效的密码，请检查凭据配置')
                 client.connect(
                     hostname=self.host,
                     port=self.port,

@@ -9,7 +9,7 @@ from django_layuix.rbac.pagination import paginate_queryset
 from django_layuix.rbac.permissions import (
     api_login_required, api_permission_required, has_permission,
 )
-from django_layuix.rbac.scopes import apply_scope_filter
+from django_layuix.rbac.scopes import apply_scope_filter, get_user_scope_nodes
 from django_layuix.rbac.views import error_response, success_response
 
 from .common_views import (
@@ -124,6 +124,11 @@ def scheduled_command_save(request):
             ).first()
             if not obj:
                 return error_response(_('任务不存在'), 404)
+            nodes = get_user_scope_nodes(request.user)
+            if nodes is not None and obj.servers.exclude(
+                scope_node__in=list(nodes)
+            ).exists():
+                return error_response(_('任务包含当前范围外的服务器，请联系管理员调整'), 403)
             expected_version = _parse_version(body.get('version'), obj.version)
             if expected_version is None:
                 return error_response(_('版本号无效'), 400)

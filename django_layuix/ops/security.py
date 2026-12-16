@@ -127,9 +127,9 @@ def _check_subcommand_safety(base, parts):
 
 def check_command_safety(command):
     """按动态黑名单校验命令；未命中即允许执行。"""
-    from .command_policy import match_blacklist
+    from .command_policy import match_blacklist, normalize_command_for_policy
 
-    text = str(command or '')
+    text = normalize_command_for_policy(command)
     if not text.strip():
         return _('命令不能为空')
     try:

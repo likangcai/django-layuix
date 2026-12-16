@@ -8,7 +8,7 @@
 
 用法：
     python scripts/verify_package.py
-    python scripts/verify_package.py --tag v3.1.197
+    python scripts/verify_package.py --tag v3.1.198
     python scripts/verify_package.py --no-build
 
 脚本不会推送 Git，也不会上传 PyPI；仅用于 Tag 前本地验收。
@@ -46,6 +46,7 @@ WHEEL_REQUIRED = {
     "django_layuix/ops/migrations/0011_command_blacklist.py",
     "django_layuix/ops/migrations/0012_deactivate_incomplete_credentials.py",
     "django_layuix/ops/migrations/0013_blacklist_match_type.py",
+    "django_layuix/ops/migrations/0014_fix_blacklist_seed_patterns.py",
     "django_layuix/rbac/migrations/0021_remove_ops_automation_menu.py",
     "django_layuix/rbac/data/china_regions.json",
     "django_layuix/settings_templates/settings_all.py",
@@ -63,11 +64,14 @@ SDIST_REQUIRED = {
     "django_layuix/templates/admin/index.html",
 }
 
-CACHE_FILES = (
-    "django_layuix/static/layui/pages/server.html",
-    "django_layuix/static/layui/pages/ai-capabilities.html",
-    "django_layuix/static/layui/pages/monitor.html",
-)
+def get_cache_files():
+    """返回所有带静态缓存参数的页面，避免新增页面漏检。"""
+    pages_dir = ROOT / "django_layuix" / "static" / "layui" / "pages"
+    return tuple(
+        str(path.relative_to(ROOT)).replace("\\", "/")
+        for path in sorted(pages_dir.glob("*.html"))
+        if "?v=" in path.read_text(encoding="utf-8-sig")
+    )
 
 
 def fail(message):
@@ -116,6 +120,28 @@ def check_docs(version):
     if missing:
         fail("DOCS_INDEX.md 引用了不存在的文档：%s" % ", ".join(missing))
     print("OK: 文档索引版本与 %d 个文档引用一致" % len(refs))
+
+
+def check_settings_sync():
+    """校验设置模板与示例工程不含废弃命令配置且包含新缓存配置。"""
+    templates = ROOT / "django_layuix" / "settings_templates"
+    paths = [
+        templates / "settings_ai.py",
+        templates / "settings_all.py",
+        templates / "settings_ops.py",
+        templates / "settings_rbac.py",
+    ]
+    example_settings = ROOT / "example" / "myproject" / "settings.py"
+    if example_settings.is_file():
+        paths.append(example_settings)
+    for path in paths:
+        text = path.read_text(encoding="utf-8-sig")
+        for deprecated in ("LAYUIX_OPS_COMMAND_WHITELIST", "LAYUIX_OPS_ALLOWED_COMMANDS"):
+            if deprecated in text:
+                fail("%s 仍含废弃配置 %s" % (path.name, deprecated))
+        if "LAYUIX_OPS_BLACKLIST_CACHE_TTL" not in text:
+            fail("%s 缺少 LAYUIX_OPS_BLACKLIST_CACHE_TTL" % path.name)
+    print("OK: 设置模板与示例工程命令策略配置一致（%d 个文件）" % len(paths))
 
 
 def check_install_commands():
@@ -184,23 +210,26 @@ def check_wheel(path, version):
         if metadata.get("License-Expression") != "MIT":
             fail("wheel 元数据 License-Expression 不正确：%s"
                  % metadata.get("License-Expression"))
-        for name in CACHE_FILES:
+        cache_files = get_cache_files()
+        for name in cache_files:
             text = archive.read(name).decode("utf-8")
             if "?v=%s" % version not in text:
                 fail("%s 静态缓存版本不是 %s" % (name, version))
-    print("OK: wheel 关键文件、版本与静态缓存参数齐全（%d 项）" % len(WHEEL_REQUIRED))
+    print("OK: wheel 关键文件、版本与静态缓存参数齐全（%d 项关键文件，%d 项缓存页面）"
+          % (len(WHEEL_REQUIRED), len(cache_files)))
 
 
 def main():
     parser = argparse.ArgumentParser(description="django-layuix 本地打包预检")
     parser.add_argument("--out-dir", default="dist", help="构建输出目录，默认 dist")
-    parser.add_argument("--tag", help="可选：校验 Git Tag 与版本一致，如 v3.1.72")
+    parser.add_argument("--tag", help="可选：校验 Git Tag 与当前版本一致")
     parser.add_argument("--no-build", action="store_true", help="只检查已有产物")
     args = parser.parse_args()
 
     version = read_version()
     print("OK: pyproject 与包内版本一致：%s" % version)
     check_docs(version)
+    check_settings_sync()
     check_install_commands()
     if args.tag:
         tag = args.tag[1:] if args.tag.startswith("v") else args.tag

@@ -311,7 +311,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.197',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.198',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -428,7 +428,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.197） |
+| `system_version` | 版本号 | 包版本（当前 3.1.198） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -907,7 +907,7 @@ class MyappConfig(AppConfig):
 
 权限分两级：
 
-- `server:terminal`：连接测试、单机执行与批量执行等**白名单命令**能力；
+- `server:terminal`：连接测试、单机执行与批量执行等**按黑名单策略校验的命令**能力；
 - `server:terminal_shell`：完整交互式 Shell；票据 API 与 WebSocket Consumer 均强制校验该权限。
 
 终端由 Django Channels Consumer + Paramiko 承载，通过 `ASGI_APPLICATION = 'myproject.asgi.application'` 暴露 WebSocket 路由。代码不绑定具体 ASGI 服务器，只要服务器支持 WebSocket 即可；Daphne 是 ops extra 提供的默认示例，同端口提供 HTTP 与 WebSocket，不需要另起独立 WS 进程：

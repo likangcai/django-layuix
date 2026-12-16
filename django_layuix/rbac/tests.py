@@ -15546,3 +15546,98 @@ class SshKeyAuthReviewTests(TestCase):
         )
         with self.assertRaisesRegex(ValueError, '缺少有效的私钥'):
             server.get_ssh_client()
+
+
+class FinalReviewRegressionTests(TestCase):
+    """全面审查发现的隐藏问题回归。"""
+
+    def test_blacklist_blocks_regex_variants_and_bracketed_paste(self):
+        from django_layuix.ops.views import check_command_safety
+
+        for command in (
+            'rm -rf /*', 'rm -fr /*', 'rm -rf --no-preserve-root /',
+            'shutdown;', 'reboot;',
+            '\x1b[200~rm -rf /\x1b[201~\r',
+        ):
+            with self.subTest(command=command):
+                self.assertIsNotNone(check_command_safety(command))
+
+    def test_server_scope_change_revalidates_existing_credential(self):
+        from cryptography.fernet import Fernet
+
+        from django_layuix.ops.models import Credential, Server
+
+        with override_settings(LAYUIX_OPS_FERNET_KEY=Fernet.generate_key().decode()):
+            credential = Credential.objects.create(
+                name='密钥凭据', code='review-scope-key', cred_type='key',
+                private_key='private-key', scope_node='east-region',
+            )
+            server = Server.objects.create(
+                name='范围服务器', host='127.0.0.120', username='root',
+                auth_type='key', credential=credential, scope_node='east-region',
+            )
+            admin = get_user_model().objects.create_superuser(
+                username='review-scope-admin', email='', password='pass12345'
+            )
+            force_login_with_token(self.client, admin)
+            response = self.client.put(
+                '/admin/api/ops/servers/%s/update/' % server.pk,
+                {'scope_node': 'west-region', 'version': server.version},
+                content_type='application/json',
+            )
+            self.assertEqual(response.status_code, 400)
+            server.refresh_from_db()
+            self.assertEqual(server.scope_node, 'east-region')
+
+    def test_scheduled_update_rejects_cross_scope_task(self):
+        from django.contrib.auth import get_user_model
+
+        from django_layuix.ops.models import ScheduledCommand, Server
+        from django_layuix.rbac.models import Menu, Role
+
+        east = Server.objects.create(
+            name='东区任务服务器', host='127.0.0.121', username='root',
+            scope_node='east-region',
+        )
+        west = Server.objects.create(
+            name='西区任务服务器', host='127.0.0.122', username='root',
+            scope_node='west-region',
+        )
+        task = ScheduledCommand.objects.create(
+            name='跨范围任务', code='review-cross-scope-task',
+            cron_expression='* * * * *', command='uptime',
+        )
+        task.servers.set([east, west])
+        user = get_user_model().objects.create_user(
+            username='review-task-user', password='pass12345'
+        )
+        role = Role.objects.create(
+            name='东区任务角色', code='review-task-east', scope_node='east-region'
+        )
+        role.menus.add(Menu.objects.create(
+            name='编辑服务器', menu_type=3, permission='server:edit'
+        ))
+        user.roles.add(role)
+        force_login_with_token(self.client, user)
+        response = self.client.post('/admin/api/ops/scheduled-commands/save/', {
+            'id': task.pk, 'version': task.version, 'name': task.name,
+            'code': task.code, 'cron_expression': task.cron_expression,
+            'command': 'id', 'server_ids': [east.pk],
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 403)
+        task.refresh_from_db()
+        self.assertEqual(task.command, 'uptime')
+        self.assertEqual(set(task.servers.values_list('pk', flat=True)), {east.pk, west.pk})
+
+    def test_reviewed_ui_contracts(self):
+        root = Path(__file__).resolve().parents[2]
+        base = root / 'django_layuix/static/layui'
+        server = (base / 'pages' / 'server.html').read_text(encoding='utf-8-sig')
+        self.assertIn('data-tab="blacklist" data-permission="server:edit"', server)
+        self.assertNotIn('lay-filter="blacklistMatchType"', server)
+        self.assertIn('id="credPasswordField"', server)
+        self.assertIn('id="credPrivateKeyField"', server)
+        self.assertIn("layero.on('change','input[name=\"cred_type\"]',syncCredFields)", server)
+        self.assertIn('/detail/', server)
+        self.assertIn("I18N.trSource('复用凭据')", server)
+        self.assertNotIn("layero.find('[name=\"private_key\"]').val(editData.private_key || '')", server)

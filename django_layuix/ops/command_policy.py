@@ -13,6 +13,7 @@ from django.utils.translation import gettext_lazy as _
 
 CACHE_KEY = 'layuix:ops:command-blacklist:v2'
 LEGACY_CACHE_KEY = 'layuix:ops:command-blacklist:v1'
+ANSI_CSI_RE = re.compile(r'\x1b\[[0-?]*[ -/]*[@-~]')
 
 # Django cache（Redis/内存）不可用时仍保留进程内副本，避免执行路径因缓存异常断开。
 _MEMORY_CACHE = {}
@@ -62,9 +63,14 @@ def get_blacklist_rules():
 get_blacklist_patterns = get_blacklist_rules
 
 
+def normalize_command_for_policy(command):
+    """去除 bracketed paste / 终端控制序列，避免粘贴命令绕过匹配。"""
+    return ANSI_CSI_RE.sub('', str(command or ''))
+
+
 def match_blacklist(command):
     """命中黑名单时返回拦截原因，否则返回 None。"""
-    text = str(command or '')
+    text = normalize_command_for_policy(command)
     for rule in get_blacklist_rules():
         pattern = rule.get('pattern', '')
         match_type = rule.get('match_type', 'regex')

@@ -3071,6 +3071,8 @@ var I18N = {
         "匹配类型": "Match Type",
         "字符串包含": "Contains Text",
         "正则表达式": "Regular Expression",
+        "复用凭据": "Reusable Credential",
+        "认证材料": "Auth Material",
         "名称与匹配规则不能为空": "Name and match pattern are required",
         "超时(秒)": "Timeout (s)",
         "运维自动化": "Ops Automation",

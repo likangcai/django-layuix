@@ -4,11 +4,12 @@ from django.db import migrations, models
 
 
 DEFAULT_RULES = (
-    ('删除根目录', r'(?:^|\s)rm\s+(?:-[rRfF]+\s+)*/?(?:\s|$)', '阻止 rm -rf / 等根目录删除'),
+    ('删除根目录', r'(?:^|\s)rm\s+(?:-[rRfF]+\s+)+/(?:\*|\s|$)', '阻止 rm -rf /、rm -rf /* 等根目录删除'),
+    ('删除根目录（选项变体）', r'(?:^|\s)rm\s+.*--no-preserve-root\s+/', '阻止带 --no-preserve-root 的根目录删除'),
     ('磁盘覆写', r'(?:^|\s)dd\s+if=', '阻止 dd 直接写磁盘'),
     ('格式化磁盘', r'mkfs\.', '阻止 mkfs 格式化命令'),
-    ('关机', r'(?:^|\s)(?:shutdown|halt|poweroff)(?:\s|$)', '阻止关机命令'),
-    ('重启', r'(?:^|\s)(?:reboot|init\s+6)(?:\s|$)', '阻止重启命令'),
+    ('关机', r'(?:^|\s)(?:shutdown|halt|poweroff)(?:[\s;&|]|$)', '阻止关机命令'),
+    ('重启', r'(?:^|\s)(?:reboot|init\s+6)(?:[\s;&|]|$)', '阻止重启命令'),
     ('递归删除根目录文件', r'find\s+/\s+.*-delete', '阻止从根目录递归删除'),
     ('根目录权限放大', r'chmod\s+(?:-R\s+)?777\s+/', '阻止根目录权限改为 777'),
     ('写入系统目录', r'>\s*/etc/', '阻止重定向写入 /etc'),

@@ -1,6 +1,6 @@
 # 运维监控与 AI 能力集成指南
 
-作者：影子（Yingzi）　版本：v3.1.197　日期：2026-12-16
+作者：影子（Yingzi）　版本：v3.1.198　日期：2026-12-16
 
 ## 1. 结论（TL;DR）
 
@@ -34,10 +34,10 @@ pip install django-layuix[ai]     # 安装 openai 与 PyYAML 依赖
 - SSH 默认启用严格主机密钥校验（`LAYUIX_OPS_STRICT_HOST_KEY_CHECKING=True`），可通过 `LAYUIX_OPS_KNOWN_HOSTS_FILE` 指定额外 known_hosts；关闭严格校验属于兼容旧环境，不推荐
 - 命令执行日志入库前会对密码、Bearer Token、`token=`、`api_key=` 和私钥块脱敏；危险命令黑名单只作辅助纵深防御，不能替代目标机 sudoers 权限约束
 - ARQ 定时任务支持标准五段 cron：worker 每分钟动态读取启用的任务并按五段表达式判断命中；后台新建/修改任务无需重启 worker（3.1.52+）。3.1.54 起单个任务执行异常只记录含任务 ID 的错误日志并跳过，不影响同轮后续任务
-- 3.1.197 起统一采用动态命令黑名单：除「运维工作台 → 命令黑名单」中启用的规则外，其他命令均允许执行；存量写死的白名单配置已移除（详见 10.3）
+- 3.1.192 起统一采用动态命令黑名单：除「运维工作台 → 命令黑名单」中启用的规则外，其他命令均允许执行；存量写死的白名单配置已移除（详见 10.3）
 - 批量执行支持 `request_id` 或 `X-Idempotency-Key` 幂等键；3.1.52 起不再按 10 秒时间桶生成键，同一键在 `LAYUIX_OPS_IDEMPOTENCY_TTL` 内复用首次结果
 - Server、Credential、ScheduledCommand 新增 `version` 乐观锁字段；编辑提交会携带版本，版本过期返回 409，提示刷新后重试
-- `server:terminal` 仅用于连接测试与白名单命令执行；完整交互 Shell 需单独的 `server:terminal_shell`，票据 API 与 WebSocket 均校验该权限（3.1.52+）
+- `server:terminal` 仅用于连接测试与按黑名单策略校验的命令执行；完整交互 Shell 需单独的 `server:terminal_shell`，票据 API 与 WebSocket 均校验该权限（3.1.52+）
 - 后台终端的票据一次性、默认 60 秒有效；3.1.54 起核销改为缓存原子占位标记，并发握手仅一个请求能成功消费，防止票据重放；旧终端跳转兼容项已移除，3.1.53 起不再保留兼容入口，完整终端由 Channels/ASGI 服务器承载
 - 【迁移】`ai.0001_initial` 为 state-only 迁移（`SeparateDatabaseAndState`），不执行 DDL
 
@@ -55,7 +55,7 @@ pip install django-layuix[ai]     # 安装 openai 与 PyYAML 依赖
 
 页面通过 hash 定位 Tab：`#config`、`#skills`、`#mcp-servers`。权限码保持 `ai_config:view/add/edit/delete/test/set_default`，本期不新增权限码。
 
-> AI 日志分析提示词（3.1.158+）：默认使用服务端内置 `system_prompt`，要求区分日志事实与推测、保留关键证据并按 P0/P1/P2 给出修复建议。可在 `settings.py` 设置 `LAYUIX_AI_LOG_ANALYSIS_PROMPT` 整体覆盖默认提示词；留空则使用内置提示词。日志分析页还可选择已启用的 Skill，把该 Skill 的 `prompt`（为空时取 `description`）追加到本次系统提示词；不选择 Skill 时不注入。
+> AI 日志分析提示词（3.1.158+）：默认使用服务端内置 `system_prompt`，要求区分日志事实与推测、保留关键证据并按 P0/P1/P2 给出修复建议。可在 `settings.py` 设置 `LAYUIX_AI_LOG_ANALYSIS_PROMPT` 整体覆盖默认提示词；留空则使用内置提示词。日志分析页还可选择已启用的 Skill，把该 Skill 的 `prompt`（为空时取 `description`）追加到本次系统提示词；不选择 Skill 时不注入。日志分析页的“返回”会关闭当前子 Tab 并恢复到进入前的上一个 Tab（3.1.193 起）；独立页面则使用浏览器后退或来源地址回退。
 
 > 概念区分：`/ai-code-review`、`/pm-master`、`/Frontend Design Optimizer` 是开发工具侧提供的辅助 Skill，用于代码审查、产品分析和前端设计优化；它们不是本后台页面中的 Skill 记录或 MCP 客户端。后台“AI 能力”页管理的是业务数据，不会自动把开发侧 Skill 注册为页面记录。
 
@@ -194,6 +194,7 @@ LAYUIX_OPS_FERNET_OLD_KEYS = [
 
 `ops.Credential` 集中存放密码/私钥（Fernet 加密，同 Server 凭据），`Server.credential_id` 可引用已启用且类型、数据范围均匹配的复用凭据；`get_ssh_client()` 优先使用匹配凭据，未配置或不匹配时回退 Server 内嵌字段。3.1.52 起服务器表单与 `/admin/api/ops/servers/` 创建/更新接口可直接配置或解绑 `credential_id`，空值表示解绑。3.1.176 起 `Credential.scope_node` 接入 RBAC 数据范围：凭据列表、绑定、保存和删除按用户可见范围过滤，`ops.0009` 迁移会让已有凭据继承绑定服务器范围，并把服务器内嵌密码/私钥非破坏性迁移为可复用凭据后回绑，原字段保留用于回滚。服务器表单以“复用凭据优先”，内嵌字段收进兼容高级区；多台服务器共用密钥时优先绑定凭据。
 【API】`/admin/api/ops/credentials/`（列表）、`/save/`（新建/更新）、`/<id>/delete/`（删除）。列表返回 `password_set` / `private_key_set` / `server_count` / `scope_node`，不回显秘密正文；掩码 `******` 表示不修改原值。
+3.1.196 起密钥类型凭据必须填写私钥，服务器创建/更新会校验最终认证材料（密钥认证必须有私钥；密码认证保持历史兼容）。`ops.0012` 会停用存量缺失认证材料的凭据，升级后需在凭据列表检查并补齐。
 
 ### 9.2 SSH 操作审计
 
@@ -206,9 +207,11 @@ LAYUIX_OPS_FERNET_OLD_KEYS = [
 ### 9.3 批量命令执行
 
 【API】`POST /admin/api/ops/batch-exec/`，请求体 `{"server_ids":[1,2],"command":"uptime","timeout":30}`。
-ThreadPoolExecutor 默认并发上限 10（`LAYUIX_OPS_BATCH_MAX_WORKERS`，硬上限 50），单次目标数上限 100（`LAYUIX_OPS_BATCH_MAX_SERVERS`）；返回每服务器结果 + `batch_id` + 成功计数；所有结果均写审计，可用 batch_id 聚合。3.1.52 起幂等键仅由 `request_id` / `X-Idempotency-Key` 与请求内容组成，不再附加 10 秒时间桶；结果在 `LAYUIX_OPS_IDEMPOTENCY_TTL` 内复用，执行锁 TTL 覆盖最长任务时长。
+ThreadPoolExecutor 默认并发上限 10（`LAYUIX_OPS_BATCH_MAX_WORKERS`，硬上限 50），单次目标数上限 100（`LAYUIX_OPS_BATCH_MAX_SERVERS`）；返回每服务器结果（含 `create_time` 批次创建时间与 `execute_time` 单机开始执行时间）+ `batch_id` + 成功计数；所有结果均写审计，可用 batch_id 聚合。3.1.52 起幂等键仅由 `request_id` / `X-Idempotency-Key` 与请求内容组成，不再附加 10 秒时间桶；结果在 `LAYUIX_OPS_IDEMPOTENCY_TTL` 内复用，执行锁 TTL 覆盖最长任务时长。
 
 ### 9.4 ARQ 定时任务
+
+3.1.189 起列表接口返回 `create_time`（创建时间）与 `last_run_at`（最后执行时间），页面列表同步展示创建时间列。
 
 【启用】`pip install django-layuix[ops]`（含 `arq>=0.26`），在项目建 worker 配置：
 
@@ -250,12 +253,12 @@ python -m arq myproject.arq_worker.WorkerSettings
 
 ### 10.3 动态命令黑名单
 
-3.1.197 起命令策略从白名单改为黑名单：只有命中黑名单的命令会被拒绝，`du -h`、`curl`、`mysql` 等常规命令默认可直接使用。
+3.1.192 起命令策略从白名单改为黑名单：只有命中黑名单的命令会被拒绝，`du -h`、`curl`、`mysql` 等常规命令默认可直接使用。
 
 - 规则保存在 `ops_command_blacklist`，可在「运维工作台 → 命令黑名单」新增、编辑、查看、停用或删除；列表按创建时间倒序展示。`match_type` 支持 `regex`（正则表达式）与 `contains`（字符串包含，忽略大小写），`pattern` 按所选类型匹配命令原文。
 - 迁移 `ops.0011` 已将原有写死的高危规则转为初始数据，包括根目录删除、磁盘覆写、格式化、关机重启、反弹 Shell、远程脚本执行，以及 `docker`/`kubectl`/`systemctl` 的写子命令。
 - 规则对所有执行命令的入口统一生效：单机执行、批量执行、定时任务与交互式终端；终端在收到回车时按行校验。
-- 读取优先走 Django cache：配置 Redis 时自动落在 Redis，否则使用带 TTL 的进程内缓存；缓存 key 为 `layuix:ops:command-blacklist:v1`，TTL 由 `LAYUIX_OPS_BLACKLIST_CACHE_TTL` 控制（默认 300 秒）。规则新增/修改/删除会立即失效当前进程缓存并删除共享缓存；多进程且无 Redis 时，其他进程最多在 TTL 后自然同步。
+- 读取优先走 Django cache：配置 Redis 时自动落在 Redis，否则使用带 TTL 的进程内缓存；缓存 key 为 `layuix:ops:command-blacklist:v2`（`v1` 仅作遗留兼容并在变更时清理），TTL 由 `LAYUIX_OPS_BLACKLIST_CACHE_TTL` 控制（默认 300 秒）。规则新增/修改/删除会立即失效当前进程缓存并删除共享缓存；多进程且无 Redis 时，其他进程最多在 TTL 后自然同步。
 - 老配置 `LAYUIX_OPS_COMMAND_WHITELIST` / `LAYUIX_OPS_ALLOWED_COMMANDS` 已废弃，不再参与校验。
 
 ### 10.4 Server / Credential / 审计日志的 scope_node 数据范围节点
@@ -266,13 +269,13 @@ python -m arq myproject.arq_worker.WorkerSettings
 - 服务器列表、详情、测试连接、日志查看与单机执行等查询统一经 `apply_scope_filter(queryset, request.user)` 过滤，字段解析优先级为 `LAYUIX_SCOPE_FIELDS` 注册表、再回退模型 `SCOPE_FIELD`：超级管理员、以及未配置任何生效角色 `scope_node` 的用户看到全量；配置了的普通用户只能看到自己角色节点及其按 `scope_depth` 展开的后代节点；角色节点全部失效时返回空结果，不会退回全量；
 - 存量服务器的 `scope_node` 为空，过滤不生效，行为与旧版本一致；需要按地域/团队隔离 SSH 目标机时，再为服务器和角色填写相同编码的节点。
 - 3.1.176 起 `ops.Credential` 同样声明 `SCOPE_FIELD = 'scope_node'`；凭据必须与服务器的认证类型和范围匹配后才能绑定，避免跨范围隐式复用。
-- 3.1.197 起 `ops.SshOperationLog` 新增 `scope_node` 快照，`ops.0010` 迁移回填存量日志；服务器删除后，受限用户仍可按原范围查看保留的审计记录。
+- 3.1.184 起 `ops.SshOperationLog` 新增 `scope_node` 快照，`ops.0010` 迁移回填存量日志；服务器删除后，受限用户仍可按原范围查看保留的审计记录。
 
 ## 11. 后台内终端（3.1.52+）
 
-服务器列表点击「终端」后，在后台打开新 Tab（`/static/layui/pages/server-terminal.html?id=<服务器ID>`），使用 xterm.js 提供交互式 Shell。该方案由 Django Channels Consumer + Paramiko 实现，入口是标准 ASGI `ProtocolTypeRouter`；代码不绑定 Daphne，任何支持 WebSocket 的 ASGI 服务器都可在同一端口同时提供 HTTP 与 WebSocket，不需要另起独立 WS 进程。
+服务器列表点击「终端」后，在后台打开新 Tab（`/static/layui/pages/server-terminal.html?id=<服务器ID>`），使用 xterm.js 提供交互式 Shell。该方案由 Django Channels Consumer + Paramiko 实现，入口是标准 ASGI `ProtocolTypeRouter`；代码不绑定 Daphne，任何支持 WebSocket 的 ASGI 服务器都可在同一端口同时提供 HTTP 与 WebSocket，不需要另起独立 WS 进程。3.1.194 起终端固定使用 xterm 深色画布，并在工具栏提示“在终端内输入命令、回车执行，命中黑名单会被拦截”；命令在回车时按整行校验，粘贴内容会先去除终端控制序列。
 
-权限模型：**`server:terminal` 仅覆盖连接测试、单机执行与批量执行的白名单命令；只有 `server:terminal_shell` 才授予完整交互 Shell**。票据 API 与 WebSocket Consumer 都强制校验 `server:terminal_shell`，前端列表的「终端」按钮也按该权限显示。
+权限模型：**`server:terminal` 仅覆盖连接测试、单机执行与批量执行的按黑名单策略校验的命令；只有 `server:terminal_shell` 才授予完整交互 Shell**。票据 API 与 WebSocket Consumer 都强制校验 `server:terminal_shell`，前端列表的「终端」按钮也按该权限显示。
 
 ### 11.1 启动支持 WebSocket 的 ASGI 服务器
 
@@ -336,7 +339,7 @@ LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS = (
 
 ### 11.4 权限注册与升级
 
-运行 `python manage.py init_menu` 会幂等注册「完整终端」按钮权限 `server:terminal_shell`；`example/menus.json` 已同步该条目。既有角色不会自动获得新权限，升级后管理员需在「角色管理」中重新分配 `server:terminal_shell`。未分配该权限的账号仍可使用 `server:terminal` 执行白名单命令，但无法申请完整 Shell 票据。
+运行 `python manage.py init_menu` 会幂等注册「完整终端」按钮权限 `server:terminal_shell`；`example/menus.json` 已同步该条目。既有角色不会自动获得新权限，升级后管理员需在「角色管理」中重新分配 `server:terminal_shell`。未分配该权限的账号仍可使用 `server:terminal` 执行按黑名单策略校验的命令，但无法申请完整 Shell 票据。
 
 ### 11.5 旧兼容入口移除
 

@@ -1274,3 +1274,6 @@ msgstr "Key auth requires a private key; password auth requires a password"
 
 msgid "密钥认证必须提供私钥"
 msgstr "Key auth requires a private key"
+
+msgid "任务包含当前范围外的服务器，请联系管理员调整"
+msgstr "The task contains servers outside your scope; contact an administrator"

@@ -174,6 +174,14 @@ def server_update(request, pk):
                 )
                 if not valid_credential:
                     return error_response(_('凭据不存在、已停用或与认证方式/范围不匹配'), 400)
+            elif credential:
+                # 仅改范围或认证方式时，也要验证既有凭据仍匹配最终配置。
+                valid_credential, credential = _parse_active_credential(
+                    credential.pk, request.user,
+                    expected_cred_type=next_auth_type, expected_scope=next_scope,
+                )
+                if not valid_credential:
+                    return error_response(_('凭据不存在、已停用或与认证方式/范围不匹配'), 400)
             if 'port' in body:
                 port = _parse_port(body['port'])
                 if port is None:

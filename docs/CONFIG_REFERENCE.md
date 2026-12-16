@@ -2,7 +2,7 @@
 
 作者：影子（Yingzi）　版本：v1.6　日期：2026-12-11
 
-适用版本：django-layuix 3.1.197+
+适用版本：django-layuix 3.1.198+
 
 ## 1. 配置来源与优先级
 
@@ -159,7 +159,7 @@ SSH 知名端口 `22`、Fernet 密文前缀、RSA `e=65537`/`2048` 位、HTTP �
 
 ### 3.4 后台终端安全说明（3.1.52+）
 
-- 权限模型：`server:terminal` 只覆盖连接测试、单机/批量白名单命令执行；完整交互 Shell 必须单独持有 `server:terminal_shell`。票据 API 与 WebSocket Consumer 都强制校验 `server:terminal_shell`，不能通过 `server:terminal` 提权。
+- 权限模型：`server:terminal` 只覆盖连接测试、单机/批量命令执行（按黑名单策略校验）；完整交互 Shell 必须单独持有 `server:terminal_shell`。票据 API 与 WebSocket Consumer 都强制校验 `server:terminal_shell`，不能通过 `server:terminal` 提权。
 - 升级注册：运行 `python manage.py init_menu` 幂等注册 `server:terminal_shell` 按钮权限；已有角色不会自动获得新权限，管理员需在角色授权中重新分配。
 - 票据：默认 60 秒有效且一次性消费；3.1.54 起 Consumer 校验先以缓存 `add` 写入原子占位标记，成功者才删除原票据键，并发重放直接拒绝；票据中还携带签发票据时的生效角色快照。
 - Origin：WebSocket 握手缺少 `Origin` 头直接拒绝（close 1008）；同源按主机名放行，跨域地址必须列入 `LAYUIX_OPS_TERMINAL_ALLOWED_ORIGINS`（完整 scheme + host + port）。

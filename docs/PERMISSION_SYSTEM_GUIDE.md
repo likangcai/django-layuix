@@ -1,4 +1,4 @@
-﻿# django-layuix 权限系统使用指南
+# django-layuix 权限系统使用指南
 
 ## 结论（TL;DR）
 1. 权限内核统一走 `rbac/engine.py`，支持菜单、按钮权限码、角色继承与 SSD/DSD 约束。
@@ -226,7 +226,7 @@ LAYUI_CONFIG = {
 'user:create'           # 用户-创建
 'user:update'           # 用户-更新
 'role:assign'           # 角色-分配权限
-'server:terminal'       # 服务器-连接测试与白名单命令
+'server:terminal'       # 服务器-连接测试与命令执行（黑名单策略）
 'server:terminal_shell' # 服务器-完整交互终端
 'ai_config:set_default' # AI配置-设为默认
 'order:ship'            # 订单-发货
@@ -893,7 +893,7 @@ def product_list(request):
 | **服务器管理** | `server:add` | 新增服务器 |
 | | `server:edit` | 编辑服务器 |
 | | `server:delete` | 删除服务器 |
-| | `server:terminal` | 连接测试、单机/批量白名单命令执行 |
+| | `server:terminal` | 连接测试、单机/批量命令执行（按黑名单策略校验） |
 | | `server:terminal_shell` | 完整交互 Shell（3.1.52+） |
 
 > 3.1.52 起运行 `python manage.py init_menu` 会幂等注册 `server:terminal_shell`；既有角色不会自动获得该权限，管理员需在角色授权中重新分配。`server:terminal` 不授予完整 Shell。
@@ -936,4 +936,4 @@ def product_list(request):
 
 **文档版本**: v1.1
 **最后更新**: 2026-11-24
-**适用版本**: django-layuix 3.1.197+
+**适用版本**: django-layuix 3.1.198+
