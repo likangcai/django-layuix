@@ -8,7 +8,7 @@
 
 用法：
     python scripts/verify_package.py
-    python scripts/verify_package.py --tag v3.1.213
+    python scripts/verify_package.py --tag v3.1.214
     python scripts/verify_package.py --no-build
 
 脚本不会推送 Git，也不会上传 PyPI；仅用于 Tag 前本地验收。
@@ -181,14 +181,18 @@ def run_build(out_dir):
         sys.executable, "-m", "build", "--no-isolation", "--outdir", str(out_dir)
     ])
     last_error = None
-    for command in commands:
-        print("BUILD:", " ".join(command))
-        try:
-            subprocess.run(command, cwd=ROOT, check=True)
-            return
-        except subprocess.CalledProcessError as exc:
-            last_error = exc
-    fail("构建失败：%s" % last_error)
+    try:
+        for command in commands:
+            print("BUILD:", " ".join(command))
+            try:
+                subprocess.run(command, cwd=ROOT, check=True)
+                return
+            except subprocess.CalledProcessError as exc:
+                last_error = exc
+        fail("构建失败：%s" % last_error)
+    finally:
+        # setuptools 会在源码树生成 build/lib，属于临时目录，不应进入版本库。
+        shutil.rmtree(ROOT / "build", ignore_errors=True)
 
 
 def check_sdist(path, version):

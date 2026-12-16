@@ -12,7 +12,7 @@
 
 ```bash
 python scripts/verify_package.py
-python scripts/verify_package.py --tag v3.1.213
+python scripts/verify_package.py --tag v3.1.214
 ```
 
 - `verify_package.py` 优先使用 `uv build --offline`，失败时回退到 `python -m build --no-isolation`；构建产物写入 `dist/`。直接运行 `python -m build` 在代理不可达时可能因隔离环境无法安装构建依赖而失败。

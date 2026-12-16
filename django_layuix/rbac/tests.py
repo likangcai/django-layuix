@@ -14021,6 +14021,9 @@ class PackagingPreflightTests(SimpleTestCase):
         self.assertIn('"--no-isolation"', script)
         self.assertIn('uv build --offline', release)
         self.assertIn('python -m build --no-isolation', release)
+        gitignore = (root / '.gitignore').read_text(encoding='utf-8')
+        self.assertIn('build/', gitignore)
+        self.assertIn('shutil.rmtree(ROOT / "build"', script)
 
         release = (root / 'docs' / 'RELEASE_GUIDE.md').read_text(encoding='utf-8')
         self.assertIn('作者：影子（Yingzi）', release)

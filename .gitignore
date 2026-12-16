@@ -81,6 +81,7 @@ fabric.properties
 .venv
 修复记录.txt
 dist
+build/
 django_layuix.egg-info
 db.sqlite3
 .env
