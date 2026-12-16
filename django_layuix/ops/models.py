@@ -174,7 +174,9 @@ class Server(models.Model):
             connect_timeout = 10
         try:
             password, private_key = self.resolve_credentials()
-            if self.auth_type == 'key' and private_key:
+            if self.auth_type == 'key':
+                if not private_key:
+                    raise ValueError('密钥认证缺少有效的私钥，请检查凭据配置')
                 import io
                 key_file = io.StringIO(private_key)
                 # 尝试不同的键类型
@@ -183,7 +185,7 @@ class Server(models.Model):
                     try:
                         pkey = key_cls.from_private_key(key_file)
                         break
-                    except paramiko.SSHException:
+                    except (paramiko.SSHException, ValueError):
                         key_file.seek(0)
                         continue
                 if pkey is None:
@@ -198,6 +200,8 @@ class Server(models.Model):
                     look_for_keys=False
                 )
             else:
+                if not password:
+                    raise ValueError('密码认证缺少有效的密码，请检查凭据配置')
                 client.connect(
                     hostname=self.host,
                     port=self.port,

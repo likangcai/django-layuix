@@ -76,6 +76,19 @@ def credential_save(request):
         data['is_active'] = _parse_bool(data['is_active'], True)
     if _code_exists(Credential, data['code'], pk):
         return error_response(_('凭据标识已存在'), 400)
+
+    def has_required_material(obj=None):
+        cred_type = data.get('cred_type', obj.cred_type if obj else 'password')
+        password = data.get('password')
+        private_key = data.get('private_key')
+        if password in (None, '', '******'):
+            password = obj.password if obj else ''
+        if private_key in (None, '', '******'):
+            private_key = obj.private_key if obj else ''
+        if cred_type == 'key':
+            return bool(private_key)
+        return True
+
     try:
         with transaction.atomic():
             if pk:
@@ -89,6 +102,8 @@ def credential_save(request):
                     return error_response(_('版本号无效'), 400)
                 if expected_version != obj.version:
                     return error_response(_('数据已被其他用户修改，请刷新后重试'), 409)
+                if not has_required_material(obj):
+                    return error_response(_('密钥认证必须提供私钥'), 400)
                 for k, v in data.items():
                     # 敏感字段：掩码或空值表示不修改，避免编辑其他字段时清空凭据
                     if k in ('password', 'private_key') and (v == '******' or v == ''):
@@ -97,6 +112,8 @@ def credential_save(request):
                 obj.version += 1
                 obj.save()
             else:
+                if not has_required_material():
+                    return error_response(_('密钥认证必须提供私钥'), 400)
                 obj = Credential.objects.create(**data)
             version = obj.version
     except Exception:

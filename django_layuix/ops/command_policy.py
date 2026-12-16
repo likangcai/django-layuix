@@ -4,6 +4,7 @@
 启用 Redis 时由 Django cache 后端自动落 Redis；未配置 Redis 时使用 LocMemCache。
 """
 import re
+import time
 
 from django.conf import settings
 from django.core.cache import cache
@@ -29,9 +30,12 @@ def get_blacklist_patterns():
     try:
         cached = cache.get(CACHE_KEY)
     except Exception:
-        cached = _MEMORY_CACHE.get(CACHE_KEY)
+        cached = None
     if isinstance(cached, list):
         return cached
+    memory = _MEMORY_CACHE.get(CACHE_KEY)
+    if memory and memory[0] > time.monotonic():
+        return memory[1]
     from .models import CommandBlacklist
 
     patterns = []
@@ -40,7 +44,7 @@ def get_blacklist_patterns():
         if pattern:
             patterns.append(pattern)
     timeout = getattr(settings, 'LAYUIX_OPS_BLACKLIST_CACHE_TTL', 300)
-    _MEMORY_CACHE[CACHE_KEY] = patterns
+    _MEMORY_CACHE[CACHE_KEY] = (time.monotonic() + timeout, patterns)
     try:
         cache.set(CACHE_KEY, patterns, timeout=timeout)
     except Exception:

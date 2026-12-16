@@ -1265,3 +1265,12 @@ msgstr "Rule not found"
 
 msgid "规则名称已存在"
 msgstr "Rule name already exists"
+
+msgid "认证方式与凭据材料不匹配：请提供有效的密码或私钥"
+msgstr "Auth method does not match credential material: provide a valid password or private key"
+
+msgid "密钥认证必须提供私钥，密码认证必须提供密码"
+msgstr "Key auth requires a private key; password auth requires a password"
+
+msgid "密钥认证必须提供私钥"
+msgstr "Key auth requires a private key"

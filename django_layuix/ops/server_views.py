@@ -22,7 +22,7 @@ from django_layuix.rbac.views import error_response, success_response
 from .common_views import (
     _ensure_server_scope_allowed, _parse_active_credential, _parse_bool,
     _parse_choice, _parse_int, _parse_port, _parse_version,
-    fmt_time, get_request_body,
+    credential_has_auth_material, fmt_time, get_request_body,
 )
 from .terminal_tickets import get_ticket_ttl_seconds, issue_terminal_ticket
 
@@ -111,6 +111,12 @@ def server_create(request):
     )
     if not valid_credential:
         return error_response(_('凭据不存在、已停用或与认证方式/范围不匹配'), 400)
+    inline_password = body.get('password', '')
+    inline_private_key = body.get('private_key', '')
+    if not credential_has_auth_material(
+        credential, auth_type, inline_password, inline_private_key
+    ):
+        return error_response(_('认证方式与凭据材料不匹配：请提供有效的密码或私钥'), 400)
 
     server = Server.objects.create(
         name=name,
@@ -186,6 +192,10 @@ def server_update(request, pk):
                 value = body.get(field)
                 if value and value != '******':
                     setattr(server, field, value)
+            if not credential_has_auth_material(
+                credential, next_auth_type, server.password, server.private_key
+            ):
+                return error_response(_('认证方式与凭据材料不匹配：请提供有效的密码或私钥'), 400)
             server.credential = credential
             server.version += 1
             server.save()

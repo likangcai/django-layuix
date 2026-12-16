@@ -12,7 +12,7 @@ from django_layuix.rbac.permissions import (
 from django_layuix.rbac.views import error_response, success_response
 from django.utils.translation import gettext_lazy as _
 
-from .common_views import fmt_time, get_request_body
+from .common_views import _parse_bool, fmt_time, get_request_body
 from .models import CommandBlacklist
 
 
@@ -76,7 +76,7 @@ def command_blacklist_save(request):
     obj.name = name
     obj.pattern = pattern
     obj.description = description
-    obj.is_active = bool(body.get('is_active', True))
+    obj.is_active = _parse_bool(body.get('is_active'), True)
     obj.save()
     return success_response({'id': obj.pk}, msg=_('保存成功'))
 
@@ -86,6 +86,8 @@ def command_blacklist_save(request):
 @api_permission_required('server:edit')
 def command_blacklist_delete(request, pk):
     """POST|DELETE /api/ops/command-blacklist/<id>/delete/ - 删除规则。"""
+    if request.method not in ('POST', 'DELETE'):
+        return error_response('Method not allowed', 405)
     obj = CommandBlacklist.objects.filter(pk=pk).first()
     if not obj:
         return error_response(_('规则不存在'), 404)

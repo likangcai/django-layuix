@@ -15409,6 +15409,23 @@ class CommandBlacklistTests(TestCase):
         self.assertEqual(deleted.status_code, 200)
         self.assertFalse(CommandBlacklist.objects.filter(pk=row.pk).exists())
 
+    def test_blacklist_api_rejects_get_delete_and_parses_bool(self):
+        from django_layuix.ops.models import CommandBlacklist
+
+        created = self.client.post('/admin/api/ops/command-blacklist/save/', {
+            'name': 'api-bool-test', 'pattern': r'api-bool-test',
+            'description': '', 'is_active': 'false',
+        }, content_type='application/json')
+        self.assertEqual(created.status_code, 200)
+        row = CommandBlacklist.objects.get(name='api-bool-test')
+        self.assertFalse(row.is_active)
+        response = self.client.get(
+            '/admin/api/ops/command-blacklist/%s/delete/' % row.pk
+        )
+        self.assertEqual(response.status_code, 405)
+        self.assertTrue(CommandBlacklist.objects.filter(pk=row.pk).exists())
+        row.delete()
+
     def test_cache_backend_failure_does_not_break_command_check(self):
         from django_layuix.ops.command_policy import clear_blacklist_cache, get_blacklist_patterns
         from django_layuix.ops.views import check_command_safety
@@ -15437,4 +15454,63 @@ class CommandBlacklistTests(TestCase):
                   ).read_text(encoding='utf-8-sig')
         self.assertIn('data-tab="blacklist"', source)
         self.assertIn('id="blacklistTable"', source)
+        self.assertIn("field: 'create_time', title: t('common.createTime')", source)
         self.assertIn("'/admin/api/ops/command-blacklist/'", source)
+
+
+class SshKeyAuthReviewTests(TestCase):
+    """SSH 密钥认证链路审查回归。"""
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+
+        self.user = get_user_model().objects.create_superuser(
+            username='key-auth-admin', email='', password='pass12345'
+        )
+        force_login_with_token(self.client, self.user)
+
+    def test_credential_save_rejects_key_type_without_private_key(self):
+        response = self.client.post('/admin/api/ops/credentials/save/', {
+            'name': '空私钥凭据', 'code': 'key-auth-empty',
+            'cred_type': 'key', 'private_key': '',
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 400)
+
+    def test_server_create_rejects_key_auth_without_key_material(self):
+        from django_layuix.ops.models import Credential
+
+        credential = Credential.objects.create(
+            name='空私钥凭据', code='key-auth-server-empty',
+            cred_type='key', private_key='',
+        )
+        response = self.client.post('/admin/api/ops/servers/create/', {
+            'name': '密钥认证服务器', 'host': '127.0.0.100', 'username': 'root',
+            'auth_type': 'key', 'credential_id': credential.pk,
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 400)
+
+    def test_server_update_rejects_switch_to_key_without_private_key(self):
+        from django_layuix.ops.models import Server
+
+        server = Server.objects.create(
+            name='密码认证服务器', host='127.0.0.101', username='root',
+            auth_type='password', password='secret',
+        )
+        response = self.client.put(
+            '/admin/api/ops/servers/%s/update/' % server.pk,
+            {'auth_type': 'key', 'version': server.version},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 400)
+        server.refresh_from_db()
+        self.assertEqual(server.auth_type, 'password')
+
+    def test_get_ssh_client_fails_loudly_when_key_is_missing(self):
+        from django_layuix.ops.models import Server
+
+        server = Server.objects.create(
+            name='缺私钥服务器', host='127.0.0.102', username='root',
+            auth_type='key',
+        )
+        with self.assertRaisesRegex(ValueError, '缺少有效的私钥'):
+            server.get_ssh_client()

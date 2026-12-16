@@ -102,6 +102,18 @@ def _parse_active_credential(value, user=None, expected_cred_type=None, expected
     return True, credential
 
 
+def credential_has_auth_material(credential, auth_type, inline_password='', inline_private_key=''):
+    """判断服务器最终生效的认证材料是否足够。"""
+    if auth_type == 'key':
+        return bool(
+            (credential and credential.cred_type == 'key' and credential.private_key)
+            or inline_private_key
+        )
+    # 密码认证允许留空以兼容历史配置与无需密码的测试服务器；
+    # 密钥认证必须持有私钥，否则会静默退化为错误的认证方式。
+    return True
+
+
 # ==================== 输入解析 helper ====================
 def _parse_int(value, default, minimum, maximum):
     """把外部输入解析为限定范围内的整数，非法时返回默认值。"""
