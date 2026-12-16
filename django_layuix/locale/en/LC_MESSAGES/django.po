@@ -1250,3 +1250,18 @@ msgstr "Password auth"
 
 msgid "密钥认证"
 msgstr "Key auth"
+
+msgid "匹配规则不是有效的正则表达式：%(error)s"
+msgstr "Match pattern is not a valid regular expression: %(error)s"
+
+msgid "名称与匹配规则不能为空"
+msgstr "Name and match pattern are required"
+
+msgid "命令已被黑名单拦截：%(command)s"
+msgstr "Command blocked by blacklist: %(command)s"
+
+msgid "规则不存在"
+msgstr "Rule not found"
+
+msgid "规则名称已存在"
+msgstr "Rule name already exists"

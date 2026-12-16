@@ -17,7 +17,8 @@ from channels.generic.websocket import AsyncWebsocketConsumer
 from django.conf import settings
 
 from .security import (
-    _redact_secrets, ends_with_secret_prompt, redact_terminal_transcript,
+    _redact_secrets, check_command_safety, ends_with_secret_prompt,
+    redact_terminal_transcript,
 )
 from .terminal_tickets import is_terminal_origin_allowed, verify_terminal_ticket
 
@@ -114,6 +115,7 @@ class SshTerminalConsumer(AsyncWebsocketConsumer):
             '_timeout_task': None,
             '_audit_output': bytearray(),
             '_audit_input': '',
+            '_input_buffer': '',
             '_awaiting_secret': False,
             '_closed': False,
             '_cleanup_done': False,
@@ -309,8 +311,26 @@ class SshTerminalConsumer(AsyncWebsocketConsumer):
             except (binascii.Error, ValueError):
                 await self._send_status('error', 'invalid input')
                 return
-            # 审计只记录脱敏后的输入；提示后输入整段替换，避免明文口令落库。
             text = raw.decode('utf-8', errors='replace')
+            # 交互式终端按行校验：收到回车/换行时检查完整命令，命中黑名单则拒绝下发。
+            self._input_buffer += text
+            if '\r' in text or '\n' in text:
+                lines, current = [], ''
+                for char in self._input_buffer:
+                    if char in '\r\n':
+                        lines.append(current)
+                        current = ''
+                    else:
+                        current += char
+                self._input_buffer = current
+                for line in lines:
+                    if not line.strip():
+                        continue
+                    reason = await sync_to_async(check_command_safety)(line)
+                    if reason:
+                        await self._send_status('error', reason)
+                        return
+            # 审计只记录脱敏后的输入；提示后输入整段替换，避免明文口令落库。
             if self._awaiting_secret:
                 text = ''.join(char if char in '\r\n' else '*' for char in text)
                 self._awaiting_secret = False

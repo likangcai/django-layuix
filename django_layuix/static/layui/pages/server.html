@@ -6,9 +6,9 @@
     <title>运维工作台 - 后台管理</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.191">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.191">
-    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.191">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.192">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.192">
+    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.192">
     <script>
         function syncParentTheme() {
             var themeMode = 'light';
@@ -169,6 +169,7 @@
                     <li data-tab="servers"><span data-i18n="server.title">服务器管理</span></li>
                     <li data-tab="batch">批量执行</li>
                     <li data-tab="scheduled">定时任务</li>
+                    <li data-tab="blacklist">命令黑名单</li>
                     <li data-tab="audit">操作审计</li>
                 </ul>
                 <div class="layui-tab-content">
@@ -266,6 +267,23 @@
                             </div>
                         </div>
                         <div class="ops-table-wrap"><table id="schedTable" lay-filter="schedTable"></table></div>
+                    </div>
+
+                    <!-- 命令黑名单 -->
+                    <div class="layui-tab-item" data-tab-panel="blacklist">
+                        <div class="data-toolbar">
+                            <div class="search-fields">
+                                <input type="search" id="blacklistKeyword" class="layui-input data-keyword" placeholder="搜索名称/规则/说明" autocomplete="off">
+                                <select id="blacklistStatus" class="data-status" lay-ignore><option value="">全部状态</option><option value="1">已启用</option><option value="0">已停用</option></select>
+                            </div>
+                            <div class="data-toolbar-actions search-actions">
+                                <button type="button" class="layui-btn layui-btn-sm" id="blacklistQuery">查询</button>
+                                <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="blacklistReset">重置</button>
+                                <button type="button" class="layui-btn layui-btn-sm layui-btn-normal" id="addBlacklistBtn" data-permission="server:edit">新增</button>
+                                <button type="button" class="layui-btn layui-btn-sm layui-btn-primary" id="refreshBlacklistBtn">刷新</button>
+                            </div>
+                        </div>
+                        <div class="ops-table-wrap"><table id="blacklistTable" lay-filter="blacklistTable"></table></div>
                     </div>
 
                     <!-- 操作审计 -->
@@ -422,8 +440,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.191"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.191"></script>
+<script src="/static/layui/js/common.js?v=3.1.192"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.192"></script>
 <script>
 inheritTheme();
 
@@ -459,8 +477,8 @@ layui.use(['table', 'form', 'layer', 'element'], function(){
 
     // ==================== 统一工作台 Tab / hash ====================
     var tabFilter = 'opsWorkbenchTab';
-    var tabHashes = ['#credentials', '#servers', '#batch', '#scheduled', '#audit'];
-    var opsTabByHash = {'#credentials': 0, '#servers': 1, '#batch': 2, '#scheduled': 3, '#audit': 4};
+    var tabHashes = ['#credentials', '#servers', '#batch', '#scheduled', '#blacklist', '#audit'];
+    var opsTabByHash = {'#credentials': 0, '#servers': 1, '#batch': 2, '#scheduled': 3, '#blacklist': 4, '#audit': 5};
     var DEFAULT_OPS_TAB = 0;
 
     function currentHash() {
@@ -493,7 +511,7 @@ layui.use(['table', 'form', 'layer', 'element'], function(){
             refreshServerList('');
         }
         // 操作审计切换回来时重新拉取，避免停留在进入页面时的旧数据。
-        if (data.index === 4 && typeof table.reload === 'function') {
+        if (data.index === 5 && typeof table.reload === 'function') {
             table.reload('auditTable', {
                 where: auditWhere(),
                 page: LayuiUI.standardPage({curr: 1, limit: 20})
@@ -1027,6 +1045,100 @@ layui.use(['table', 'form', 'layer', 'element'], function(){
     });
     $('#schedKeyword').on('keypress',function(event){if(event.which===13)$('#schedQuery').trigger('click');});
     $('#schedStatus').on('change',function(){$('#schedQuery').trigger('click');});
+    function blacklistWhere() {
+        return {
+            keyword: $('#blacklistKeyword').val(),
+            is_active: $('#blacklistStatus').val()
+        };
+    }
+    function reloadBlacklistTable() {
+        table.reload('blacklistTable', {where: blacklistWhere(), page: LayuiUI.standardPage({curr: 1, limit: 20})});
+    }
+    function openBlacklistForm(row) {
+        var content = '<form class="layui-form admin-dialog-form" lay-filter="blacklistForm">' +
+            '<input type="hidden" name="id">' +
+            '<div class="layui-form-item"><label class="layui-form-label">名称</label><div class="layui-input-block"><input name="name" required class="layui-input" placeholder="例如：删除根目录"></div></div>' +
+            '<div class="layui-form-item"><label class="layui-form-label">匹配规则</label><div class="layui-input-block"><textarea name="pattern" required class="layui-textarea" placeholder="正则表达式，匹配命令原文时拦截"></textarea></div></div>' +
+            '<div class="layui-form-item"><label class="layui-form-label">说明</label><div class="layui-input-block"><textarea name="description" class="layui-textarea" placeholder="拦截原因与使用场景"></textarea></div></div>' +
+            '<div class="layui-form-item"><label class="layui-form-label">启用</label><div class="layui-input-block"><input type="checkbox" name="is_active" lay-skin="switch" lay-text="是|否" checked></div></div>' +
+            '</form>';
+        var saving = false;
+        LayuiUI.dialog({
+            type: 1,
+            title: row ? I18N.trSource('编辑黑名单') : I18N.trSource('新增黑名单'),
+            area: ['640px', 'auto'],
+            maxHeight: '80vh',
+            content: content,
+            btn: [t('common.save'), t('common.cancel')],
+            success: function(layero) {
+                form.val('blacklistForm', row || {id: '', name: '', pattern: '', description: '', is_active: true});
+                form.render(null, 'blacklistForm');
+            },
+            yes: function(index) {
+                if (saving) return;
+                var data = form.val('blacklistForm');
+                data.is_active = !!data.is_active;
+                if (!data.name || !data.pattern) {
+                    layer.msg(I18N.trSource('名称与匹配规则不能为空'), {icon: 2});
+                    return;
+                }
+                saving = true;
+                postApi('/admin/api/ops/command-blacklist/save/', data, function(res) {
+                    saving = false;
+                    layer.msg(res.msg || t('common.fail'), {icon: res.code === 200 ? 1 : 2});
+                    if (res.code === 200) { layer.close(index); reloadBlacklistTable(); }
+                }).catch(function() { saving = false; });
+            }
+        });
+    }
+    renderServerTable({
+        elem: '#blacklistTable', id: 'blacklistTable', where: blacklistWhere(),
+        cols: [[
+            {field: 'id', title: 'ID', width: 70, align: 'center'},
+            {field: 'name', title: I18N.trSource('名称'), minWidth: 150},
+            {field: 'pattern', title: I18N.trSource('匹配规则'), minWidth: 280},
+            {field: 'description', title: I18N.trSource('说明'), minWidth: 200, templet: function(d) {
+                return d.description ? escapeHtml(d.description) : '<span style="color:var(--text-muted);">-</span>';
+            }},
+            {field: 'is_active', title: I18N.trSource('启用'), width: 90, align: 'center', templet: function(d) {
+                return d.is_active
+                    ? '<span class="layui-badge layui-bg-green">' + t('common.enable') + '</span>'
+                    : '<span class="layui-badge layui-bg-gray">' + t('common.disable') + '</span>';
+            }},
+            {field: 'update_time', title: t('common.updateTime'), width: 180, align: 'center'},
+            {fixed: 'right', title: t('common.operation'), width: 150, align: 'center', templet: function(d) {
+                var actions = [];
+                if (LayuiUI.hasPerm('server:edit')) {
+                    actions.push({event: 'edit', label: t('common.edit'), className: 'layui-btn-normal'});
+                    actions.push({event: 'del', label: t('common.delete'), className: 'layui-btn-danger'});
+                }
+                return LayuiUI.rowActions(actions, d);
+            }}
+        ]],
+        url: '/admin/api/ops/command-blacklist/', page: LayuiUI.standardPage({limit: 20})
+    });
+    table.on('tool(blacklistTable)', function(obj) {
+        if (obj.event === 'edit') openBlacklistForm(obj.data);
+        if (obj.event === 'del') {
+            LayuiUI.confirmDelete(t('common.deleteConfirmObject', [obj.data.name]), function() {
+                deleteApi('/admin/api/ops/command-blacklist/' + obj.data.id + '/delete/', function(res) {
+                    layer.msg(res.msg || t('common.fail'), {icon: res.code === 200 ? 1 : 2});
+                    if (res.code === 200) reloadBlacklistTable();
+                });
+            });
+        }
+    });
+    $('#blacklistQuery').on('click', reloadBlacklistTable);
+    $('#blacklistReset').on('click', function() {
+        $('#blacklistKeyword').val('');
+        $('#blacklistStatus').val('');
+        reloadBlacklistTable();
+    });
+    $('#refreshBlacklistBtn').on('click', function() { table.reload('blacklistTable'); });
+    $('#addBlacklistBtn').on('click', function() { openBlacklistForm(null); });
+    $('#blacklistKeyword').on('keypress', function(event) { if (event.which === 13) reloadBlacklistTable(); });
+    $('#blacklistStatus').on('change', reloadBlacklistTable);
+
     function openSched(row){
         var saving=false;
         var formLayero=null;

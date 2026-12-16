@@ -126,25 +126,17 @@ def _check_subcommand_safety(base, parts):
 
 
 def check_command_safety(command):
-    """返回 None 表示安全，否则返回拦截原因（命令名 + 子命令/参数级校验）。"""
+    """按动态黑名单校验命令；未命中即允许执行。"""
+    from .command_policy import match_blacklist
+
     text = str(command or '')
-    for pattern in DANGEROUS_COMMAND_PATTERNS:
-        if re.search(pattern, text, re.IGNORECASE):
-            return _('该命令存在安全风险，已被拦截')
-    if not getattr(settings, 'LAYUIX_OPS_COMMAND_WHITELIST', True):
-        return None
-    if re.search(r'[;&|`$<>\n\r]', text):
-        return _('命令包含不允许的 Shell 语法')
+    if not text.strip():
+        return _('命令不能为空')
     try:
-        parts = shlex.split(text)
+        shlex.split(text)
     except ValueError:
         return _('命令格式无效')
-    if not parts:
-        return _('命令不能为空')
-    base = os.path.basename(parts[0]).lower()
-    if base not in _allowed_commands():
-        return _('命令不在允许列表中：%(command)s') % {'command': base}
-    return _check_subcommand_safety(base, parts)
+    return match_blacklist(text)
 
 
 def _redact_secrets(value):

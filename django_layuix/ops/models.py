@@ -360,3 +360,36 @@ class ScheduledCommand(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class CommandBlacklist(models.Model):
+    """全局命令黑名单：除命中的命令外，其他命令均允许执行。"""
+    name = models.CharField('名称', max_length=100, unique=True)
+    pattern = models.TextField('匹配规则', help_text='正则表达式，匹配命令原文时拦截')
+    description = models.TextField('说明', blank=True, default='')
+    is_active = models.BooleanField('启用', default=True)
+    create_time = models.DateTimeField('创建时间', auto_now_add=True)
+    update_time = models.DateTimeField('更新时间', auto_now=True)
+
+    class Meta:
+        db_table = 'ops_command_blacklist'
+        verbose_name = '命令黑名单'
+        verbose_name_plural = verbose_name
+        ordering = ['name']
+        indexes = [
+            models.Index(fields=['is_active'], name='idx_ops_blacklist_active'),
+        ]
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        from .command_policy import clear_blacklist_cache
+        clear_blacklist_cache()
+
+    def delete(self, *args, **kwargs):
+        result = super().delete(*args, **kwargs)
+        from .command_policy import clear_blacklist_cache
+        clear_blacklist_cache()
+        return result

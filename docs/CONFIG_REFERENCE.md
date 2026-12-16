@@ -2,7 +2,7 @@
 
 作者：影子（Yingzi）　版本：v1.6　日期：2026-12-11
 
-适用版本：django-layuix 3.1.191+
+适用版本：django-layuix 3.1.192+
 
 ## 1. 配置来源与优先级
 
@@ -96,8 +96,7 @@
 | `LAYUIX_OPS_STRICT_HOST_KEY_CHECKING` | `True` | 严格校验 SSH 主机密钥；设为 `False` 才允许首次自动信任 | `django_layuix\ops\models.py` |
 | `LAYUIX_OPS_KNOWN_HOSTS_FILE` | `''` | 额外 known_hosts 文件路径，为空时仅加载系统默认文件 | `django_layuix\ops\models.py` |
 | `LAYUIX_OPS_MONITOR_TIMEOUT_SECONDS` | `10` | 监控探测超时 | `django_layuix\ops\views.py` |
-| `LAYUIX_OPS_COMMAND_WHITELIST` | `True` | 启用命令白名单；关闭后退化为仅黑名单 | `django_layuix\ops\views.py` |
-| `LAYUIX_OPS_ALLOWED_COMMANDS` | `()` | 额外允许的命令名，逗号字符串或序列；与内置只读命令集合并 | `django_layuix\ops\views.py` |
+| `LAYUIX_OPS_BLACKLIST_CACHE_TTL` | `300` | 命令黑名单缓存秒数；Redis 配置后自动走 Redis，否则走内存缓存 | `django_layuix\ops\command_policy.py` |
 | `LAYUIX_OPS_IDEMPOTENCY_TTL` | `300` | 批量执行幂等结果缓存秒数（30–3600）；按 `request_id` / `X-Idempotency-Key` 复用结果，不再按 10 秒时间桶去重 | `django_layuix\ops\views.py` |
 | `LAYUIX_OPS_LOG_ALLOWED_DIRS` | `'/var/log,/var/logs,/data/logs,/opt/logs'` | 远程日志查看允许访问的目录白名单，逗号分隔字符串或序列；白名单外的路径与 `../` 穿越被拒绝，3.1.59 起默认移除 `/home` | `django_layuix\ops\server_views.py` |
 | `LAYUIX_OPS_SSH_OUTPUT_LIMIT` | `1048576` | SSH 命令输出总字节上限（钳制 1024–10485760），超出部分截断 | `django_layuix\ops\views.py` |

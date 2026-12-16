@@ -6,7 +6,7 @@
 # -----------------------------
 from django.urls import path
 
-from . import views
+from . import command_blacklist_views, views
 
 urlpatterns = [
     # 服务器 CRUD
@@ -32,6 +32,14 @@ urlpatterns = [
     path('batch-exec/', views.batch_exec, name='ops_batch_exec'),
     path('ssh-logs/', views.ssh_operation_log_list, name='ops_ssh_log_list'),
     path('ssh-logs/<int:pk>/', views.ssh_operation_log_detail, name='ops_ssh_log_detail'),
+
+    # 命令黑名单
+    path('command-blacklist/', command_blacklist_views.command_blacklist_list,
+         name='ops_command_blacklist_list'),
+    path('command-blacklist/save/', command_blacklist_views.command_blacklist_save,
+         name='ops_command_blacklist_save'),
+    path('command-blacklist/<int:pk>/delete/', command_blacklist_views.command_blacklist_delete,
+         name='ops_command_blacklist_delete'),
 
     # SSH 凭据管理
     path('credentials/', views.credential_list, name='ops_credential_list'),

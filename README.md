@@ -311,7 +311,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.191',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.192',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -428,7 +428,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.191） |
+| `system_version` | 版本号 | 包版本（当前 3.1.192） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -1015,8 +1015,7 @@ LAYUIX_OPS_BATCH_MAX_WORKERS = 10      # 批量执行并发数（硬上限 50）
 LAYUIX_OPS_SSH_TIMEOUT_SECONDS = 30    # 命令执行默认超时
 LAYUIX_OPS_SSH_CONNECT_TIMEOUT_SECONDS = 10
 LAYUIX_OPS_MONITOR_TIMEOUT_SECONDS = 10
-LAYUIX_OPS_COMMAND_WHITELIST = True    # 命令白名单（关闭后退化为仅黑名单）
-LAYUIX_OPS_ALLOWED_COMMANDS = ()       # 额外允许的命令名，逗号字符串或序列
+LAYUIX_OPS_BLACKLIST_CACHE_TTL = 300  # 命令黑名单缓存秒数；Redis 配置后自动走 Redis
 LAYUIX_OPS_IDEMPOTENCY_TTL = 300       # 批量执行幂等结果缓存秒数（30-3600）
 LAYUIX_OPS_LOG_ALLOWED_DIRS = '/var/log,/var/logs,/data/logs,/opt/logs'  # 日志查看目录白名单（默认不含 /home）
 LAYUIX_OPS_SSH_OUTPUT_LIMIT = 1048576  # SSH 输出总字节上限（钳制 1024-10485760）
