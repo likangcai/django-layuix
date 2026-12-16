@@ -15653,3 +15653,17 @@ class FinalReviewRegressionTests(TestCase):
         self.assertIn('/detail/', server)
         self.assertIn("I18N.trSource('复用凭据')", server)
         self.assertNotIn("layero.find('[name=\"private_key\"]').val(editData.private_key || '')", server)
+
+
+class MessageLayoutTests(SimpleTestCase):
+    """消息推送页左右分栏比例。"""
+
+    def test_message_layout_uses_one_third_and_two_thirds(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/static/layui/pages/message.html'
+                  ).read_text(encoding='utf-8-sig')
+        self.assertIn(
+            'grid-template-columns: minmax(0, 1fr) minmax(0, 2fr)', source
+        )
+        self.assertNotIn('flex: 0 0 320px', source)
+        self.assertIn('grid-template-columns: minmax(0, 1fr);', source)
