@@ -188,6 +188,20 @@ def _allowed_commands():
     return commands
 
 
+# ---- 交互式终端显示文本清洗 ----
+_TERMINAL_ANSI_RE = re.compile(
+    r'\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[()][A-Z0-9]|[=>])'
+)
+_TERMINAL_CONTROL_RE = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]')
+
+
+def sanitize_terminal_text(value):
+    """移除终端转义序列与不可打印控制字符，避免审计记录出现乱码/方块。"""
+    text = _TERMINAL_ANSI_RE.sub('', str(value or ''))
+    text = _TERMINAL_CONTROL_RE.sub('', text)
+    return text.replace('\r\n', '\n').replace('\r', '\n')
+
+
 # ---- 交互式终端 transcript 掩码 ----
 _SECRET_NAME = r'(?:password|passwd|passphrase|口令|密码|secret|token)'
 _TERMINAL_SECRET_PROMPT_RE = re.compile(

@@ -15817,3 +15817,29 @@ class ServerDetailCredentialNameTests(TestCase):
         source = (root / 'django_layuix/static/layui/pages/server.html'
                   ).read_text(encoding='utf-8-sig')
         self.assertIn("d.credential_name || (d.credential_id ?", source)
+
+
+class TerminalAuditEncodingTests(SimpleTestCase):
+    """终端审计解码与显示文本清洗。"""
+
+    def test_sanitize_terminal_text_removes_ansi_and_control_chars(self):
+        from django_layuix.ops.security import sanitize_terminal_text
+
+        raw = '\x1b(B\x1b[mti\x7fop\r\nls\x00'
+        self.assertEqual(sanitize_terminal_text(raw), 'tiop\nls')
+
+    def test_split_utf8_is_decoded_incrementally(self):
+        from django_layuix.ops.consumers import SshTerminalConsumer
+
+        consumer = SshTerminalConsumer()
+        consumer._ensure_state()
+        consumer._append_audit_output('中'.encode('utf-8')[:2])
+        consumer._append_audit_output('中'.encode('utf-8')[2:])
+        self.assertEqual(consumer._audit_output_text, '中')
+
+    def test_consumer_uses_incremental_decoders(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/ops/consumers.py'
+                  ).read_text(encoding='utf-8-sig')
+        self.assertIn("codecs.getincrementaldecoder('utf-8')('replace')", source)
+        self.assertIn('sanitize_terminal_text', source)
