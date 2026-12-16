@@ -15766,3 +15766,54 @@ class MenuIconPreviewTests(SimpleTestCase):
         self.assertIn(".attr('title', val)", menu)
         self.assertIn(".attr('title', icon)", menu)
         self.assertIn('.ui-icon-preview i { display: block; line-height: 1; }', css)
+
+
+class OAuth2FormTests(SimpleTestCase):
+    """OAuth2 客户端表单样式与字段契约。"""
+
+    def test_public_client_uses_radio_group(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/static/layui/pages/oauth2-settings.html'
+                  ).read_text(encoding='utf-8-sig')
+        self.assertIn('oauth2-field--choice', source)
+        self.assertIn('name="is_public" value="1"', source)
+        self.assertIn('name="is_public" value="0"', source)
+        self.assertNotIn('id="oauth2ClientPublic"', source)
+        self.assertNotIn('var publicInput =', source)
+        self.assertIn("form.querySelector('input[name=\"is_public\"]:checked')", source)
+
+
+class ServerDetailCredentialNameTests(TestCase):
+    """服务器详情与查看弹窗应展示凭据名称而非编号。"""
+
+    def test_detail_returns_credential_name(self):
+        from cryptography.fernet import Fernet
+
+        from django.contrib.auth import get_user_model
+
+        from django_layuix.ops.models import Credential, Server
+
+        with override_settings(LAYUIX_OPS_FERNET_KEY=Fernet.generate_key().decode()):
+            credential = Credential.objects.create(
+                name='生产部署密钥', code='view-credential-name', cred_type='key',
+                private_key='private-key',
+            )
+            server = Server.objects.create(
+                name='查看服务器', host='127.0.0.131', username='root',
+                credential=credential,
+            )
+            admin = get_user_model().objects.create_superuser(
+                username='server-view-admin', email='', password='pass12345'
+            )
+            force_login_with_token(self.client, admin)
+            response = self.client.get(
+                '/admin/api/ops/servers/%s/detail/' % server.pk
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()['data']['credential_name'], credential.name)
+
+    def test_view_dialog_prefers_credential_name(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/static/layui/pages/server.html'
+                  ).read_text(encoding='utf-8-sig')
+        self.assertIn("d.credential_name || (d.credential_id ?", source)

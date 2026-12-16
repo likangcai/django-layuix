@@ -222,7 +222,9 @@ def server_detail(request, pk):
     """获取服务器详情；绝不返回凭据字段。"""
     from .models import Server
     try:
-        server = apply_scope_filter(Server.objects.all(), request.user).filter(pk=pk).first()
+        server = apply_scope_filter(
+            Server.objects.select_related('credential'), request.user
+        ).filter(pk=pk).first()
     except (ValueError, TypeError):
         server = None
     if not server:
@@ -235,6 +237,7 @@ def server_detail(request, pk):
         'port': server.port,
         'username': server.username,
         'credential_id': server.credential_id,
+        'credential_name': server.credential.name if server.credential else '',
         'auth_type': server.auth_type,
         # 凭据永不回显；只告知是否已设置，避免私钥/密码经 API 泄漏
         'password_set': bool(server.password),

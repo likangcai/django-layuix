@@ -6,9 +6,9 @@
     <title>运维工作台 - 后台管理</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.204">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.204">
-    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.204">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.206">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.206">
+    <link rel="stylesheet" href="/static/layui/css/data-admin.css?v=3.1.206">
     <script>
         function syncParentTheme() {
             var themeMode = 'light';
@@ -440,8 +440,8 @@
 </script>
 
 <script src="/static/layui/lib/layui.js"></script>
-<script src="/static/layui/js/common.js?v=3.1.204"></script>
-<script src="/static/layui/js/i18n.js?v=3.1.204"></script>
+<script src="/static/layui/js/common.js?v=3.1.206"></script>
+<script src="/static/layui/js/i18n.js?v=3.1.206"></script>
 <script>
 inheritTheme();
 
@@ -1388,7 +1388,7 @@ layui.use(['table', 'form', 'layer', 'element'], function(){
                         {label: t('server.port'), value: d.port},
                         {label: t('server.username'), value: d.username},
                         {label: t('server.authType'), value: d.auth_type === 'key' ? t('server.auth.key') : t('server.auth.password')},
-                        {label: I18N.trSource('复用凭据'), value: d.credential_id ? ('#' + d.credential_id) : '-'},
+                        {label: I18N.trSource('复用凭据'), value: d.credential_name || (d.credential_id ? ('#' + d.credential_id) : '-')},
                         {label: I18N.trSource('认证材料'), value: material},
                         {label: t('common.status'), value: d.is_active ? t('common.enable') : t('common.disable')},
                         {label: '数据范围节点', value: d.scope_node || '-'},

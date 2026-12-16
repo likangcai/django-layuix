@@ -7,11 +7,11 @@
     <title data-i18n="oauth2Settings.title"></title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.204">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.204">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.206">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.206">
     <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=3.1.204"></script>
-    <script src="/static/layui/js/i18n.js?v=3.1.204"></script>
+    <script src="/static/layui/js/common.js?v=3.1.206"></script>
+    <script src="/static/layui/js/i18n.js?v=3.1.206"></script>
     <style>
         body { margin: 0; background: var(--bg-primary); color: var(--text-primary); font-size: 0.875rem; line-height: 1.6; }
         .oauth2-page { padding: var(--space-6); }
@@ -29,6 +29,8 @@
         .oauth2-field--switch { display: flex; align-items: center; gap: var(--space-2); }
         .oauth2-field--switch label { flex: 0 0 auto; }
         .oauth2-field--switch .oauth2-switch { flex: 0 0 auto; margin-left: 0; }
+        .oauth2-field--choice { display: grid; gap: var(--space-2); }
+        .oauth2-radio-group { display: flex; align-items: center; gap: var(--space-5); min-height: var(--control-height); }
         .oauth2-field label { font-size: 0.8125rem; font-weight: 600; color: var(--text-primary); }
         .oauth2-field input:not([type="checkbox"]), .oauth2-field textarea, .oauth2-field select { width: 100%; box-sizing: border-box; padding: 8px 10px; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-primary); font: inherit; }
         .oauth2-field textarea { min-height: 96px; resize: vertical; }
@@ -115,9 +117,12 @@
                         <label for="oauth2ClientName">{{ t('oauth2Settings.nameLabel') }}</label>
                         <input type="text" id="oauth2ClientName" name="name" maxlength="150" autocomplete="off" placeholder="{{ t('oauth2Settings.namePlaceholder') }}" aria-describedby="oauth2FormError">
                     </div>
-                    <div class="oauth2-field oauth2-field--switch">
-                        <label for="oauth2ClientPublic">{{ t('oauth2Settings.publicClientLabel') }}</label>
-                        <div class="oauth2-switch"><input type="checkbox" id="oauth2ClientPublic" name="is_public" lay-skin="switch" lay-text="{{ t('common.yes') }}|{{ t('common.no') }}" data-hint="{{ t('oauth2Settings.publicClientLabel') }}"></div>
+                    <div class="oauth2-field oauth2-field--full oauth2-field--choice" role="radiogroup" aria-labelledby="oauth2PublicLabel">
+                        <label id="oauth2PublicLabel">{{ t('oauth2Settings.publicClientLabel') }}</label>
+                        <div class="oauth2-radio-group">
+                            <input type="radio" id="oauth2ClientPublicYes" name="is_public" value="1" title="{{ t('common.yes') }}">
+                            <input type="radio" id="oauth2ClientPublicNo" name="is_public" value="0" title="{{ t('common.no') }}" checked>
+                        </div>
                     </div>
                     <div class="oauth2-field">
                         <label for="oauth2ClientSecret">{{ t('oauth2Settings.secretLabel') }}</label>
@@ -230,7 +235,7 @@ layui.use(['layer', 'form'], function() {
     var clientIdInput = document.getElementById('oauth2ClientId');
     var nameInput = document.getElementById('oauth2ClientName');
     var secretInput = document.getElementById('oauth2ClientSecret');
-    var publicInput = document.getElementById('oauth2ClientPublic');
+    var publicInputs = form.querySelectorAll('input[name="is_public"]');
     var redirectInput = document.getElementById('oauth2RedirectUris');
     var grantInput = document.getElementById('oauth2GrantTypes');
     var scopeInput = document.getElementById('oauth2Scopes');
@@ -481,6 +486,7 @@ layui.use(['layer', 'form'], function() {
     }
 
     function syncSwitches() {
+        layui.form.render('radio');
         layui.form.render('checkbox');
         if (window.LayuiUI && LayuiUI.syncSwitchHints) LayuiUI.syncSwitchHints(document);
     }
@@ -501,6 +507,9 @@ layui.use(['layer', 'form'], function() {
         formTitle.textContent = t('oauth2Settings.newClientTitle');
         submitLabel.textContent = t('oauth2Settings.createButton');
         secretHint.textContent = t('oauth2Settings.secretCreateHint');
+        Array.prototype.forEach.call(publicInputs, function(input) {
+            input.checked = input.value === '0';
+        });
         clientIdInput.readOnly = false;
         clearFormError();
         syncSwitches();
@@ -510,7 +519,9 @@ layui.use(['layer', 'form'], function() {
         editingClientId = row.client_id;
         clientIdInput.value = row.client_id;
         nameInput.value = row.name || '';
-        publicInput.checked = isTrue(row.is_public);
+        Array.prototype.forEach.call(publicInputs, function(input) {
+            input.checked = (input.value === '1') === isTrue(row.is_public);
+        });
         secretInput.value = '';
         redirectInput.value = Array.isArray(row.redirect_uris) ? row.redirect_uris.join('\n') : '';
         grantInput.value = Array.isArray(row.grant_types) ? row.grant_types.join('\n') : '';
@@ -621,7 +632,8 @@ layui.use(['layer', 'form'], function() {
         var clientId = clientIdInput.value.trim();
         var name = nameInput.value.trim();
         var secret = secretInput.value;
-        var isPublic = publicInput.checked;
+        var publicChecked = form.querySelector('input[name="is_public"]:checked');
+        var isPublic = !!publicChecked && publicChecked.value === '1';
         if (!clientId) {
             showFormError(t('oauth2Settings.requiredClientId'));
             return;
