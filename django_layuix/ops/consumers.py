@@ -42,6 +42,27 @@ DEFAULT_MAX_SECONDS = 3600
 MIN_MAX_SECONDS = 60
 MAX_CONNECTION_SECONDS = 86400
 
+# WebSocket 关闭码只允许 1000 或 3000-4999，1011 会导致 Daphne 抛异常。
+WS_CLOSE_SSH_FAILED = 4001
+WS_CLOSE_SHELL_FAILED = 4002
+WS_CLOSE_TIMEOUT = 4003
+
+
+def describe_ssh_error(exc):
+    """把 Paramiko/网络异常转换为可诊断但不泄露凭据的中文提示。"""
+    name = type(exc).__name__ if exc else ''
+    text = str(exc or '')
+    lower = text.lower()
+    if name == 'AuthenticationException' or 'authentication' in lower:
+        return 'SSH 认证失败，请检查用户名与凭据配置'
+    if 'banner' in lower or 'connectionreset' in lower or '10054' in lower:
+        return 'SSH 服务未响应或主动断开连接，请检查主机端口与网络策略'
+    if 'timeout' in lower or 'timed out' in lower or name in ('TimeoutError', 'socket.timeout'):
+        return 'SSH 连接超时，请稍后重试或检查网络'
+    if name == 'NoValidConnectionsError' or 'no valid connections' in lower:
+        return '无法连接到服务器，请检查主机地址与端口'
+    return 'SSH 连接失败：%s' % ((text or name)[:180])
+
 
 def has_permission(user, permission_code, request=None):
     """调用时才导入实现，便于按部署版本替换权限实现。"""
@@ -232,13 +253,15 @@ class SshTerminalConsumer(AsyncWebsocketConsumer):
             channel = await sync_to_async(
                 self._open_shell, thread_sensitive=False
             )(client, self._cols, self._rows)
-        except Exception:
+        except Exception as exc:
+            logger.warning('SSH terminal connect failed: %s', exc, exc_info=True)
             if client is not None:
                 await sync_to_async(_close_resources, thread_sensitive=False)(client, None)
+            message = describe_ssh_error(exc)
             self._success = False
-            self._status_message = 'ssh connect failed'
-            await self._send_status('error', 'ssh connect failed')
-            await self.close(code=1011)
+            self._status_message = message
+            await self._send_status('error', message)
+            await self.close(code=WS_CLOSE_SSH_FAILED)
             return False
 
         self._client = client
@@ -362,7 +385,7 @@ class SshTerminalConsumer(AsyncWebsocketConsumer):
                 )(raw)
             except Exception:
                 self._success = False
-                await self._finish('error', 'shell write failed', success=False, code=1011)
+                await self._finish('error', 'shell write failed', success=False, code=WS_CLOSE_SHELL_FAILED)
             return
 
         if message_type == 'resize':
@@ -399,7 +422,7 @@ class SshTerminalConsumer(AsyncWebsocketConsumer):
             return
         if not self._closed:
             self._success = False
-            await self._finish('error', 'session timeout', success=False, code=1000)
+            await self._finish('error', 'session timeout', success=False, code=WS_CLOSE_TIMEOUT)
 
     async def _send_status(self, status, message=''):
         if self._closed:

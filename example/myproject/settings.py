@@ -41,8 +41,30 @@ if django_layuix_src not in sys.path:
 
 import django_layuix
 
-# 示例工程未设置 DJANGO_SECRET_KEY 时生成进程内临时密钥；生产环境必须显式设置。
-SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY') or secrets.token_urlsafe(32)
+def _example_secret_key():
+    """示例工程使用持久密钥，避免重启后 JWT/Django session 全部失效。"""
+    configured = os.environ.get('DJANGO_SECRET_KEY', '').strip()
+    if configured:
+        return configured
+    key_file = BASE_DIR / '.django_secret_key'
+    try:
+        if key_file.is_file():
+            saved = key_file.read_text(encoding='utf-8').strip()
+            if saved:
+                return saved
+        key = secrets.token_urlsafe(48)
+        key_file.write_text(key, encoding='utf-8')
+        try:
+            key_file.chmod(0o600)
+        except OSError:
+            pass
+        return key
+    except OSError:
+        # 只读环境下退化为进程内密钥；重启仍需重新登录。
+        return secrets.token_urlsafe(48)
+
+
+SECRET_KEY = _example_secret_key()
 
 DEBUG = os.environ.get('DJANGO_DEBUG', '0') == '1'
 

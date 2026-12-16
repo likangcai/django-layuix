@@ -84,6 +84,8 @@ dist
 django_layuix.egg-info
 db.sqlite3
 .env
+.django_secret_key
+example/.django_secret_key
 example/media/
 example/staticfiles/
 *.pem

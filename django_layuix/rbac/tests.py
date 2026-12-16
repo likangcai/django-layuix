@@ -15405,6 +15405,17 @@ class TerminalAuditEncodingTests(SimpleTestCase):
         self.assertIn('errorEl.style.top', terminal_page)
         self.assertIn('terminalResizeObserver.observe', terminal_page)
         self.assertIn('term.scrollToBottom', terminal_page)
+        self.assertNotIn('code=1011', source)
+        self.assertIn('WS_CLOSE_SSH_FAILED = 4001', source)
+
+    def test_ssh_error_messages_are_actionable(self):
+        from django_layuix.ops.consumers import describe_ssh_error
+
+        self.assertIn('主动断开', describe_ssh_error(
+            Exception('Error reading SSH protocol banner[WinError 10054]')
+        ))
+        self.assertIn('认证失败', describe_ssh_error(Exception('Authentication failed')))
+        self.assertIn('连接超时', describe_ssh_error(Exception('timed out')))
 
 
 class BatchTaskRemovalTests(SimpleTestCase):
@@ -15426,3 +15437,17 @@ class BatchTaskRemovalTests(SimpleTestCase):
         self.assertNotIn('/static/layui/pages/batch-task.html', menu_source)
         self.assertFalse((ops / 'static' / 'layui' / 'pages'
                           / 'batch-task.html').exists())
+
+
+class ExampleSecretKeyTests(SimpleTestCase):
+    """示例工程密钥必须跨进程持久，否则重启会强制重新登录。"""
+
+    def test_example_secret_key_is_persistent(self):
+        root = Path(__file__).resolve().parents[2]
+        settings = (root / 'example' / 'myproject' / 'settings.py'
+                    ).read_text(encoding='utf-8-sig')
+        gitignore = (root / '.gitignore').read_text(encoding='utf-8-sig')
+        self.assertIn('def _example_secret_key()', settings)
+        self.assertIn("BASE_DIR / '.django_secret_key'", settings)
+        self.assertNotIn("or secrets.token_urlsafe(32)", settings)
+        self.assertIn('example/.django_secret_key', gitignore)

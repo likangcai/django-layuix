@@ -2,7 +2,7 @@
 
 作者：影子（Yingzi）　版本：v1.6　日期：2026-12-11
 
-适用版本：django-layuix 3.1.210+
+适用版本：django-layuix 3.1.212+
 
 ## 1. 配置来源与优先级
 
@@ -194,7 +194,7 @@ SSH 知名端口 `22`、Fernet 密文前缀、RSA `e=65537`/`2048` 位、HTTP �
 | `LAYUIX_OPS_FERNET_KEY` | 凭据加密主密钥（加密） | `django_layuix\ops\crypto.py`；模板 `settings_ops.py` / `settings_all.py` |
 | `LAYUIX_OPS_FERNET_OLD_KEYS` | 历史密钥（仅解密，用于轮换） | `django_layuix\ops\crypto.py`；模板 `settings_ops.py` / `settings_all.py` |
 
-`example/.env.example` 已列出 `DJANGO_SECRET_KEY` / `DJANGO_DEBUG` / `DJANGO_ALLOWED_HOSTS` / `LAYUIX_ALLOW_LEGACY_TOKEN`；示例工程未设置 `DJANGO_SECRET_KEY` 时只生成进程内临时密钥，不能用于生产。
+`example/.env.example` 已列出 `DJANGO_SECRET_KEY` / `DJANGO_DEBUG` / `DJANGO_ALLOWED_HOSTS` / `LAYUIX_ALLOW_LEGACY_TOKEN`。示例工程未设置环境变量时会在 `example/.django_secret_key` 生成并复用持久密钥（该文件已 gitignore），避免重启后 JWT/Django session 失效；生产环境必须通过环境变量提供固定密钥。
 
 `LAYUIX_OPS_FERNET_KEY` 为主密钥（加密），`LAYUIX_OPS_FERNET_OLD_KEYS` 为历史密钥（仅解密）。两者优先读 settings 同名配置，未配置时回退环境变量；settings 中 `OLD_KEYS` 可用列表/元组，环境变量用逗号分隔。密钥不落数据库，数据库只保存 `gAAAAA` 开头的密文；详见 `OPS_AI_INTEGRATION.md`。
 

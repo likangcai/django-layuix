@@ -12,7 +12,7 @@
 
 ```bash
 python scripts/verify_package.py
-python scripts/verify_package.py --tag v3.1.210
+python scripts/verify_package.py --tag v3.1.212
 ```
 
 - `verify_package.py` 优先使用 `uv build`，未安装 `uv` 时回退到 `python -m build`；构建产物写入 `dist/`。
