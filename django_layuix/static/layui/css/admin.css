@@ -3571,7 +3571,7 @@ textarea:not(.control-exempt):not([data-control-exempt]) {
 .ops-multi-select.is-open .ops-multi-select__control {
     border-color: var(--primary-color); box-shadow: var(--control-focus-ring);
 }
-.ops-multi-select__tags { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.ops-multi-select__tags { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
 .ops-multi-select__tag {
     display: inline-flex; align-items: center; gap: 4px;
     max-width: 100%; padding: 2px 8px; border-radius: var(--radius-sm, 3px);
@@ -3579,7 +3579,11 @@ textarea:not(.control-exempt):not([data-control-exempt]) {
 }
 .ops-multi-select__tag-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ops-multi-select__tag-remove { cursor: pointer; font-size: 13px; line-height: 1; }
-.ops-multi-select__placeholder { color: var(--text-muted); font-size: var(--control-font-size); }
+.ops-multi-select__placeholder {
+    flex: 1 1 auto; text-align: left;
+    color: var(--text-muted); font-size: var(--control-font-size);
+}
+.ops-multi-select__control > .layui-edge { flex: 0 0 auto; margin-left: auto; }
 .ops-multi-select__menu {
     display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: var(--z-dropdown, 60);
     max-height: 220px; margin: 4px 0 0; padding: 4px; overflow: auto;

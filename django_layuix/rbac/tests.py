@@ -15273,6 +15273,31 @@ class OpsConsistencyReviewTests(SimpleTestCase):
             common,
         )
 
+    def test_tag_multi_select_placeholder_aligns_left(self):
+        root = Path(__file__).resolve().parents[2]
+        css = (root / 'django_layuix' / 'static' / 'layui' / 'css'
+               / 'admin.css').read_text(encoding='utf-8-sig')
+        self.assertIn('.ops-multi-select__tags { display: flex; flex: 0 1 auto;', css)
+        self.assertIn('flex: 1 1 auto; text-align: left;', css)
+        self.assertIn('.ops-multi-select__control > .layui-edge { flex: 0 0 auto; margin-left: auto; }', css)
+
+    def test_batch_form_has_spacing_from_result_table(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                  / 'server.html').read_text(encoding='utf-8-sig')
+        self.assertIn(
+            '.ops-batch-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }',
+            source,
+        )
+
+    def test_capability_filters_have_no_fixed_gaps(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                  / 'ai-capabilities.html').read_text(encoding='utf-8-sig')
+        self.assertIn('.cap-filter { position: relative; display: flex; align-items: center; flex: 0 0 auto; min-width: 0; }', source)
+        self.assertIn('.cap-filter__actions { display: flex; gap: 8px; margin-left: auto; }', source)
+        self.assertIn('id="filter-mcp"', source)
+
     def test_batch_result_panel_has_no_duplicate_empty_hint(self):
         root = Path(__file__).resolve().parents[2]
         server = (root / 'django_layuix' / 'static' / 'layui' / 'pages'

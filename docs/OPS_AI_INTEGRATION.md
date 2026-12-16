@@ -1,6 +1,6 @@
 # 运维监控与 AI 能力集成指南
 
-作者：影子（Yingzi）　版本：v3.1.185　日期：2026-12-16
+作者：影子（Yingzi）　版本：v3.1.186　日期：2026-12-16
 
 ## 1. 结论（TL;DR）
 
@@ -265,7 +265,7 @@ python -m arq myproject.arq_worker.WorkerSettings
 - 服务器列表、详情、测试连接、日志查看与单机执行等查询统一经 `apply_scope_filter(queryset, request.user)` 过滤，字段解析优先级为 `LAYUIX_SCOPE_FIELDS` 注册表、再回退模型 `SCOPE_FIELD`：超级管理员、以及未配置任何生效角色 `scope_node` 的用户看到全量；配置了的普通用户只能看到自己角色节点及其按 `scope_depth` 展开的后代节点；角色节点全部失效时返回空结果，不会退回全量；
 - 存量服务器的 `scope_node` 为空，过滤不生效，行为与旧版本一致；需要按地域/团队隔离 SSH 目标机时，再为服务器和角色填写相同编码的节点。
 - 3.1.176 起 `ops.Credential` 同样声明 `SCOPE_FIELD = 'scope_node'`；凭据必须与服务器的认证类型和范围匹配后才能绑定，避免跨范围隐式复用。
-- 3.1.185 起 `ops.SshOperationLog` 新增 `scope_node` 快照，`ops.0010` 迁移回填存量日志；服务器删除后，受限用户仍可按原范围查看保留的审计记录。
+- 3.1.186 起 `ops.SshOperationLog` 新增 `scope_node` 快照，`ops.0010` 迁移回填存量日志；服务器删除后，受限用户仍可按原范围查看保留的审计记录。
 
 ## 11. 后台内终端（3.1.52+）
 
