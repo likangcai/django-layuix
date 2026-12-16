@@ -44,7 +44,7 @@ Dashboard 在主题-only 下自动降级：通过父窗口 `LAYUI_CONFIG.theme_o
 | 插件 | `PluginRegistry`、`PluginConfig`、`/plugins/*` | 注册、热加载、依赖声明 |
 | 多租户 | `Tenant`、`TenantMembership`、`/tenants/*` | 租户上下文与切换 |
 | 组织人事 | `Department`、`Position`、`JobLevel`、`PositionChangeRequest` | 部门/岗位/职级/调岗审批 |
-| 基础数据 | `Dictionary`、`Region`、`MemberLevel`、`BatchTask` | 字典、地区、会员等级、批量任务 |
+| 基础数据 | `Dictionary`、`Region`、`MemberLevel` | 字典、地区、会员等级 |
 | OAuth2/OIDC | `OAuth2Client`、`OAuth2Token`、`/oauth2/*`、`/oidc/*` | 授权码、设备码、JWKS、RS256 |
 | 消息推送 | `MessageChannel`、`MessageTemplate`、`MessageSendLog` | 邮件/企微/钉钉/飞书/Webhook/API |
 

@@ -30,5 +30,4 @@ MENU_VIEW_PERMISSIONS = {
     'OIDC 管理': 'oidc:manage',
     'OAuth2 管理': 'oauth2:manage',
     '租户管理': 'tenant:manage',
-    '批量任务': 'batch:view',
 }

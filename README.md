@@ -32,7 +32,6 @@
 - 🧩 插件完整热插拔（运行时安装/加载/重载/卸载 Python 模块、动态 URL 与菜单权限；模型/APP 变更分阶段生效）
 - 🧪 ABAC 高级调试（策略模拟、命中日志、内置模板）
 - 🔄 SPA 动态路由 API（按当前用户菜单生成 Vue Router 路由）
-- 📊 批量任务进度反馈（任务创建/更新/查询 API + 前端进度条 + 批量任务管理页面）
 - 🔧 极简配置，开箱即用
 
 ---
@@ -311,7 +310,7 @@ python manage.py runserver
 LAYUI_CONFIG = {
     # 系统信息
     'system_name': 'Django Layuix Admin',
-    'system_version': '3.1.207',        # 系统版本号（显示在侧边栏）
+    'system_version': '3.1.209',        # 系统版本号（显示在侧边栏）
     'system_description': '',          # 系统描述（显示在登录页）
 
     # Logo
@@ -428,7 +427,7 @@ value: '[{"name":"仪表盘","icon":"layui-icon-home","url":"/static/layui/pages
 | 配置键 | 说明 | 默认值 |
 |--------|------|--------|
 | `system_name` | 系统名称（标题栏 + 侧边栏） | Django Layuix Admin |
-| `system_version` | 版本号 | 包版本（当前 3.1.207） |
+| `system_version` | 版本号 | 包版本（当前 3.1.209） |
 | `system_description` | 系统描述 | （空） |
 | `logo_icon` | 侧边栏 Logo 图标类名 | layui-icon-code-circle |
 | `logo_url` | 侧边栏 Logo 图片 URL | （空） |
@@ -1658,7 +1657,7 @@ python -m pip install -e ".[all,dev,test]"
 - [数据管理模块指南](docs/DATA_MANAGEMENT_GUIDE.md) - 字典、地区、会员等级等通用数据模块
 - [数据字典指南](docs/DATA_DICTIONARY_GUIDE.md) - 数据字典字段口径与使用约定
 - [消息推送管理指南](docs/MESSAGE_PUSH_GUIDE.md) - 企微/钉钉/飞书/邮箱/Webhook/API 渠道配置与发送记录
-- [异步任务集成示例](docs/ASYNC_TASK_EXAMPLES.md) - Celery/django-Q 集成与批量任务进度反馈
+- [异步任务集成示例](docs/ASYNC_TASK_EXAMPLES.md) - Celery/django-Q 集成与进度反馈组件
 - [SPA 动态路由生成示例](docs/SPA_ROUTE_GENERATION.md) - Vue Router 从菜单数据生成动态路由
 - [官方插件模板仓库约定](docs/PLUGIN_TEMPLATE_REPOSITORY.md) - 插件目录结构、manifest 与 i18n 注册
 - [菜单扩展指南](docs/MENU_EXTENSION_GUIDE.md) - 如何添加自定义应用菜单
@@ -1678,7 +1677,7 @@ python -m pip install -e ".[all,dev,test]"
 ### 高级特性
 - [多租户隔离指南](docs/MULTI_TENANT_GUIDE.md) - 租户模型、上下文与隔离边界
 - [OAuth2 / OIDC 服务端指南](docs/OAUTH2_GUIDE.md) - 授权流程、PKCE、discovery/JWKS 与 id_token
-- [django-Q 集成指南](docs/DJANGO_Q_INTEGRATION.md) - django-Q 任务与批量任务进度看板
+- [django-Q 集成指南](docs/DJANGO_Q_INTEGRATION.md) - django-Q 任务与监控页集成
 - [Channels 权限指南](docs/CHANNELS_PERMISSION_GUIDE.md) - WebSocket 握手鉴权与权限复核
 - [多主题系统使用指南](docs/THEME_SYSTEM_GUIDE.md) - 浅色/深色/高对比度三套主题切换与定制
 - [前台菜单可见性控制指南](docs/FRONTEND_MENU_GUIDE.md) - frontend_visible 前后台菜单独立控制

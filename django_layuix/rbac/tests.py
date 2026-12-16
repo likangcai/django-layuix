@@ -3813,20 +3813,6 @@ class RuntimeGovernanceTests(TestCase):
         user.refresh_from_db()
         self.assertEqual(user.position_start_date, date(2026, 12, 1))
 
-    def test_batch_task_update_validates_payload(self):
-        url = '/admin/api/rbac/batch-tasks/update/'
-        invalid_payloads = [
-            {'task_key': '<img src=x onerror=alert(1)>', 'name': 'x'},
-            {'task_key': 'valid', 'name': 'x', 'status': 'unknown'},
-            {'task_key': 'valid', 'name': 'x', 'total': 'not-a-number'},
-            {'task_key': 'valid', 'name': 'x', 'total': 10, 'percent': 120},
-            {'task_key': 'valid', 'name': 'x', 'total': 1, 'completed': 2},
-        ]
-        for payload in invalid_payloads:
-            with self.subTest(payload=payload):
-                response = self.client.post(url, payload, content_type='application/json')
-                self.assertEqual(response.status_code, 400)
-
     def test_region_list_supports_server_side_exclusion(self):
         from .models import Region
         keep = Region.objects.create(name='保留省', code='110000', level=1)
@@ -3841,85 +3827,6 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn(keep.pk, ids)
         self.assertNotIn(excluded.pk, ids)
         self.assertNotIn(child.pk, ids)
-
-    @override_settings(LAYUIX_ENABLE_MULTI_TENANT=True)
-    def test_batch_tasks_are_tenant_isolated(self):
-        from .models import BatchTask, Tenant, TenantMembership
-        tenant_a = Tenant.objects.create(name='租户A', code='tenant-a')
-        tenant_b = Tenant.objects.create(name='租户B', code='tenant-b')
-        TenantMembership.objects.create(
-            tenant=tenant_a, user=self.admin, is_default=True, status=True,
-        )
-        TenantMembership.objects.create(
-            tenant=tenant_b, user=self.admin, status=True,
-        )
-        session = self.client.session
-        session['layuix_active_tenant_id'] = tenant_a.pk
-        session.save()
-
-        created = self.client.post('/admin/api/rbac/batch-tasks/update/', {
-            'task_key': 'shared-key', 'name': 'A任务', 'status': 'running',
-            'total': 10, 'completed': 1,
-        }, content_type='application/json')
-        self.assertEqual(created.status_code, 200)
-        self.assertEqual(BatchTask.objects.count(), 1)
-        self.assertEqual(BatchTask.objects.first().tenant_id, tenant_a.pk)
-        self.assertEqual(
-            BatchTask.objects.get(tenant_id=tenant_a.pk).tenant_key, 't:%s' % tenant_a.pk,
-        )
-
-        listed = self.client.get('/admin/api/rbac/batch-tasks/').json()['data']['list']
-        self.assertEqual(len(listed), 1)
-        self.assertEqual(listed[0]['name'], 'A任务')
-
-        session = self.client.session
-        session['layuix_active_tenant_id'] = tenant_b.pk
-        session.save()
-        listed = self.client.get('/admin/api/rbac/batch-tasks/').json()['data']['list']
-        self.assertEqual(listed, [])
-
-        created_b = self.client.post('/admin/api/rbac/batch-tasks/update/', {
-            'task_key': 'shared-key', 'name': 'B任务', 'status': 'pending',
-            'total': 5, 'completed': 0,
-        }, content_type='application/json')
-        self.assertEqual(created_b.status_code, 200)
-        self.assertEqual(BatchTask.objects.count(), 2)
-        self.assertEqual(
-            set(BatchTask.objects.values_list('tenant_id', flat=True)),
-            {tenant_a.pk, tenant_b.pk},
-        )
-        self.assertEqual(
-            set(BatchTask.objects.values_list('tenant_key', flat=True)),
-            {'t:%s' % tenant_a.pk, 't:%s' % tenant_b.pk},
-        )
-        self.assertEqual(BatchTask.objects.get(tenant_id=tenant_b.pk).name, 'B任务')
-
-    def test_batch_task_summary_uses_all_rows_not_first_page(self):
-        from .models import BatchTask
-
-        BatchTask.objects.create(
-            task_key='summary-success', name='成功任务', status='success',
-            total=10, completed=10, percent=100,
-        )
-        BatchTask.objects.create(
-            task_key='summary-running', name='进行中任务', status='running',
-            total=10, completed=5, percent=50,
-        )
-        BatchTask.objects.create(
-            task_key='summary-failed', name='失败任务', status='failed',
-            total=10, completed=2, percent=20,
-        )
-        response = self.client.get('/admin/api/rbac/batch-tasks/summary/')
-        self.assertEqual(response.status_code, 200, response.content)
-        data = response.json()['data']
-        self.assertEqual(data['total'], 3)
-        self.assertEqual(data['counts']['success'], 1)
-        self.assertEqual(data['counts']['running'], 1)
-        self.assertEqual(data['counts']['failed'], 1)
-        self.assertEqual(data['success_rate'], 33)
-        self.assertEqual(data['avg_progress'], 56)
-        self.assertEqual(len(data['ranking']), 3)
-        self.assertEqual(data['ranking'][0]['name'], '成功任务')
 
     def _grant_message_view(self, user):
         """给普通用户授予 message:view，复用 RBAC 的菜单-角色授权链路。"""
@@ -3985,34 +3892,6 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(response.status_code, 200)
         codes = [row['code'] for row in response.json()['data']['list']]
         self.assertIn('global_channel', codes)
-
-    def test_batch_task_update_upserts_by_scope_key_in_single_tenant_mode(self):
-        from django.db import IntegrityError, transaction
-        from .models import BatchTask
-
-        url = '/admin/api/rbac/batch-tasks/update/'
-        first = self.client.post(url, {
-            'task_key': 'upsert-key', 'name': '第一次', 'status': 'running',
-            'total': 10, 'completed': 1,
-        }, content_type='application/json')
-        self.assertEqual(first.status_code, 200)
-        second = self.client.post(url, {
-            'task_key': 'upsert-key', 'name': '第二次', 'status': 'success',
-            'total': 10, 'completed': 10,
-        }, content_type='application/json')
-        self.assertEqual(second.status_code, 200)
-
-        self.assertEqual(BatchTask.objects.count(), 1)
-        row = BatchTask.objects.get(task_key='upsert-key')
-        self.assertEqual(row.tenant_key, '')
-        self.assertEqual(row.name, '第二次')
-        self.assertEqual(row.status, 'success')
-        self.assertEqual(row.percent, 100)
-
-        # 绕过视图 upsert 后，唯一约束仍在数据库层拒绝同一租户内的重复 task_key。
-        with self.assertRaises(IntegrityError):
-            with transaction.atomic():
-                BatchTask.objects.create(task_key='upsert-key', name='重复写入')
 
     def test_region_tree_endpoint_returns_limited_tree(self):
         response = self.client.get('/admin/api/rbac/regions/tree/')
@@ -5369,7 +5248,7 @@ class RuntimeGovernanceTests(TestCase):
             'dict.html', 'menu.html', 'log-analysis.html', 'position-change.html',
             'token.html', 'message.html',
         )
-        all_pages = with_keyword + ('batch-task.html',)
+        all_pages = with_keyword
         for page_name in with_keyword:
             source = (pages / page_name).read_text(encoding='utf-8-sig')
             self.assertIn('search-fields', source, page_name)
@@ -5396,7 +5275,7 @@ class RuntimeGovernanceTests(TestCase):
         pages = root / 'django_layuix/static/layui/pages'
         server = (pages / 'server.html').read_text(encoding='utf-8-sig')
         permission = (pages / 'permission.html').read_text(encoding='utf-8-sig')
-        self.assertEqual(server.count('class="data-toolbar-actions search-actions"'), 4)
+        self.assertEqual(server.count('class="data-toolbar-actions search-actions"'), 5)
         self.assertIn('class="data-toolbar-actions search-actions"', permission)
         self.assertIn('class="search-fields"', server)
         self.assertIn('class="search-fields"', permission)
@@ -5816,7 +5695,6 @@ class RuntimeGovernanceTests(TestCase):
         data = load_declarative_menus(menu_file)
         menu_names = {item[0] for item in data['menus']}
         self.assertIn('系统管理', menu_names)
-        self.assertIn('批量任务', menu_names)
         self.assertNotIn('商品分类', menu_names)
         self.assertNotIn('示例订单', menu_names)
 
@@ -6210,7 +6088,7 @@ class RuntimeGovernanceTests(TestCase):
 
         from .enterprise import hash_client_secret
         from .models import (
-            BatchTask, OAuth2Client, PluginConfig, Tenant, TenantMembership,
+            OAuth2Client, PluginConfig, Tenant, TenantMembership,
         )
 
         User = get_user_model()
@@ -6289,12 +6167,6 @@ class RuntimeGovernanceTests(TestCase):
         self.assertEqual(routes.status_code, 200)
         self.assertIn('routes', routes.json()['data'])
 
-        task = self.client.post('/admin/api/rbac/batch-tasks/update/', {
-            'task_key': 'unit-test', 'name': '单测任务',
-            'status': 'running', 'total': 10, 'completed': 5,
-        }, content_type='application/json')
-        self.assertEqual(task.status_code, 200)
-        self.assertEqual(BatchTask.objects.get(task_key='unit-test').percent, 50)
 
     def test_permission_labels_and_stale_catalog_cleanup(self):
         from .models import Menu
@@ -8991,10 +8863,9 @@ class OAuth2AdminTests(TestCase):
 
 
 class FrontendVisibilityTests(SimpleTestCase):
-    """验证后端已实现的多租户与批量任务功能在前端具备可见入口。"""
+    """验证后端已实现的多租户功能在前端具备可见入口。"""
 
     TENANT_PAGE = 'tenant-settings.html'
-    BATCH_PAGE = 'batch-task.html'
 
     def setUp(self):
         self.root = Path(__file__).resolve().parents[2]
@@ -9036,14 +8907,6 @@ class FrontendVisibilityTests(SimpleTestCase):
                 'tenantTableRows', 'tenantForm', 'tenantFormTitle',
                 'tenantFormError', 'tenantId', 'tenantCode', 'tenantName',
                 'tenantDescription', 'tenantStatus', 'tenantSubmit', 'tenantReset',
-            ),
-            self.BATCH_PAGE: (
-                'main-content', 'batchLiveStatus', 'batchError',
-                'batchListHeading', 'batchStatusFilter', 'batchRefreshButton',
-                'batchTableRows', 'batchCreateButton', 'batchMetrics',
-                'batchStatusChart', 'batchProgressChart', 'batchFormTpl',
-                'batchTaskKey', 'batchTaskName', 'batchStatus', 'batchTotal',
-                'batchCompleted', 'batchPercent', 'batchMessage', 'batchFormError',
             ),
         }
         for filename, dom_ids in expected.items():
@@ -9102,35 +8965,27 @@ class FrontendVisibilityTests(SimpleTestCase):
             PAGE_PERMISSIONS['/static/layui/pages/tenant-settings.html'],
             'tenant:manage',
         )
-        self.assertEqual(
-            PAGE_PERMISSIONS['/static/layui/pages/batch-task.html'],
-            'batch:view',
-        )
 
     def test_init_menu_source_contains_new_menu_entries(self):
-        """init_menu 源码包含两个新菜单的路径与权限码。"""
+        """init_menu 源码包含租户与 ABAC 菜单的路径与权限码。"""
         source = self._read(self.command_path)
         self.assertIn('/static/layui/pages/tenant-settings.html', source)
         self.assertIn("'tenant:manage'", source)
-        self.assertIn('/static/layui/pages/batch-task.html', source)
-        self.assertIn("'batch:view'", source)
-        self.assertIn("self._ensure_tenant_and_batch_menus()", source)
+        self.assertIn("self._ensure_tenant_and_abac_menus()", source)
 
     def test_common_js_has_new_page_permissions_without_stale_login_page(self):
         """common.js 注册新页面权限，并清理不存在的静态 login.html 映射。"""
         common = self._read(self.js_dir / 'common.js')
         self.assertIn("'/static/layui/pages/tenant-settings.html': 'tenant:manage'", common)
-        self.assertIn("'/static/layui/pages/batch-task.html': 'batch:view'", common)
         self.assertNotIn('/static/layui/pages/login.html', common)
         self.assertIn("'/static/layui/pages/register.html'", common)
         self.assertIn("'/static/layui/pages/404.html'", common)
 
     def test_settings_pages_drop_redundant_headers_and_fix_oidc_status(self):
-        """OAuth2/OIDC/租户/批量页移除冗余页头，OIDC 使用统一成功码。"""
+        """OAuth2/OIDC/租户页移除冗余页头，OIDC 使用统一成功码。"""
         pages = (
             ('oauth2-settings.html', 'class="oauth2-header"'),
             ('tenant-settings.html', 'class="tenant-header"'),
-            ('batch-task.html', 'class="batch-header"'),
         )
         for filename, marker in pages:
             page = self._read(self.pages_dir / filename)
@@ -9262,11 +9117,11 @@ class FrontendVisibilityTests(SimpleTestCase):
         self.assertIn('window.innerHeight - chromeHeight - 20', common)
 
     def test_i18n_keys_are_paired_and_used(self):
-        """tenantSettings.* / batchTask.* 中英文键一一对应且全部被页面使用。"""
+        """tenantSettings.* 中英文键一一对应且全部被页面使用。"""
         i18n = self._read(self.js_dir / 'i18n.js')
-        dictionaries = {'zh': set(), 'batch_zh': set(), 'en': set(), 'batch_en': set()}
+        dictionaries = {'zh': set(), 'en': set()}
         current = None
-        key_pattern = re.compile(r"^\s*'((?:tenantSettings|batchTask)\.[^']+)'\s*:")
+        key_pattern = re.compile(r"^\s*'(tenantSettings\.[^']+)'\s*:")
         for line in i18n.splitlines():
             stripped = line.strip()
             if stripped.startswith("'zh-hans': {"):
@@ -9276,28 +9131,14 @@ class FrontendVisibilityTests(SimpleTestCase):
                 current = 'en'
                 continue
             match = key_pattern.match(line)
-            if not current or not match:
-                continue
-            key = match.group(1)
-            if current == 'zh':
-                bucket = 'batch_zh' if key.startswith('batchTask.') else 'zh'
-            else:
-                bucket = 'batch_en' if key.startswith('batchTask.') else 'en'
-            dictionaries[bucket].add(key)
+            if current and match:
+                dictionaries[current].add(match.group(1))
 
         self.assertTrue(dictionaries['zh'])
-        self.assertTrue(dictionaries['batch_zh'])
         self.assertEqual(dictionaries['zh'], dictionaries['en'])
-        self.assertEqual(dictionaries['batch_zh'], dictionaries['batch_en'])
-
-        expected_usage = {
-            self.TENANT_PAGE: ('tenantSettings.', dictionaries['zh']),
-            self.BATCH_PAGE: ('batchTask.', dictionaries['batch_zh']),
-        }
-        for filename, (prefix, defined) in expected_usage.items():
-            page = self._read(self.pages_dir / filename)
-            used = set(re.findall(r"\bt\(\s*'(" + re.escape(prefix) + r"[^']+)'", page))
-            self.assertEqual(used, defined, '%s 的 i18n 键与页面使用不一致' % filename)
+        page = self._read(self.pages_dir / self.TENANT_PAGE)
+        used = set(re.findall(r"\bt\(\s*'(tenantSettings\.[^']+)'", page))
+        self.assertEqual(used, dictionaries['zh'])
 
     def test_position_change_status_filter_uses_all_status_label(self):
         """调岗管理状态筛选默认项使用统一的“全部状态”文案。"""
@@ -9344,36 +9185,6 @@ class FrontendVisibilityTests(SimpleTestCase):
         self.assertIn('.layui-select-empty', css)
         self.assertIn('页面下拉列表选项过多时自适应高度并滚动', css)
         self.assertIn('max-height: min(320px, 45vh);', css)
-
-    def test_batch_task_dashboard_visualization(self):
-        """概览保留状态分布与进度排行图表，任务列表使用卡片网格而非分组图表。"""
-        page = self._read(self.pages_dir / 'batch-task.html')
-        i18n = self._read(self.js_dir / 'i18n.js')
-        for marker in (
-            'echarts.min.js', 'batchMetrics', 'batchStatusChart',
-            'batchProgressChart', 'batchCreateButton', 'id="batchFormTpl"',
-            'function openTaskDialog', 'setOption', 'function statusColor',
-            'data-edit-task', 'id="batchTableRows"',
-            'batch-task-grid', 'batch-task-card', 'function renderTaskCard',
-            'SUMMARY_URL', 'LayuiUI.getChartPalette', "window.addEventListener('themeChange'",
-            'ResizeObserver', 'showLoading', 'var(--chart-height)'
-        ):
-            self.assertIn(marker, page)
-        for marker in (
-            '<table class="batch-table">', 'function renderTaskRow',
-            'renderGroupCharts', 'batchGroupChart', 'class="batch-group-list"',
-            '.batch-donut', '.batch-spinner'
-        ):
-            self.assertNotIn(marker, page)
-        self.assertNotIn('id="batchForm" class="batch-form"', page)
-        for key in (
-            'batchTask.overviewTitle', 'batchTask.overviewHint',
-            'batchTask.statusDistribution', 'batchTask.progressRanking',
-            'batchTask.metricTotal', 'batchTask.metricRunning',
-            'batchTask.metricSuccessRate', 'batchTask.metricAvgProgress',
-            'batchTask.newTaskButton', 'batchTask.taskUnit'
-        ):
-            self.assertIn("'%s'" % key, i18n)
 
     def test_chart_palette_uses_resolved_theme_variables(self):
         common_js = self._read(self.js_dir / 'common.js')
@@ -9606,7 +9417,6 @@ class FrontendVisibilityTests(SimpleTestCase):
             "('操作日志', '运维管理', 3",
             "('消息推送', '系统管理', 4",
             "('插件依赖', '系统管理', 5",
-            "('批量任务', '数据管理', 4",
             "('访问令牌', '权限管理', 9",
             "('租户管理', '权限管理', 10",
             "('OIDC 管理', '权限管理', 11",
@@ -9620,7 +9430,6 @@ class FrontendVisibilityTests(SimpleTestCase):
         self.assertEqual(menus['操作日志'][5], '运维管理')
         self.assertEqual(menus['消息推送'][5], '系统管理')
         self.assertEqual(menus['插件依赖'][5], '系统管理')
-        self.assertEqual(menus['批量任务'][5], '数据管理')
         self.assertEqual(menus['访问令牌'][5], '权限管理')
         self.assertEqual(menus['租户管理'][5], '权限管理')
 
@@ -9630,9 +9439,7 @@ class FrontendVisibilityTests(SimpleTestCase):
         from .permission_registry import ENFORCED_PERMISSION_CODES
 
         self.assertEqual(MENU_VIEW_PERMISSIONS['租户管理'], 'tenant:manage')
-        self.assertEqual(MENU_VIEW_PERMISSIONS['批量任务'], 'batch:view')
         self.assertIn('tenant:manage', ENFORCED_PERMISSION_CODES)
-        self.assertIn('batch:view', ENFORCED_PERMISSION_CODES)
 
 
 class MenuImportTests(TestCase):
@@ -10008,7 +9815,7 @@ class MenuOrderProtectionTests(TestCase):
 
 
 class TenantSecurityRegressionTests(TestCase):
-    """租户上下文固化回归：解析、OAuth2/设备码、刷新、令牌与批量任务。"""
+    """租户上下文固化回归：解析、OAuth2/设备码、刷新与令牌。"""
 
     REDIRECT_URI = 'https://client.example/callback'
     AUTHORIZE_URL = '/admin/api/rbac/oauth2/authorize/'
@@ -10296,262 +10103,6 @@ class TenantSecurityRegressionTests(TestCase):
         self.assertEqual(
             self._jwt_payload(rotated['refresh_token'])['tenant_id'], self.tenant_a.pk
         )
-
-    @override_settings(LAYUIX_ENABLE_MULTI_TENANT=False)
-    def test_batch_task_list_single_tenant_hides_legacy_tenant_rows(self):
-        from .models import BatchTask
-
-        force_login_with_token(self.client, self.admin)
-        BatchTask.objects.create(task_key='global-task', name='全局任务', tenant_key='')
-        BatchTask.objects.create(
-            task_key='legacy-task', name='残留租户任务', tenant=self.tenant_a,
-        )
-        response = self.client.get('/admin/api/rbac/batch-tasks/')
-        self.assertEqual(response.status_code, 200)
-        keys = [row['task_key'] for row in response.json()['data']['list']]
-        self.assertIn('global-task', keys)
-        self.assertNotIn('legacy-task', keys)
-
-    @override_settings(LAYUIX_ENABLE_MULTI_TENANT=True)
-    def test_batch_task_list_without_tenant_is_empty(self):
-        from .models import BatchTask
-
-        BatchTask.objects.create(
-            task_key='orphan-task', name='无租户任务', tenant_key='',
-        )
-        force_login_with_token(self.client, self.admin)
-        response = self.client.get('/admin/api/rbac/batch-tasks/')
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()['data']['list'], [])
-
-    @override_settings(LAYUIX_ENABLE_MULTI_TENANT=True)
-    def test_batch_task_update_lookup_uses_tenant_id_not_tenant_key(self):
-        from .models import BatchTask, TenantMembership
-
-        TenantMembership.objects.create(
-            tenant=self.tenant_a, user=self.admin, status=True,
-        )
-        TenantMembership.objects.create(
-            tenant=self.tenant_b, user=self.admin, is_default=True, status=True,
-        )
-        force_login_with_token(self.client, self.admin)
-        row = BatchTask.objects.create(
-            task_key='ambiguous-task', name='A原始', tenant=self.tenant_a,
-        )
-        # ORM 已禁止修改 tenant_key，历史脏数据只能绕过 ORM 用原生 SQL 制造。
-        from django.db import connection
-
-        with connection.cursor() as cursor:
-            cursor.execute(
-                'UPDATE sys_batch_task SET tenant_key = %s WHERE id = %s',
-                ['stale-key', row.pk],
-            )
-        with self.assertRaises(ValueError):
-            BatchTask.objects.filter(pk=row.pk).update(tenant_key='stale-key')
-
-        self._switch_tenant(self.tenant_b)
-        created = self.client.post('/admin/api/rbac/batch-tasks/update/', {
-            'task_key': 'ambiguous-task', 'name': 'B任务', 'status': 'running',
-        }, content_type='application/json')
-        self.assertEqual(created.status_code, 200, created.content[:200])
-        row.refresh_from_db()
-        self.assertEqual(row.name, 'A原始')
-        self.assertEqual(row.tenant_key, 'stale-key')
-        b_row = BatchTask.objects.get(task_key='ambiguous-task', tenant_id=self.tenant_b.pk)
-        self.assertEqual(b_row.name, 'B任务')
-        self.assertEqual(b_row.tenant_key, 't:%s' % self.tenant_b.pk)
-
-        self._switch_tenant(self.tenant_a)
-        updated = self.client.post('/admin/api/rbac/batch-tasks/update/', {
-            'task_key': 'ambiguous-task', 'name': 'A更新', 'status': 'success',
-        }, content_type='application/json')
-        self.assertEqual(updated.status_code, 200, updated.content[:200])
-        row.refresh_from_db()
-        self.assertEqual(row.name, 'A更新')
-        self.assertEqual(row.tenant_key, 't:%s' % self.tenant_a.pk)
-        b_row.refresh_from_db()
-        self.assertEqual(b_row.name, 'B任务')
-
-    @override_settings(LAYUIX_ENABLE_MULTI_TENANT=False)
-    def test_batch_task_save_with_empty_update_fields_is_noop(self):
-        from .models import BatchTask
-
-        row = BatchTask.objects.create(task_key='noop-task', name='内存值', tenant_key='')
-        BatchTask.objects.filter(pk=row.pk).update(name='数据库值')
-        row.name = '内存值'
-        row.save(update_fields=set())
-        row.refresh_from_db()
-        self.assertEqual(row.name, '数据库值')
-
-
-class BatchTaskBulkWriteTests(TestCase):
-    """批量写入/更新也必须派生 tenant_key，QuerySet.update 禁止改租户作用域。"""
-
-    def setUp(self):
-        from .models import Tenant
-
-        self.tenant_a = Tenant.objects.create(
-            name='批量租户A', code='bulk-tenant-a', status=True,
-        )
-        self.tenant_b = Tenant.objects.create(
-            name='批量租户B', code='bulk-tenant-b', status=True,
-        )
-
-    def test_bulk_create_derives_tenant_key_from_tenant_id(self):
-        """bulk_create 按 tenant_id 派生，显式 tenant_key 不能绕过。"""
-        from .models import BatchTask
-
-        rows = [
-            BatchTask(task_key='bulk-a', name='A任务', tenant=self.tenant_a),
-            BatchTask(task_key='bulk-b', name='B任务', tenant_id=self.tenant_b.pk),
-            BatchTask(task_key='bulk-global', name='全局任务', tenant=None),
-            BatchTask(
-                task_key='bulk-forged', name='伪造键', tenant=self.tenant_a,
-                tenant_key='forged-key',
-            ),
-        ]
-        BatchTask.objects.bulk_create(rows)
-
-        self.assertEqual(
-            BatchTask.objects.get(task_key='bulk-a').tenant_key,
-            't:%s' % self.tenant_a.pk,
-        )
-        self.assertEqual(
-            BatchTask.objects.get(task_key='bulk-b').tenant_key,
-            't:%s' % self.tenant_b.pk,
-        )
-        self.assertEqual(BatchTask.objects.get(task_key='bulk-global').tenant_key, '')
-        self.assertEqual(
-            BatchTask.objects.get(task_key='bulk-forged').tenant_key,
-            't:%s' % self.tenant_a.pk,
-        )
-        self.assertEqual(rows[0].tenant_key, 't:%s' % self.tenant_a.pk)
-        self.assertEqual(rows[3].tenant_key, 't:%s' % self.tenant_a.pk)
-
-    def test_bulk_update_syncs_tenant_key_and_ignores_explicit_tenant_key(self):
-        """bulk_update 改 tenant_id 后同步 tenant_key，显式 tenant_key 被忽略。"""
-        from .models import BatchTask
-
-        row_a = BatchTask.objects.create(
-            task_key='bulk-move-a', name='原A', tenant=self.tenant_a,
-        )
-        row_b = BatchTask.objects.create(
-            task_key='bulk-move-b', name='原B', tenant=self.tenant_b,
-        )
-
-        row_a.tenant_id = self.tenant_b.pk
-        row_a.tenant_key = 'forged-key'
-        row_a.name = '新A'
-        row_b.name = '新B'
-
-        BatchTask.objects.bulk_update(
-            [row_a, row_b], ['name', 'tenant', 'tenant_id', 'tenant_key']
-        )
-
-        expected_key = 't:%s' % self.tenant_b.pk
-        self.assertEqual(row_a.tenant_key, expected_key)
-        self.assertEqual(row_b.tenant_key, expected_key)
-        row_a.refresh_from_db()
-        row_b.refresh_from_db()
-        self.assertEqual(row_a.name, '新A')
-        self.assertEqual(row_b.name, '新B')
-        self.assertEqual(row_a.tenant_key, expected_key)
-        self.assertEqual(row_b.tenant_key, expected_key)
-
-    def test_queryset_update_rejects_scope_fields_but_allows_name(self):
-        """QuerySet.update 改 tenant/tenant_id/tenant_key 报错，普通字段正常。"""
-        from .models import BatchTask
-
-        row = BatchTask.objects.create(
-            task_key='guarded-task', name='原名', tenant=self.tenant_a,
-        )
-        for field, value in (
-            ('tenant', self.tenant_b.pk),
-            ('tenant_id', self.tenant_b.pk),
-            ('tenant_key', 'stale-key'),
-        ):
-            with self.subTest(field=field):
-                with self.assertRaises(ValueError):
-                    BatchTask.objects.filter(pk=row.pk).update(**{field: value})
-
-        BatchTask.objects.filter(pk=row.pk).update(name='新名')
-        row.refresh_from_db()
-        self.assertEqual(row.name, '新名')
-        self.assertEqual(row.tenant_id, self.tenant_a.pk)
-        self.assertEqual(row.tenant_key, 't:%s' % self.tenant_a.pk)
-
-
-class BatchTaskTenantKeyMigrationTests(TransactionTestCase):
-    """迁移 0015：tenant_key 归一化与 success 优先/最新优先去重。"""
-
-    APP_LABEL = 'django_layuix_rbac'
-    BEFORE = '0014_oauth2_code_tenant'
-    NORMALIZED = '0015_batch_task_tenant_key_normalize'
-    LATEST = '0016_oauth2_client_is_public'
-
-    def test_migration_normalizes_and_dedupes_batch_task_scope_keys(self):
-        from datetime import timedelta
-
-        from django.db import IntegrityError, connection, transaction
-        from django.db.migrations.executor import MigrationExecutor
-        from django.utils import timezone
-
-        from .models import BatchTask, Tenant
-
-        def migrate_to(name):
-            executor = MigrationExecutor(connection)
-            executor.migrate([(self.APP_LABEL, name)])
-            executor.loader.build_graph()
-            return executor
-
-        # 测试结束必须回到最新迁移，避免污染同进程其他测试。
-        self.addCleanup(migrate_to, self.LATEST)
-        executor = migrate_to(self.BEFORE)
-        historical = executor.loader.project_state(
-            (self.APP_LABEL, self.BEFORE)
-        ).apps.get_model(self.APP_LABEL, 'BatchTask')
-
-        tenant = Tenant.objects.create(name='迁移租户', code='migration-tenant', status=True)
-        now = timezone.now()
-
-        def insert(task_key, tenant_key, status, minutes_ago, tenant_id):
-            row = historical.objects.create(
-                task_key=task_key, tenant_key=tenant_key,
-                name='迁移-%s' % task_key, status=status, tenant_id=tenant_id,
-            )
-            historical.objects.filter(pk=row.pk).update(
-                update_time=now - timedelta(minutes=minutes_ago)
-            )
-            return row.pk
-
-        old_success = insert('dedupe-group', 'stale-old', 'success', 90, tenant.pk)
-        newer_success = insert('dedupe-group', 'stale-mid', 'success', 30, tenant.pk)
-        newest_failed = insert('dedupe-group', 'stale-new', 'failed', 5, tenant.pk)
-        single = insert('single-group', 'wrong-single', 'running', 20, tenant.pk)
-        global_row = insert('global-group', 'legacy-key', 'pending', 10, None)
-
-        migrate_to(self.NORMALIZED)
-
-        rows = {row.task_key: row for row in BatchTask.objects.all()}
-        self.assertEqual(len(rows), 3)
-        survivor = rows['dedupe-group']
-        self.assertEqual(survivor.pk, newer_success)
-        self.assertEqual(survivor.status, 'success')
-        self.assertEqual(survivor.tenant_key, 't:%s' % tenant.pk)
-        self.assertNotIn(old_success, [row.pk for row in rows.values()])
-        self.assertNotIn(newest_failed, [row.pk for row in rows.values()])
-        self.assertEqual(rows['single-group'].pk, single)
-        self.assertEqual(rows['single-group'].tenant_key, 't:%s' % tenant.pk)
-        self.assertEqual(rows['global-group'].pk, global_row)
-        self.assertEqual(rows['global-group'].tenant_key, '')
-
-        # 迁移末尾重新装上 (tenant_key, task_key) 唯一约束。
-        with self.assertRaises(IntegrityError):
-            with transaction.atomic():
-                BatchTask.objects.create(
-                    task_key='single-group', name='重复', tenant=tenant,
-                )
-
 
 class DotenvLoaderTests(SimpleTestCase):
 
@@ -15781,6 +15332,7 @@ class OAuth2FormTests(SimpleTestCase):
         self.assertNotIn('id="oauth2ClientPublic"', source)
         self.assertNotIn('var publicInput =', source)
         self.assertIn("form.querySelector('input[name=\"is_public\"]:checked')", source)
+        self.assertNotIn('oauth2-field--full oauth2-field--choice', source)
 
 
 class ServerDetailCredentialNameTests(TestCase):
@@ -15811,6 +15363,8 @@ class ServerDetailCredentialNameTests(TestCase):
             )
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json()['data']['credential_name'], credential.name)
+            self.assertTrue(response.json()['data']['create_time'])
+            self.assertTrue(response.json()['data']['update_time'])
 
     def test_view_dialog_prefers_credential_name(self):
         root = Path(__file__).resolve().parents[2]
@@ -15843,3 +15397,28 @@ class TerminalAuditEncodingTests(SimpleTestCase):
                   ).read_text(encoding='utf-8-sig')
         self.assertIn("codecs.getincrementaldecoder('utf-8')('replace')", source)
         self.assertIn('sanitize_terminal_text', source)
+        self.assertIn("b'\\x15'", source)
+        terminal_page = (root / 'django_layuix/static/layui/pages'
+                         / 'server-terminal.html').read_text(encoding='utf-8-sig')
+        self.assertIn("'\\x1b[2K\\r'", terminal_page)
+
+
+class BatchTaskRemovalTests(SimpleTestCase):
+    """确认批量任务功能已彻底移除，避免残留悬挂入口。"""
+
+    def test_batch_task_feature_is_fully_removed(self):
+        root = Path(__file__).resolve().parents[2]
+        ops = root / 'django_layuix'
+        model_source = (ops / 'rbac' / 'models.py').read_text(encoding='utf-8-sig')
+        url_source = (ops / 'rbac' / 'urls.py').read_text(encoding='utf-8-sig')
+        permission_source = (ops / 'rbac' / 'permission_registry.py').read_text(encoding='utf-8-sig')
+        i18n_source = (ops / 'static' / 'layui' / 'js' / 'i18n.js').read_text(encoding='utf-8-sig')
+        menu_source = (ops / 'rbac' / 'management' / 'commands'
+                       / 'init_menu.py').read_text(encoding='utf-8-sig')
+        self.assertNotIn('class BatchTask(', model_source)
+        self.assertNotIn("path('batch-tasks/", url_source)
+        self.assertNotIn("'batch:view'", permission_source)
+        self.assertNotIn("'batchTask.", i18n_source)
+        self.assertNotIn('/static/layui/pages/batch-task.html', menu_source)
+        self.assertFalse((ops / 'static' / 'layui' / 'pages'
+                          / 'batch-task.html').exists())

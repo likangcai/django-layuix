@@ -91,7 +91,6 @@ MODULE_NAME_MAP = {
     'job-levels': '职级管理',
     'position-changes': '调岗审批',
     'scope-bindings': '数据范围绑定',
-    'batch-tasks': '批量任务',
     'batch-exec': '批量执行',
     'credentials': 'SSH凭据',
     'scheduled-commands': '定时任务',

@@ -45,7 +45,6 @@ PAGE_PERMISSIONS = {
     '/static/layui/pages/oidc-settings.html': 'oidc:manage',
     '/static/layui/pages/oauth2-settings.html': 'oauth2:manage',
     '/static/layui/pages/tenant-settings.html': 'tenant:manage',
-    '/static/layui/pages/batch-task.html': 'batch:view',
     '/static/permission_demo/pages/order.html': 'permission_demo:view',
     '/static/store/pages/product.html': 'product:view',
     '/static/store/pages/category.html': 'category:view',
@@ -99,7 +98,6 @@ PERMISSION_PREFIX_LABELS = {
     'category': ('分类管理', 'Category'),
     'store_order': ('订单管理', 'Order'),
     'message': ('消息推送', 'Message Push'),
-    'batch': ('批量任务', 'Batch Task'),
     'job_level': ('职级管理', 'Job Level'),
     'plugin': ('插件管理', 'Plugin'),
     'position_change': ('调岗审批', 'Position Change'),
@@ -125,8 +123,6 @@ PERMISSION_LABELS = {
     'tenant:manage': ('租户管理', 'Tenant Management'),
     'oidc:manage': ('OIDC 密钥管理', 'OIDC Key Management'),
     'oauth2:manage': ('OAuth2 管理', 'OAuth2 Management'),
-    'batch:view': ('批量任务', 'Batch Tasks'),
-    'batch:edit': ('批量任务更新', 'Update Batch Task'),
 }
 
 EXTRA_PERMISSION_CODES = {
@@ -138,7 +134,6 @@ EXTRA_PERMISSION_CODES = {
 # 目录只注册真实权限，避免“前缀 × 动作”笛卡尔积产生幽灵权限。
 ENFORCED_PERMISSION_CODES = frozenset({
     'abac:add', 'abac:delete', 'abac:edit', 'abac:view',
-    'batch:edit', 'batch:view',
     'ai_config:add', 'ai_config:delete', 'ai_config:edit',
     'ai_config:set_default', 'ai_config:test', 'ai_config:view',
     'config:add', 'config:delete', 'config:edit', 'config:view',

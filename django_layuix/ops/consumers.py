@@ -338,6 +338,14 @@ class SshTerminalConsumer(AsyncWebsocketConsumer):
                         await self._send_status('policy_error', '命令策略检查失败，请稍后重试')
                         return
                     if reason:
+                        # 字符已逐帧发给远端 shell；拦截时必须先清掉半行输入，
+                        # 否则下一次回车会让 shell 执行残留命令，形成绕过。
+                        try:
+                            await sync_to_async(
+                                self._channel.send, thread_sensitive=False
+                            )(b'\x15')
+                        except Exception:
+                            logger.debug('Failed to clear blocked terminal line', exc_info=True)
                         await self._send_status('blocked', reason)
                         return
             # 审计只记录脱敏后的输入；提示后输入整段替换，避免明文口令落库。

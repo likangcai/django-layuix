@@ -4,12 +4,11 @@
 # @Date      : 2026-12-01
 # @FileName  : enterprise_views.py
 # -----------------------------
-"""企业版 API：租户、OAuth2、插件工具链、ABAC 调试、SPA 路由与批量任务。"""
+"""企业版 API：租户、OAuth2、插件工具链、ABAC 调试与 SPA 路由。"""
 import hashlib
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from django.db import transaction
-from django.db.models import Count, Q, Sum
 from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
 from django.utils import timezone
 from django.utils.translation import gettext
@@ -37,7 +36,7 @@ from .enterprise import (
 )
 from . import oidc
 from .models import (
-    BatchTask, OAuth2Client, OAuth2Token, PluginConfig, PluginRegistry,
+    OAuth2Client, OAuth2Token, PluginConfig, PluginRegistry,
     Tenant, TenantMembership,
 )
 from .views import (
@@ -1206,7 +1205,7 @@ def plugin_install_status(request):
     })
 
 
-# ==================== ABAC / SPA / 批量任务 ====================
+# ==================== ABAC / SPA ====================
 
 @csrf_exempt
 @api_login_required
@@ -1250,122 +1249,3 @@ def current_user_routes(request):
             },
         })
     return success_response({'routes': routes})
-
-
-def _batch_task_tenant_id(request):
-    """当前请求可操作的租户；单租户模式返回 None。"""
-    if not multi_tenant_enabled():
-        return None
-    tenant_id = get_active_tenant_id(request=request, user=request.user)
-    if not tenant_id or not can_access_tenant(request.user, tenant_id):
-        return None
-    return tenant_id
-
-
-def _batch_task_queryset(request):
-    """批量任务在租户与状态过滤后的全集，供列表与汇总共用。"""
-    queryset = BatchTask.objects.all()
-    tenant_id = _batch_task_tenant_id(request)
-    if multi_tenant_enabled() and not tenant_id:
-        queryset = queryset.none()
-    else:
-        scope_key = ('t:%s' % tenant_id) if tenant_id else ''
-        queryset = queryset.filter(tenant_key=scope_key)
-    status = request.GET.get('status')
-    if status:
-        queryset = queryset.filter(status=status)
-    return queryset
-
-
-@csrf_exempt
-@api_login_required
-@api_permission_required('batch:view')
-def batch_task_summary(request):
-    """GET /batch-tasks/summary/ - 批量任务全量汇总（不受分页影响）。"""
-    if request.method != 'GET':
-        return error_response('Method not allowed', 405)
-    queryset = _batch_task_queryset(request)
-    status_rows = queryset.values('status').annotate(count=Count('id'))
-    counts = {key: 0 for key, _label in BatchTask.STATUS_CHOICES}
-    for row in status_rows:
-        counts[row['status']] = counts.get(row['status'], 0) + row['count']
-    total = sum(counts.values())
-    success_count = counts.get('success', 0)
-    aggregate = queryset.aggregate(percent_sum=Sum('percent'))
-    avg_progress = int((aggregate.get('percent_sum') or 0) / total) if total else 0
-    ranking = list(queryset.order_by('-percent', '-update_time').values(
-        'name', 'status', 'percent'
-    )[:6])
-    return success_response({
-        'total': total,
-        'counts': counts,
-        'success_rate': int(success_count * 100 / total) if total else 0,
-        'avg_progress': avg_progress,
-        'ranking': ranking,
-    })
-
-
-@csrf_exempt
-@api_login_required
-@api_permission_required('batch:view')
-def batch_task_list(request):
-    """GET /batch-tasks/ - 批量任务进度列表。"""
-    if request.method != 'GET':
-        return error_response('Method not allowed', 405)
-    queryset = _batch_task_queryset(request)
-    return success_response(paginate_queryset(queryset, request, lambda row: {
-        'task_key': row.task_key, 'name': row.name, 'status': row.status,
-        'total': row.total, 'completed': row.completed, 'percent': row.percent,
-        'message': row.message, 'update_time': row.update_time.isoformat(),
-        'tenant_id': row.tenant_id,
-    }))
-
-
-@csrf_exempt
-@api_login_required
-@api_permission_required('batch:edit')
-def batch_task_update(request):
-    """POST /batch-tasks/update/ - 创建或更新批量任务进度。"""
-    if request.method != 'POST':
-        return error_response('Method not allowed', 405)
-    body = get_request_body(request)
-    task_key = str(body.get('task_key') or '').strip()
-    if not task_key:
-        return error_response('任务标识不能为空', 400)
-    name = str(body.get('name') or task_key).strip()[:200]
-    message = str(body.get('message') or '').strip()[:500]
-    if any(char in value for value in (task_key, name, message) for char in ('<', '>')):
-        return error_response('任务标识、名称或消息不能包含 HTML 标签', 400)
-    status = str(body.get('status') or 'running').strip()[:20]
-    if status not in dict(BatchTask.STATUS_CHOICES):
-        return error_response('任务状态无效', 400)
-    try:
-        total = int(body.get('total') or 0)
-        completed = int(body.get('completed') or 0)
-        percent = int(body.get('percent') or ((completed * 100 // total) if total else 0))
-    except (TypeError, ValueError):
-        return error_response('任务数量与进度必须为整数', 400)
-    if total < 0 or completed < 0 or percent < 0 or percent > 100:
-        return error_response('任务数量与进度超出允许范围', 400)
-    if completed > total:
-        return error_response('已完成数不能大于任务总数', 400)
-    defaults = {
-        'name': name, 'status': status, 'total': total,
-        'completed': completed, 'percent': percent,
-        'message': message, 'owner': request.user,
-    }
-    scope_key = ''
-    lookup = {'task_key': task_key, 'tenant_id__isnull': True}
-    if multi_tenant_enabled():
-        tenant_id = _batch_task_tenant_id(request)
-        if not tenant_id:
-            return error_response('当前请求没有可用租户', 403)
-        scope_key = 't:%s' % tenant_id
-        defaults['tenant_id'] = tenant_id
-        lookup = {'task_key': task_key, 'tenant_id': tenant_id}
-    defaults['tenant_key'] = scope_key
-    row, _created = BatchTask.objects.update_or_create(defaults=defaults, **lookup)
-    return success_response({
-        'task_key': row.task_key, 'status': row.status,
-        'percent': row.percent, 'message': row.message,
-    })

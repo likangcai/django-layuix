@@ -1,15 +1,15 @@
-﻿# 异步任务集成示例（Celery / django-Q）
+# 异步任务集成示例（Celery / django-Q）
 
 作者：影子（Yingzi）　版本：v1.0　日期：2026-12-01
 
-适用版本：django-layuix 3.1.207+（业务侧 Celery / django-Q 示例不绑定核心包）
+适用版本：django-layuix 3.1.209+（业务侧 Celery / django-Q 示例不绑定核心包）
 
 ## 结论（TL;DR）
 
 1. django-layuix 自带 RBAC 权限判定、用户信息接口与前端实时通道；Celery、django-Q 属于业务侧选型，核心包不绑定任何任务队列。
 2. 异步任务应复用 Web 请求侧的 RBAC 权限码，但工作进程必须重新查询用户并按当前权限复核，不能只相信前端传来的权限快照。
 3. 不新增后端任务 API、不引入 Celery/django-Q 依赖、不改动核心路由。
-django-Q 监控页与批量任务看板的当前口径以 `DJANGO_Q_INTEGRATION.md` 为准；本文保留业务侧 Celery/django-Q 示例。
+django-Q 监控页的当前口径以 `DJANGO_Q_INTEGRATION.md` 为准；本文保留业务侧 Celery/django-Q 示例。
 
 ---
 

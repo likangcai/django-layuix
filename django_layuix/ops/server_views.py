@@ -244,6 +244,8 @@ def server_detail(request, pk):
         'private_key_set': bool(server.private_key),
         'description': server.description,
         'scope_node': server.scope_node,
+        'create_time': fmt_time(server.create_time),
+        'update_time': fmt_time(server.update_time),
         'is_active': server.is_active,
         'version': server.version,
     })

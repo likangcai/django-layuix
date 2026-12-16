@@ -105,7 +105,7 @@ class Command(BaseCommand):
         self._ensure_1180_menus()
         self._ensure_oidc_menu()
         self._ensure_oauth2_menu()
-        self._ensure_tenant_and_batch_menus()
+        self._ensure_tenant_and_abac_menus()
 
         # 无论菜单是否已存在，都继续执行角色和配置的初始化
         # 这确保了即使其他 app 抢跑了菜单注册，角色和配置也能正确创建
@@ -457,8 +457,8 @@ class Command(BaseCommand):
         if admin_role and not admin_role.menus.filter(pk=menu.pk).exists():
             admin_role.menus.add(menu)
 
-    def _ensure_tenant_and_batch_menus(self):
-        """补齐租户管理、批量任务与 ABAC 调试的后台菜单，按最终结构分组。"""
+    def _ensure_tenant_and_abac_menus(self):
+        """补齐租户管理与 ABAC 调试的后台菜单，按最终结构分组。"""
         parents = {
             name: Menu.objects.filter(name=name, parent__isnull=True).order_by('id').first()
             for name in ('权限管理', '数据管理')
@@ -466,8 +466,6 @@ class Command(BaseCommand):
         specs = [
             ('租户管理', 'Tenant Management', '租户管理', 'layui-icon-group',
              '/static/layui/pages/tenant-settings.html', 'tenant:manage', 9, '权限管理'),
-            ('批量任务', 'Batch Tasks', '批量任务', 'layui-icon-table',
-             '/static/layui/pages/batch-task.html', 'batch:view', 4, '数据管理'),
             ('ABAC 调试', 'ABAC Debugger', 'ABAC 调试', 'layui-icon-auz',
              '/static/layui/pages/abac-debug.html', 'abac:debug', 7, '权限管理'),
         ]
@@ -667,7 +665,6 @@ class Command(BaseCommand):
             ('字典管理', '数据管理', 1, None, None),
             ('地区管理', '数据管理', 2, None, None),
             ('会员等级', '数据管理', 3, None, None),
-            ('批量任务', '数据管理', 4, None, None),
         ]
         if not ops_installed:
             specs = [item for item in specs if item[0] not in (
@@ -972,7 +969,6 @@ class Command(BaseCommand):
             # ---- 数据管理 ----
             ('数据管理', 'Data', '数据管理', 'layui-icon-table', '', 1, 5, None),
             ('字典管理', 'Dictionary', '字典管理', 'layui-icon-read', '/data/dictionary', 2, 1, '数据管理'),
-            ('批量任务', 'Batch Tasks', '批量任务', 'layui-icon-table', '/static/layui/pages/batch-task.html', 2, 4, '数据管理'),
         ]
 
         # 只写入当前模式真正安装的 App 所提供的菜单，避免 rbac/ops/ai 分场景模板

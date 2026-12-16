@@ -1,15 +1,15 @@
-﻿# 多租户接入指南
+# 多租户接入指南
 
 作者：影子（Yingzi）　版本：v1.0　日期：2026-12-01
 
-适用版本：django-layuix 3.1.207+
+适用版本：django-layuix 3.1.209+
 
 ## 结论（TL;DR）
 
 1. 1.20.0 的权限系统指南与 RBAC3 指南均注明“多租户隔离明确不做”；1.22.0+ 原待确认能力落地，提供 `Tenant` / `TenantMembership` 模型与租户列表、当前租户、切换和管理接口。
 2. 新增接口注册在 `/admin/api/rbac/` 前缀下，完整路径包括 `/admin/api/rbac/tenants/`、`/admin/api/rbac/tenants/current/`、`/admin/api/rbac/tenants/switch/` 与 `/admin/api/rbac/tenants/manage/`。
 3. 租户是数据隔离维度，不替代 RBAC 角色与权限：身份与权限仍走 `has_permission()`，业务查询必须额外带租户过滤。
-4. 单租户模式（未开启 `LAYUIX_ENABLE_MULTI_TENANT`）下 `get_active_tenant_id()` 不采信会话或令牌中的 `tenant_id`，仅回退用户有效默认租户/最早租户（无成员返回 `None`）；批量任务列表按 `tenant_key=''` 过滤；OAuth2/设备授权在授权时固定租户，后续兑换与刷新沿用。
+4. 单租户模式（未开启 `LAYUIX_ENABLE_MULTI_TENANT`）下 `get_active_tenant_id()` 不采信会话或令牌中的 `tenant_id`，仅回退用户有效默认租户/最早租户（无成员返回 `None`）；OAuth2/设备授权在授权时固定租户，后续兑换与刷新沿用。
 5. 跨租户数据共享、租户级角色继承重写、按租户分库、租户自助注册。
 
 ---
@@ -199,12 +199,9 @@ async function switchTenant(tenantId, token) {
 
 租户上下文来自会话或令牌声明，但必须先经 `can_access_tenant()` 校验；`get_active_tenant_id()` 不再回退全库首个租户，无成员或无权限返回 `None`。超级管理员虽有全部租户访问能力，仍需通过 `/tenants/switch/` 明确选择租户，不会自动取首租户。
 
-## 6. 单租户模式、批量任务与授权链路
+## 6. 单租户模式与授权链路
 
 - 单租户模式下 `get_active_tenant_id()` 不采信会话/令牌中的 `tenant_id`，仅回退用户有效默认租户/最早租户（无成员返回 `None`）；业务侧不要据此推断租户，也不应把空租户当作"全库可见"。
-- 批量任务列表 `GET /admin/api/rbac/batch-tasks/` 在单租户模式按 `tenant_key=''` 过滤；多租户开启且无可用租户时返回空列表，不会混入其他租户任务。写入仍按 `(task_key, tenant_id)` 定位，单租户对应 `tenant_key=''`。
-- 带租户作用域的模型（如 `BatchTask`）其 `tenant_key` 只能由 `tenant_id` 派生：`tenant_id` 非空为 `t:<tenant_id>`，否则为空串。**任何写入路径**都遵循该规则，包括 `save()`、管理 API 与 `bulk_create()` / `bulk_update()` 等 ORM 批量写入；`bulk_create()` 自动补写派生值，`bulk_update()` 剔除 `tenant` / `tenant_id` / `tenant_key` 后重新派生。业务代码不得手工写入任意 `tenant_key`。
-- 🔴 **禁止** 通过 `QuerySet.update()` 直接修改 `tenant` / `tenant_id` / `tenant_key` 租户三字段（会抛 `ValueError`）；变更租户请使用 `save()` 或 `bulk_update()` 并只修改 `tenant_id`，派生值随之更新。
 - OAuth2 授权码与设备码在授权/确认时固定租户，授权码兑换、设备轮询与 refresh 沿用该租户声明；多租户无租户上下文时授权码请求被拒绝（详见 `OAUTH2_GUIDE.md`）。
 
 ## 7. 验收清单
@@ -217,6 +214,4 @@ async function switchTenant(tenantId, token) {
 - [ ] 切换租户后 `/userinfo/` 与 `/current-user/routes/` 重新加载，无旧租户菜单残留。
 - [ ] 开启多租户开关后，超级管理员具备全部启用租户的访问能力；普通用户仍通过 `TenantMembership` 限定可访问租户；超管不会自动取首租户，仍需显式切换。
 - [ ] 单租户模式下会话/令牌中的 `tenant_id` 不被采信，仅回退用户有效默认租户/最早租户（无成员返回 `None`）。
-- [ ] 单租户模式下批量任务列表只返回 `tenant_key=''` 的任务，多租户无租户上下文时返回空列表。
-- [ ] 所有租户作用域写入（含 `bulk_create()` / `bulk_update()`）均按 `tenant_id` 派生 `tenant_key`；`QuerySet.update()` 直改 `tenant` / `tenant_id` / `tenant_key` 被拒绝。
 - [ ] 授权码与设备码在授权/确认时固定租户，兑换、轮询与 refresh 沿用原租户声明。

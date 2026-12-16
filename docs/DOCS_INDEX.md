@@ -2,13 +2,13 @@
 作者：影子（Yingzi）　版本：v2.25　日期：2026-12-14
 
 ## 1. 结论（TL;DR）
-1. 当前项目版本为 3.1.207；判断功能是否已实现，以 `CHANGELOG.md`、本索引和对应专项指南为准。
+1. 当前项目版本为 3.1.209；判断功能是否已实现，以 `CHANGELOG.md`、本索引和对应专项指南为准。
 2. 1.11.0 路线图中的 M-00～M-05、S-01、S-02、S-04 均已落地；页面上看不到部分功能，不是代码缺失，而是旧库通过普通 `init_menu` 升级时未补注册新菜单与权限。1.11.13 已修复该初始化缺口。
 3. 历史评审、旧版升级说明、过期快速上手与路线图文档已删除（可从 Git 历史恢复），不再作为当前能力依据。
 4. 新增功能说明只更新专项指南与 `CHANGELOG.md`，不再复制大段历史评审内容。
 5. 文档中的文件名（如 `CONFIG_REFERENCE.md`）均以本索引所在的 `docs/` 目录为基准；`CHANGELOG.md` 保留历史原文中的 `docs/` 前缀作为史实，不作为当前路径规范。
 
-## 2. 当前权威文档（3.1.207）
+## 2. 当前权威文档（3.1.209）
 
 | 文档 | 状态 | 用途 |
 |---|---|---|
@@ -26,7 +26,7 @@
 | `PLUGIN_TEMPLATE_REPOSITORY.md` | 权威 | 官方插件模板仓库约定 |
 | `MULTI_TENANT_GUIDE.md` | 权威 | 多租户模型、上下文与隔离边界（无首租户回退、消息接口无租户上下文 403） |
 | `OAUTH2_GUIDE.md` | 权威 | OAuth2 + OIDC 服务端接入与流程（公开客户端强制 PKCE、discovery/JWKS/id_token/RS256） |
-| `DJANGO_Q_INTEGRATION.md` | 权威 | django-Q 任务与监控页集成；批量任务页为卡片网格列表，`/batch-tasks/update/` 按 `(tenant_key, task_key)` upsert（见 CHANGELOG 2.4.84、3.1.24） |
+| `DJANGO_Q_INTEGRATION.md` | 权威 | django-Q 任务与监控页集成；不内置批量任务进度 API |
 | `CHANNELS_PERMISSION_GUIDE.md` | 权威 | Channels 握手鉴权与权限复核 |
 | `MESSAGE_PUSH_GUIDE.md` | 权威 | 消息推送渠道配置（请求头/JSON 正文左右输入）、`body_json` 示例、SSRF/重定向防护、API 与发送记录 |
 | `FRONTEND_COMPONENT_GUIDE.md` | 权威 | 设计 token、公共表格/弹窗、虚拟表格与分页 |
@@ -77,14 +77,13 @@ M-03、M-05、S-01 的代码、页面和权限声明早已存在，但旧库执�
 
 当前开发库已执行普通 `init_menu`，上述菜单、权限和管理员授权均已确认存在。
 
-## 5. 当前边界（截至 3.1.207）
+## 5. 当前边界（截至 3.1.209）
 
 | 项 | 状态 | 说明 |
 |---|---|---|
 | 繁体中文 | 明确不做 | `name_zh_hant` 字段已移除 |
 | 日语 | 未实现 | 需扩展菜单字段与前端字典 |
 | 多租户隔离 | 已实现 | 租户/成员模型、租户上下文、切换 API 与“系统管理 → 租户管理”页面，见 `MULTI_TENANT_GUIDE.md` |
-| 批量任务进度 | 已实现 | `/batch-tasks/` 进度 API 与“系统管理 → 批量任务”管理页，见 `DJANGO_Q_INTEGRATION.md` |
 | OAuth2 / OpenID Connect 服务端 | 已实现 | OAuth2 全流程 + OIDC discovery、JWKS、RS256 `id_token`、密钥轮换，并提供 OAuth2/OIDC 管理界面，见 `OAUTH2_GUIDE.md` |
 | 插件热插拔与运行时卸载 | 已实现 | 纯 Python 插件支持模块级安装/加载/重载/卸载；模型或 `INSTALLED_APPS` 变更分阶段迁移/重启，见 `PLUGIN_GUIDE.md` |
 | 网格/小区级地区数据 | 明确不做 | 1.10.77 已取消，当前到村/社区级 |

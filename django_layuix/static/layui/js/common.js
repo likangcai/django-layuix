@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 公共JS工具 - django-layuix
  */
 
@@ -1807,7 +1807,6 @@ var PAGE_PERMISSION_MAP = {
     '/static/layui/pages/oidc-settings.html': 'oidc:manage',
     '/static/layui/pages/oauth2-settings.html': 'oauth2:manage',
     '/static/layui/pages/tenant-settings.html': 'tenant:manage',
-    '/static/layui/pages/batch-task.html': 'batch:view',
     '/static/layui/pages/job-level.html': 'job_level:view',
     '/static/layui/pages/frontend.html': 'frontend:view',
     '/static/permission_demo/pages/order.html': 'permission_demo:view',
@@ -2704,7 +2703,7 @@ var SSEManager = {
 window.LayuiUI.realtime = SSEManager;
 
 /**
- * 批量任务顶层进度条。
+ * 异步任务顶层进度条。
  * 作者：影子（Yingzi）
  */
 (function () {
@@ -2752,7 +2751,7 @@ window.LayuiUI.realtime = SSEManager;
         if (!STATES[key]) {
             STATES[key] = {
                 key: key,
-                title: '批量任务',
+                title: '任务进度',
                 percent: 0,
                 status: '',
                 autoClose: DEFAULT_CLOSE_DELAY,
@@ -2858,7 +2857,7 @@ window.LayuiUI.realtime = SSEManager;
                 var view = ensureElement(state);
                 if (!view) return api;
                 var refs = view.refs;
-                refs.title.textContent = state.title || '批量任务';
+                refs.title.textContent = state.title || '任务进度';
                 refs.percent.textContent = Math.round(state.percent) + '%';
                 refs.bar.style.width = state.percent + '%';
                 refs.status.textContent = state.status;

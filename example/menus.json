@@ -348,17 +348,6 @@
       "permission": "tenant:manage"
     },
     {
-      "name": "批量任务",
-      "name_en": "Batch Tasks",
-      "name_zh_hans": "批量任务",
-      "icon": "layui-icon-table",
-      "path": "/static/layui/pages/batch-task.html",
-      "menu_type": 2,
-      "sort": 4,
-      "parent": "数据管理",
-      "permission": "batch:view"
-    },
-    {
       "name": "ABAC 调试",
       "name_en": "ABAC Debugger",
       "name_zh_hans": "ABAC 调试",

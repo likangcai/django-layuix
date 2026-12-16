@@ -1,16 +1,16 @@
-﻿# django-Q 集成与监控页指南
+# django-Q 集成与监控页指南
 
 作者：影子（Yingzi）　版本：v1.0　日期：2026-12-01
 
-适用版本：django-layuix 3.1.207+
+适用版本：django-layuix 3.1.209+
 
 ## 结论（TL;DR）
 
 1. 1.17.0 起 `ASYNC_TASK_EXAMPLES.md` 已给出 django-Q 的业务侧提交、进度回调与前端轮询示例；1.20.0 的监控页仍标注为 PoC。
 2. 1.22.0+ 原待确认的 django-Q 监控页落地：采用“只读代理视图 + RBAC 权限码”接入，不把 django-q 变成 django-layuix 的运行时依赖。
-3. 1.22.0+ 提供 `/admin/api/rbac/batch-tasks/`，统一暴露批量任务进度列表：权限 `batch:view`，响应 `data.list` / `data.total`，任务字段为 `task_key` / `name` / `status` / `total` / `completed` / `percent` / `message` / `update_time` / `tenant_id`。
+3. 项目不内置通用批量任务进度 API；业务侧可自行定义进度接口并用 `LayuiUI.batchProgress()` 渲染。
 4. 任务提交与进度查询复用 Web 侧的 `api_login_required`、`api_permission_required`；worker 必须重新加载用户并用 `has_permission()` 复核，不能信任请求方传来的权限快照。
-5. 不把 django-q 加入核心依赖、不提供任务热插拔、未挂 django-q 自带管理视图；1.22.0+ 在 `rbac/urls.py` 新增通用批量任务接口。
+5. 不把 django-q 加入核心依赖、不提供任务热插拔、未挂 django-q 自带管理视图。
 
 ---
 
@@ -19,8 +19,7 @@
 | 版本 | 能力状态 |
 |---|---|
 | 1.17.0～1.20.0 | 仅业务侧示例；django-Q 监控页为待 PoC，不写入正式能力清单 |
-| 1.22.0+ | 监控入口与 `/batch-tasks/` 进度接口落地；本指南为权威说明 |
-| 3.1.49+ | 批量写入派生 `tenant_key`、`QuerySet.update` 拒绝租户字段；`0015` 归一化去重取代 `0013` 保留策略 |
+| 1.22.0+ | 监控入口落地；本指南为权威说明 |
 
 1.20.0 中 `ASYNC_TASK_EXAMPLES.md` 的 PoC 约束在该版本仍有效；升级到 1.22.0+ 后以本指南为准。
 
@@ -154,65 +153,7 @@ def export_orders_q(job_id, context, total):
     emit(100, '导出完成', done=True)
 ```
 
-## 3. 批量进度接口（1.22.0+ 新增）
-
-完整路径：`/admin/api/rbac/batch-tasks/`（注册在 `/admin/api/rbac/` 前缀下）。
-
-| 方法 | 路径 | 说明 |
-|---|---|---|
-| GET | `/admin/api/rbac/batch-tasks/` | 批量任务进度列表（分页） |
-| POST | `/admin/api/rbac/batch-tasks/update/` | 创建或更新（upsert）批量任务进度，需 `batch:edit` |
-
-1. 响应沿用项目统一包装：`{"code": 200, "msg": "success", "data": ...}`；`data` 为 `{list, total, page, page_size}`，`list` 每项包含 `task_key` / `name` / `status` / `total` / `completed` / `percent` / `message` / `update_time` / `tenant_id`（`rbac/enterprise_views.py:1144-1163`）。
-2. 接口要求 `batch:view` 权限；多租户模式下按租户过滤，服务端仍需校验登录状态。
-
-`POST /admin/api/rbac/batch-tasks/update/` 采用 upsert 语义，唯一键为 `(tenant_key, task_key)`：单租户模式 `tenant_key=''`，同一 `task_key` 重复提交为幂等更新；多租户模式 `tenant_key='t:<tenant_id>'`，不同租户的同名 `task_key` 可共存。该写接口要求 `batch:edit` 权限，多租户开启且无可用租户时返回 403。
-
-`tenant_key` 始终由 `tenant_id` 派生：`tenant_id` 非空为 `t:<tenant_id>`，否则为空串。`BatchTask.objects.bulk_create()` 会先按该规则为每个对象写入 `tenant_key`；`bulk_update()` 会剔除 `tenant` / `tenant_id` / `tenant_key` 后补回派生的 `tenant_key`，避免 ORM 批量写入绕过 `save()` 留下空值或陈旧值。
-
-`BatchTask.objects.update()` 对 `tenant`、`tenant_id`、`tenant_key` 租户三字段显式拒绝并抛出 `ValueError`，提示改用 `save()` 或 `bulk_update()`；其他字段的 `update()` 不受影响。
-
-递增迁移 `0013_batch_task_scope_key` 新增 `tenant_key` 并按 `(tenant_key, task_key)` 回填去重（每组保留最新一条），以该二元唯一约束替代旧的单列租户唯一约束。3.1.49 起由递增迁移 `0015_batch_task_tenant_key_normalize` 取代该保留策略：先批量归一化全部 `tenant_key`，再对重复分组按 `status=success` 优先、`update_time` / `id` 降序排序，只保留第一条并删除其余，最后重建 `(tenant_key, task_key)` 唯一约束；升级时无需手工清理。
-
-```bash
-# 查询批量任务进度列表
-curl -H 'Authorization: Bearer <TOKEN>' \
-  'http://127.0.0.1:8000/admin/api/rbac/batch-tasks/?page=1&page_size=20'
-```
-
-```js
-// 前端轮询；batchProgress 是项目已有组件，见 FRONTEND_SDK_GUIDE.md
-function watchBatchTask(taskKey, token) {
-  var progress = LayuiUI.batchProgress({
-    id: 'q-export-' + taskKey,
-    title: '批量导出',
-    percent: 0,
-    status: '准备中',
-    autoClose: 1800
-  });
-  progress.start();
-
-  var timer = setInterval(function () {
-    fetch('/admin/api/rbac/batch-tasks/?page=1&page_size=100', {
-      headers: {'Authorization': 'Bearer ' + token}
-    }).then(function (res) { return res.json(); }).then(function (res) {
-      if (!res || res.code !== 200 || !res.data) return;
-      var rows = res.data.list || [];
-      var data = null;
-      for (var i = 0; i < rows.length; i++) {
-        if (rows[i].task_key === taskKey) { data = rows[i]; break; }
-      }
-      if (!data) return;
-      progress.update({percent: data.percent || 0, status: data.message || '处理中'});
-      if (!data.total || data.completed < data.total) return;
-      clearInterval(timer);
-      progress.finish({status: data.message || '导出完成'});
-    });
-  }, 1000);
-}
-```
-
-## 4. django-Q 监控页（1.22.0+ 新增）
+## 3. django-Q 监控页（1.22.0+ 新增）
 
 1. 1.20.0 的 PoC 已确认：iframe 直接嵌入 django-q 自带监控视图无法可靠携带 Bearer/X-Token。
 2. 正式方案是业务侧只读代理视图：复用 `api_login_required` 与 `api_permission_required`，只向前端返回统计摘要；django-q 自带视图不直接暴露给浏览器。
@@ -255,12 +196,9 @@ urlpatterns += [
 
 监控页只读；不提供任务重试、删除、调度编辑入口。需要这些操作时另行立项，并按写接口规则强制 Token 与审计日志。
 
-## 5. 验收清单
+## 4. 验收清单
 
 - [ ] `python manage.py qcluster` 正常启动，任务入队后能写回 `percent / status / done / error`。
 - [ ] Worker 重新加载用户并调用 `has_permission()`；撤销权限后旧任务立即终止。
-- [ ] `/admin/api/rbac/batch-tasks/` 要求 `batch:view` 权限，响应为 `{code: 200, msg, data: {list, total}}`。
-- [ ] `POST /batch-tasks/update/` 按 `(tenant_key, task_key)` upsert：单租户 `tenant_key=''` 同 `task_key` 幂等，多租户 `t:<tenant_id>` 可共存；0015 迁移完成批量归一化与 success 优先去重。
-- [ ] `bulk_create()` / `bulk_update()` 均按 `tenant_id` 派生 `tenant_key`；`QuerySet.update()` 修改 `tenant` / `tenant_id` / `tenant_key` 抛 `ValueError`。
 - [ ] 监控代理返回 401/403 时不泄露 django-q 内部数据，且菜单权限码已注册并授权。
-- [ ] 核心依赖未新增 django-q，未挂 django-q 自带管理视图；1.22.0+ 已在 `rbac/urls.py` 新增通用批量任务接口。
+- [ ] 核心依赖未新增 django-q，未挂 django-q 自带管理视图。

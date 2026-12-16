@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 # -----------------------------
 # @Author    : 影子
 # @Date      : 2026-11-26 22:19
@@ -6,7 +6,6 @@
 # -----------------------------
 """django-layuix RBAC 模型。必需 RBAC 引擎，将 'django_layuix.rbac' 加入 INSTALLED_APPS 后启用。"""
 import django
-import threading
 from django.contrib.auth.models import AbstractUser
 from django.db import models, transaction
 from django.db.models import Q
@@ -32,48 +31,6 @@ class SoftDeleteManager(models.Manager):
 class AllObjectsManager(models.Manager):
     """包含软删除记录的全量管理器，用于迁移和审计场景。"""
     use_in_migrations = True
-
-
-def derive_batch_task_tenant_key(tenant_id):
-    """由 tenant_id 派生批量任务的非空作用域键。"""
-    return ('t:%s' % tenant_id) if tenant_id else ''
-
-
-_BATCH_TASK_BULK_UPDATE = threading.local()
-
-
-class BatchTaskQuerySet(models.QuerySet):
-    """批量写入也必须按 tenant_id 派生 tenant_key，防止绕过 save()。"""
-
-    def bulk_create(self, objs, *args, **kwargs):
-        objs = list(objs)
-        for obj in objs:
-            obj.tenant_key = derive_batch_task_tenant_key(obj.tenant_id)
-        return super().bulk_create(objs, *args, **kwargs)
-
-    def bulk_update(self, objs, fields, *args, **kwargs):
-        objs = list(objs)
-        fields = [field for field in fields
-                  if field not in ('tenant', 'tenant_id', 'tenant_key')]
-        fields.append('tenant_key')
-        for obj in objs:
-            obj.tenant_key = derive_batch_task_tenant_key(obj.tenant_id)
-        _BATCH_TASK_BULK_UPDATE.active = True
-        try:
-            return super().bulk_update(objs, fields, *args, **kwargs)
-        finally:
-            _BATCH_TASK_BULK_UPDATE.active = False
-
-    def update(self, **kwargs):
-        if not getattr(_BATCH_TASK_BULK_UPDATE, 'active', False):
-            protected = {'tenant', 'tenant_id', 'tenant_key'} & set(kwargs)
-            if protected:
-                raise ValueError(
-                    'BatchTask 禁止通过 QuerySet.update() 修改 %s；'
-                    'tenant_key 由 tenant_id 派生，请改用 save() 或 bulk_update()。'
-                    % ', '.join(sorted(protected))
-                )
-        return super().update(**kwargs)
 
 
 class Menu(models.Model):
@@ -1147,66 +1104,6 @@ class PluginConfig(models.Model):
 
     def __str__(self):
         return self.plugin_key
-
-
-class BatchTask(models.Model):
-    """批量任务进度记录。"""
-    STATUS_CHOICES = (
-        ('pending', '等待中'),
-        ('running', '进行中'),
-        ('success', '成功'),
-        ('failed', '失败'),
-    )
-    objects = BatchTaskQuerySet.as_manager()
-    task_key = models.CharField(max_length=100, verbose_name='任务标识')
-    tenant = models.ForeignKey(
-        'Tenant', null=True, blank=True, on_delete=models.CASCADE,
-        related_name='batch_tasks', verbose_name='租户',
-    )
-    tenant_key = models.CharField(
-        max_length=120, default='', editable=False, verbose_name='租户唯一键',
-        help_text='单租户为空串，多租户为 t:<tenant_id>；与 task_key 组成唯一约束',
-    )
-    name = models.CharField(max_length=200, verbose_name='任务名称')
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending', verbose_name='状态')
-    total = models.PositiveIntegerField(default=0, verbose_name='总数')
-    completed = models.PositiveIntegerField(default=0, verbose_name='已完成')
-    percent = models.PositiveSmallIntegerField(default=0, verbose_name='进度')
-    message = models.CharField(max_length=500, blank=True, default='', verbose_name='说明')
-    owner = models.ForeignKey(
-        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
-        related_name='batch_tasks', verbose_name='创建人',
-    )
-    create_time = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
-    update_time = models.DateTimeField(auto_now=True, verbose_name='更新时间')
-
-    class Meta:
-        db_table = 'sys_batch_task'
-        verbose_name = '批量任务'
-        verbose_name_plural = verbose_name
-        ordering = ['-create_time']
-        indexes = [
-            models.Index(fields=['status', 'create_time'], name='idx_batch_task_status_time'),
-            models.Index(fields=['tenant', 'status', 'create_time'], name='idx_batch_task_tenant_status'),
-        ]
-        constraints = [
-            models.UniqueConstraint(
-                fields=['tenant_key', 'task_key'], name='uniq_batch_task_scope_key'
-            ),
-        ]
-
-    def save(self, *args, **kwargs):
-        self.tenant_key = derive_batch_task_tenant_key(self.tenant_id)
-        update_fields = kwargs.get('update_fields')
-        if update_fields is not None:
-            fields = set(update_fields)
-            if fields:
-                fields.add('tenant_key')
-            kwargs['update_fields'] = fields
-        return super().save(*args, **kwargs)
-
-    def __str__(self):
-        return self.name
 
 
 class SystemConfig(models.Model):

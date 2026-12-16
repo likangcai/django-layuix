@@ -2,7 +2,7 @@
 
 作者：影子（Yingzi）　版本：v1.6　日期：2026-12-11
 
-适用版本：django-layuix 3.1.207+
+适用版本：django-layuix 3.1.209+
 
 ## 1. 配置来源与优先级
 
@@ -126,7 +126,7 @@ SSH 知名端口 `22`、Fernet 密文前缀、RSA `e=65537`/`2048` 位、HTTP �
 
 #### 多租户开关
 
-- `LAYUIX_ENABLE_MULTI_TENANT=False`（默认）：单租户模式。`get_active_tenant_id()` 不采信会话/令牌里的 `tenant_id`，只回退用户有效默认租户或最早租户；`can_access_tenant()` 直接放行，批量任务按 `tenant_key=''` 过滤。
+- `LAYUIX_ENABLE_MULTI_TENANT=False`（默认）：单租户模式。`get_active_tenant_id()` 不采信会话/令牌里的 `tenant_id`，只回退用户有效默认租户或最早租户；`can_access_tenant()` 直接放行。
 - `LAYUIX_ENABLE_MULTI_TENANT=True`：多租户模式。会话与令牌中的租户声明必须经 `can_access_tenant()` 复核；普通用户只能访问已加入且启用的租户，超级管理员可访问全部启用租户；越权返回 403。
 - 启用方式：四套 settings 模板均已提供 `LAYUIX_ENABLE_MULTI_TENANT = os.environ.get('LAYUIX_ENABLE_MULTI_TENANT', '0') == '1'`；可设置环境变量 `LAYUIX_ENABLE_MULTI_TENANT=1`，或直接在 `settings.py` 设为 `True`，重启服务后生效。后台“租户管理”页面只展示状态，不提供运行时切换。
 - 详见 `MULTI_TENANT_GUIDE.md`。开启后请勿再依赖全局 `tenant_key=''` 数据视图。
