@@ -14025,6 +14025,14 @@ class PackagingPreflightTests(SimpleTestCase):
         self.assertIn('build/', gitignore)
         self.assertIn('shutil.rmtree(ROOT / "build"', script)
 
+    def test_ci_generates_ops_test_key(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / '.github' / 'workflows' / 'release.yml'
+                    ).read_text(encoding='utf-8')
+        self.assertEqual(workflow.count('Generate ops test key'), 2)
+        self.assertIn('Fernet.generate_key()', workflow)
+        self.assertIn('LAYUIX_OPS_FERNET_KEY=$KEY', workflow)
+
         release = (root / 'docs' / 'RELEASE_GUIDE.md').read_text(encoding='utf-8')
         self.assertIn('作者：影子（Yingzi）', release)
         self.assertIn('python scripts/verify_package.py', release)
