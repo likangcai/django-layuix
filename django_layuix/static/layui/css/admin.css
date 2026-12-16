@@ -3558,6 +3558,39 @@ textarea:not(.control-exempt):not([data-control-exempt]) {
     outline: none;
     resize: vertical;
 }
+/* 详情弹窗：服务器查看、SSH 凭据、执行详情等统一复用 */
+.ops-detail-dialog { padding: 20px 24px 8px; }
+.ops-detail-row { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+.ops-detail-label {
+    flex: 0 0 100px; text-align: right; color: var(--text-secondary);
+    font-size: 13px; line-height: 36px; white-space: nowrap;
+}
+.ops-detail-value {
+    flex: 1; min-height: 36px; padding: 8px 12px;
+    border: 1px solid var(--control-border, var(--border-color));
+    border-radius: var(--control-radius, var(--radius-md));
+    background: var(--control-bg, var(--bg-secondary));
+    color: var(--text-primary); font-size: 14px; line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+.ops-detail-value--pre {
+    max-height: 200px; overflow: auto; white-space: pre-wrap;
+    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+    font-size: 13px;
+}
+.ops-detail-section { margin-top: 16px; }
+.ops-detail-section__title {
+    margin-bottom: 8px; color: var(--text-primary);
+    font-size: 13px; font-weight: 600;
+}
+.ops-detail-warning {
+    margin-top: 16px; padding: 10px 12px;
+    border: 1px solid var(--warning-color, #f59e0b);
+    border-radius: var(--radius-md, 8px);
+    background: var(--warning-bg, rgba(245, 158, 11, .08));
+    color: var(--text-primary); font-size: 13px;
+}
+
 /* 标签式多选：用户角色、定时任务目标服务器等统一复用 */
 .ops-multi-select { position: relative; width: 100%; }
 .ops-multi-select__control {

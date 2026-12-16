@@ -2132,6 +2132,35 @@ function enablePasswordToggles(root) {
     });
 }
 
+// 详情弹窗：服务器、凭据、执行详情等统一使用同一套只读表单布局。
+function openDetailDialog(config) {
+    var settings = config || {};
+    var rows = settings.rows || [];
+    var html = '<div class="ops-detail-dialog">';
+    rows.forEach(function(row) {
+        var label = row.labelHtml ? row.label : escapeHtml(row.label || '');
+        var value = row.html ? row.value : escapeHtml(String(row.value == null || row.value === '' ? '-' : row.value));
+        html += '<div class="ops-detail-row">' +
+            '<span class="ops-detail-label">' + label + '</span>' +
+            '<div class="ops-detail-value">' + value + '</div></div>';
+    });
+    (settings.blocks || []).forEach(function(block) {
+        html += '<section class="ops-detail-section">';
+        if (block.title) html += '<div class="ops-detail-section__title">' + escapeHtml(block.title) + '</div>';
+        var body = block.html ? block.content : escapeHtml(String(block.content || '-'));
+        html += '<div class="ops-detail-value' + (block.pre ? ' ops-detail-value--pre' : '') + '">' + body + '</div></section>';
+    });
+    html += '</div>';
+    return window.LayuiUI.dialog({
+        type: 1,
+        title: settings.title || (typeof t === 'function' ? t('common.view') : 'View'),
+        area: [settings.width || '720px', 'auto'],
+        maxHeight: settings.maxHeight || '80vh',
+        content: html,
+        btn: settings.btn || [(typeof t === 'function' ? t('common.cancel') : 'Cancel')]
+    });
+}
+
 // 标签式多选下拉：角色选择、目标服务器选择等统一复用同一套实现。
 function renderTagMultiSelect(containerId, options, initialSelectedIds, config) {
     var api = _getLayui();
@@ -2277,6 +2306,7 @@ window.LayuiUI = {
     hasPerm: hasPagePermission,
     confirmDelete: confirmDelete,
     tagMultiSelect: renderTagMultiSelect,
+    detailDialog: openDetailDialog,
     syncSwitchHints: syncSwitchHints,
     passwordToggles: enablePasswordToggles,
     getChartPalette: getChartPalette,

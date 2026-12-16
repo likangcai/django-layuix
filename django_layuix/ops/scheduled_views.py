@@ -32,6 +32,7 @@ def scheduled_command_list(request):
             'cron_expression': s.cron_expression, 'command': s.command,
             'server_ids': list(s.servers.values_list('pk', flat=True)),
             'timeout': s.timeout, 'is_active': s.is_active, 'version': s.version,
+            'create_time': fmt_time(s.create_time),
             'last_run_at': fmt_time(s.last_run_at), 'description': s.description,
         }
     queryset = _visible_scheduled_commands(

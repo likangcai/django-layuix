@@ -12101,6 +12101,7 @@ class OpsFullReviewFixTests(TestCase):
         ]
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]['command'], long_command)
+        self.assertTrue(rows[0]['create_time'])
 
     def test_redact_secrets_covers_redis_auth_forms(self):
         from django_layuix.ops.views import _redact_secrets
@@ -14156,7 +14157,7 @@ class OpsBatchResultTableTests(SimpleTestCase):
             'lay-filter="batchResultTable"',
             "table.on('tool(batchResultTable)'",
             'function openBatchResultDetail',
-            'ops-batch-detail__warning',
+            'LayuiUI.detailDialog({',
             "postApi('/admin/api/ops/batch-exec/'",
             "$('.batch-srv:checked')",
         ):
@@ -15083,7 +15084,7 @@ class CredentialConvergenceUiTests(SimpleTestCase):
         self.assertIn('flex: 0 0 auto;', common)
         self.assertNotIn('width: 136px;', common)
         self.assertIn('function autoSizeNativeSelects(root)', common_js)
-        self.assertIn('select.style.width = Math.ceil', common_js)
+        self.assertIn('var width = Math.ceil(textWidth + padding + border + arrow)', common_js)
 
     def test_credential_list_columns_are_mapped_and_complete(self):
         root = Path(__file__).resolve().parents[2]
@@ -15103,7 +15104,7 @@ class CredentialConvergenceUiTests(SimpleTestCase):
         )
         self.assertIn('data-i18n="server.auth.password">密码认证', source)
         self.assertIn('d.update_time || d.create_time', source)
-        self.assertIn('ops-credential-detail__grid', source)
+        self.assertIn('LayuiUI.detailDialog({', source)
         self.assertIn("btn: [t('common.cancel')]", source)
 
 
@@ -15294,6 +15295,19 @@ class OpsConsistencyReviewTests(SimpleTestCase):
         self.assertIn('.search-fields select[data-auto-width]', common)
         self.assertIn("wrapper.classList.contains('layui-form-select')", common)
         self.assertIn('.search-fields .layui-form-select dl { max-height: 260px; }', css)
+
+    def test_ops_detail_dialogs_share_one_component(self):
+        root = Path(__file__).resolve().parents[2]
+        base = root / 'django_layuix' / 'static' / 'layui'
+        common = (base / 'js' / 'common.js').read_text(encoding='utf-8-sig')
+        css = (base / 'css' / 'admin.css').read_text(encoding='utf-8-sig')
+        server = (base / 'pages' / 'server.html').read_text(encoding='utf-8-sig')
+        self.assertIn('function openDetailDialog(config)', common)
+        self.assertIn('detailDialog: openDetailDialog', common)
+        self.assertIn('.ops-detail-row', css)
+        self.assertNotIn('.ops-credential-detail', server)
+        self.assertIn('LayuiUI.detailDialog({', server)
+        self.assertIn("field:'create_time',title:t('common.createTime')", server)
 
     def test_batch_result_table_has_time_columns(self):
         root = Path(__file__).resolve().parents[2]
