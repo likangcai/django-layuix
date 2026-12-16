@@ -4688,17 +4688,17 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('width: auto !important;', page)
         self.assertIn('white-space: nowrap;', page)
         self.assertIn('.log-analysis-toolbar .layui-form-label.w-50', page)
-        self.assertIn(".replace(/([?&])_v=[^&]*&?/, '$1')", page)
-        self.assertIn('window.parent.closeTab(tabUrl)', page)
-        self.assertIn('window.opener', page)
-        self.assertIn("'/static/layui/pages/server.html#servers'", page)
-        self.assertNotIn(
-            "window.parent.closeTab(window.location.pathname + window.location.search)",
-            page,
+        self.assertIn("sessionStorage.getItem('layuix_log_analysis_return_url')", page)
+        self.assertIn('window.history.back();', page)
+        self.assertIn('window.location.href = fallbackUrl;', page)
+        self.assertNotIn('window.parent.closeTab(tabUrl)', page)
+        self.assertNotIn('window.parent.closeTab', page)
+        server_page = (root / 'django_layuix/static/layui/pages/server.html').read_text(
+            encoding='utf-8-sig'
         )
-        self.assertNotIn(
-            "window.parent.closeTab('/static/layui/pages/log-analysis.html')",
-            page,
+        self.assertIn(
+            "sessionStorage.setItem('layuix_log_analysis_return_url', window.location.href)",
+            server_page,
         )
 
     def test_permission_catalog_uses_readable_menu_names(self):
