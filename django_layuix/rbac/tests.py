@@ -14150,7 +14150,6 @@ class OpsBatchResultTableTests(SimpleTestCase):
             'id="runBatchBtn"',
             'data-permission="server:terminal"',
             "!window.LayuiUI.hasPerm('server:terminal')",
-            'id="batchSummary"',
             'id="batchResultTable"',
             'lay-filter="batchResultTable"',
             "table.on('tool(batchResultTable)'",
@@ -15264,3 +15263,21 @@ class OpsConsistencyReviewTests(SimpleTestCase):
         css = (base / 'css' / 'data-admin.css').read_text(encoding='utf-8-sig')
         for dead in ('.data-code {', '.data-tag-success {', '.data-empty {'):
             self.assertNotIn(dead, css)
+
+    def test_tag_multi_select_resolves_jquery_without_global_dollar(self):
+        root = Path(__file__).resolve().parents[2]
+        common = (root / 'django_layuix' / 'static' / 'layui' / 'js'
+                  / 'common.js').read_text(encoding='utf-8-sig')
+        self.assertIn(
+            'var $ = (api && api.$) || window.jQuery || window.$;',
+            common,
+        )
+
+    def test_batch_result_panel_has_no_duplicate_empty_hint(self):
+        root = Path(__file__).resolve().parents[2]
+        server = (root / 'django_layuix' / 'static' / 'layui' / 'pages'
+                  / 'server.html').read_text(encoding='utf-8-sig')
+        self.assertNotIn('id="batchSummary"', server)
+        self.assertNotIn('<h3 class="ops-panel-title"><i class="layui-icon layui-icon-console"></i>执行结果</h3>', server)
+        self.assertIn('renderBatchResults([]);', server)
+        self.assertIn('renderBatchResults(items);', server)

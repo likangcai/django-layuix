@@ -2134,6 +2134,9 @@ function enablePasswordToggles(root) {
 
 // 标签式多选下拉：角色选择、目标服务器选择等统一复用同一套实现。
 function renderTagMultiSelect(containerId, options, initialSelectedIds, config) {
+    var api = _getLayui();
+    var $ = (api && api.$) || window.jQuery || window.$;
+    if (!$ || typeof $ !== 'function') return null;
     var $container = typeof containerId === 'string' ? $('#' + containerId) : $(containerId);
     if (!$container || !$container.length) return null;
     var settings = config || {};
