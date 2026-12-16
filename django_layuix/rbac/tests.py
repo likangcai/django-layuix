@@ -4689,17 +4689,16 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('white-space: nowrap;', page)
         self.assertIn('.log-analysis-toolbar .layui-form-label.w-50', page)
         self.assertIn("sessionStorage.getItem('layuix_log_analysis_return_url')", page)
+        self.assertIn('window.parent.closeTab(tabUrl, {restorePrevious: true});', page)
+        self.assertIn(".replace(/([?&])_v=[^&]*&?/, '$1')", page)
         self.assertIn('window.history.back();', page)
         self.assertIn('window.location.href = fallbackUrl;', page)
-        self.assertNotIn('window.parent.closeTab(tabUrl)', page)
-        self.assertNotIn('window.parent.closeTab', page)
-        server_page = (root / 'django_layuix/static/layui/pages/server.html').read_text(
-            encoding='utf-8-sig'
+        index_template = (root / 'django_layuix/templates/admin/index.html').read_text(
+            encoding='utf-8'
         )
-        self.assertIn(
-            "sessionStorage.setItem('layuix_log_analysis_return_url', window.location.href)",
-            server_page,
-        )
+        self.assertIn('var previousActiveTabUrl =', index_template)
+        self.assertIn('function closeTab(url, options)', index_template)
+        self.assertIn('settings.restorePrevious && previousActiveTabUrl', index_template)
 
     def test_permission_catalog_uses_readable_menu_names(self):
         from .models import Menu

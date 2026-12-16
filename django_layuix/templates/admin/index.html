@@ -200,6 +200,7 @@
     var currentTheme = 'light';
     var tabs = {};
     var activeTabUrl = '';
+    var previousActiveTabUrl = '';
     var sidebarCollapsed = false;
 
     // ==================== Initialize ====================
@@ -538,6 +539,9 @@
 
         function switchTab(url) {
             if (!tabs[url]) return;
+            if (activeTabUrl && activeTabUrl !== url && tabs[activeTabUrl]) {
+                previousActiveTabUrl = activeTabUrl;
+            }
             activeTabUrl = url;
             $('.tab-item').removeClass('active');
             $('.tab-item[data-url="' + url + '"]').addClass('active');
@@ -566,16 +570,25 @@
             }
         }
 
-        function closeTab(url) {
+        function closeTab(url, options) {
             if (!tabs[url] || tabs[url].isHome) return;
+            var settings = options || {};
             $('.tab-item[data-url="' + url + '"]').remove();
             var tabId = 'tab_' + url.replace(/[^a-zA-Z0-9]/g, '_');
             $('#iframe_' + tabId).remove();
             delete tabs[url];
             if (activeTabUrl === url) {
                 var tabKeys = Object.keys(tabs);
-                if (tabKeys.length > 0) switchTab(tabKeys[tabKeys.length - 1]);
+                var restoreUrl = '';
+                if (settings.restorePrevious && previousActiveTabUrl && tabs[previousActiveTabUrl]) {
+                    restoreUrl = previousActiveTabUrl;
+                } else if (tabKeys.length > 0) {
+                    restoreUrl = tabKeys[tabKeys.length - 1];
+                }
+                activeTabUrl = '';
+                if (restoreUrl) switchTab(restoreUrl);
             }
+            if (previousActiveTabUrl === url) previousActiveTabUrl = '';
         }
 
         // Tab click
