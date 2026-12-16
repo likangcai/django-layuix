@@ -15629,6 +15629,18 @@ class FinalReviewRegressionTests(TestCase):
         self.assertEqual(task.command, 'uptime')
         self.assertEqual(set(task.servers.values_list('pk', flat=True)), {east.pk, west.pk})
 
+    def test_terminal_block_keeps_connection_state(self):
+        root = Path(__file__).resolve().parents[2]
+        base = root / 'django_layuix'
+        consumer = (base / 'ops' / 'consumers.py').read_text(encoding='utf-8-sig')
+        terminal = (base / 'static' / 'layui' / 'pages'
+                    / 'server-terminal.html').read_text(encoding='utf-8-sig')
+        self.assertIn("_send_status('blocked', reason)", consumer)
+        self.assertIn("_send_status('policy_error',", consumer)
+        self.assertIn("status === 'blocked' || status === 'policy_error'", terminal)
+        self.assertIn('setStatus(\'已连接\', \'connected\')', terminal)
+        self.assertIn('refitTerminal()', terminal)
+
     def test_reviewed_ui_contracts(self):
         root = Path(__file__).resolve().parents[2]
         base = root / 'django_layuix/static/layui'

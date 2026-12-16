@@ -330,10 +330,10 @@ class SshTerminalConsumer(AsyncWebsocketConsumer):
                         reason = await sync_to_async(check_command_safety)(line)
                     except Exception:
                         logger.exception('Terminal command policy check failed')
-                        await self._send_status('error', '命令策略检查失败，请稍后重试')
+                        await self._send_status('policy_error', '命令策略检查失败，请稍后重试')
                         return
                     if reason:
-                        await self._send_status('error', reason)
+                        await self._send_status('blocked', reason)
                         return
             # 审计只记录脱敏后的输入；提示后输入整段替换，避免明文口令落库。
             if self._awaiting_secret:
