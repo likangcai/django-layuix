@@ -60,7 +60,8 @@
     line-height: calc(var(--control-height, 36px) - 2px);
     border-color: var(--control-border, var(--border-color));
 }
-.data-toolbar .layui-form-select dl { max-height: 260px; }
+.data-toolbar .layui-form-select dl,
+.search-fields .layui-form-select dl { max-height: 260px; }
 .data-toolbar .layui-btn { height: var(--button-height-md, 36px); line-height: 1; margin-left: 0; }
 .data-toolbar-actions {
     display: flex;

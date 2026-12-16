@@ -15258,7 +15258,7 @@ class OpsConsistencyReviewTests(SimpleTestCase):
         )
         self.assertIn('data-control-exempt', common)
         log = (base / 'pages' / 'log.html').read_text(encoding='utf-8-sig')
-        self.assertIn('id="moduleSelect" class="data-status" lay-ignore', log)
+        self.assertIn('id="moduleSelect" class="data-status" lay-search data-auto-width', log)
         self.assertIn('lay-filter="status" class="data-status" lay-ignore', log)
         css = (base / 'css' / 'data-admin.css').read_text(encoding='utf-8-sig')
         for dead in ('.data-code {', '.data-tag-success {', '.data-empty {'):
@@ -15280,6 +15280,18 @@ class OpsConsistencyReviewTests(SimpleTestCase):
         self.assertIn('.ops-multi-select__tags { display: flex; flex: 0 1 auto;', css)
         self.assertIn('flex: 1 1 auto; text-align: left;', css)
         self.assertIn('.ops-multi-select__control > .layui-edge { flex: 0 0 auto; margin-left: auto; }', css)
+
+    def test_log_module_select_uses_layui_scrollable_dropdown(self):
+        root = Path(__file__).resolve().parents[2]
+        base = root / 'django_layuix' / 'static' / 'layui'
+        log = (base / 'pages' / 'log.html').read_text(encoding='utf-8-sig')
+        common = (base / 'js' / 'common.js').read_text(encoding='utf-8-sig')
+        css = (base / 'css' / 'data-admin.css').read_text(encoding='utf-8-sig')
+        self.assertIn('id="moduleSelect" class="data-status" lay-search data-auto-width', log)
+        self.assertNotIn('id="moduleSelect" class="data-status" lay-ignore', log)
+        self.assertIn('.search-fields select[data-auto-width]', common)
+        self.assertIn("wrapper.classList.contains('layui-form-select')", common)
+        self.assertIn('.search-fields .layui-form-select dl { max-height: 260px; }', css)
 
     def test_batch_form_has_spacing_from_result_table(self):
         root = Path(__file__).resolve().parents[2]

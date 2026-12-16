@@ -2298,7 +2298,7 @@ window.LayuiUI = {
 // 筛选区原生 select 按最长选项文案自适应宽度，避免不同页面文案长度不一造成截断或过宽。
 function autoSizeNativeSelects(root) {
     var scope = root && root.nodeType === 1 ? root : document;
-    var selector = '.search-fields select[lay-ignore], .data-toolbar select[lay-ignore], .cap-filters select[lay-ignore]';
+    var selector = '.search-fields select[lay-ignore], .data-toolbar select[lay-ignore], .cap-filters select[lay-ignore], .search-fields select[data-auto-width], .data-toolbar select[data-auto-width], .cap-filters select[data-auto-width]';
     var selects = [];
     if (scope.matches && scope.matches(selector)) selects.push(scope);
     Array.prototype.push.apply(
@@ -2329,7 +2329,15 @@ function autoSizeNativeSelects(root) {
         var border = (parseFloat(style.borderLeftWidth) || 0)
             + (parseFloat(style.borderRightWidth) || 0);
         var arrow = Math.max(20, (parseFloat(style.fontSize) || 14) * 1.6);
-        select.style.width = Math.ceil(textWidth + padding + border + arrow) + 'px';
+        var width = Math.ceil(textWidth + padding + border + arrow) + 'px';
+        var wrapper = select.nextElementSibling;
+        if (wrapper && wrapper.classList && wrapper.classList.contains('layui-form-select')) {
+            wrapper.style.width = width;
+            var input = wrapper.querySelector('input');
+            if (input) input.style.width = '100%';
+        } else {
+            select.style.width = width;
+        }
     });
 }
 

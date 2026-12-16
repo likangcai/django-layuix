@@ -2,7 +2,7 @@
 
 作者：影子（Yingzi）　版本：v1.2　日期：2026-12-09
 
-适用版本：django-layuix 3.1.186+（manifest 示例最低版本为 3.1.49）
+适用版本：django-layuix 3.1.187+（manifest 示例最低版本为 3.1.49）
 
 ## 结论（TL;DR）
 
