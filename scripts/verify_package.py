@@ -8,7 +8,7 @@
 
 用法：
     python scripts/verify_package.py
-    python scripts/verify_package.py --tag v3.1.200
+    python scripts/verify_package.py --tag v3.1.202
     python scripts/verify_package.py --no-build
 
 脚本不会推送 Git，也不会上传 PyPI；仅用于 Tag 前本地验收。
@@ -47,6 +47,8 @@ WHEEL_REQUIRED = {
     "django_layuix/ops/migrations/0012_deactivate_incomplete_credentials.py",
     "django_layuix/ops/migrations/0013_blacklist_match_type.py",
     "django_layuix/ops/migrations/0014_fix_blacklist_seed_patterns.py",
+    "django_layuix/ops/migrations/0015_audit_source.py",
+    "django_layuix/ops/migrations/0016_batch_execution_results.py",
     "django_layuix/rbac/migrations/0021_remove_ops_automation_menu.py",
     "django_layuix/rbac/data/china_regions.json",
     "django_layuix/settings_templates/settings_all.py",

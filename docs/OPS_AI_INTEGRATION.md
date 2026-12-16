@@ -1,6 +1,6 @@
 # 运维监控与 AI 能力集成指南
 
-作者：影子（Yingzi）　版本：v3.1.200　日期：2026-12-16
+作者：影子（Yingzi）　版本：v3.1.202　日期：2026-12-16
 
 ## 1. 结论（TL;DR）
 
@@ -198,7 +198,7 @@ LAYUIX_OPS_FERNET_OLD_KEYS = [
 
 ### 9.2 SSH 操作审计
 
-1. `ops.SshOperationLog` 记录操作人、目标服务器、命令、退出码、输出摘要、耗时、成功标志与批次 ID。单机 `server_exec` 与批量执行均写审计；完整终端另写一条 `<interactive shell> | input: ...` 审计，其中输入 transcript 为脱敏后最近 4000 字符，不包含完整票据。
+1. `ops.SshOperationLog` 记录数据来源（`single` 单机执行 / `batch` 批量执行 / `scheduled` 定时任务 / `terminal` 终端）、操作人、目标服务器、命令、退出码、输出摘要、耗时、成功标志与批次 ID。单机 `server_exec` 与批量执行均写审计；完整终端另写一条 `<interactive shell> | input: ...` 审计，其中输入 transcript 为脱敏后最近 4000 字符，不包含完整票据。3.1.202 起存量记录按 `batch_id` 前缀与终端命令特征回填来源；列表与详情均展示数据来源。
 2. **为什么要截断**：SSH 输出可能极大（`cat` 大文件/日志 tail/`find /`），全量入库会撑爆审计表并拖慢列表查询，且输出中可能含密码/令牌回显——摘要存储降低泄露面。审计目标是"谁在何时执行了什么命令、结果如何"，不是完整输出归档；交互 Shell 的输入 transcript 同样受长度上限与脱敏约束。
 【配置】`LAYUIX_OPS_AUDIT_OUTPUT_LIMIT`（默认 2000 字符，`0` 表示不截断，需自行评估存储与合规风险）。列表 API 固定截 200 字符显示；详情 API `/admin/api/ops/ssh-logs/<id>/` 返回存储的完整摘要。
 【API】`GET /admin/api/ops/ssh-logs/`，支持 `server_id`/`success`/`batch_id` 过滤。
@@ -207,7 +207,7 @@ LAYUIX_OPS_FERNET_OLD_KEYS = [
 ### 9.3 批量命令执行
 
 【API】`POST /admin/api/ops/batch-exec/`，请求体 `{"server_ids":[1,2],"command":"uptime","timeout":30}`。
-ThreadPoolExecutor 默认并发上限 10（`LAYUIX_OPS_BATCH_MAX_WORKERS`，硬上限 50），单次目标数上限 100（`LAYUIX_OPS_BATCH_MAX_SERVERS`）；返回每服务器结果（含 `create_time` 批次创建时间与 `execute_time` 单机开始执行时间）+ `batch_id` + 成功计数；所有结果均写审计，可用 batch_id 聚合。3.1.52 起幂等键仅由 `request_id` / `X-Idempotency-Key` 与请求内容组成，不再附加 10 秒时间桶；结果在 `LAYUIX_OPS_IDEMPOTENCY_TTL` 内复用，执行锁 TTL 覆盖最长任务时长。
+ThreadPoolExecutor 默认并发上限 10（`LAYUIX_OPS_BATCH_MAX_WORKERS`，硬上限 50），单次目标数上限 100（`LAYUIX_OPS_BATCH_MAX_SERVERS`）；返回每服务器结果（含 `create_time` 批次创建时间与 `execute_time` 单机开始执行时间）+ `batch_id` + 成功计数；所有结果均写审计并落库到 `ops_batch_execution_result`，可用 `GET /admin/api/ops/batch-exec/results/` 在服务重启或缓存过期后继续查询。3.1.52 起幂等键仅由 `request_id` / `X-Idempotency-Key` 与请求内容组成，不再附加 10 秒时间桶；结果在 `LAYUIX_OPS_IDEMPOTENCY_TTL` 内复用，执行锁 TTL 覆盖最长任务时长。
 
 ### 9.4 ARQ 定时任务
 

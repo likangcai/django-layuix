@@ -7,6 +7,7 @@
 """django-layuix 运维模型，包含 SSH 服务器管理和用于智能日志分析的 AI 模型配置。"""
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 
 class Credential(models.Model):
@@ -301,6 +302,13 @@ class MonitorPlatform(models.Model):
 
 class SshOperationLog(models.Model):
     """SSH 命令操作审计日志。"""
+    SOURCE_CHOICES = (
+        ('single', '单机执行'),
+        ('batch', '批量执行'),
+        ('scheduled', '定时任务'),
+        ('terminal', '终端'),
+    )
+    source = models.CharField('数据来源', max_length=20, choices=SOURCE_CHOICES, default='single')
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
                              null=True, blank=True, related_name='ssh_operations', verbose_name='操作人')
     server = models.ForeignKey(Server, on_delete=models.SET_NULL, null=True, blank=True,
@@ -326,6 +334,7 @@ class SshOperationLog(models.Model):
         ordering = ['-create_time']
         indexes = [
             models.Index(fields=['scope_node', 'create_time'], name='idx_ops_ssh_scope_time'),
+            models.Index(fields=['source', 'create_time'], name='idx_ops_ssh_source_time'),
             models.Index(fields=['user', 'create_time'], name='idx_ops_sshlog_user_time'),
             models.Index(fields=['batch_id'], name='idx_ops_sshlog_batch'),
         ]
@@ -362,6 +371,38 @@ class ScheduledCommand(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class BatchExecutionResult(models.Model):
+    """批量执行结果：缓存只用于幂等，真实结果落库以便重启后追溯。"""
+    batch_id = models.CharField('批次ID', max_length=64, db_index=True)
+    server = models.ForeignKey(Server, on_delete=models.SET_NULL, null=True, blank=True,
+                               related_name='batch_results', verbose_name='目标服务器')
+    server_snapshot = models.CharField('服务器快照', max_length=300, blank=True, default='')
+    scope_node = models.CharField('数据范围节点', max_length=100, blank=True, default='')
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+                             null=True, blank=True, verbose_name='执行人')
+    command = models.TextField('执行命令')
+    success = models.BooleanField('成功', default=False)
+    exit_code = models.IntegerField('退出码', default=-1)
+    output = models.TextField('标准输出', blank=True, default='')
+    error = models.TextField('错误输出', blank=True, default='')
+    duration_ms = models.IntegerField('耗时(毫秒)', default=0)
+    create_time = models.DateTimeField('创建时间', auto_now_add=True)
+    execute_time = models.DateTimeField('执行时间', default=timezone.now)
+
+    class Meta:
+        db_table = 'ops_batch_execution_result'
+        verbose_name = '批量执行结果'
+        verbose_name_plural = verbose_name
+        ordering = ['-create_time']
+        indexes = [
+            models.Index(fields=['batch_id', 'create_time'], name='idx_ops_batch_result_batch'),
+            models.Index(fields=['scope_node', 'create_time'], name='idx_ops_batch_result_scope'),
+        ]
+
+    def __str__(self):
+        return '%s @ %s' % (self.batch_id, self.server_snapshot)
 
 
 class CommandBlacklist(models.Model):

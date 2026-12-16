@@ -121,7 +121,7 @@ def _run_scheduled_command_sync(scheduled_command_id):
     for server in row.servers.filter(is_active=True):
         result, err = execute_on_server(
             server, row.command, user=None, batch_id='sched-%s' % row.pk,
-            timeout=row.timeout,
+            timeout=row.timeout, source='scheduled',
         )
         results.append(result or {
             'server_id': server.pk, 'success': False,

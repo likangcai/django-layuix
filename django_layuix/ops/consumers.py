@@ -468,6 +468,7 @@ class SshTerminalConsumer(AsyncWebsocketConsumer):
             from .models import SshOperationLog
 
             await sync_to_async(SshOperationLog.objects.create)(
+                source='terminal',
                 user=user,
                 server=server,
                 server_snapshot='%s:%s' % (server.host, server.port),

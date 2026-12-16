@@ -6,7 +6,7 @@
 # -----------------------------
 from django.urls import path
 
-from . import command_blacklist_views, views
+from . import command_blacklist_views, command_views, views
 
 urlpatterns = [
     # 服务器 CRUD
@@ -29,6 +29,8 @@ urlpatterns = [
     path('scheduled-commands/<int:pk>/delete/', views.scheduled_command_delete, name='ops_scheduled_delete'),
 
     # 批量执行与审计
+    path('batch-exec/results/', command_views.batch_execution_results,
+         name='ops_batch_exec_results'),
     path('batch-exec/', views.batch_exec, name='ops_batch_exec'),
     path('ssh-logs/', views.ssh_operation_log_list, name='ops_ssh_log_list'),
     path('ssh-logs/<int:pk>/', views.ssh_operation_log_detail, name='ops_ssh_log_detail'),

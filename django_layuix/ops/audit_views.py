@@ -51,6 +51,8 @@ def ssh_operation_log_list(request):
             'command': log.command[:200],
             'exit_code': log.exit_code, 'success': log.success,
             'duration_ms': log.duration_ms, 'batch_id': log.batch_id,
+            'source': log.source,
+            'source_display': dict(SshOperationLog.SOURCE_CHOICES).get(log.source, log.source),
             'output_excerpt': log.output_excerpt[:200],
             'create_time': fmt_time(log.create_time),
         }
@@ -76,6 +78,8 @@ def ssh_operation_log_detail(request, pk):
         'command': log.command,
         'exit_code': log.exit_code, 'success': log.success,
         'duration_ms': log.duration_ms, 'batch_id': log.batch_id,
+        'source': log.source,
+        'source_display': dict(SshOperationLog.SOURCE_CHOICES).get(log.source, log.source),
         'output_excerpt': log.output_excerpt,
         'create_time': fmt_time(log.create_time),
     })

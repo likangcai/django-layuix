@@ -9,15 +9,16 @@ import time
 
 from django.conf import settings
 from django.core.cache import cache
+from django.db.models import Q
 from django.utils.timezone import now
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.csrf import csrf_exempt
 
-from django_layuix.rbac.pagination import get_int_setting
+from django_layuix.rbac.pagination import paginate_queryset, get_int_setting
 from django_layuix.rbac.permissions import (
     api_login_required, api_permission_required,
 )
-from django_layuix.rbac.scopes import apply_scope_filter
+from django_layuix.rbac.scopes import apply_scope_filter, get_user_scope_nodes
 from django_layuix.rbac.views import error_response, success_response
 
 from .common_views import _batch_idempotency_key, fmt_time, get_request_body
@@ -36,7 +37,7 @@ def _views_attr(name, default):
 
 
 # ==================== 命令执行与审计 ====================
-def execute_on_server(server, command, user=None, batch_id='', timeout=None, batch_created_at=None):
+def execute_on_server(server, command, user=None, batch_id='', timeout=None, batch_created_at=None, source='single'):
     """在单台服务器执行命令并写审计日志。返回 (result_dict, error_response_or_None)。"""
     # 所有调用点（HTTP、批量、定时任务/worker）统一在这里做安全校验，
     # 防止历史危险命令绕过视图层检查被重新执行。
@@ -132,6 +133,7 @@ def execute_on_server(server, command, user=None, batch_id='', timeout=None, bat
         return value if audit_limit <= 0 else value[:audit_limit]
 
     SshOperationLog.objects.create(
+        source=source,
         user=user if getattr(user, 'is_authenticated', False) else None,
         server=server,
         server_snapshot='%s:%s' % (server.host, server.port),
@@ -265,7 +267,7 @@ def batch_exec(request):
             futures = {
                 pool.submit(runner, srv, command,
                             getattr(request, 'user', None), batch_id, timeout,
-                            batch_created_at): srv
+                            batch_created_at, 'batch'): srv
                 for srv in servers
             }
             for future in as_completed(futures):
@@ -289,6 +291,30 @@ def batch_exec(request):
                     })
 
         results.sort(key=lambda item: item.get('server_id', 0))
+        from .models import BatchExecutionResult
+
+        actor = getattr(request, 'user', None)
+        if actor is not None and not getattr(actor, 'is_authenticated', False):
+            actor = None
+        BatchExecutionResult.objects.bulk_create([
+            BatchExecutionResult(
+                batch_id=batch_id,
+                server_id=item.get('server_id'),
+                server_snapshot=item.get('server_name', ''),
+                scope_node=next(
+                    (s.scope_node for s in servers if s.pk == item.get('server_id')), ''
+                ),
+                user=actor,
+                command=command,
+                success=bool(item.get('success')),
+                exit_code=item.get('exit_code', -1),
+                output=_redact_secrets(item.get('output', ''))[:2000],
+                error=_redact_secrets(item.get('error', ''))[:2000],
+                duration_ms=item.get('duration_ms', 0),
+                execute_time=now(),
+            )
+            for item in results
+        ])
         success_count = sum(1 for item in results if item.get('success'))
         payload = {
             'batch_id': batch_id, 'total': len(results), 'success': success_count,
@@ -298,3 +324,51 @@ def batch_exec(request):
         return success_response({**payload, 'idempotent_replay': False})
     finally:
         cache.delete(lock_key)
+
+
+@csrf_exempt
+@api_login_required
+@api_permission_required('server:terminal')
+def batch_execution_results(request):
+    """GET /api/ops/batch-exec/results/ - 从数据库读取批量执行历史。"""
+    if request.method != 'GET':
+        return error_response('Method not allowed', 405)
+    from .models import BatchExecutionResult
+
+    queryset = BatchExecutionResult.objects.select_related('server', 'user').all()
+    nodes = get_user_scope_nodes(request.user)
+    if nodes is None:
+        pass
+    elif not nodes:
+        queryset = queryset.none()
+    else:
+        queryset = queryset.filter(
+            Q(scope_node__in=list(nodes))
+            | (Q(scope_node='') & Q(server__scope_node__in=list(nodes)))
+        )
+    batch_id = str(request.GET.get('batch_id') or '').strip()
+    if batch_id:
+        queryset = queryset.filter(batch_id=batch_id)
+    keyword = str(request.GET.get('keyword') or '').strip()
+    if keyword:
+        queryset = queryset.filter(
+            Q(batch_id__icontains=keyword) | Q(server_snapshot__icontains=keyword)
+            | Q(command__icontains=keyword)
+        )
+
+    def serialize(row):
+        return {
+            'id': row.pk,
+            'batch_id': row.batch_id,
+            'server_name': row.server.name if row.server else row.server_snapshot,
+            'command': row.command,
+            'success': row.success,
+            'exit_code': row.exit_code,
+            'duration_ms': row.duration_ms,
+            'output': row.output,
+            'error': row.error,
+            'create_time': fmt_time(row.create_time),
+            'execute_time': fmt_time(row.execute_time),
+        }
+
+    return success_response(paginate_queryset(queryset, request, serialize))

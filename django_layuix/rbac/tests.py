@@ -15629,6 +15629,36 @@ class FinalReviewRegressionTests(TestCase):
         self.assertEqual(task.command, 'uptime')
         self.assertEqual(set(task.servers.values_list('pk', flat=True)), {east.pk, west.pk})
 
+    def test_audit_list_exposes_data_source(self):
+        from django.contrib.auth import get_user_model
+
+        from django_layuix.ops.models import SshOperationLog
+
+        SshOperationLog.objects.create(
+            source='scheduled', command='uptime', success=True,
+        )
+        admin = get_user_model().objects.create_superuser(
+            username='audit-source-admin', email='', password='pass12345'
+        )
+        force_login_with_token(self.client, admin)
+        response = self.client.get('/admin/api/ops/ssh-logs/')
+        self.assertEqual(response.status_code, 200)
+        row = response.json()['data']['list'][0]
+        self.assertEqual(row['source'], 'scheduled')
+        self.assertEqual(row['source_display'], '定时任务')
+        detail = self.client.get(
+            '/admin/api/ops/ssh-logs/%s/' % row['id']
+        ).json()
+        self.assertEqual(detail['data']['source'], 'scheduled')
+
+    def test_audit_source_ui_is_present(self):
+        root = Path(__file__).resolve().parents[2]
+        server = (root / 'django_layuix/static/layui/pages/server.html'
+                  ).read_text(encoding='utf-8-sig')
+        self.assertIn("field:'source_display'", server)
+        self.assertIn("I18N.trSource('数据来源')", server)
+        self.assertIn('数据来源：</strong>', server)
+
     def test_terminal_block_keeps_connection_state(self):
         root = Path(__file__).resolve().parents[2]
         base = root / 'django_layuix'
@@ -15667,3 +15697,56 @@ class MessageLayoutTests(SimpleTestCase):
         )
         self.assertNotIn('flex: 0 0 320px', source)
         self.assertIn('grid-template-columns: minmax(0, 1fr);', source)
+
+
+class BatchResultPersistenceTests(TestCase):
+    """批量执行结果持久化，不再依赖缓存。"""
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+
+        self.user = get_user_model().objects.create_superuser(
+            username='batch-persist-admin', email='', password='pass12345'
+        )
+        force_login_with_token(self.client, self.user)
+
+    def test_batch_result_survives_cache_clear_and_is_returned_by_api(self):
+        import json as json_module
+        from unittest import mock
+
+        from django.core.cache import cache
+        from django_layuix.ops.models import BatchExecutionResult, Server
+
+        server = Server.objects.create(
+            name='持久化服务器', host='127.0.0.130', username='root'
+        )
+        cache.clear()
+        with mock.patch(
+            'django_layuix.ops.views.execute_on_server',
+            return_value=({
+                'server_id': server.pk, 'server_name': server.name,
+                'success': True, 'exit_code': 0, 'output': 'ok', 'error': '',
+                'duration_ms': 12,
+            }, None),
+        ):
+            response = self.client.post('/admin/api/ops/batch-exec/', json_module.dumps({
+                'server_ids': [server.pk], 'command': 'echo ok', 'timeout': 30,
+            }), content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(BatchExecutionResult.objects.count(), 1)
+        cache.clear()
+        listed = self.client.get('/admin/api/ops/batch-exec/results/').json()
+        self.assertEqual(listed['code'], 200)
+        row = listed['data']['list'][0]
+        self.assertEqual(row['server_name'], server.name)
+        self.assertEqual(row['command'], 'echo ok')
+        self.assertTrue(row['create_time'])
+        self.assertTrue(row['execute_time'])
+
+    def test_batch_results_page_loads_from_database(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'django_layuix/static/layui/pages/server.html'
+                  ).read_text(encoding='utf-8-sig')
+        self.assertIn("'/admin/api/ops/batch-exec/results/?page=1&page_size=100'", source)
+        self.assertIn('function loadBatchResults()', source)
+        self.assertIn('loadBatchResults();', source)
