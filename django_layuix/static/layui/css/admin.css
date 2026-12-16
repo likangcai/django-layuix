@@ -2618,8 +2618,9 @@ a:hover {
     display: inline-flex; align-items: center; justify-content: center;
     width: 32px; height: 32px; flex: 0 0 32px;
     border: 1px solid var(--border-color); border-radius: 6px;
-    color: var(--primary-color); font-size: 18px;
+    color: var(--primary-color); font-size: 18px; overflow: hidden;
 }
+.ui-icon-preview i { display: block; line-height: 1; }
 .ui-icon-picker { padding: 4px 2px; }
 .ui-icon-search { width: 100%; }
 .ui-icon-grid {

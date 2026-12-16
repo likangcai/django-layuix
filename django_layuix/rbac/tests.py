@@ -15750,3 +15750,19 @@ class BatchResultPersistenceTests(TestCase):
         self.assertIn("'/admin/api/ops/batch-exec/results/?page=1&page_size=100'", source)
         self.assertIn('function loadBatchResults()', source)
         self.assertIn('loadBatchResults();', source)
+
+
+class MenuIconPreviewTests(SimpleTestCase):
+    """菜单图标预览只显示图标，不溢出固定预览框。"""
+
+    def test_icon_preview_does_not_append_class_text(self):
+        root = Path(__file__).resolve().parents[2]
+        menu = (root / 'django_layuix/static/layui/pages/menu.html'
+                ).read_text(encoding='utf-8-sig')
+        css = (root / 'django_layuix/static/layui/css/admin.css'
+               ).read_text(encoding='utf-8-sig')
+        self.assertNotIn("append(document.createTextNode(val))", menu)
+        self.assertNotIn("append(document.createTextNode(icon))", menu)
+        self.assertIn(".attr('title', val)", menu)
+        self.assertIn(".attr('title', icon)", menu)
+        self.assertIn('.ui-icon-preview i { display: block; line-height: 1; }', css)
