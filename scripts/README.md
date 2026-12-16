@@ -12,10 +12,10 @@
 
 ```bash
 python scripts/verify_package.py
-python scripts/verify_package.py --tag v3.1.212
+python scripts/verify_package.py --tag v3.1.213
 ```
 
-- `verify_package.py` 优先使用 `uv build`，未安装 `uv` 时回退到 `python -m build`；构建产物写入 `dist/`。
+- `verify_package.py` 优先使用 `uv build --offline`，失败时回退到 `python -m build --no-isolation`；构建产物写入 `dist/`。直接运行 `python -m build` 在代理不可达时可能因隔离环境无法安装构建依赖而失败。
 - 3.1.159 起 AI 模型配置新增 `max_tokens` 字段（迁移 `django_layuix_ai.0008`）；升级后需在目标环境执行 `python manage.py migrate`。打包预检只校验版本与关键文件，不执行数据库迁移。
 - 同一本地包不能在一次 pip 解析中同时以普通版和可编辑版出现；源码安装请合并为 `python -m pip install -e ".[all,dev,test]"`，CI 的 core 场景使用 `python -m pip install -e ".[test]" "<Django 版本约束>"`。`verify_package.py` 会拦截这两类冲突。
 - 已安装用户可使用管理命令加载种子：

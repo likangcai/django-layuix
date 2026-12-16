@@ -1,0 +1,285 @@
+{% load i18n static layui_tags %}
+<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}" data-theme="theme-default-light" data-theme-mode="light" id="htmlRoot">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script>
+        (function() {
+            var theme = localStorage.getItem('theme') || 'light';
+            document.documentElement.setAttribute('data-theme-mode', theme === 'dark' ? 'dark' : 'light');
+        })();
+    </script>
+    <title>{% block title %}{% endblock %} | {% system_name %}</title>
+    <link rel="icon" type="image/x-icon" href="{% static 'layui/favicon.ico' %}">
+    <link rel="stylesheet" href="{% static 'layui/lib/layui.css' %}">
+    <link rel="stylesheet" href="{% static 'layui/css/admin.css' %}?v={% static_version %}">
+    <link rel="stylesheet" href="{% static 'layui/css/high-contrast.css' %}?v={% static_version %}">
+    <style>
+        .layui-form-checkbox[lay-skin="primary"] span { color: var(--text-primary); }
+        .layui-form-switch { background: var(--bg-tertiary); border-color: var(--border-color); }
+        .layui-form-switch.layui-form-onswitch { border-color: var(--primary-color); }
+        .layui-form-switch em { color: var(--text-secondary); }
+    </style>
+    {% block extrahead %}{% endblock %}
+    {% block blockbots %}<meta name="robots" content="NONE,NOARCHIVE">{% endblock %}
+    {% comment %}
+    BUG-10 FIX: iframe 内嵌模式支持
+    当页面在 SPA 的 iframe 中打开时，隐藏外部布局（header/sidebar），只显示内容区
+    {% endcomment %}
+    <style>
+        /* iframe 模式：隐藏重复的外壳布局，只保留内容区 */
+        body.in-iframe .admin-header,
+        body.in-iframe .admin-sidebar { display: none !important; }
+        body.in-iframe .admin-body { margin-left: 0 !important; }
+        body.in-iframe .admin-content { margin-left: 0 !important; padding: 15px !important; width: 100% !important; }
+        body.in-iframe .admin-layout { height: auto !important; min-height: auto !important; }
+        body.in-iframe .breadcrumbs { margin-top: 0 !important; }
+    </style>
+</head>
+<body>
+    {% block body %}
+    <div class="admin-layout">
+        <header class="admin-header">
+            <div class="header-left">
+                <div class="sidebar-toggle" id="sidebarToggle" title="{% trans 'Collapse/Expand' %}">
+                    <i class="layui-icon layui-icon-shrink-right"></i>
+                </div>
+                <div class="logo-area">
+                    <div class="logo-icon">
+                        <i class="layui-icon {% logo_icon %}"></i>
+                    </div>
+                    <span class="logo-text">{% system_name %}</span>
+                </div>
+            </div>
+            <div class="header-right">
+                <div class="header-action-btn" id="langBtn" title="Language">
+                    <i class="layui-icon layui-icon-flag"></i>
+                    <span class="lang-label" data-i18n="common.language">中文</span>
+                </div>
+                <div class="header-action-btn" id="themeToggle" title="{% trans 'Toggle Theme' %}">
+                    <i class="layui-icon layui-icon-light" id="themeIcon"></i>
+                </div>
+                {% frontend_url as fe_url %}
+                {% if fe_url %}
+                <div class="header-action-btn" id="frontendBtn" title="{% trans 'Frontend' %}" data-url="{{ fe_url }}">
+                    <i class="layui-icon layui-icon-website"></i>
+                </div>
+                {% endif %}
+                <div class="header-action-btn" id="fullscreenBtn" title="{% trans 'Fullscreen' %}">
+                    <i class="layui-icon layui-icon-screen-full"></i>
+                </div>
+                <div class="header-user-area" id="userArea">
+                    <div class="user-avatar" id="userAvatar">
+                        <i class="layui-icon layui-icon-user"></i>
+                    </div>
+                    <span class="user-name" id="userName">{% if user %}{{ user.get_full_name|default:user.username }}{% else %}-{% endif %}</span>
+                    <i class="user-arrow"></i>
+                    <div class="user-dropdown" id="userDropdown">
+                        <a class="dropdown-item" href="{% url 'admin:password_change' %}">
+                            <i class="layui-icon layui-icon-password"></i>
+                            <span>{% trans 'Change password' %}</span>
+                        </a>
+                        <div class="dropdown-divider"></div>
+                        <a class="dropdown-item danger" id="logoutBtn" href="javascript:void(0);" data-logout-url="{% url 'admin:logout' %}">
+                            <i class="layui-icon layui-icon-logout"></i>
+                            <span>{% trans 'Log out' %}</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </header>
+        <div class="admin-body">
+            <aside class="admin-sidebar" id="adminSidebar">
+                <div class="sidebar-menu" id="sidebarMenu">
+                    {% block sidebar %}
+                    {% endblock %}
+                </div>
+            </aside>
+            <div class="admin-content">
+                {% block messages %}
+                {% if messages %}
+                <div class="messages-container" style="padding: 12px 24px;">
+                    {% for message in messages %}
+                    <div class="alert alert-{{ message.level_tag }}" style="padding: 8px 16px; margin-bottom: 8px; border-radius: 4px; background: var(--bg-secondary); color: var(--text-primary); border: 1px solid var(--border-color);">{{ message }}</div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+                {% endblock %}
+                {% block breadcrumbs %}{% endblock %}
+                {% block content %}{% endblock %}
+            </div>
+        </div>
+    </div>
+    {% endblock %}
+    {# BUG-10 FIX: iframe inner detection #}
+    <script>
+    (function(){
+        if (window.top !== window.self) {
+            document.body.classList.add('in-iframe');
+            window.addEventListener('message', function(e) {
+                if (e.data && e.data.type === 'themeChange') {
+                    var mode = e.data.themeMode || e.data.theme;
+                    if (['light', 'dark', 'high-contrast'].indexOf(mode) < 0) mode = 'light';
+                    localStorage.setItem('theme', mode);
+                    document.documentElement.setAttribute('data-theme-mode', mode);
+                }
+            });
+        }
+    })();
+    </script>
+    <script src="{% static 'layui/lib/layui.js' %}"></script>
+    <script src="{% static 'layui/js/common.js' %}?v={% static_version %}"></script>
+    <script src="{% static 'layui/js/i18n.js' %}?v={% static_version %}"></script>
+    {% block extrajs %}
+    {# BUG-08 FIX: 加载 Django admin 标准 JS，确保 admin 功能正常 #}
+    <script src="{% static 'admin/js/vendor/jquery/jquery.min.js' %}"></script>
+    <script src="{% static 'admin/js/jquery.init.js' %}"></script>
+    {% endblock %}
+    <script>
+    // Theme toggle (Dark/Light dual mode only)
+    (function(){
+        var theme = localStorage.getItem('theme') || 'light';
+        var isDark = theme === 'dark';
+
+        function applyThemeMode(isDarkMode) {
+            var newTheme = isDarkMode ? 'dark' : 'light';
+            localStorage.setItem('theme', newTheme);
+            document.documentElement.setAttribute('data-theme-mode', isDarkMode ? 'dark' : 'light');
+
+            var icon = document.getElementById('themeIcon');
+            if (icon) {
+                if (isDarkMode) {
+                    icon.classList.remove('layui-icon-moon');
+                    icon.classList.add('layui-icon-light');
+                } else {
+                    icon.classList.remove('layui-icon-light');
+                    icon.classList.add('layui-icon-moon');
+                }
+            }
+        }
+
+        applyThemeMode(isDark);
+
+        var toggleBtn = document.getElementById('themeToggle');
+        if (toggleBtn) {
+            toggleBtn.addEventListener('click', function(){
+                isDark = !isDark;
+                applyThemeMode(isDark);
+            });
+        }
+
+        // Sidebar toggle
+        var sidebarBtn = document.getElementById('sidebarToggle');
+        var sidebar = document.getElementById('adminSidebar');
+        var content = document.querySelector('.admin-content');
+        if (sidebarBtn && sidebar) {
+            sidebarBtn.addEventListener('click', function(){
+                sidebar.classList.toggle('collapsed');
+                if (content) content.classList.toggle('sidebar-collapsed');
+                var icon = sidebarBtn.querySelector('i');
+                if (icon) {
+                    icon.classList.toggle('layui-icon-shrink-right');
+                    icon.classList.toggle('layui-icon-spread-left');
+                }
+            });
+        }
+        // Fullscreen
+        var fsBtn = document.getElementById('fullscreenBtn');
+        if (fsBtn) {
+            fsBtn.addEventListener('click', function(){
+                if (!document.fullscreenElement) {
+                    document.documentElement.requestFullscreen().catch(function(){});
+                } else {
+                    document.exitFullscreen();
+                }
+            });
+        }
+        // User dropdown
+        var userArea = document.getElementById('userArea');
+        var userDropdown = document.getElementById('userDropdown');
+        if (userArea && userDropdown) {
+            userArea.addEventListener('click', function(e){
+                e.stopPropagation();
+                userDropdown.classList.toggle('show');
+            });
+            document.addEventListener('click', function(){
+                userDropdown.classList.remove('show');
+            });
+        }
+        // Frontend button
+        var feBtn = document.getElementById('frontendBtn');
+        if (feBtn) {
+            feBtn.addEventListener('click', function(){
+                var url = feBtn.getAttribute('data-url');
+                if (url) window.open(url, '_blank');
+            });
+        }
+        // Logout — Django logout 必须用 POST + CSRF token
+        var logoutBtn = document.getElementById('logoutBtn');
+        if (logoutBtn) {
+            logoutBtn.addEventListener('click', function(e){
+                e.preventDefault();
+                var logoutUrl = logoutBtn.getAttribute('data-logout-url') || '/admin/logout/';
+                // 动态构造一个隐藏 form 提交 POST 请求
+                var csrfToken = '';
+                var match = document.cookie.match(/csrftoken=([^;]+)/);
+                if (match) csrfToken = match[1];
+                var form = document.createElement('form');
+                form.method = 'POST';
+                form.action = logoutUrl;
+                var csrfInput = document.createElement('input');
+                csrfInput.type = 'hidden';
+                csrfInput.name = 'csrfmiddlewaretoken';
+                csrfInput.value = csrfToken;
+                form.appendChild(csrfInput);
+                document.body.appendChild(form);
+                form.submit();
+            });
+        }
+    })();
+    </script>
+    <script>
+    // 侧边栏菜单点击事件：直接跳转（服务端渲染的菜单项）
+    (function(){
+        // 服务端渲染的目录同样默认收起，避免旧模板或缓存保留展开态。
+        document.querySelectorAll('.sidebar-menu .menu-group-title').forEach(function(title) {
+            title.classList.add('collapsed');
+            title.setAttribute('aria-expanded', 'false');
+            var subMenu = title.nextElementSibling;
+            if (subMenu && subMenu.classList.contains('sub-menu')) subMenu.classList.remove('open');
+        });
+        document.addEventListener('click', function(e) {
+            var target = e.target.closest('.menu-item[data-url]');
+            if (target) {
+                var url = target.getAttribute('data-url');
+                if (url) {
+                    document.querySelectorAll('.menu-item').forEach(function(el) {
+                        el.classList.remove('active');
+                    });
+                    target.classList.add('active');
+                    window.location.href = url;
+                }
+            }
+        });
+        // 目录展开/折叠
+        document.addEventListener('click', function(e) {
+            var title = e.target.closest('.menu-group-title');
+            if (title) {
+                e.preventDefault();
+                var subMenu = title.nextElementSibling;
+                if (subMenu && subMenu.classList.contains('sub-menu')) {
+                    if (title.classList.contains('collapsed')) {
+                        title.classList.remove('collapsed');
+                        subMenu.classList.add('open');
+                    } else {
+                        title.classList.add('collapsed');
+                        subMenu.classList.remove('open');
+                    }
+                }
+            }
+        });
+    })();
+    </script>
+</body>
+</html>

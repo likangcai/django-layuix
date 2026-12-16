@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>运维工作台跳转中 - 后台管理</title>
+<link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
+</head>
+<body>
+<p>运维自动化已合并到运维工作台，正在跳转…</p>
+<a id="workbenchLink" href="/static/layui/pages/server.html#batch">如未自动跳转，请点击这里</a>
+<script>
+(function () {
+    // 兼容旧入口：#batch/#audit/#scheduled/#credentials 直接落到统一工作台对应 Tab。
+    var hashMap = {
+        '#batch': '#batch',
+        '#audit': '#audit',
+        '#scheduled': '#scheduled',
+        '#credentials': '#credentials'
+    };
+    var hash = (window.location.hash || '').split('?')[0];
+    var targetHash = hashMap[hash] || '#batch';
+    var url = '/static/layui/pages/server.html' + window.location.search + targetHash;
+    document.getElementById('workbenchLink').href = url;
+    window.location.replace(url);
+})();
+</script>
+</body>
+</html>

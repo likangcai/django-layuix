@@ -1,0 +1,82 @@
+/* High Contrast Theme - django-layuix */
+/* 独立高对比度主题：白字黑底、黄色强调、白色边框、强焦点态。 */
+
+html[data-theme-mode="high-contrast"] {
+    --primary-color: #ffff00;
+    --primary-hover: #ffff66;
+    --primary-active: #ffcc00;
+    --primary-light: rgba(255,255,0,0.2);
+    --primary-lighter: rgba(255,255,0,0.1);
+    --success-color: #00ff00;
+    --warning-color: #ffff00;
+    --danger-color: #ff5555;
+    --info-color: #00ffff;
+    --bg-body: #000000;
+    --bg-primary: #000000;
+    --bg-secondary: #0a0a0a;
+    --bg-tertiary: #161616;
+    --text-primary: #ffffff;
+    --text-secondary: #ffffff;
+    --text-muted: #e6e6e6;
+    --border-color: #ffffff;
+    --border-light: #ffffff;
+    --header-bg: #000000;
+    --header-text: #ffffff;
+    --header-border: #ffffff;
+    --sidebar-bg: #000000;
+    --sidebar-text: #ffffff;
+    --sidebar-active-bg: #ffff00;
+    --sidebar-active-text: #000000;
+    --sidebar-hover-bg: #333333;
+    --card-bg: #000000;
+    --card-border: #ffffff;
+    --bg-hover: #333333;
+    --dropdown-bg: #000000;
+    --dropdown-hover: #333333;
+    --overlay-bg: rgba(0,0,0,0.85);
+    --input-bg: #000000;
+    --input-border: #ffffff;
+    --input-text: #ffffff;
+    --btn-secondary-bg: #000000;
+    --btn-secondary-text: #ffffff;
+    --shadow: none;
+    --card-shadow: none;
+    --table-stripe: #0a0a0a;
+    --table-hover: #333333;
+}
+
+html[data-theme-mode="high-contrast"] :focus-visible {
+    outline: 3px solid #ffff00;
+    outline-offset: 2px;
+}
+
+html[data-theme-mode="high-contrast"] a,
+html[data-theme-mode="high-contrast"] .layui-btn,
+html[data-theme-mode="high-contrast"] .layui-table a {
+    color: var(--primary-color);
+}
+
+html[data-theme-mode="high-contrast"] .layui-btn-primary,
+html[data-theme-mode="high-contrast"] .layui-btn-primary:hover {
+    color: #ffffff;
+    border-color: #ffffff;
+    background: #000000;
+}
+
+html[data-theme-mode="high-contrast"] .layui-input,
+html[data-theme-mode="high-contrast"] .layui-select,
+html[data-theme-mode="high-contrast"] .layui-textarea {
+    color: #ffffff;
+    border-color: #ffffff;
+    background: #000000;
+}
+
+html[data-theme-mode="high-contrast"] .layui-table th,
+html[data-theme-mode="high-contrast"] .layui-table td,
+html[data-theme-mode="high-contrast"] .pc-panel,
+html[data-theme-mode="high-contrast"] .search-card,
+html[data-theme-mode="high-contrast"] .table-card {
+    color: #ffffff;
+    border-color: #ffffff;
+    background: #000000;
+}

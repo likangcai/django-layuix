@@ -4372,7 +4372,7 @@ class RuntimeGovernanceTests(TestCase):
         self.assertIn('python -m pip install -e ".[test]" "${{ matrix.django }}"', workflow)
         self.assertIn('python -m pip install -e ".[all,test]"', workflow)
         pyproject = (root / 'pyproject.toml').read_text(encoding='utf-8')
-        self.assertIn('requires = ["setuptools>=82.0", "wheel"]', pyproject)
+        self.assertIn('requires = ["setuptools>=77.0", "wheel"]', pyproject)
         self.assertIn('requires-python = ">=3.9"', pyproject)
         self.assertNotIn('"Programming Language :: Python :: 3.8"', pyproject)
         self.assertIn('"Programming Language :: Python :: 3.14"', pyproject)
@@ -8794,7 +8794,8 @@ class OAuth2AdminTests(TestCase):
         for dom_id in (
             'main-content', 'oauth2LiveStatus', 'oauth2Error',
             'oauth2ClientsHeading', 'oauth2ClientForm', 'oauth2ClientRows',
-            'oauth2ClientId', 'oauth2ClientName', 'oauth2ClientPublic', 'oauth2ClientSecret',
+            'oauth2ClientId', 'oauth2ClientName', 'oauth2ClientPublicYes',
+            'oauth2ClientPublicNo', 'oauth2ClientSecret',
             'oauth2RedirectUris', 'oauth2GrantTypes', 'oauth2Scopes',
             'oauth2ClientStatus', 'oauth2ClientSubmit', 'oauth2TokenRows',
             'oauth2DeviceRows',
@@ -8839,7 +8840,6 @@ class OAuth2AdminTests(TestCase):
             'var(--space-6)',
             'var(--card-shadow)',
             'lay-skin="switch"',
-            "lay-text=\"{{ t('common.yes') }}|{{ t('common.no') }}\"",
             "lay-text=\"{{ t('oauth2Settings.enabled') }}|{{ t('oauth2Settings.disabled') }}\"",
             'function syncSwitches()',
             "layui.form.render('checkbox')",
@@ -8852,10 +8852,13 @@ class OAuth2AdminTests(TestCase):
             'class="oauth2-field oauth2-field--switch"',
             '.oauth2-field--switch { display: flex; align-items: center;',
             '.oauth2-field--switch label { flex: 0 0 auto; }',
+            'class="oauth2-field oauth2-field--choice"',
+            'name="is_public" value="1"',
+            'name="is_public" value="0"',
         ):
             with self.subTest(token=token):
                 self.assertIn(token, page)
-        self.assertEqual(page.count('lay-skin="switch"'), 2)
+        self.assertEqual(page.count('lay-skin="switch"'), 1)
         self.assertNotIn('.oauth2-switch input[type="checkbox"]::before', page)
         self.assertNotIn('class="oauth2-sr-only"', page)
         self.assertNotIn('class="oauth2-header"', page)
@@ -10400,7 +10403,8 @@ class HardeningRegressionTests(TestCase):
             encoding='utf-8-sig'
         )
         self.assertNotIn('django-insecure-example-key-for-development-only', source)
-        self.assertIn("secrets.token_urlsafe(32)", source)
+        self.assertIn("def _example_secret_key()", source)
+        self.assertIn("BASE_DIR / '.django_secret_key'", source)
         self.assertIn("os.environ.get('LAYUIX_ALLOW_LEGACY_TOKEN'", source)
 
     def test_config_templates_require_secret_key_environment(self):
@@ -14006,6 +14010,18 @@ class PackagingPreflightTests(SimpleTestCase):
             with self.subTest(token=token):
                 self.assertIn(token, script)
 
+    def test_offline_build_fallback_is_configured(self):
+        root = Path(__file__).resolve().parents[2]
+        pyproject = (root / 'pyproject.toml').read_text(encoding='utf-8')
+        script = (root / 'scripts' / 'verify_package.py').read_text(encoding='utf-8')
+        release = (root / 'docs' / 'RELEASE_GUIDE.md').read_text(encoding='utf-8')
+        self.assertIn('setuptools>=77.0', pyproject)
+        self.assertNotIn('setuptools>=82.0', pyproject)
+        self.assertIn('uv", "build", "--offline', script)
+        self.assertIn('"--no-isolation"', script)
+        self.assertIn('uv build --offline', release)
+        self.assertIn('python -m build --no-isolation', release)
+
         release = (root / 'docs' / 'RELEASE_GUIDE.md').read_text(encoding='utf-8')
         self.assertIn('作者：影子（Yingzi）', release)
         self.assertIn('python scripts/verify_package.py', release)
@@ -14576,14 +14592,14 @@ class CredentialConvergenceUiTests(SimpleTestCase):
                   / 'server.html').read_text(encoding='utf-8-sig')
         order = (
             'data-tab="credentials"', 'data-tab="servers"', 'data-tab="batch"',
-            'data-tab="scheduled"', 'data-tab="audit"',
+            'data-tab="scheduled"', 'data-tab="blacklist"', 'data-tab="audit"',
         )
         positions = [source.index(token) for token in order]
         self.assertEqual(positions, sorted(positions))
         panel_order = (
             'data-tab-panel="credentials"', 'data-tab-panel="servers"',
             'data-tab-panel="batch"', 'data-tab-panel="scheduled"',
-            'data-tab-panel="audit"',
+            'data-tab-panel="blacklist"', 'data-tab-panel="audit"',
         )
         panel_positions = [source.index(token) for token in panel_order]
         self.assertEqual(panel_positions, sorted(panel_positions))
@@ -14592,7 +14608,7 @@ class CredentialConvergenceUiTests(SimpleTestCase):
         self.assertNotIn('<select name="cred_type">', source)
         self.assertIn('name="credential_id"', source)
         self.assertIn('class="ops-inline-credentials"', source)
-        self.assertIn("data.index === 4", source)
+        self.assertIn("data.index === 5", source)
         self.assertIn("table.reload('auditTable'", source)
         self.assertIn('class="layui-this" data-tab="credentials"', source)
         self.assertIn('class="layui-tab-item layui-show" data-tab-panel="credentials"', source)
@@ -14898,8 +14914,8 @@ class OpsConsistencyReviewTests(SimpleTestCase):
                   / 'server.html').read_text(encoding='utf-8-sig')
         self.assertNotIn('id="batchSummary"', server)
         self.assertNotIn('<h3 class="ops-panel-title"><i class="layui-icon layui-icon-console"></i>执行结果</h3>', server)
-        self.assertIn('renderBatchResults([]);', server)
-        self.assertIn('renderBatchResults(items);', server)
+        self.assertNotIn('renderBatchResults([]);', server)
+        self.assertIn('loadBatchResults();', server)
 
 
 class CommandBlacklistTests(TestCase):

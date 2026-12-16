@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "templates": [
+    {
+      "key": "department_scope",
+      "name": "部门范围",
+      "description": "仅允许访问当前用户数据范围内部门的数据。",
+      "effect": "allow",
+      "resource": "*",
+      "action": "view",
+      "field": "",
+      "expression": "resource.department in user.scope_nodes",
+      "orm_expression": "department in ['技术部']",
+      "required_context": ["user.scope_nodes", "resource.department"],
+      "sample_context": {
+        "user": {"scope_nodes": ["技术部", "财务部"]},
+        "resource": {"department": "技术部"}
+      }
+    },
+    {
+      "key": "status_enabled",
+      "name": "状态启用",
+      "description": "仅允许访问状态为启用的资源。",
+      "effect": "allow",
+      "resource": "*",
+      "action": "view",
+      "field": "",
+      "expression": "resource.status == 'enabled'",
+      "orm_expression": "status == 'enabled'",
+      "required_context": ["resource.status"],
+      "sample_context": {
+        "resource": {"status": "enabled"}
+      }
+    },
+    {
+      "key": "self_visible",
+      "name": "本人可见",
+      "description": "仅允许访问当前用户本人创建的资源。",
+      "effect": "allow",
+      "resource": "*",
+      "action": "view",
+      "field": "",
+      "expression": "resource.owner_id == user.id",
+      "orm_expression": "owner_id == 7",
+      "required_context": ["user.id", "resource.owner_id"],
+      "sample_context": {
+        "user": {"id": 7},
+        "resource": {"owner_id": 7}
+      }
+    },
+    {
+      "key": "role_whitelist",
+      "name": "角色白名单",
+      "description": "仅允许管理员或审计角色访问。",
+      "effect": "allow",
+      "resource": "*",
+      "action": "view",
+      "field": "",
+      "expression": "'admin' in user.roles or 'auditor' in user.roles",
+      "orm_expression": "role_code in ['admin', 'auditor']",
+      "required_context": ["user.roles"],
+      "sample_context": {
+        "user": {"roles": ["admin"]}
+      }
+    },
+    {
+      "key": "time_range",
+      "name": "时间范围",
+      "description": "仅允许在工作时间段内访问。",
+      "effect": "allow",
+      "resource": "*",
+      "action": "view",
+      "field": "",
+      "expression": "time.hour >= 9 and time.hour < 18",
+      "orm_expression": "created_hour > 8 and created_hour < 18",
+      "required_context": ["time.hour"],
+      "sample_context": {
+        "time": {"hour": 10}
+      }
+    }
+  ]
+}

@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>终端</title>
+    <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
+    <link rel="stylesheet" href="/static/layui/lib/layui.css">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.213">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.213">
+    <script>
+        // 本地 xterm 资源失败时尽早提示，不等待页面底部脚本执行。
+        window.__xtermResourceFailure = '';
+        function onXtermResourceError(name) {
+            window.__xtermResourceFailure = name;
+            var msg = '本地 xterm 资源加载失败，请确认静态文件已部署';
+            var apply = function () {
+                var errEl = document.getElementById('terminalError');
+                if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; }
+                var statusEl = document.getElementById('connectionStatus');
+                if (statusEl) { statusEl.textContent = '不可用'; statusEl.className = 'terminal-status error'; }
+            };
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', apply);
+            } else {
+                apply();
+            }
+        }
+    </script>
+    <link rel="stylesheet" href="/static/layui/lib/xterm/xterm.css?v=3.1.213" onerror="onXtermResourceError('xterm.css')">
+    <style>
+        html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; background: var(--bg-primary, #fff); }
+        .terminal-page { position: relative; display: flex; flex-direction: column; height: 100vh; box-sizing: border-box; }
+        .terminal-toolbar {
+            flex: 0 0 auto;
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            padding: 6px 12px;
+            border-bottom: 1px solid var(--card-border, #e6e6e6);
+            background: var(--bg-secondary, #f5f5f5);
+            color: var(--text-primary, #333);
+            font-size: 13px;
+        }
+        .terminal-label { font-weight: 600; }
+        .terminal-spacer { flex: 1 1 auto; }
+        .terminal-hint { color: var(--text-muted); font-size: 12px; }
+        .terminal-status {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 10px;
+            background: rgba(128, 128, 128, 0.15);
+            font-size: 12px;
+        }
+        .terminal-status.connected { background: rgba(30, 159, 255, 0.15); color: #1e9fff; }
+        .terminal-status.connecting { background: rgba(255, 174, 0, 0.15); color: #ffb800; }
+        .terminal-status.disconnected, .terminal-status.error { background: rgba(255, 87, 34, 0.15); color: #ff5722; }
+        .terminal-status.blocked, .terminal-status.policy_error { background: rgba(255, 174, 0, 0.18); color: #b26a00; }
+        .terminal-error {
+            display: none;
+            position: absolute; left: 12px; right: 12px; z-index: 10;
+            padding: 8px 12px;
+            border: 1px solid #ffcdd2; border-radius: 6px;
+            box-shadow: var(--shadow-md);
+            color: #b71c1c;
+            background: #ffebee;
+            font-size: 13px;
+            line-height: 1.5;
+            word-break: break-all;
+        }
+        html[data-theme-mode="dark"] .terminal-error,
+        html[data-theme-mode="high-contrast"] .terminal-error {
+            color: #ffb4ab;
+            background: #4a1414;
+            border-color: #7a2020;
+        }
+        #terminal { flex: 1 1 auto; min-height: 0; padding: 6px 8px; box-sizing: border-box; overflow: hidden; }
+        #terminal .xterm { height: 100%; }
+    </style>
+    <script src="/static/layui/lib/layui.js"></script>
+    <script src="/static/layui/js/common.js?v=3.1.213"></script>
+    <script src="/static/layui/js/i18n.js?v=3.1.213"></script>
+    <script src="/static/layui/lib/xterm/xterm.js?v=3.1.213" onerror="onXtermResourceError('xterm.js')"></script>
+    <script src="/static/layui/lib/xterm/addon-fit.js?v=3.1.213" onerror="onXtermResourceError('addon-fit.js')"></script>
+</head>
+<body>
+<div class="terminal-page">
+    <div class="terminal-toolbar" id="terminalToolbar">
+        <span class="terminal-label">服务器：</span>
+        <span id="serverName">-</span>
+        <span>状态：</span>
+        <span id="connectionStatus" class="terminal-status">未连接</span>
+        <button type="button" class="layui-btn layui-btn-xs layui-btn-normal" id="reconnectBtn" style="display:none;">重连</button>
+        <span class="terminal-hint">在终端内直接输入命令，回车执行；命中黑名单的命令会被拦截</span>
+        <span class="terminal-spacer"></span>
+        <span>字体：</span>
+        <button type="button" class="layui-btn layui-btn-xs layui-btn-primary" id="fontDecreaseBtn" title="缩小字体">A-</button>
+        <button type="button" class="layui-btn layui-btn-xs layui-btn-primary" id="fontIncreaseBtn" title="放大字体">A+</button>
+    </div>
+    <div id="terminalError" class="terminal-error" role="alert"></div>
+    <div id="terminal"></div>
+</div>
+<script>
+(function () {
+    'use strict';
+
+    var RESOURCE_ERROR = '本地 xterm 资源加载失败，请确认静态文件已部署';
+    var LIGHT_THEME = {
+        background: '#ffffff',
+        foreground: '#1f2329',
+        cursor: '#1f2329',
+        cursorAccent: '#ffffff',
+        selectionBackground: 'rgba(30, 159, 255, 0.25)',
+        black: '#24292f', red: '#cf222e', green: '#1a7f37', yellow: '#9a6700',
+        blue: '#0969da', magenta: '#8250df', cyan: '#1b7c83', white: '#6e7781',
+        brightBlack: '#57606a', brightRed: '#a40e26', brightGreen: '#1a7f37',
+        brightYellow: '#633c01', brightBlue: '#0969da', brightMagenta: '#8250df',
+        brightCyan: '#1b7c83', brightWhite: '#24292f'
+    };
+    var DARK_THEME = {
+        background: '#1e1e1e',
+        foreground: '#d4d4d4',
+        cursor: '#aeafad',
+        cursorAccent: '#1e1e1e',
+        selectionBackground: 'rgba(38, 79, 120, 0.6)',
+        black: '#1e1e1e', red: '#f44747', green: '#4ec9b0', yellow: '#dcdcaa',
+        blue: '#569cd6', magenta: '#c586c0', cyan: '#4fc1ff', white: '#d4d4d4',
+        brightBlack: '#7a7a7a', brightRed: '#f44747', brightGreen: '#4ec9b0',
+        brightYellow: '#dcdcaa', brightBlue: '#569cd6', brightMagenta: '#c586c0',
+        brightCyan: '#4fc1ff', brightWhite: '#ffffff'
+    };
+    var STATUS_TEXT = {
+        connected: '已连接',
+        connecting: '连接中...',
+        disconnected: '已断开',
+        closed: '已断开',
+        error: '连接错误',
+        blocked: '命令已拦截',
+        policy_error: '策略检查异常'
+    };
+
+    var statusEl = document.getElementById('connectionStatus');
+    var toolbarEl = document.getElementById('terminalToolbar');
+    var serverNameEl = document.getElementById('serverName');
+    var errorEl = document.getElementById('terminalError');
+    var reconnectBtn = document.getElementById('reconnectBtn');
+    var decreaseBtn = document.getElementById('fontDecreaseBtn');
+    var increaseBtn = document.getElementById('fontIncreaseBtn');
+
+    var term = null;
+    var fitAddon = null;
+    var socket = null;
+    var fontSize = 14;
+    var serverId = readQueryParam('id');
+    var currentThemeMode = 'light';
+
+    if (typeof inheritTheme === 'function') inheritTheme();
+    if (window.parent && window.parent.I18N) {
+        window.I18N = window.parent.I18N;
+        window.t = window.parent.t;
+    } else if (window.I18N && typeof window.I18N.getLang === 'function') {
+        window.I18N.getLang();
+    }
+
+    function readQueryParam(name) {
+        try {
+            if (typeof getQueryParam === 'function') return getQueryParam(name);
+        } catch (e) {}
+        var matched = new RegExp('(^|&)' + name + '=([^&]*)(&|$)').exec(window.location.search.substring(1));
+        return matched ? decodeURIComponent(matched[2]) : null;
+    }
+
+    function setStatus(text, kind) {
+        statusEl.textContent = text;
+        statusEl.className = 'terminal-status' + (kind ? ' ' + kind : '');
+    }
+
+    var errorHideTimer = null;
+    function refitTerminal() {
+        if (!fitAddon) return;
+        requestAnimationFrame(function() {
+            try { fitAddon.fit(); } catch (e) {}
+        });
+    }
+
+    function showError(message, autoHide) {
+        if (errorHideTimer) { clearTimeout(errorHideTimer); errorHideTimer = null; }
+        errorEl.textContent = message || '未知错误';
+        errorEl.style.top = ((toolbarEl ? toolbarEl.offsetHeight : 36) + 8) + 'px';
+        errorEl.style.display = 'block';
+        refitTerminal();
+        if (autoHide) {
+            errorHideTimer = setTimeout(function() { hideError(); }, 5000);
+        }
+    }
+
+    function hideError() {
+        if (errorHideTimer) { clearTimeout(errorHideTimer); errorHideTimer = null; }
+        errorEl.textContent = '';
+        errorEl.style.display = 'none';
+        refitTerminal();
+    }
+
+    function setReconnectVisible(visible) {
+        reconnectBtn.style.display = visible ? '' : 'none';
+    }
+
+    // 分块编码，避免 String.fromCharCode.apply 在大输出时触发栈溢出。
+    function bytesToBase64(bytes) {
+        var chunkSize = 0x8000;
+        var binary = '';
+        for (var i = 0; i < bytes.length; i += chunkSize) {
+            binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+        }
+        return btoa(binary);
+    }
+
+    function base64ToBytes(encoded) {
+        var binary = atob(encoded);
+        var bytes = new Uint8Array(binary.length);
+        for (var i = 0; i < binary.length; i++) {
+            bytes[i] = binary.charCodeAt(i);
+        }
+        return bytes;
+    }
+
+    function utf8ToBase64(text) {
+        return bytesToBase64(new TextEncoder().encode(text));
+    }
+
+    function applyTerminalTheme(mode) {
+        // 终端保持 xterm 常见的深色画布，与后台浅色表单区分；业务主题仍由外层页面控制。
+        currentThemeMode = 'dark';
+        if (!term) return;
+        var theme = DARK_THEME;
+        try {
+            if (term.options) {
+                term.options.theme = theme;
+            } else {
+                term.setOption('theme', theme);
+            }
+        } catch (e) {
+            try { term.setOption('theme', theme); } catch (ignore) {}
+        }
+    }
+
+    function initialThemeMode() {
+        return 'dark';
+    }
+
+    window.addEventListener('message', function (event) {
+        if (!event.data || event.data.type !== 'themeChange') return;
+        applyTerminalTheme(event.data.themeMode || event.data.theme || 'light');
+    });
+
+    function sendResize(cols, rows) {
+        if (!socket || typeof WebSocket === 'undefined' || socket.readyState !== WebSocket.OPEN) return;
+        socket.send(JSON.stringify({type: 'resize', cols: cols, rows: rows}));
+    }
+
+    function handleStatus(message) {
+        var status = message.status || '';
+        var text = STATUS_TEXT[status] || status;
+        var detail = message.message || message.error || '';
+        if (status === 'connected') {
+            setStatus('已连接', 'connected');
+            setReconnectVisible(false);
+            hideError();
+        } else if (status === 'blocked' || status === 'policy_error') {
+            // 命令级拒绝不代表连接断开：保持会话可用，仅提示并自动恢复。
+            setStatus('已连接', 'connected');
+            setReconnectVisible(false);
+            showError(detail || text, true);
+            if (term) {
+                term.write('\x1b[2K\r');
+                if (detail) {
+                    term.write('\x1b[91m' + String(detail).replace(/[\r\n]+/g, ' ') + '\x1b[0m\r\n');
+                }
+                if (typeof term.scrollToBottom === 'function') term.scrollToBottom();
+                refitTerminal();
+            }
+        } else if (status === 'error') {
+            setStatus(text, 'error');
+            setReconnectVisible(true);
+            showError(detail || text);
+        } else if (status === 'closed' || status === 'disconnected') {
+            setStatus('已断开', 'disconnected');
+            setReconnectVisible(true);
+            if (detail && detail !== 'remote closed') showError(detail);
+        } else if (status) {
+            setStatus(text, 'connecting');
+        }
+    }
+
+    function handleMessage(event) {
+        var message;
+        try {
+            message = JSON.parse(event.data);
+        } catch (e) {
+            if (term) term.write(String(event.data));
+            return;
+        }
+        if (!message || typeof message !== 'object') return;
+
+        if (typeof message.output !== 'undefined' || typeof message.data !== 'undefined') {
+            var encoded = typeof message.output !== 'undefined' ? message.output : message.data;
+            if (typeof encoded === 'string' && encoded) {
+                try {
+                    term.write(base64ToBytes(encoded));
+                } catch (e) {
+                    showError('终端输出解码失败：' + (e && e.message ? e.message : e));
+                }
+            }
+        }
+        if (message.type === 'status' || message.status) {
+            handleStatus(message);
+        }
+    }
+
+    // HTTPS 页面下，绝对 ws:// 地址若指向当前主机则自动升级为 wss://，
+    // 避免被浏览器当作混合内容拦截；跨主机地址不改写，只给出配置提示。
+    function resolveWsUrl(rawUrl) {
+        var url = rawUrl || '';
+        var hint = '';
+        if (url.charAt(0) === '/') {
+            var scheme = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            return { url: scheme + '//' + window.location.host + url, hint: hint };
+        }
+        if (window.location.protocol === 'https:' && /^ws:\/\//i.test(url)) {
+            try {
+                var parsed = new URL(url, window.location.href);
+                if (parsed.host === window.location.host) {
+                    url = 'wss://' + url.slice('ws://'.length);
+                } else {
+                    hint = '当前页面为 HTTPS，而终端 WebSocket 指向其他主机且使用 ws://，浏览器可能阻止连接；请配置 LAYUIX_OPS_TERMINAL_WS_BASE_URL 为 wss:// 地址。';
+                }
+            } catch (e) {
+                hint = '无法解析终端 WebSocket 地址，请配置 LAYUIX_OPS_TERMINAL_WS_BASE_URL 为 wss:// 地址。';
+            }
+        }
+        return { url: url, hint: hint };
+    }
+
+    function openSocket(wsUrl) {
+        if (!wsUrl) {
+            setStatus('连接失败', 'error');
+            showError('未获取到 WebSocket 地址');
+            return;
+        }
+        if (socket) {
+            try { socket.onclose = null; socket.close(); } catch (e) {}
+            socket = null;
+        }
+        var resolved = resolveWsUrl(wsUrl);
+        wsUrl = resolved.url;
+        var wsHint = resolved.hint;
+        setStatus('连接中...', 'connecting');
+        setReconnectVisible(false);
+        hideError();
+        if (wsHint) showError(wsHint);
+        try {
+            socket = new WebSocket(wsUrl);
+        } catch (e) {
+            setStatus('连接失败', 'error');
+            setReconnectVisible(true);
+            showError('WebSocket 创建失败：' + (e && e.message ? e.message : e) + (wsHint ? '\n' + wsHint : ''));
+            return;
+        }
+        socket.onopen = function () {
+            setStatus('已连接', 'connected');
+            hideError();
+            sendResize(term.cols, term.rows);
+            term.focus();
+        };
+        socket.onmessage = handleMessage;
+        socket.onerror = function () {
+            setStatus('连接错误', 'error');
+            showError('WebSocket 连接错误，请确认终端服务已启动且票据有效' + (wsHint ? '\n' + wsHint : ''));
+        };
+        socket.onclose = function () {
+            socket = null;
+            setStatus('已断开', 'disconnected');
+            setReconnectVisible(true);
+        };
+    }
+
+    // 首次连接被拒时的线索：后端缺少 server:terminal_shell 会返回 403 / 权限码，
+    // 避免只显示泛化的“无权限”提示。
+    function isMissingShellPermission(res) {
+        if (!res) return false;
+        var msg = String(res.msg || '');
+        if (msg.indexOf('server:terminal_shell') > -1 || msg.indexOf('terminal_shell') > -1) return true;
+        if (res.code === 403) {
+            try {
+                if (window.LayuiUI && typeof window.LayuiUI.hasPerm === 'function' &&
+                    !window.LayuiUI.hasPerm('server:terminal_shell')) return true;
+            } catch (e) {}
+        }
+        return false;
+    }
+
+    function connect() {
+        if (!serverId) {
+            setStatus('连接失败', 'error');
+            showError('缺少服务器 ID 参数，请从服务器列表重新打开终端');
+            return;
+        }
+        setStatus('获取票据中...', 'connecting');
+        hideError();
+        postApi('/admin/api/ops/servers/' + encodeURIComponent(serverId) + '/terminal-ticket/', {
+            cols: term.cols,
+            rows: term.rows
+        }, function (res) {
+            if (!res || res.code !== 200 || !res.data || !res.data.ws_url) {
+                setStatus('连接失败', 'error');
+                setReconnectVisible(true);
+                var msg = (res && res.msg) || '获取终端连接票据失败';
+                if (isMissingShellPermission(res)) {
+                    msg = '缺少完整终端权限 server:terminal_shell';
+                }
+                showError(msg);
+                return;
+            }
+            if (res.data.server_name) {
+                serverNameEl.textContent = res.data.server_name;
+            }
+            openSocket(res.data.ws_url);
+        });
+    }
+
+    function changeFontSize(delta) {
+        var next = Math.max(8, Math.min(32, fontSize + delta));
+        if (next === fontSize) return;
+        fontSize = next;
+        if (term) term.options.fontSize = fontSize;
+        if (fitAddon) fitAddon.fit();
+    }
+
+    reconnectBtn.addEventListener('click', connect);
+    decreaseBtn.addEventListener('click', function () { changeFontSize(-1); });
+    increaseBtn.addEventListener('click', function () { changeFontSize(1); });
+
+    var FitAddonCtor = window.FitAddon && (window.FitAddon.FitAddon || window.FitAddon);
+    if (typeof window.Terminal !== 'function' || typeof FitAddonCtor !== 'function') {
+        setStatus('不可用', 'error');
+        showError(RESOURCE_ERROR);
+        setReconnectVisible(false);
+        return;
+    }
+    if (typeof WebSocket === 'undefined') {
+        setStatus('不可用', 'error');
+        showError('当前浏览器不支持 WebSocket，无法打开终端');
+        setReconnectVisible(false);
+        return;
+    }
+
+    serverNameEl.textContent = serverId ? '#' + serverId : '-';
+    term = new window.Terminal({
+        fontFamily: 'Consolas, Monaco, "Courier New", monospace',
+        fontSize: fontSize,
+        lineHeight: 1.2,
+        cursorBlink: true,
+        scrollback: 10000,
+        theme: currentThemeMode === 'dark' ? DARK_THEME : LIGHT_THEME
+    });
+    fitAddon = new FitAddonCtor();
+    term.loadAddon(fitAddon);
+    term.open(document.getElementById('terminal'));
+    try {
+        fitAddon.fit();
+    } catch (e) {
+        showError('终端自适应失败：' + (e && e.message ? e.message : e));
+    }
+    applyTerminalTheme(initialThemeMode());
+
+    if (typeof ResizeObserver !== 'undefined') {
+        var terminalResizeObserver = new ResizeObserver(function() {
+            refitTerminal();
+        });
+        terminalResizeObserver.observe(document.getElementById('terminal'));
+    }
+
+    term.onData(function (data) {
+        if (!data || !socket || socket.readyState !== WebSocket.OPEN) return;
+        socket.send(JSON.stringify({type: 'input', data: utf8ToBase64(data)}));
+    });
+    term.onResize(function (geometry) {
+        sendResize(geometry.cols, geometry.rows);
+    });
+
+    window.addEventListener('resize', function () {
+        if (!fitAddon) return;
+        try { fitAddon.fit(); } catch (e) {}
+    });
+
+    connect();
+})();
+</script>
+</body>
+</html>

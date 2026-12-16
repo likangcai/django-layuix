@@ -17,7 +17,9 @@ python scripts/verify_package.py
 python scripts/verify_package.py --tag v<X.Y.Z>
 ```
 
-预检会校验 `pyproject.toml` 与包内 `__version__`、可选 Tag 版本、sdist/wheel 构建结果、`METADATA`、静态资源缓存参数及关键文件（页面、模板、迁移、种子数据、设置模板）。脚本优先使用 `uv build`，未安装 `uv` 时回退到 `python -m build`；不会推送 Git，也不会上传 PyPI。只有本地预检 PASS 后才建议打 Tag。`test` extra 已包含 `PyYAML>=6.0`，确保 core 测试矩阵可执行 Skill ZIP 导入测试。
+预检会校验 `pyproject.toml` 与包内 `__version__`、可选 Tag 版本、sdist/wheel 构建结果、`METADATA`、静态资源缓存参数及关键文件（页面、模板、迁移、种子数据、设置模板）。脚本优先使用 `uv build --offline`，未安装 `uv` 或失败时回退到 `python -m build --no-isolation`；不会推送 Git，也不会上传 PyPI。只有本地预检 PASS 后才建议打 Tag。`test` extra 已包含 `PyYAML>=6.0`，确保 core 测试矩阵可执行 Skill ZIP 导入测试。
+
+> 本机若配置了不可达的 pip 代理/镜像，直接运行 `python -m build` 会在隔离环境安装 `setuptools` / `wheel` 时失败；发布前请统一使用 `python scripts/verify_package.py`。
 
 ## 2. 触发方式
 

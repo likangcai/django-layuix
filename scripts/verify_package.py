@@ -8,7 +8,7 @@
 
 用法：
     python scripts/verify_package.py
-    python scripts/verify_package.py --tag v3.1.212
+    python scripts/verify_package.py --tag v3.1.213
     python scripts/verify_package.py --no-build
 
 脚本不会推送 Git，也不会上传 PyPI；仅用于 Tag 前本地验收。
@@ -172,13 +172,23 @@ def check_install_commands():
 
 
 def run_build(out_dir):
+    """优先离线构建，避免代理/镜像不可达时隔离环境安装构建依赖失败。"""
     out_dir.mkdir(parents=True, exist_ok=True)
+    commands = []
     if shutil.which("uv"):
-        command = ["uv", "build", "--out-dir", str(out_dir)]
-    else:
-        command = [sys.executable, "-m", "build", "--outdir", str(out_dir)]
-    print("BUILD:", " ".join(command))
-    subprocess.run(command, cwd=ROOT, check=True)
+        commands.append(["uv", "build", "--offline", "--out-dir", str(out_dir)])
+    commands.append([
+        sys.executable, "-m", "build", "--no-isolation", "--outdir", str(out_dir)
+    ])
+    last_error = None
+    for command in commands:
+        print("BUILD:", " ".join(command))
+        try:
+            subprocess.run(command, cwd=ROOT, check=True)
+            return
+        except subprocess.CalledProcessError as exc:
+            last_error = exc
+    fail("构建失败：%s" % last_error)
 
 
 def check_sdist(path, version):
