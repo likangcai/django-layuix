@@ -1,6 +1,6 @@
 ﻿# 前后端分离权限 SDK 使用指南
 
-版本：v2.1　适用版本：django-layuix 3.1.215+
+版本：v2.1　适用版本：django-layuix 3.1.216+
 
 ## 结论（TL;DR）
 1. 1.4.6 提供框架无关的 `permission-client.js`，并提供 Vue 3、React、Svelte 与 Angular 适配层。

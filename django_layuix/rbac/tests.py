@@ -14033,6 +14033,15 @@ class PackagingPreflightTests(SimpleTestCase):
         self.assertIn('Fernet.generate_key()', workflow)
         self.assertIn('LAYUIX_OPS_FERNET_KEY=$KEY', workflow)
 
+    def test_ops_dependent_tests_skip_without_extras(self):
+        root = Path(__file__).resolve().parents[2]
+        source = Path(__file__).read_text(encoding='utf-8-sig')
+        self.assertIn("skipUnless(importlib.util.find_spec('paramiko')", source)
+        self.assertEqual(len(re.findall(
+            r"^    @skipUnless\(importlib\.util\.find_spec\('channels'\)",
+            source, re.M
+        )), 2)
+
         release = (root / 'docs' / 'RELEASE_GUIDE.md').read_text(encoding='utf-8')
         self.assertIn('作者：影子（Yingzi）', release)
         self.assertIn('python scripts/verify_package.py', release)
@@ -15115,6 +15124,7 @@ class SshKeyAuthReviewTests(TestCase):
         server.refresh_from_db()
         self.assertEqual(server.auth_type, 'password')
 
+    @skipUnless(importlib.util.find_spec('paramiko'), '需要 ops extra 的 paramiko')
     def test_get_ssh_client_fails_loudly_when_key_is_missing(self):
         from django_layuix.ops.models import Server
 
@@ -15409,6 +15419,7 @@ class TerminalAuditEncodingTests(SimpleTestCase):
         raw = '\x1b(B\x1b[mti\x7fop\r\nls\x00'
         self.assertEqual(sanitize_terminal_text(raw), 'tiop\nls')
 
+    @skipUnless(importlib.util.find_spec('channels'), '需要 ops extra 的 channels')
     def test_split_utf8_is_decoded_incrementally(self):
         from django_layuix.ops.consumers import SshTerminalConsumer
 
@@ -15435,6 +15446,7 @@ class TerminalAuditEncodingTests(SimpleTestCase):
         self.assertNotIn('code=1011', source)
         self.assertIn('WS_CLOSE_SSH_FAILED = 4001', source)
 
+    @skipUnless(importlib.util.find_spec('channels'), '需要 ops extra 的 channels')
     def test_ssh_error_messages_are_actionable(self):
         from django_layuix.ops.consumers import describe_ssh_error
 
