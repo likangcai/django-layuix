@@ -15409,6 +15409,28 @@ class CommandBlacklistTests(TestCase):
         self.assertEqual(deleted.status_code, 200)
         self.assertFalse(CommandBlacklist.objects.filter(pk=row.pk).exists())
 
+    def test_cache_backend_failure_does_not_break_command_check(self):
+        from django_layuix.ops.command_policy import clear_blacklist_cache, get_blacklist_patterns
+        from django_layuix.ops.views import check_command_safety
+
+        with mock.patch('django_layuix.ops.command_policy.cache.get', side_effect=Exception), \
+                mock.patch('django_layuix.ops.command_policy.cache.set', side_effect=Exception), \
+                mock.patch('django_layuix.ops.command_policy.cache.delete', side_effect=Exception):
+            clear_blacklist_cache()
+            self.assertTrue(get_blacklist_patterns())
+            self.assertIsNone(check_command_safety('du -h'))
+            self.assertIsNotNone(check_command_safety('rm -rf /'))
+
+    def test_terminal_ui_uses_xterm_style_and_policy_hint(self):
+        root = Path(__file__).resolve().parents[2]
+        terminal = (root / 'django_layuix/static/layui/pages/server-terminal.html'
+                    ).read_text(encoding='utf-8-sig')
+        self.assertIn('在终端内直接输入命令，回车执行', terminal)
+        self.assertIn("function initialThemeMode() {\n        return 'dark';\n    }", terminal)
+        consumer = (root / 'django_layuix/ops/consumers.py'
+                    ).read_text(encoding='utf-8-sig')
+        self.assertIn('Terminal command policy check failed', consumer)
+
     def test_ops_page_exposes_blacklist_tab(self):
         root = Path(__file__).resolve().parents[2]
         source = (root / 'django_layuix/static/layui/pages/server.html'

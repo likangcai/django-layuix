@@ -11,15 +11,25 @@ from django.utils.translation import gettext_lazy as _
 
 CACHE_KEY = 'layuix:ops:command-blacklist:v1'
 
+# Django cache（Redis/内存）不可用时仍保留进程内副本，避免终端执行路径因缓存异常断开。
+_MEMORY_CACHE = {}
+
 
 def clear_blacklist_cache():
     """黑名单变更时主动失效，保证执行路径尽快生效。"""
-    cache.delete(CACHE_KEY)
+    _MEMORY_CACHE.pop(CACHE_KEY, None)
+    try:
+        cache.delete(CACHE_KEY)
+    except Exception:
+        pass
 
 
 def get_blacklist_patterns():
     """返回启用中的黑名单正则，优先读缓存。"""
-    cached = cache.get(CACHE_KEY)
+    try:
+        cached = cache.get(CACHE_KEY)
+    except Exception:
+        cached = _MEMORY_CACHE.get(CACHE_KEY)
     if isinstance(cached, list):
         return cached
     from .models import CommandBlacklist
@@ -30,7 +40,11 @@ def get_blacklist_patterns():
         if pattern:
             patterns.append(pattern)
     timeout = getattr(settings, 'LAYUIX_OPS_BLACKLIST_CACHE_TTL', 300)
-    cache.set(CACHE_KEY, patterns, timeout=timeout)
+    _MEMORY_CACHE[CACHE_KEY] = patterns
+    try:
+        cache.set(CACHE_KEY, patterns, timeout=timeout)
+    except Exception:
+        pass
     return patterns
 
 

@@ -1,6 +1,6 @@
 # 运维监控与 AI 能力集成指南
 
-作者：影子（Yingzi）　版本：v3.1.193　日期：2026-12-16
+作者：影子（Yingzi）　版本：v3.1.194　日期：2026-12-16
 
 ## 1. 结论（TL;DR）
 
@@ -34,7 +34,7 @@ pip install django-layuix[ai]     # 安装 openai 与 PyYAML 依赖
 - SSH 默认启用严格主机密钥校验（`LAYUIX_OPS_STRICT_HOST_KEY_CHECKING=True`），可通过 `LAYUIX_OPS_KNOWN_HOSTS_FILE` 指定额外 known_hosts；关闭严格校验属于兼容旧环境，不推荐
 - 命令执行日志入库前会对密码、Bearer Token、`token=`、`api_key=` 和私钥块脱敏；危险命令黑名单只作辅助纵深防御，不能替代目标机 sudoers 权限约束
 - ARQ 定时任务支持标准五段 cron：worker 每分钟动态读取启用的任务并按五段表达式判断命中；后台新建/修改任务无需重启 worker（3.1.52+）。3.1.54 起单个任务执行异常只记录含任务 ID 的错误日志并跳过，不影响同轮后续任务
-- 3.1.193 起统一采用动态命令黑名单：除「运维工作台 → 命令黑名单」中启用的规则外，其他命令均允许执行；存量写死的白名单配置已移除（详见 10.3）
+- 3.1.194 起统一采用动态命令黑名单：除「运维工作台 → 命令黑名单」中启用的规则外，其他命令均允许执行；存量写死的白名单配置已移除（详见 10.3）
 - 批量执行支持 `request_id` 或 `X-Idempotency-Key` 幂等键；3.1.52 起不再按 10 秒时间桶生成键，同一键在 `LAYUIX_OPS_IDEMPOTENCY_TTL` 内复用首次结果
 - Server、Credential、ScheduledCommand 新增 `version` 乐观锁字段；编辑提交会携带版本，版本过期返回 409，提示刷新后重试
 - `server:terminal` 仅用于连接测试与白名单命令执行；完整交互 Shell 需单独的 `server:terminal_shell`，票据 API 与 WebSocket 均校验该权限（3.1.52+）
@@ -250,7 +250,7 @@ python -m arq myproject.arq_worker.WorkerSettings
 
 ### 10.3 动态命令黑名单
 
-3.1.193 起命令策略从白名单改为黑名单：只有命中黑名单的命令会被拒绝，`du -h`、`curl`、`mysql` 等常规命令默认可直接使用。
+3.1.194 起命令策略从白名单改为黑名单：只有命中黑名单的命令会被拒绝，`du -h`、`curl`、`mysql` 等常规命令默认可直接使用。
 
 - 规则保存在 `ops_command_blacklist`，可在「运维工作台 → 命令黑名单」新增、编辑、停用或删除；`pattern` 为正则表达式，匹配完整命令原文。
 - 迁移 `ops.0011` 已将原有写死的高危规则转为初始数据，包括根目录删除、磁盘覆写、格式化、关机重启、反弹 Shell、远程脚本执行，以及 `docker`/`kubectl`/`systemctl` 的写子命令。
@@ -266,7 +266,7 @@ python -m arq myproject.arq_worker.WorkerSettings
 - 服务器列表、详情、测试连接、日志查看与单机执行等查询统一经 `apply_scope_filter(queryset, request.user)` 过滤，字段解析优先级为 `LAYUIX_SCOPE_FIELDS` 注册表、再回退模型 `SCOPE_FIELD`：超级管理员、以及未配置任何生效角色 `scope_node` 的用户看到全量；配置了的普通用户只能看到自己角色节点及其按 `scope_depth` 展开的后代节点；角色节点全部失效时返回空结果，不会退回全量；
 - 存量服务器的 `scope_node` 为空，过滤不生效，行为与旧版本一致；需要按地域/团队隔离 SSH 目标机时，再为服务器和角色填写相同编码的节点。
 - 3.1.176 起 `ops.Credential` 同样声明 `SCOPE_FIELD = 'scope_node'`；凭据必须与服务器的认证类型和范围匹配后才能绑定，避免跨范围隐式复用。
-- 3.1.193 起 `ops.SshOperationLog` 新增 `scope_node` 快照，`ops.0010` 迁移回填存量日志；服务器删除后，受限用户仍可按原范围查看保留的审计记录。
+- 3.1.194 起 `ops.SshOperationLog` 新增 `scope_node` 快照，`ops.0010` 迁移回填存量日志；服务器删除后，受限用户仍可按原范围查看保留的审计记录。
 
 ## 11. 后台内终端（3.1.52+）
 

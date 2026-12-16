@@ -6,8 +6,8 @@
     <title>终端</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.193">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.193">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.194">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.194">
     <script>
         // 本地 xterm 资源失败时尽早提示，不等待页面底部脚本执行。
         window.__xtermResourceFailure = '';
@@ -27,7 +27,7 @@
             }
         }
     </script>
-    <link rel="stylesheet" href="/static/layui/lib/xterm/xterm.css?v=3.1.193" onerror="onXtermResourceError('xterm.css')">
+    <link rel="stylesheet" href="/static/layui/lib/xterm/xterm.css?v=3.1.194" onerror="onXtermResourceError('xterm.css')">
     <style>
         html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; background: var(--bg-primary, #fff); }
         .terminal-page { display: flex; flex-direction: column; height: 100vh; box-sizing: border-box; }
@@ -45,6 +45,7 @@
         }
         .terminal-label { font-weight: 600; }
         .terminal-spacer { flex: 1 1 auto; }
+        .terminal-hint { color: var(--text-muted); font-size: 12px; }
         .terminal-status {
             display: inline-block;
             padding: 2px 8px;
@@ -76,10 +77,10 @@
         #terminal .xterm { height: 100%; }
     </style>
     <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=3.1.193"></script>
-    <script src="/static/layui/js/i18n.js?v=3.1.193"></script>
-    <script src="/static/layui/lib/xterm/xterm.js?v=3.1.193" onerror="onXtermResourceError('xterm.js')"></script>
-    <script src="/static/layui/lib/xterm/addon-fit.js?v=3.1.193" onerror="onXtermResourceError('addon-fit.js')"></script>
+    <script src="/static/layui/js/common.js?v=3.1.194"></script>
+    <script src="/static/layui/js/i18n.js?v=3.1.194"></script>
+    <script src="/static/layui/lib/xterm/xterm.js?v=3.1.194" onerror="onXtermResourceError('xterm.js')"></script>
+    <script src="/static/layui/lib/xterm/addon-fit.js?v=3.1.194" onerror="onXtermResourceError('addon-fit.js')"></script>
 </head>
 <body>
 <div class="terminal-page">
@@ -89,6 +90,7 @@
         <span>状态：</span>
         <span id="connectionStatus" class="terminal-status">未连接</span>
         <button type="button" class="layui-btn layui-btn-xs layui-btn-normal" id="reconnectBtn" style="display:none;">重连</button>
+        <span class="terminal-hint">在终端内直接输入命令，回车执行；命中黑名单的命令会被拦截</span>
         <span class="terminal-spacer"></span>
         <span>字体：</span>
         <button type="button" class="layui-btn layui-btn-xs layui-btn-primary" id="fontDecreaseBtn" title="缩小字体">A-</button>
@@ -207,9 +209,10 @@
     }
 
     function applyTerminalTheme(mode) {
-        currentThemeMode = (mode === 'dark' || mode === 'high-contrast') ? 'dark' : 'light';
+        // 终端保持 xterm 常见的深色画布，与后台浅色表单区分；业务主题仍由外层页面控制。
+        currentThemeMode = 'dark';
         if (!term) return;
-        var theme = currentThemeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
+        var theme = DARK_THEME;
         try {
             if (term.options) {
                 term.options.theme = theme;
@@ -222,16 +225,7 @@
     }
 
     function initialThemeMode() {
-        var mode = null;
-        try {
-            if (window.parent && window.parent !== window && typeof window.parent.getCurrentTheme === 'function') {
-                mode = window.parent.getCurrentTheme();
-            }
-        } catch (e) {}
-        if (!mode) {
-            try { mode = document.documentElement.getAttribute('data-theme-mode'); } catch (e) {}
-        }
-        return mode || 'light';
+        return 'dark';
     }
 
     window.addEventListener('message', function (event) {

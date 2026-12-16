@@ -326,7 +326,12 @@ class SshTerminalConsumer(AsyncWebsocketConsumer):
                 for line in lines:
                     if not line.strip():
                         continue
-                    reason = await sync_to_async(check_command_safety)(line)
+                    try:
+                        reason = await sync_to_async(check_command_safety)(line)
+                    except Exception:
+                        logger.exception('Terminal command policy check failed')
+                        await self._send_status('error', '命令策略检查失败，请稍后重试')
+                        return
                     if reason:
                         await self._send_status('error', reason)
                         return
