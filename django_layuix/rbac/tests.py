@@ -15401,6 +15401,10 @@ class TerminalAuditEncodingTests(SimpleTestCase):
         terminal_page = (root / 'django_layuix/static/layui/pages'
                          / 'server-terminal.html').read_text(encoding='utf-8-sig')
         self.assertIn("'\\x1b[2K\\r'", terminal_page)
+        self.assertIn('position: absolute; left: 12px; right: 12px; z-index: 10;', terminal_page)
+        self.assertIn('errorEl.style.top', terminal_page)
+        self.assertIn('terminalResizeObserver.observe', terminal_page)
+        self.assertIn('term.scrollToBottom', terminal_page)
 
 
 class BatchTaskRemovalTests(SimpleTestCase):

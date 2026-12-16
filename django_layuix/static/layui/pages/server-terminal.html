@@ -6,8 +6,8 @@
     <title>终端</title>
     <link rel="icon" type="image/x-icon" href="/static/layui/favicon.ico">
     <link rel="stylesheet" href="/static/layui/lib/layui.css">
-    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.209">
-    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.209">
+    <link rel="stylesheet" href="/static/layui/css/admin.css?v=3.1.210">
+    <link rel="stylesheet" href="/static/layui/css/high-contrast.css?v=3.1.210">
     <script>
         // 本地 xterm 资源失败时尽早提示，不等待页面底部脚本执行。
         window.__xtermResourceFailure = '';
@@ -27,10 +27,10 @@
             }
         }
     </script>
-    <link rel="stylesheet" href="/static/layui/lib/xterm/xterm.css?v=3.1.209" onerror="onXtermResourceError('xterm.css')">
+    <link rel="stylesheet" href="/static/layui/lib/xterm/xterm.css?v=3.1.210" onerror="onXtermResourceError('xterm.css')">
     <style>
         html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; background: var(--bg-primary, #fff); }
-        .terminal-page { display: flex; flex-direction: column; height: 100vh; box-sizing: border-box; }
+        .terminal-page { position: relative; display: flex; flex-direction: column; height: 100vh; box-sizing: border-box; }
         .terminal-toolbar {
             flex: 0 0 auto;
             display: flex;
@@ -59,11 +59,12 @@
         .terminal-status.blocked, .terminal-status.policy_error { background: rgba(255, 174, 0, 0.18); color: #b26a00; }
         .terminal-error {
             display: none;
-            flex: 0 0 auto;
+            position: absolute; left: 12px; right: 12px; z-index: 10;
             padding: 8px 12px;
+            border: 1px solid #ffcdd2; border-radius: 6px;
+            box-shadow: var(--shadow-md);
             color: #b71c1c;
             background: #ffebee;
-            border-bottom: 1px solid #ffcdd2;
             font-size: 13px;
             line-height: 1.5;
             word-break: break-all;
@@ -78,14 +79,14 @@
         #terminal .xterm { height: 100%; }
     </style>
     <script src="/static/layui/lib/layui.js"></script>
-    <script src="/static/layui/js/common.js?v=3.1.209"></script>
-    <script src="/static/layui/js/i18n.js?v=3.1.209"></script>
-    <script src="/static/layui/lib/xterm/xterm.js?v=3.1.209" onerror="onXtermResourceError('xterm.js')"></script>
-    <script src="/static/layui/lib/xterm/addon-fit.js?v=3.1.209" onerror="onXtermResourceError('addon-fit.js')"></script>
+    <script src="/static/layui/js/common.js?v=3.1.210"></script>
+    <script src="/static/layui/js/i18n.js?v=3.1.210"></script>
+    <script src="/static/layui/lib/xterm/xterm.js?v=3.1.210" onerror="onXtermResourceError('xterm.js')"></script>
+    <script src="/static/layui/lib/xterm/addon-fit.js?v=3.1.210" onerror="onXtermResourceError('addon-fit.js')"></script>
 </head>
 <body>
 <div class="terminal-page">
-    <div class="terminal-toolbar">
+    <div class="terminal-toolbar" id="terminalToolbar">
         <span class="terminal-label">服务器：</span>
         <span id="serverName">-</span>
         <span>状态：</span>
@@ -140,6 +141,7 @@
     };
 
     var statusEl = document.getElementById('connectionStatus');
+    var toolbarEl = document.getElementById('terminalToolbar');
     var serverNameEl = document.getElementById('serverName');
     var errorEl = document.getElementById('terminalError');
     var reconnectBtn = document.getElementById('reconnectBtn');
@@ -185,6 +187,7 @@
     function showError(message, autoHide) {
         if (errorHideTimer) { clearTimeout(errorHideTimer); errorHideTimer = null; }
         errorEl.textContent = message || '未知错误';
+        errorEl.style.top = ((toolbarEl ? toolbarEl.offsetHeight : 36) + 8) + 'px';
         errorEl.style.display = 'block';
         refitTerminal();
         if (autoHide) {
@@ -274,6 +277,8 @@
                 if (detail) {
                     term.write('\x1b[91m' + String(detail).replace(/[\r\n]+/g, ' ') + '\x1b[0m\r\n');
                 }
+                if (typeof term.scrollToBottom === 'function') term.scrollToBottom();
+                refitTerminal();
             }
         } else if (status === 'error') {
             setStatus(text, 'error');
@@ -468,6 +473,13 @@
         showError('终端自适应失败：' + (e && e.message ? e.message : e));
     }
     applyTerminalTheme(initialThemeMode());
+
+    if (typeof ResizeObserver !== 'undefined') {
+        var terminalResizeObserver = new ResizeObserver(function() {
+            refitTerminal();
+        });
+        terminalResizeObserver.observe(document.getElementById('terminal'));
+    }
 
     term.onData(function (data) {
         if (!data || !socket || socket.readyState !== WebSocket.OPEN) return;
