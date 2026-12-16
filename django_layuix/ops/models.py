@@ -368,8 +368,13 @@ class ScheduledCommand(models.Model):
 
 class CommandBlacklist(models.Model):
     """全局命令黑名单：除命中的命令外，其他命令均允许执行。"""
+    MATCH_TYPE_CHOICES = (
+        ('regex', '正则表达式'),
+        ('contains', '字符串包含'),
+    )
     name = models.CharField('名称', max_length=100, unique=True)
-    pattern = models.TextField('匹配规则', help_text='正则表达式，匹配命令原文时拦截')
+    match_type = models.CharField('匹配类型', max_length=20, choices=MATCH_TYPE_CHOICES, default='regex')
+    pattern = models.TextField('匹配规则', help_text='按匹配类型解析；命中命令原文时拦截')
     description = models.TextField('说明', blank=True, default='')
     is_active = models.BooleanField('启用', default=True)
     create_time = models.DateTimeField('创建时间', auto_now_add=True)
@@ -379,7 +384,7 @@ class CommandBlacklist(models.Model):
         db_table = 'ops_command_blacklist'
         verbose_name = '命令黑名单'
         verbose_name_plural = verbose_name
-        ordering = ['name']
+        ordering = ['-create_time']
         indexes = [
             models.Index(fields=['is_active'], name='idx_ops_blacklist_active'),
         ]

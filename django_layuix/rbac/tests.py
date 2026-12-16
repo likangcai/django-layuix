@@ -15380,13 +15380,13 @@ class CommandBlacklistTests(TestCase):
         from django_layuix.ops.models import CommandBlacklist
         from django_layuix.ops.views import check_command_safety
 
-        patterns = get_blacklist_patterns()
-        self.assertNotIn('review-blocker', patterns)
+        rules = get_blacklist_patterns()
+        self.assertNotIn('review-blocker', [rule['pattern'] for rule in rules])
         CommandBlacklist.objects.create(
             name='review-blocker', pattern=r'review-blocker',
             description='测试规则',
         )
-        self.assertIn('review-blocker', get_blacklist_patterns())
+        self.assertIn('review-blocker', [rule['pattern'] for rule in get_blacklist_patterns()])
         self.assertIsNotNone(check_command_safety('review-blocker --now'))
 
     def test_blacklist_api_crud(self):
@@ -15408,6 +15408,34 @@ class CommandBlacklistTests(TestCase):
         )
         self.assertEqual(deleted.status_code, 200)
         self.assertFalse(CommandBlacklist.objects.filter(pk=row.pk).exists())
+
+    def test_contains_match_type_blocks_plain_text(self):
+        from django_layuix.ops.models import CommandBlacklist
+        from django_layuix.ops.views import check_command_safety
+
+        CommandBlacklist.objects.create(
+            name='文本规则', match_type='contains', pattern='danger-script',
+        )
+        self.assertIsNotNone(check_command_safety('bash /tmp/danger-script.sh'))
+        self.assertIsNone(check_command_safety('bash /tmp/safe-script.sh'))
+
+    def test_blacklist_list_is_ordered_by_create_time_desc(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from django_layuix.ops.models import CommandBlacklist
+
+        older = CommandBlacklist.objects.create(name='排序旧规则', pattern='old-rule')
+        newer = CommandBlacklist.objects.create(name='排序新规则', pattern='new-rule')
+        CommandBlacklist.objects.filter(pk=older.pk).update(
+            create_time=timezone.now() - timedelta(days=1)
+        )
+        rows = self.client.get(
+            '/admin/api/ops/command-blacklist/?page_size=100'
+        ).json()['data']['list']
+        ids = [row['id'] for row in rows]
+        self.assertLess(ids.index(newer.pk), ids.index(older.pk))
 
     def test_blacklist_api_rejects_get_delete_and_parses_bool(self):
         from django_layuix.ops.models import CommandBlacklist
@@ -15455,6 +15483,10 @@ class CommandBlacklistTests(TestCase):
         self.assertIn('data-tab="blacklist"', source)
         self.assertIn('id="blacklistTable"', source)
         self.assertIn("field: 'create_time', title: t('common.createTime')", source)
+        self.assertIn("field: 'match_type'", source)
+        self.assertIn("event: 'view', label: t('common.view')", source)
+        self.assertIn('openBlacklistDetail(obj.data)', source)
+        self.assertIn('name="match_type"', source)
         self.assertIn("'/admin/api/ops/command-blacklist/'", source)
 
 

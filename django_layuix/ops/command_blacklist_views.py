@@ -12,13 +12,14 @@ from django_layuix.rbac.permissions import (
 from django_layuix.rbac.views import error_response, success_response
 from django.utils.translation import gettext_lazy as _
 
-from .common_views import _parse_bool, fmt_time, get_request_body
+from .common_views import _parse_bool, _parse_choice, fmt_time, get_request_body
 from .models import CommandBlacklist
 
 
 def _serialize(row):
     return {
-        'id': row.pk, 'name': row.name, 'pattern': row.pattern,
+        'id': row.pk, 'name': row.name,
+        'match_type': row.match_type, 'pattern': row.pattern,
         'description': row.description, 'is_active': row.is_active,
         'create_time': fmt_time(row.create_time),
         'update_time': fmt_time(row.update_time),
@@ -30,7 +31,7 @@ def _serialize(row):
 @api_permission_required('server:edit')
 def command_blacklist_list(request):
     """GET /api/ops/command-blacklist/ - 黑名单列表。"""
-    queryset = CommandBlacklist.objects.all()
+    queryset = CommandBlacklist.objects.order_by('-create_time', '-id')
     keyword = str(request.GET.get('keyword') or '').strip()
     if keyword:
         queryset = queryset.filter(
@@ -56,10 +57,12 @@ def command_blacklist_save(request):
     description = str(body.get('description') or '').strip()
     if not name or not pattern:
         return error_response(_('名称与匹配规则不能为空'), 400)
-    try:
-        re.compile(pattern)
-    except re.error as exc:
-        return error_response(_('匹配规则不是有效的正则表达式：%(error)s') % {'error': str(exc)}, 400)
+    match_type = _parse_choice(body.get('match_type'), ('regex', 'contains'), 'regex')
+    if match_type == 'regex':
+        try:
+            re.compile(pattern)
+        except re.error as exc:
+            return error_response(_('匹配规则不是有效的正则表达式：%(error)s') % {'error': str(exc)}, 400)
     pk = body.get('id')
     queryset = CommandBlacklist.objects.all()
     if pk:
@@ -74,6 +77,7 @@ def command_blacklist_save(request):
     if duplicate:
         return error_response(_('规则名称已存在'), 400)
     obj.name = name
+    obj.match_type = match_type
     obj.pattern = pattern
     obj.description = description
     obj.is_active = _parse_bool(body.get('is_active'), True)

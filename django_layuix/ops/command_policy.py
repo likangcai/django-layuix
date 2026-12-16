@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """命令黑名单读取与缓存。
 
-启用 Redis 时由 Django cache 后端自动落 Redis；未配置 Redis 时使用 LocMemCache。
+启用 Redis 时由 Django cache 后端自动落 Redis；未配置 Redis 时使用带 TTL 的
+进程内缓存。规则支持正则表达式与字符串包含两种匹配方式。
 """
 import re
 import time
@@ -10,9 +11,10 @@ from django.conf import settings
 from django.core.cache import cache
 from django.utils.translation import gettext_lazy as _
 
-CACHE_KEY = 'layuix:ops:command-blacklist:v1'
+CACHE_KEY = 'layuix:ops:command-blacklist:v2'
+LEGACY_CACHE_KEY = 'layuix:ops:command-blacklist:v1'
 
-# Django cache（Redis/内存）不可用时仍保留进程内副本，避免终端执行路径因缓存异常断开。
+# Django cache（Redis/内存）不可用时仍保留进程内副本，避免执行路径因缓存异常断开。
 _MEMORY_CACHE = {}
 
 
@@ -21,12 +23,13 @@ def clear_blacklist_cache():
     _MEMORY_CACHE.pop(CACHE_KEY, None)
     try:
         cache.delete(CACHE_KEY)
+        cache.delete(LEGACY_CACHE_KEY)
     except Exception:
         pass
 
 
-def get_blacklist_patterns():
-    """返回启用中的黑名单正则，优先读缓存。"""
+def get_blacklist_rules():
+    """返回启用中的黑名单规则，优先读缓存。"""
     try:
         cached = cache.get(CACHE_KEY)
     except Exception:
@@ -38,27 +41,41 @@ def get_blacklist_patterns():
         return memory[1]
     from .models import CommandBlacklist
 
-    patterns = []
-    for row in CommandBlacklist.objects.filter(is_active=True).values_list('pattern', flat=True):
-        pattern = str(row or '').strip()
+    rules = []
+    for row in CommandBlacklist.objects.filter(is_active=True).values_list(
+        'match_type', 'pattern'
+    ):
+        match_type, pattern = row
+        pattern = str(pattern or '').strip()
         if pattern:
-            patterns.append(pattern)
+            rules.append({'match_type': match_type, 'pattern': pattern})
     timeout = getattr(settings, 'LAYUIX_OPS_BLACKLIST_CACHE_TTL', 300)
-    _MEMORY_CACHE[CACHE_KEY] = (time.monotonic() + timeout, patterns)
+    _MEMORY_CACHE[CACHE_KEY] = (time.monotonic() + timeout, rules)
     try:
-        cache.set(CACHE_KEY, patterns, timeout=timeout)
+        cache.set(CACHE_KEY, rules, timeout=timeout)
     except Exception:
         pass
-    return patterns
+    return rules
+
+
+# 兼容旧调用方；名称保留，返回值改为规则字典列表。
+get_blacklist_patterns = get_blacklist_rules
 
 
 def match_blacklist(command):
     """命中黑名单时返回拦截原因，否则返回 None。"""
     text = str(command or '')
-    for pattern in get_blacklist_patterns():
-        try:
-            if re.search(pattern, text, re.IGNORECASE):
-                return _('命令已被黑名单拦截：%(command)s') % {'command': pattern}
-        except re.error:
-            continue
+    for rule in get_blacklist_rules():
+        pattern = rule.get('pattern', '')
+        match_type = rule.get('match_type', 'regex')
+        matched = False
+        if match_type == 'contains':
+            matched = pattern.lower() in text.lower()
+        else:
+            try:
+                matched = bool(re.search(pattern, text, re.IGNORECASE))
+            except re.error:
+                continue
+        if matched:
+            return _('命令已被黑名单拦截：%(command)s') % {'command': pattern}
     return None
